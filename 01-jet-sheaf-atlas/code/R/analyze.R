@@ -346,4 +346,99 @@ write_compact_typst_table(
   inset_y = "3.5pt"
 )
 
-cat("Generated 3 figures and 3 Typst tables cleanly.\n")
+cat("Generated 3 figures and 3 main Typst tables cleanly.\n")
+
+# =============================================================================
+# Table 4: SOTA Reference Points (BlackJAX NUTS & Multi-Path PF) + posteriordb
+# =============================================================================
+
+sota_csv <- file.path(paper_dir, "results", "sota_posteriordb.csv")
+if (file.exists(sota_csv)) {
+  sota_df <- read_csv(sota_csv, show_col_types = FALSE)
+
+  sota_target_levels <- c(
+    "student_t_10d",
+    "gmm_4mode_10d",
+    "neals_funnel_10d",
+    "blr",
+    "low_dim_gauss_mix",
+    "eight_schools_noncentered"
+  )
+  sota_target_labels <- c(
+    "Student-t (10D)",
+    "GMM 4-Mode (10D)",
+    "Neal's Funnel (10D)",
+    "BLR (6D, pdb)",
+    "Gauss Mix (5D, pdb)",
+    "8-Schools NC (10D, pdb)"
+  )
+  sota_method_levels <- c(
+    "jet_sheaf_pou",
+    "jet_sheaf_mis",
+    "blackjax_multipathfinder",
+    "blackjax_nuts"
+  )
+  sota_method_labels <- c(
+    "Jet-Sheaf (PoU)",
+    "Jet-Sheaf (MIS)",
+    "BlackJAX PF",
+    "BlackJAX NUTS"
+  )
+
+  sota_agg <- sota_df %>%
+    mutate(
+      target_f = factor(target, levels = sota_target_levels, labels = sota_target_labels),
+      method_f = factor(method, levels = sota_method_levels, labels = sota_method_labels),
+      ess_pct  = 100 * ess_ratio
+    ) %>%
+    group_by(suite, target, target_f, method, method_f) %>%
+    summarise(
+      ess_mean  = mean(ess_pct, na.rm = TRUE),
+      ess_sd    = sd(ess_pct, na.rm = TRUE),
+      swd_mean  = ifelse(all(is.na(swd)), NA_real_, mean(swd, na.rm = TRUE)),
+      swd_sd    = ifelse(all(is.na(swd)), NA_real_, sd(swd, na.rm = TRUE)),
+      rmsz_mean = ifelse(all(is.na(rms_mean_z)), NA_real_, mean(rms_mean_z, na.rm = TRUE)),
+      rmsz_sd   = ifelse(all(is.na(rms_mean_z)), NA_real_, sd(rms_mean_z, na.rm = TRUE)),
+      logz_mean = ifelse(all(is.na(log_z_abs_err)), NA_real_, mean(log_z_abs_err, na.rm = TRUE)),
+      logz_sd   = ifelse(all(is.na(log_z_abs_err)), NA_real_, sd(log_z_abs_err, na.rm = TRUE)),
+      sder_mean = ifelse(all(is.na(rms_sd_rel_err)), NA_real_, mean(rms_sd_rel_err, na.rm = TRUE)),
+      sder_sd   = ifelse(all(is.na(rms_sd_rel_err)), NA_real_, sd(rms_sd_rel_err, na.rm = TRUE)),
+      khat_mean = ifelse(all(is.na(pareto_khat)), NA_real_, mean(pareto_khat, na.rm = TRUE)),
+      khat_sd   = ifelse(all(is.na(pareto_khat)), NA_real_, sd(pareto_khat, na.rm = TRUE)),
+      rhat_mean = ifelse(all(is.na(max_rhat)), NA_real_, mean(max_rhat, na.rm = TRUE)),
+      rhat_sd   = ifelse(all(is.na(max_rhat)), NA_real_, sd(max_rhat, na.rm = TRUE)),
+      .groups   = "drop"
+    ) %>%
+    arrange(target_f, method_f)
+
+  tab4_sota <- sota_agg %>%
+    transmute(
+      Target = as.character(target_f),
+      Method = as.character(method_f),
+      `ESS (%)` = fmt_pm_u(ess_mean, ess_sd, 1),
+      `SWD / RMS z` = ifelse(
+        suite == "analytical",
+        fmt_pm_u(swd_mean, swd_sd, 2),
+        fmt_pm_u(rmsz_mean, rmsz_sd, 3)
+      ),
+      `|log Z| / SD err` = ifelse(
+        suite == "analytical",
+        ifelse(is.na(logz_mean), "--", fmt_pm_u(logz_mean, logz_sd, 3)),
+        fmt_pm_u(sder_mean, sder_sd, 3)
+      ),
+      `k-hat / R-hat` = ifelse(
+        method == "blackjax_nuts",
+        fmt_pm_u(rhat_mean, rhat_sd, 2),
+        fmt_pm_u(khat_mean, khat_sd, 2)
+      )
+    )
+
+  write_compact_typst_table(
+    tab4_sota,
+    file.path(paper_dir, "results", "tables", "tab4_sota_posteriordb.typ"),
+    align = c("left", "left", "right", "right", "right", "right"),
+    inset_x = "4pt",
+    inset_y = "2.5pt"
+  )
+  cat("Generated tab4_sota_posteriordb.typ cleanly.\n")
+}

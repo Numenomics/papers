@@ -332,6 +332,23 @@ We also examine sensitivity to the Tier-1 curvature threshold $tau_1$ and the au
 
 @fig:sensitivity confirms that exact MH detailed balance protects posterior accuracy across the entire grid, while efficiency rises smoothly into a broad high-quantile plateau where the Verlet curvature floors $(tau_1, tau_2)$ and Phase-1 anchor calibration land reliably without per-problem hand-tuning.
 
+== Reference Comparison Against Window-Adapted NUTS and `posteriordb`
+
+To place our fixed-trajectory 3-tier sampler next to a tuned production baseline, we compare Spatial-JIT 3-Tier KM-MP against BlackJAX window-adapted NUTS @cabezas2024blackjax @hoffman2014nouturn (400 warmup steps, 480 post-warmup draws, 4 chains, `fp64`) on three multiscale targets from above and two hierarchical models from `posteriordb` @magnusson2025posteriordb: centered and non-centered Eight Schools @rubin1981estimation.
+Both samplers are evaluated with the same split-chain ESS and $hat(R)$ diagnostics.
+For the two `posteriordb` models, constrained draws are scored against the reference posterior means and standard deviations using maximum and root-mean-square standardized mean error (`Max z`, `RMS z`) and maximum relative standard-deviation error (`Max SD Err`).
+
+#figure(
+  text(size: 7.4pt)[#include "../results/tables/table4_sota_posteriordb.typ"],
+  caption: [Reference comparison of Spatial-JIT 3-Tier KM-MP against BlackJAX window-adapted NUTS (4 chains, 480 draws after warmup). Synthetic targets report `SWD` against exact draws; `posteriordb` models (`pdb`) report standardized mean errors (`Max z`, `RMS z`) and relative SD error (`Max SD Err`) against reference moments. `Div.` counts post-warmup leapfrog divergences (zero for KM-MP by construction); `ESS/1kG` uses `fp64`-equivalent gradients for KM-MP and exact `fp64` leapfrog gradients for NUTS.],
+) <tab:sota-pdb>
+
+@tab:sota-pdb separates two regimes cleanly:
+- *Where window-adapted NUTS excels.* On moderately conditioned targets, NUTS uses dynamic U-turn trajectories to earn higher raw `Min-ESS` per draw on Neal's Funnel ($61.3$ vs. $28.9$, with lower SWD $0.279$ vs. $0.354$) and non-centered Eight Schools ($895.8$ vs. $607.8$). On non-centered Eight Schools, both samplers match `posteriordb` reference means to within $0.035$ posterior SD (`RMS z` $0.020$ vs. $0.019$, zero divergences), while KM-MP reaches $1.88 times$ higher gradient efficiency ($105.12$ vs. $55.77$ ESS/1kG). On centered Eight Schools, NUTS also achieves tighter moment errors (`Max z` $0.075$ vs. $0.164$, `Max SD Err` $0.041$ vs. $0.177$) by building longer trajectories, at the cost of $62$ post-warmup divergences ($3.2%$ of draws).
+- *Where Spatial-JIT 3-Tier KM-MP avoids CFL collapse and divergences.* On the $kappa = 10^6$ Extreme-Stiffness Oscillator, NUTS avoids divergences only by shrinking its step size to the CFL limit and saturating tree depth, burning $1.95 times 10^6$ gradients for $120.0$ Min-ESS ($0.06$ ESS/1kG, SWD $0.107$). Spatial-JIT 3-Tier KM-MP integrates the stiff modes analytically in $2.4 times 10^4$ gradients, reaching $356.6$ Min-ESS, $14.86$ ESS/1kG ($248 times$ higher), and lower SWD ($0.080$). On Stiff Quartic Funnel, NUTS drops to $13.1$ Min-ESS ($hat(R) = 1.131$, $0.25$ ESS/1kG, $1$ divergence), whereas KM-MP reaches $48.3$ Min-ESS ($hat(R) = 1.031$, $6.37$ ESS/1kG, $25.5 times$ higher) with zero divergences. On centered Eight Schools, KM-MP avoids all divergences while delivering $4.0 times$ higher gradient efficiency ($5.68$ vs. $1.41$ ESS/1kG).
+
+Because Spatial-JIT 3-Tier KM-MP uses fixed macro-segment lengths rather than dynamic U-turn trees, combining its 3-tier integrator with dynamic trajectory-length adaptation remains an open direction for moderate-stiffness models.
+
 = Discussion and Limitations
 
 *When heterogeneous 3-tier switching helps.*

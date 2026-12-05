@@ -279,4 +279,93 @@ write_typst_table(
 )
 tighten_typst_table(file.path(tab_dir, "multimodal_tvd.typ"), inset_x = "4pt", inset_y = "3.2pt")
 
-cat("Generated 3 figures in", fig_dir, "and 2 Typst tables in", tab_dir, "\n")
+# =============================================================================
+# Table 3: SOTA Reference Point (BlackJAX SMC & NUTS) + posteriordb Validation
+# =============================================================================
+sota_csv <- file.path(paper_dir, "results", "sota_posteriordb.csv")
+if (file.exists(sota_csv)) {
+  sota_raw <- read_csv(sota_csv, show_col_types = FALSE)
+
+  sota_target_levels <- c(
+    "student_t_10d",
+    "student_t_mix_10d",
+    "gmm_4mode_10d",
+    "neals_funnel_10d",
+    "low_dim_gauss_mix",
+    "eight_schools_noncentered",
+    "blr"
+  )
+  sota_target_labels <- c(
+    "student_t_10d"             = "Student-t (10D)",
+    "student_t_mix_10d"         = "Student-t Mix (\u03bd=1.5)",
+    "gmm_4mode_10d"             = "GMM 4-Mode (10D)",
+    "neals_funnel_10d"          = "Neal's Funnel (10D)",
+    "low_dim_gauss_mix"         = "low_dim_gauss_mix (5D)",
+    "eight_schools_noncentered" = "eight_schools_nc (10D)",
+    "blr"                       = "blr (6D)"
+  )
+  sota_method_levels <- c("adaptive_levy_curl", "blackjax_smc", "blackjax_nuts")
+  sota_method_labels <- c(
+    "adaptive_levy_curl" = "Adaptive Lévy-Curl",
+    "blackjax_smc"       = "BlackJAX SMC",
+    "blackjax_nuts"      = "BlackJAX NUTS"
+  )
+
+  tab3_df <- sota_raw %>%
+    mutate(
+      target_f = factor(target, levels = sota_target_levels, labels = sota_target_labels[sota_target_levels]),
+      method_f = factor(method, levels = sota_method_levels, labels = sota_method_labels[sota_method_levels])
+    ) %>%
+    arrange(target_f, method_f) %>%
+    rowwise() %>%
+    mutate(
+      primary_acc = if (suite == "analytical") {
+        sprintf("%.2f", swd)
+      } else {
+        sprintf("%.3f", rms_mean_z)
+      },
+      secondary_acc = if (suite == "analytical") {
+        if (is.na(mode_tvd)) "--" else sprintf("%.3f", mode_tvd)
+      } else {
+        sprintf("%.3f", rms_sd_rel_err)
+      },
+      logz_col = if (method == "blackjax_nuts") {
+        "--"
+      } else if (suite == "analytical") {
+        sprintf("%.3f", abs_log_z_err)
+      } else {
+        sprintf("%.1f", log_z_hat)
+      },
+      diag_col = if (method == "adaptive_levy_curl") {
+        sprintf("k-hat=%.2f", pareto_khat)
+      } else if (method == "blackjax_smc") {
+        sprintf("%d steps", as.integer(smc_steps))
+      } else {
+        if (!is.na(divergences) && divergences > 0) {
+          sprintf("R-hat=%.2f (%d div)", max_rhat, as.integer(divergences))
+        } else {
+          sprintf("R-hat=%.2f", max_rhat)
+        }
+      }
+    ) %>%
+    ungroup() %>%
+    transmute(
+      Target = as.character(target_f),
+      Method = as.character(method_f),
+      `SWD / RMS z` = primary_acc,
+      `TVD / SD err` = secondary_acc,
+      `|err| / log Z` = logz_col,
+      Diagnostic = diag_col
+    )
+
+  write_typst_table(
+    tab3_df,
+    file.path(tab_dir, "sota_posteriordb.typ"),
+    col_names = names(tab3_df),
+    align = c("left", "left", "right", "right", "right", "right")
+  )
+  tighten_typst_table(file.path(tab_dir, "sota_posteriordb.typ"), inset_x = "4pt", inset_y = "2.6pt")
+  cat("Generated 3 figures in", fig_dir, "and 3 Typst tables in", tab_dir, "\n")
+} else {
+  cat("Generated 3 figures in", fig_dir, "and 2 Typst tables in", tab_dir, "\n")
+}

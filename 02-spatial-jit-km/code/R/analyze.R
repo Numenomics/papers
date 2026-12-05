@@ -436,4 +436,56 @@ p4 <- ggplot(
 
 save_fig(p4, "results/figures/fig4_proxy_ablation", width = 6.5, height = 3.8)
 
+# =============================================================================
+# Table 4: SOTA Reference Point (BlackJAX NUTS) & posteriordb Validation
+# =============================================================================
+
+sota_path <- "results/sota_posteriordb.csv"
+if (file.exists(sota_path)) {
+  sota_df <- read_csv(sota_path, show_col_types = FALSE)
+
+  sota_target_labels <- c(
+    "neals_funnel_10d"             = "Neal's Funnel (10D)",
+    "stiff_quartic_funnel_12d"     = "Stiff Quartic Funnel (12D)",
+    "extreme_stiff_oscillator_12d" = "Extreme-Stiff Osc. (12D)",
+    "eight_schools_centered"       = "Eight Schools Cent. (pdb)",
+    "eight_schools_noncentered"    = "Eight Schools Noncent. (pdb)"
+  )
+
+  sota_method_labels <- c(
+    "spatial_jit_km_mp" = "3-Tier KM-MP",
+    "blackjax_nuts"     = "BlackJAX NUTS"
+  )
+
+  fmt_opt <- function(x, digits = 3) {
+    ifelse(is.na(x) | !is.finite(x), NA_character_, sprintf(paste0("%.", digits, "f"), x))
+  }
+
+  table4_df <- sota_df %>%
+    mutate(
+      target_label = factor(sota_target_labels[target], levels = unname(sota_target_labels)),
+      method_label = factor(sota_method_labels[method], levels = unname(sota_method_labels))
+    ) %>%
+    arrange(target_label, method_label) %>%
+    transmute(
+      Target       = as.character(target_label),
+      Sampler      = as.character(method_label),
+      SWD          = fmt_opt(swd, 3),
+      `Max z`      = fmt_opt(max_mean_z, 3),
+      `RMS z`      = fmt_opt(rms_mean_z, 3),
+      `Max SD Err` = fmt_opt(max_sd_rel_err, 3),
+      `Div.`       = sprintf("%d", as.integer(divergences)),
+      `Min-ESS`    = sprintf("%.1f", min_ess),
+      `ESS/1kG`    = sprintf("%.2f", ess_per_1k_grad)
+    )
+
+  write_compact_typst_table(
+    table4_df,
+    "results/tables/table4_sota_posteriordb.typ",
+    align = c("left", "left", "right", "right", "right", "right", "right", "right", "right"),
+    inset_x = "3.2pt",
+    inset_y = "2.8pt"
+  )
+}
+
 cat("Generated figures and Typst tables successfully.\n")

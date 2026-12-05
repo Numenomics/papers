@@ -517,4 +517,33 @@ write_typst_table_compact(
   align = c("right", "left", "right", "right", "right", "right", "right")
 )
 
-cat("Generated 6 figures (PDF+SVG) and 5 Typst tables cleanly.\n")
+# =============================================================================
+# Typst Table 6: SOTA Reference-Point (BlackJAX Adaptive SMC) + posteriordb
+# =============================================================================
+
+sota_json_path <- file.path(paper_root, "results/sota_posteriordb.json")
+if (file.exists(sota_json_path)) {
+  sota_json <- fromJSON(sota_json_path)
+  sota_df <- as_tibble(sota_json$summaries)
+
+  tab6_df <- sota_df %>%
+    transmute(
+      Method   = as.character(method),
+      Evals    = comma(round(total_evals_mean)),
+      RepSD    = sprintf("%.4f", rms_rep_sd),
+      VsSMC    = ifelse(method_key == "blackjax_adaptive_smc", "ref.", sprintf("%.4f", rmse_vs_smc_mean)),
+      Chi2DF   = ifelse(is.na(chi2_per_df_mean), "--", sprintf("%.2f", chi2_per_df_mean)),
+      MaxHol   = ifelse(is.na(max_holonomy_mean), "--", sprintf("%.2f", max_holonomy_mean)),
+      Time_s   = sprintf("%.2f", total_wall_s_mean)
+    )
+
+  write_typst_table_compact(
+    tab6_df,
+    out_path = file.path(paper_root, "results/tables/tab6_sota_posteriordb.typ"),
+    col_names = c("Method", "Total Evals", "Rep. SD (nats)", "vs. SMC (nats)", "\u03c7\u00b2/df", "Max h_C", "Time (s)"),
+    align = c("left", "right", "right", "right", "right", "right", "right")
+  )
+  cat("Generated 6 figures (PDF+SVG) and 6 Typst tables cleanly.\n")
+} else {
+  cat("Generated 6 figures (PDF+SVG) and 5 Typst tables cleanly.\n")
+}

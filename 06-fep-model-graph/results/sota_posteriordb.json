@@ -1,0 +1,103 @@
+{
+  "dataset": "posteriordb:sblrc-blr",
+  "n_obs": 100,
+  "n_models": 6,
+  "n_pairs": 15,
+  "n_replicates": 3,
+  "model_names": [
+    "M1_1234_Gauss",
+    "M2_1234_StudentT4",
+    "M3_1235_Gauss",
+    "M4_1235_StudentT4",
+    "M5_123_Gauss",
+    "M6_123_StudentT4"
+  ],
+  "model_dims": [
+    5,
+    5,
+    5,
+    5,
+    4,
+    4
+  ],
+  "nuts_diagnostics": {
+    "max_rhat": 1.0014421630100805,
+    "total_divergences": 0,
+    "grad_evals_per_rep": 37295,
+    "wall_s_per_rep": 5.34483637001055
+  },
+  "mean_log_z_rel": {
+    "fep_gen_gls": [
+      0.0,
+      -2.6765829971097426,
+      6.774269859735838,
+      0.4685109418428488,
+      -0.2722274748037943,
+      -3.4341576618327636
+    ],
+    "fep_diag_gls": [
+      0.0,
+      -2.667680548632362,
+      6.77570008148017,
+      0.46340084988120184,
+      -0.27453555763021437,
+      -3.4429821385362125
+    ],
+    "blackjax_adaptive_smc": [
+      0.0,
+      -2.3646979246035094,
+      6.95654637502211,
+      0.1847903207503805,
+      -0.0085526259102456,
+      -3.559774770656418
+    ]
+  },
+  "summaries": [
+    {
+      "method": "FEP Graph (Gen. GLS)",
+      "method_key": "fep_gen_gls",
+      "rms_rep_sd": 0.04570007303949148,
+      "max_rep_sd": 0.06780748509483009,
+      "rmse_vs_smc_mean": 0.3322990278900923,
+      "mae_vs_smc_mean": 0.28854539042875904,
+      "rep_rmse_vs_smc_mean": 0.33355803547173973,
+      "bridge_evals_mean": 43008.0,
+      "total_evals_mean": 80303.0,
+      "chi2_per_df_mean": 1.045690318536274,
+      "max_holonomy_mean": 1.376315869194589,
+      "graph_wall_s_mean": 2.5222544696492455,
+      "total_wall_s_mean": 7.867090839659796
+    },
+    {
+      "method": "FEP Graph (Diag. GLS)",
+      "method_key": "fep_diag_gls",
+      "rms_rep_sd": 0.04755897365940407,
+      "max_rep_sd": 0.06973422165171426,
+      "rmse_vs_smc_mean": 0.3259330392282421,
+      "mae_vs_smc_mean": 0.2824759167240555,
+      "rep_rmse_vs_smc_mean": 0.32727587777128186,
+      "bridge_evals_mean": 43008.0,
+      "total_evals_mean": 80303.0,
+      "chi2_per_df_mean": 0.5010349445887463,
+      "max_holonomy_mean": 1.0617937615184132,
+      "graph_wall_s_mean": 2.523285950650461,
+      "total_wall_s_mean": 7.868122320661012
+    },
+    {
+      "method": "BlackJAX Adaptive SMC",
+      "method_key": "blackjax_adaptive_smc",
+      "rms_rep_sd": 0.6189635949020753,
+      "max_rep_sd": 1.0799540798335239,
+      "rmse_vs_smc_mean": 0.0,
+      "mae_vs_smc_mean": 0.0,
+      "rep_rmse_vs_smc_mean": 0.48801908293899343,
+      "bridge_evals_mean": 0.0,
+      "total_evals_mean": 911360.0,
+      "chi2_per_df_mean": null,
+      "max_holonomy_mean": null,
+      "graph_wall_s_mean": 3.953332156330968,
+      "total_wall_s_mean": 3.953332156330968
+    }
+  ],
+  "total_script_wall_s": 39.83814947603969
+}

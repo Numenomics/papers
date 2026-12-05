@@ -132,7 +132,7 @@ def _scalar_jet4(
     try:
         h0, (h1, h2, h3, h4) = jet(fn, (s_cur,), ((one, zero, zero, zero),))
         return h0, (h1, h2, h3, h4)
-    except (jax.errors.UnexpectedTracerError, NotImplementedError):
+    except (jax.errors.UnexpectedTracerError, NotImplementedError, AttributeError):
         d1_fn = jax.grad(fn)
         d2_fn = jax.grad(d1_fn)
         d3_fn = jax.grad(d2_fn)
@@ -680,7 +680,7 @@ def _safe_cholesky_np(cov: np.ndarray, reg: float = 1e-4) -> np.ndarray:
     return np.linalg.cholesky((vecs * vals) @ vecs.T)
 
 
-def _laplace_cholesky(hess_fn, mu: np.ndarray, min_eig: float = 1e-3, max_eig: float = 1e4) -> np.ndarray:
+def _laplace_cholesky(hess_fn, mu: np.ndarray, min_eig: float = 1e-3, max_eig: float = 1e9) -> np.ndarray:
     """Compute regularized inverse-neg-Hessian Cholesky factor at mu."""
     H = np.asarray(hess_fn(jnp.asarray(mu, dtype=jnp.float64)), dtype=np.float64)
     H = 0.5 * (H + H.T)
@@ -689,7 +689,7 @@ def _laplace_cholesky(hess_fn, mu: np.ndarray, min_eig: float = 1e-3, max_eig: f
     vals, vecs = np.linalg.eigh(-H)
     vals = np.clip(vals, min_eig, max_eig)
     cov = (vecs * (1.0 / vals)) @ vecs.T
-    return _safe_cholesky_np(cov, reg=1e-6)
+    return _safe_cholesky_np(cov, reg=1e-12)
 
 
 _DISCOVER_CACHE: dict[int, tuple[Callable, Callable, Callable]] = {}

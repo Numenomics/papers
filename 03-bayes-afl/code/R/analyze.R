@@ -501,4 +501,93 @@ write_typst_table(
   align = c("left", "right", "right", "right", "right", "right", "right")
 )
 
-cat("[ok] Generated 4 vector figures and 5 Typst tables in results/\n")
+# ---------------------------------------------------------------------------
+# Table 6: BlackJAX SOTA Reference Points & posteriordb Static Comparison
+# ---------------------------------------------------------------------------
+
+sota_csv_path <- file.path(results_dir, "sota_posteriordb.csv")
+sota_json_path <- file.path(results_dir, "sota_posteriordb.json")
+
+if (file.exists(sota_csv_path) && file.exists(sota_json_path)) {
+  sota_df <- read_csv(sota_csv_path, show_col_types = FALSE)
+  sota_json <- fromJSON(sota_json_path, simplifyDataFrame = TRUE)
+
+  agg_shrunk <- sota_json$aggregates$bayes_afl_shrunk
+  agg_pdb <- sota_json$aggregates$posteriordb
+  gen3_ref <- bench_df %>%
+    filter(suite == "bayes_afl_shrunk", solver == "bayessort_gen3")
+
+  pdb_models <- c("eight_schools_centered", "low_dim_gauss_mix", "blr")
+  pdb_labels <- c("  eight-schools (10D)", "  gauss-mix (5D)", "  blr (6D)")
+
+  pdb_detail_rows <- bind_rows(lapply(seq_along(pdb_models), function(i) {
+    sub_n <- sota_df %>% filter(suite == "posteriordb", target == pdb_models[i], solver == "blackjax_nuts")
+    sub_p <- sota_df %>% filter(suite == "posteriordb", target == pdb_models[i], solver == "blackjax_multipathfinder")
+    out_n <- ifelse(sub_n$silent_fail == 1, "Silent", ifelse(sub_n$flagged_fail == 1, "Flagged", "Pass"))
+    out_p <- ifelse(sub_p$silent_fail == 1, "Silent", ifelse(sub_p$flagged_fail == 1, "Flagged", "Pass"))
+    tibble(
+      `Benchmark / Target` = pdb_labels[i],
+      Solver = "NUTS / MPF",
+      Outcome = paste0(out_n, " / ", out_p),
+      Error = sprintf("%.3f / %.3f", sub_n$e_true, sub_p$e_true),
+      TVD = "--",
+      Diagnostic = sprintf("Rhat=%.3f / khat=%.3f", sub_n$rhat, sub_p$k_hat)
+    )
+  }))
+
+  tab6_out <- bind_rows(
+    tibble(
+      `Benchmark / Target` = c(
+        "Bayes-AFL Shrunk (10)",
+        "Bayes-AFL Shrunk (10)",
+        "Bayes-AFL Shrunk (10)",
+        "posteriordb Static (3)",
+        "posteriordb Static (3)"
+      ),
+      Solver = c(
+        "BlackJAX NUTS",
+        "BlackJAX MPF",
+        "BayesSort Gen-3",
+        "BlackJAX NUTS",
+        "BlackJAX MPF"
+      ),
+      Outcome = c(
+        sprintf("%.0f%% silent / %.0f%% pass", 100 * agg_shrunk$blackjax_nuts$silent_fail_rate, 100 * agg_shrunk$blackjax_nuts$clean_pass_rate),
+        sprintf("%.0f%% silent / %.0f%% pass", 100 * agg_shrunk$blackjax_multipathfinder$silent_fail_rate, 100 * agg_shrunk$blackjax_multipathfinder$clean_pass_rate),
+        sprintf("%.0f%% silent / %.0f%% pass", 100 * mean(gen3_ref$silent_fail), 100 * mean(gen3_ref$clean_pass)),
+        sprintf("%.0f%% silent / %.0f%% pass", 100 * agg_pdb$blackjax_nuts$silent_fail_rate, 100 * agg_pdb$blackjax_nuts$clean_pass_rate),
+        sprintf("%.0f%% silent / %.0f%% pass", 100 * agg_pdb$blackjax_multipathfinder$silent_fail_rate, 100 * agg_pdb$blackjax_multipathfinder$clean_pass_rate)
+      ),
+      Error = c(
+        sprintf("%.3f", agg_shrunk$blackjax_nuts$mean_err),
+        sprintf("%.3f", agg_shrunk$blackjax_multipathfinder$mean_err),
+        sprintf("%.3f", mean(gen3_ref$e_true)),
+        sprintf("%.3f", agg_pdb$blackjax_nuts$mean_err),
+        sprintf("%.3f", agg_pdb$blackjax_multipathfinder$mean_err)
+      ),
+      TVD = c(
+        sprintf("%.3f", agg_shrunk$blackjax_nuts$mean_tvd),
+        sprintf("%.3f", agg_shrunk$blackjax_multipathfinder$mean_tvd),
+        sprintf("%.3f", mean(gen3_ref$tvd)),
+        "--",
+        "--"
+      ),
+      Diagnostic = c(
+        sprintf("med Rhat=%.3f", agg_shrunk$blackjax_nuts$median_rhat),
+        sprintf("med khat=%.3f", agg_shrunk$blackjax_multipathfinder$median_khat),
+        "Phase-0 + SMC",
+        sprintf("med Rhat=%.3f", agg_pdb$blackjax_nuts$median_rhat),
+        sprintf("med khat=%.3f", agg_pdb$blackjax_multipathfinder$median_khat)
+      )
+    ),
+    pdb_detail_rows
+  )
+
+  write_typst_table(
+    tab6_out,
+    file.path(tab_dir, "tab6_sota_posteriordb.typ"),
+    align = c("left", "left", "left", "right", "right", "right")
+  )
+}
+
+cat("[ok] Generated 4 vector figures and 6 Typst tables in results/\n")

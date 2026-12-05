@@ -1,0 +1,19 @@
+target,target_label,dim,method,draw_type,evidence_type,max_boxes,accept_rate,n_draws_or_ess,max_rhat,divergences,log_z_lower,log_z_upper,enclosure_width,log_z_hat,log_z_true,mode1_frac,max_mean_z,rms_mean_z,max_sd_rel_err,soundness_violations,wall_s
+logreg_4d,LogReg (4D),4,alpha-CROWN-OS*,Exact i.i.d.,"Certified [L, U]",128,0.70166015625,2874.0,nan,,-17.757202233830235,-16.100863431251426,1.6563388025788086,-16.455169531331798,nan,nan,nan,nan,nan,0,10.027580346970353
+logreg_4d,LogReg (4D),4,BlackJAX NUTS,Asymptotic MCMC,None,,nan,1497.3386715994393,1.0009956275092646,0,nan,nan,nan,nan,nan,nan,nan,nan,nan,,4.323340903036296
+logreg_4d,LogReg (4D),4,BlackJAX SMC,Asymptotic SMC,Stochastic log Z,,nan,512.0,nan,,nan,nan,nan,-16.627643096188237,nan,nan,nan,nan,nan,,1.9543429519981146
+logreg_12d,LogReg (12D),12,alpha-CROWN-OS*,Exact i.i.d.,"Certified [L, U]",128,0.08642578125,354.0,nan,,-68.85451051749011,-13.76458424876796,55.08992626872215,-16.213053502353528,nan,nan,nan,nan,nan,0,7.3758704259525985
+logreg_12d,LogReg (12D),12,BlackJAX NUTS,Asymptotic MCMC,None,,nan,2616.1084669008414,0.9999918191815511,0,nan,nan,nan,nan,nan,nan,nan,nan,nan,,3.169138186960481
+logreg_12d,LogReg (12D),12,BlackJAX SMC,Asymptotic SMC,Stochastic log Z,,nan,512.0,nan,,nan,nan,nan,-14.858933726542887,nan,nan,nan,nan,nan,,2.335468518023845
+gmm_4d_2mode,2-Mode GMM (4D),4,alpha-CROWN-OS*,Exact i.i.d.,"Certified [L, U]",128,0.250732421875,1027.0,nan,,-6.4796227412533405,-1.9147808296903053,4.564841911563035,-3.2981497864810905,-3.252657624401728,0.4079844206426485,nan,nan,nan,0,6.9559345209854655
+gmm_4d_2mode,2-Mode GMM (4D),4,BlackJAX NUTS,Asymptotic MCMC,None,,nan,263.91990527866875,1.0156261060883982,0,nan,nan,nan,nan,-3.252657624401728,0.455625,nan,nan,nan,,5.115626254002564
+gmm_4d_2mode,2-Mode GMM (4D),4,BlackJAX SMC,Asymptotic SMC,Stochastic log Z,,nan,512.0,nan,,nan,nan,nan,-3.054041166915076,-3.252657624401728,0.376953125,nan,nan,nan,,1.9200057159760036
+student_t_4d,Student-t (4D),4,alpha-CROWN-OS*,Exact i.i.d.,"Certified [L, U]",256,0.040283203125,165.0,nan,,-24.82138012683419,-17.3787968087712,7.44258331806299,-20.59061750158996,nan,nan,nan,nan,nan,0,6.326954966003541
+student_t_4d,Student-t (4D),4,BlackJAX NUTS,Asymptotic MCMC,None,,nan,1151.1187742655309,1.001350012657653,0,nan,nan,nan,nan,nan,nan,nan,nan,nan,,2.7911429420346394
+student_t_4d,Student-t (4D),4,BlackJAX SMC,Asymptotic SMC,Stochastic log Z,,nan,512.0,nan,,nan,nan,nan,-20.64405039315426,nan,nan,nan,nan,nan,,1.2220125480089337
+bnn_7d_tanh,tanh BNN (7D),7,alpha-CROWN-OS*,Exact i.i.d.,"Certified [L, U]",256,0.009765625,40.0,nan,,-33.08765857275218,-0.0031143910899249505,33.08454418166226,-4.632001103695332,nan,nan,nan,nan,nan,0,12.242786399030592
+bnn_7d_tanh,tanh BNN (7D),7,BlackJAX NUTS,Asymptotic MCMC,None,,nan,569.7665034513217,1.0050930248879992,0,nan,nan,nan,nan,nan,nan,nan,nan,nan,,6.136902860016562
+bnn_7d_tanh,tanh BNN (7D),7,BlackJAX SMC,Asymptotic SMC,Stochastic log Z,,nan,512.0,nan,,nan,nan,nan,-4.199840621891454,nan,nan,nan,nan,nan,,2.415956613025628
+posteriordb_blr,posteriordb blr (6D),6,alpha-CROWN-OS*,Exact i.i.d.,"Certified [L, U]",64,0.98681640625,4042.0,nan,,-195.69244009685954,-195.64552935759065,0.04691073926889544,-195.65880062634642,nan,nan,0.03168247831123314,0.017323157496738385,0.014947788173162335,0,9.934725534985773
+posteriordb_blr,posteriordb blr (6D),6,BlackJAX NUTS,Asymptotic MCMC,None,,nan,261.7985661892525,1.004120875219212,0,nan,nan,nan,nan,nan,nan,0.08312481200776942,0.03522409704046219,0.030762326225022063,,3.6214165879646316
+posteriordb_blr,posteriordb blr (6D),6,BlackJAX SMC,Asymptotic SMC,Stochastic log Z,,nan,512.0,nan,,nan,nan,nan,-453.00378817067036,nan,nan,213.2847579102834,92.7676488742898,80.23009611717724,,1.9328745430102572

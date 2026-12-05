@@ -1,0 +1,1440 @@
+{
+  "aggregates": {
+    "blr": {
+      "blackjax_multipathfinder": {
+        "divergences": {
+          "mean": null,
+          "sd": null
+        },
+        "ess": {
+          "mean": 9.732410264620372,
+          "sd": 7.0293590013555365
+        },
+        "ess_ratio": {
+          "mean": 0.009504306899043332,
+          "sd": 0.006864608399761266
+        },
+        "log_z_abs_err": {
+          "mean": null,
+          "sd": null
+        },
+        "log_z_hat": {
+          "mean": -201.4991094722176,
+          "sd": 6.443297247361226
+        },
+        "max_mean_z": {
+          "mean": 1.3395846772538782,
+          "sd": 1.268377775072905
+        },
+        "max_rhat": {
+          "mean": null,
+          "sd": null
+        },
+        "max_sd_rel_err": {
+          "mean": 0.4491965063656041,
+          "sd": 0.2247884745770818
+        },
+        "mode_tvd": {
+          "mean": null,
+          "sd": null
+        },
+        "pareto_khat": {
+          "mean": 2.4998378462449464,
+          "sd": 2.2207832554160984
+        },
+        "rms_mean_z": {
+          "mean": 0.8941562869621106,
+          "sd": 0.7812367120079722
+        },
+        "rms_sd_rel_err": {
+          "mean": 0.2527142488264167,
+          "sd": 0.09134399080979161
+        },
+        "swd": {
+          "mean": null,
+          "sd": null
+        },
+        "wall_time_sec": {
+          "mean": 3.6436626716749743,
+          "sd": 3.455674331588239
+        }
+      },
+      "blackjax_nuts": {
+        "divergences": {
+          "mean": 0.0,
+          "sd": 0.0
+        },
+        "ess": {
+          "mean": 204.6475917197442,
+          "sd": 33.93244036504809
+        },
+        "ess_ratio": {
+          "mean": 0.1705396597664535,
+          "sd": 0.028277033637540073
+        },
+        "log_z_abs_err": {
+          "mean": null,
+          "sd": null
+        },
+        "log_z_hat": {
+          "mean": null,
+          "sd": null
+        },
+        "max_mean_z": {
+          "mean": 0.06896924619413429,
+          "sd": 0.025451205149117816
+        },
+        "max_rhat": {
+          "mean": 1.011635170621381,
+          "sd": 0.009681886929944733
+        },
+        "max_sd_rel_err": {
+          "mean": 0.04742953550916329,
+          "sd": 0.0276127734890867
+        },
+        "mode_tvd": {
+          "mean": null,
+          "sd": null
+        },
+        "pareto_khat": {
+          "mean": null,
+          "sd": null
+        },
+        "rms_mean_z": {
+          "mean": 0.0430151887611806,
+          "sd": 0.019042514574103078
+        },
+        "rms_sd_rel_err": {
+          "mean": 0.025383159922207427,
+          "sd": 0.007433456935642625
+        },
+        "swd": {
+          "mean": null,
+          "sd": null
+        },
+        "wall_time_sec": {
+          "mean": 2.665564540346774,
+          "sd": 0.7887995547289977
+        }
+      },
+      "jet_sheaf_mis": {
+        "divergences": {
+          "mean": null,
+          "sd": null
+        },
+        "ess": {
+          "mean": 812.5883175326475,
+          "sd": 4.882353408449829
+        },
+        "ess_ratio": {
+          "mean": 0.793543278840476,
+          "sd": 0.004767923250439286
+        },
+        "log_z_abs_err": {
+          "mean": null,
+          "sd": null
+        },
+        "log_z_hat": {
+          "mean": -195.66015664215774,
+          "sd": 0.007762174070222548
+        },
+        "max_mean_z": {
+          "mean": 0.03112953727611985,
+          "sd": 0.005749888642740028
+        },
+        "max_rhat": {
+          "mean": null,
+          "sd": null
+        },
+        "max_sd_rel_err": {
+          "mean": 0.023747788132494563,
+          "sd": 0.0048554095306720555
+        },
+        "mode_tvd": {
+          "mean": null,
+          "sd": null
+        },
+        "pareto_khat": {
+          "mean": -0.8635281679250558,
+          "sd": 0.008084971798435092
+        },
+        "rms_mean_z": {
+          "mean": 0.01894552536138037,
+          "sd": 0.0020710921132527844
+        },
+        "rms_sd_rel_err": {
+          "mean": 0.013497342676419227,
+          "sd": 0.003164257347011677
+        },
+        "swd": {
+          "mean": null,
+          "sd": null
+        },
+        "wall_time_sec": {
+          "mean": 2.546849559992552,
+          "sd": 3.030035828987571
+        }
+      },
+      "jet_sheaf_pou": {
+        "divergences": {
+          "mean": null,
+          "sd": null
+        },
+        "ess": {
+          "mean": 812.5883175326475,
+          "sd": 4.882353408449829
+        },
+        "ess_ratio": {
+          "mean": 0.793543278840476,
+          "sd": 0.004767923250439286
+        },
+        "log_z_abs_err": {
+          "mean": null,
+          "sd": null
+        },
+        "log_z_hat": {
+          "mean": -195.66015664215774,
+          "sd": 0.007762174070222548
+        },
+        "max_mean_z": {
+          "mean": 0.03112953727611985,
+          "sd": 0.005749888642740028
+        },
+        "max_rhat": {
+          "mean": null,
+          "sd": null
+        },
+        "max_sd_rel_err": {
+          "mean": 0.023747788132494563,
+          "sd": 0.0048554095306720555
+        },
+        "mode_tvd": {
+          "mean": null,
+          "sd": null
+        },
+        "pareto_khat": {
+          "mean": -0.8635281679250558,
+          "sd": 0.008084971798435092
+        },
+        "rms_mean_z": {
+          "mean": 0.01894552536138037,
+          "sd": 0.0020710921132527844
+        },
+        "rms_sd_rel_err": {
+          "mean": 0.013497342676419227,
+          "sd": 0.003164257347011677
+        },
+        "swd": {
+          "mean": null,
+          "sd": null
+        },
+        "wall_time_sec": {
+          "mean": 2.546849559992552,
+          "sd": 3.030035828987571
+        }
+      },
+      "suite": "posteriordb"
+    },
+    "eight_schools_noncentered": {
+      "blackjax_multipathfinder": {
+        "divergences": {
+          "mean": null,
+          "sd": null
+        },
+        "ess": {
+          "mean": 40.8520451739004,
+          "sd": 58.06368204567924
+        },
+        "ess_ratio": {
+          "mean": 0.03989457536513711,
+          "sd": 0.056702814497733636
+        },
+        "log_z_abs_err": {
+          "mean": null,
+          "sd": null
+        },
+        "log_z_hat": {
+          "mean": -33.097324801728725,
+          "sd": 0.5037045453895362
+        },
+        "max_mean_z": {
+          "mean": 0.806542648178722,
+          "sd": 0.30689546030978226
+        },
+        "max_rhat": {
+          "mean": null,
+          "sd": null
+        },
+        "max_sd_rel_err": {
+          "mean": 0.5283796061767579,
+          "sd": 0.09836741954261993
+        },
+        "mode_tvd": {
+          "mean": null,
+          "sd": null
+        },
+        "pareto_khat": {
+          "mean": 0.9175998129421492,
+          "sd": 0.22996933628930194
+        },
+        "rms_mean_z": {
+          "mean": 0.5036589340339767,
+          "sd": 0.1585977903176573
+        },
+        "rms_sd_rel_err": {
+          "mean": 0.2703748476255721,
+          "sd": 0.07578327327468824
+        },
+        "swd": {
+          "mean": null,
+          "sd": null
+        },
+        "wall_time_sec": {
+          "mean": 3.4186094323328384,
+          "sd": 3.3302808889392224
+        }
+      },
+      "blackjax_nuts": {
+        "divergences": {
+          "mean": 0.0,
+          "sd": 0.0
+        },
+        "ess": {
+          "mean": 561.9619061124688,
+          "sd": 16.956372211980682
+        },
+        "ess_ratio": {
+          "mean": 0.4683015884270574,
+          "sd": 0.014130310176650555
+        },
+        "log_z_abs_err": {
+          "mean": null,
+          "sd": null
+        },
+        "log_z_hat": {
+          "mean": null,
+          "sd": null
+        },
+        "max_mean_z": {
+          "mean": 0.06428720088562846,
+          "sd": 0.011218682755672487
+        },
+        "max_rhat": {
+          "mean": 1.002285303130473,
+          "sd": 0.0016283276385773958
+        },
+        "max_sd_rel_err": {
+          "mean": 0.06499538592779015,
+          "sd": 0.01278331511498966
+        },
+        "mode_tvd": {
+          "mean": null,
+          "sd": null
+        },
+        "pareto_khat": {
+          "mean": null,
+          "sd": null
+        },
+        "rms_mean_z": {
+          "mean": 0.03470979969675795,
+          "sd": 0.008281744607785623
+        },
+        "rms_sd_rel_err": {
+          "mean": 0.03381148291266403,
+          "sd": 0.01289326662483199
+        },
+        "swd": {
+          "mean": null,
+          "sd": null
+        },
+        "wall_time_sec": {
+          "mean": 4.570827199340177,
+          "sd": 0.5844080071507314
+        }
+      },
+      "jet_sheaf_mis": {
+        "divergences": {
+          "mean": null,
+          "sd": null
+        },
+        "ess": {
+          "mean": 66.68259750853616,
+          "sd": 38.45853378388829
+        },
+        "ess_ratio": {
+          "mean": 0.06511972412942985,
+          "sd": 0.03755716189832841
+        },
+        "log_z_abs_err": {
+          "mean": null,
+          "sd": null
+        },
+        "log_z_hat": {
+          "mean": -32.164325924043595,
+          "sd": 0.43634815351582196
+        },
+        "max_mean_z": {
+          "mean": 0.25130864207990095,
+          "sd": 0.028500780866650643
+        },
+        "max_rhat": {
+          "mean": null,
+          "sd": null
+        },
+        "max_sd_rel_err": {
+          "mean": 0.2529022055461571,
+          "sd": 0.09581706493450096
+        },
+        "mode_tvd": {
+          "mean": null,
+          "sd": null
+        },
+        "pareto_khat": {
+          "mean": 0.3902056143151709,
+          "sd": 0.1355187627894973
+        },
+        "rms_mean_z": {
+          "mean": 0.16289290431701411,
+          "sd": 0.025535718542312253
+        },
+        "rms_sd_rel_err": {
+          "mean": 0.1465123809107403,
+          "sd": 0.04669407641566082
+        },
+        "swd": {
+          "mean": null,
+          "sd": null
+        },
+        "wall_time_sec": {
+          "mean": 2.500241242329745,
+          "sd": 2.3134514338767755
+        }
+      },
+      "jet_sheaf_pou": {
+        "divergences": {
+          "mean": null,
+          "sd": null
+        },
+        "ess": {
+          "mean": 41.22885094963668,
+          "sd": 12.26259691604942
+        },
+        "ess_ratio": {
+          "mean": 0.04026254975550457,
+          "sd": 0.011975192300829511
+        },
+        "log_z_abs_err": {
+          "mean": null,
+          "sd": null
+        },
+        "log_z_hat": {
+          "mean": -32.3373308124808,
+          "sd": 0.48777488405524927
+        },
+        "max_mean_z": {
+          "mean": 0.31639422602519557,
+          "sd": 0.07354231827697527
+        },
+        "max_rhat": {
+          "mean": null,
+          "sd": null
+        },
+        "max_sd_rel_err": {
+          "mean": 0.22914697664770164,
+          "sd": 0.02082743870299702
+        },
+        "mode_tvd": {
+          "mean": null,
+          "sd": null
+        },
+        "pareto_khat": {
+          "mean": 0.7149962759458677,
+          "sd": 0.1257987425046999
+        },
+        "rms_mean_z": {
+          "mean": 0.17780027969577586,
+          "sd": 0.03299620529409117
+        },
+        "rms_sd_rel_err": {
+          "mean": 0.14186298405989653,
+          "sd": 0.028839730991930226
+        },
+        "swd": {
+          "mean": null,
+          "sd": null
+        },
+        "wall_time_sec": {
+          "mean": 2.71660222664165,
+          "sd": 2.922851116476615
+        }
+      },
+      "suite": "posteriordb"
+    },
+    "gmm_4mode_10d": {
+      "blackjax_multipathfinder": {
+        "divergences": {
+          "mean": null,
+          "sd": null
+        },
+        "ess": {
+          "mean": 965.8799547566592,
+          "sd": 22.165952276134746
+        },
+        "ess_ratio": {
+          "mean": 0.94324214331705,
+          "sd": 0.021646437769662838
+        },
+        "log_z_abs_err": {
+          "mean": 1.405472946152002,
+          "sd": 0.07883320159746769
+        },
+        "log_z_hat": {
+          "mean": -1.405472946152002,
+          "sd": 0.07883320159746769
+        },
+        "max_mean_z": {
+          "mean": null,
+          "sd": null
+        },
+        "max_rhat": {
+          "mean": null,
+          "sd": null
+        },
+        "max_sd_rel_err": {
+          "mean": null,
+          "sd": null
+        },
+        "mode_tvd": {
+          "mean": 0.2911458333333333,
+          "sd": 0.1984625212346104
+        },
+        "pareto_khat": {
+          "mean": 0.3581256460759899,
+          "sd": 1.4070997769951514
+        },
+        "rms_mean_z": {
+          "mean": null,
+          "sd": null
+        },
+        "rms_sd_rel_err": {
+          "mean": null,
+          "sd": null
+        },
+        "swd": {
+          "mean": 0.8352397176518614,
+          "sd": 0.5788126617778331
+        },
+        "wall_time_sec": {
+          "mean": 4.218955025329099,
+          "sd": 4.871171891777246
+        }
+      },
+      "blackjax_nuts": {
+        "divergences": {
+          "mean": 0.0,
+          "sd": 0.0
+        },
+        "ess": {
+          "mean": 2.048634338329426,
+          "sd": 0.005089033741850158
+        },
+        "ess_ratio": {
+          "mean": 0.0017071952819411884,
+          "sd": 4.240861451541816e-06
+        },
+        "log_z_abs_err": {
+          "mean": null,
+          "sd": null
+        },
+        "log_z_hat": {
+          "mean": null,
+          "sd": null
+        },
+        "max_mean_z": {
+          "mean": null,
+          "sd": null
+        },
+        "max_rhat": {
+          "mean": 7.121272848696791,
+          "sd": 0.46015735230557314
+        },
+        "max_sd_rel_err": {
+          "mean": null,
+          "sd": null
+        },
+        "mode_tvd": {
+          "mean": 0.39999999999999997,
+          "sd": 0.18027756377319948
+        },
+        "pareto_khat": {
+          "mean": null,
+          "sd": null
+        },
+        "rms_mean_z": {
+          "mean": null,
+          "sd": null
+        },
+        "rms_sd_rel_err": {
+          "mean": null,
+          "sd": null
+        },
+        "swd": {
+          "mean": 1.3346741761096055,
+          "sd": 0.42746299278454386
+        },
+        "wall_time_sec": {
+          "mean": 5.0007098409890505,
+          "sd": 0.794248194533554
+        }
+      },
+      "jet_sheaf_mis": {
+        "divergences": {
+          "mean": null,
+          "sd": null
+        },
+        "ess": {
+          "mean": 923.482976074894,
+          "sd": 1.9006617311296712
+        },
+        "ess_ratio": {
+          "mean": 0.9018388438231387,
+          "sd": 0.0018561149718063195
+        },
+        "log_z_abs_err": {
+          "mean": 0.0059234040079374495,
+          "sd": 0.0005799677324326025
+        },
+        "log_z_hat": {
+          "mean": -0.0017495991718169772,
+          "sd": 0.00695519872034604
+        },
+        "max_mean_z": {
+          "mean": null,
+          "sd": null
+        },
+        "max_rhat": {
+          "mean": null,
+          "sd": null
+        },
+        "max_sd_rel_err": {
+          "mean": null,
+          "sd": null
+        },
+        "mode_tvd": {
+          "mean": 0.006445312499999999,
+          "sd": 0.0019822053838070763
+        },
+        "pareto_khat": {
+          "mean": -1.2536298097396739,
+          "sd": 0.18362277500682855
+        },
+        "rms_mean_z": {
+          "mean": null,
+          "sd": null
+        },
+        "rms_sd_rel_err": {
+          "mean": null,
+          "sd": null
+        },
+        "swd": {
+          "mean": 0.10233017584137183,
+          "sd": 0.011930888037584426
+        },
+        "wall_time_sec": {
+          "mean": 2.751345219653255,
+          "sd": 3.937699884968085
+        }
+      },
+      "jet_sheaf_pou": {
+        "divergences": {
+          "mean": null,
+          "sd": null
+        },
+        "ess": {
+          "mean": 923.483032974581,
+          "sd": 1.900663494650965
+        },
+        "ess_ratio": {
+          "mean": 0.9018388993892392,
+          "sd": 0.001856116693995083
+        },
+        "log_z_abs_err": {
+          "mean": 0.005923386668299872,
+          "sd": 0.0005800004291182001
+        },
+        "log_z_hat": {
+          "mean": -0.0017495505192413792,
+          "sd": 0.006955197653697529
+        },
+        "max_mean_z": {
+          "mean": null,
+          "sd": null
+        },
+        "max_rhat": {
+          "mean": null,
+          "sd": null
+        },
+        "max_sd_rel_err": {
+          "mean": null,
+          "sd": null
+        },
+        "mode_tvd": {
+          "mean": 0.007291666666666664,
+          "sd": 0.002931856835728569
+        },
+        "pareto_khat": {
+          "mean": -1.2536297201838817,
+          "sd": 0.18362264726228453
+        },
+        "rms_mean_z": {
+          "mean": null,
+          "sd": null
+        },
+        "rms_sd_rel_err": {
+          "mean": null,
+          "sd": null
+        },
+        "swd": {
+          "mean": 0.10293366940765132,
+          "sd": 0.012419102257343788
+        },
+        "wall_time_sec": {
+          "mean": 2.757539491984062,
+          "sd": 4.225582241038839
+        }
+      },
+      "suite": "analytical"
+    },
+    "low_dim_gauss_mix": {
+      "blackjax_multipathfinder": {
+        "divergences": {
+          "mean": null,
+          "sd": null
+        },
+        "ess": {
+          "mean": 183.30557926888665,
+          "sd": 129.60997285812292
+        },
+        "ess_ratio": {
+          "mean": 0.17900935475477212,
+          "sd": 0.12657223911926066
+        },
+        "log_z_abs_err": {
+          "mean": null,
+          "sd": null
+        },
+        "log_z_hat": {
+          "mean": -2124.772742885782,
+          "sd": 0.31346519379602533
+        },
+        "max_mean_z": {
+          "mean": 0.16892504787651733,
+          "sd": 0.05934071811791006
+        },
+        "max_rhat": {
+          "mean": null,
+          "sd": null
+        },
+        "max_sd_rel_err": {
+          "mean": 0.11502244527878425,
+          "sd": 0.09489308710003702
+        },
+        "mode_tvd": {
+          "mean": null,
+          "sd": null
+        },
+        "pareto_khat": {
+          "mean": 0.32254213232035617,
+          "sd": 0.09251936080611808
+        },
+        "rms_mean_z": {
+          "mean": 0.10020186262854729,
+          "sd": 0.04106145055777727
+        },
+        "rms_sd_rel_err": {
+          "mean": 0.061048848413307405,
+          "sd": 0.045011494378969556
+        },
+        "swd": {
+          "mean": null,
+          "sd": null
+        },
+        "wall_time_sec": {
+          "mean": 5.46329109199966,
+          "sd": 4.794473976228006
+        }
+      },
+      "blackjax_nuts": {
+        "divergences": {
+          "mean": 0.0,
+          "sd": 0.0
+        },
+        "ess": {
+          "mean": 1078.4489649819745,
+          "sd": 48.056167683023766
+        },
+        "ess_ratio": {
+          "mean": 0.8987074708183121,
+          "sd": 0.040046806402519806
+        },
+        "log_z_abs_err": {
+          "mean": null,
+          "sd": null
+        },
+        "log_z_hat": {
+          "mean": null,
+          "sd": null
+        },
+        "max_mean_z": {
+          "mean": 0.04404292716255265,
+          "sd": 0.022681091548404825
+        },
+        "max_rhat": {
+          "mean": 1.0018284047801547,
+          "sd": 0.0012827736031142828
+        },
+        "max_sd_rel_err": {
+          "mean": 0.039713410321622754,
+          "sd": 0.01600748238673168
+        },
+        "mode_tvd": {
+          "mean": null,
+          "sd": null
+        },
+        "pareto_khat": {
+          "mean": null,
+          "sd": null
+        },
+        "rms_mean_z": {
+          "mean": 0.029361574695608034,
+          "sd": 0.01254047654897227
+        },
+        "rms_sd_rel_err": {
+          "mean": 0.025806576632919177,
+          "sd": 0.010373172129295198
+        },
+        "swd": {
+          "mean": null,
+          "sd": null
+        },
+        "wall_time_sec": {
+          "mean": 6.295262539992109,
+          "sd": 0.913289488860817
+        }
+      },
+      "jet_sheaf_mis": {
+        "divergences": {
+          "mean": null,
+          "sd": null
+        },
+        "ess": {
+          "mean": 920.5777092763947,
+          "sd": 2.897314504614069
+        },
+        "ess_ratio": {
+          "mean": 0.8990016692152292,
+          "sd": 0.0028294086959121767
+        },
+        "log_z_abs_err": {
+          "mean": null,
+          "sd": null
+        },
+        "log_z_hat": {
+          "mean": -2123.5162488826627,
+          "sd": 0.006067922769862361
+        },
+        "max_mean_z": {
+          "mean": 0.03620542076913677,
+          "sd": 0.015518504494307844
+        },
+        "max_rhat": {
+          "mean": null,
+          "sd": null
+        },
+        "max_sd_rel_err": {
+          "mean": 0.02404971883464117,
+          "sd": 0.005091909036030868
+        },
+        "mode_tvd": {
+          "mean": null,
+          "sd": null
+        },
+        "pareto_khat": {
+          "mean": -0.12047641995643632,
+          "sd": 0.05109762972099587
+        },
+        "rms_mean_z": {
+          "mean": 0.021082838866288034,
+          "sd": 0.004978998754952272
+        },
+        "rms_sd_rel_err": {
+          "mean": 0.013827819504840822,
+          "sd": 0.002949552021591008
+        },
+        "swd": {
+          "mean": null,
+          "sd": null
+        },
+        "wall_time_sec": {
+          "mean": 5.184815334330779,
+          "sd": 7.1624283035265925
+        }
+      },
+      "jet_sheaf_pou": {
+        "divergences": {
+          "mean": null,
+          "sd": null
+        },
+        "ess": {
+          "mean": 920.5777092763947,
+          "sd": 2.897314504614069
+        },
+        "ess_ratio": {
+          "mean": 0.8990016692152292,
+          "sd": 0.0028294086959121767
+        },
+        "log_z_abs_err": {
+          "mean": null,
+          "sd": null
+        },
+        "log_z_hat": {
+          "mean": -2123.5162488826627,
+          "sd": 0.006067922769862361
+        },
+        "max_mean_z": {
+          "mean": 0.03620542076913677,
+          "sd": 0.015518504494307844
+        },
+        "max_rhat": {
+          "mean": null,
+          "sd": null
+        },
+        "max_sd_rel_err": {
+          "mean": 0.02404971883464117,
+          "sd": 0.005091909036030868
+        },
+        "mode_tvd": {
+          "mean": null,
+          "sd": null
+        },
+        "pareto_khat": {
+          "mean": -0.12047641995643632,
+          "sd": 0.05109762972099587
+        },
+        "rms_mean_z": {
+          "mean": 0.021082838866288034,
+          "sd": 0.004978998754952272
+        },
+        "rms_sd_rel_err": {
+          "mean": 0.013827819504840822,
+          "sd": 0.002949552021591008
+        },
+        "swd": {
+          "mean": null,
+          "sd": null
+        },
+        "wall_time_sec": {
+          "mean": 5.184815334330779,
+          "sd": 7.1624283035265925
+        }
+      },
+      "suite": "posteriordb"
+    },
+    "neals_funnel_10d": {
+      "blackjax_multipathfinder": {
+        "divergences": {
+          "mean": null,
+          "sd": null
+        },
+        "ess": {
+          "mean": 25.747551255097974,
+          "sd": 20.496449605054437
+        },
+        "ess_ratio": {
+          "mean": 0.025144093022556616,
+          "sd": 0.020016064067435974
+        },
+        "log_z_abs_err": {
+          "mean": 2.076752699422942,
+          "sd": 0.7467043608606685
+        },
+        "log_z_hat": {
+          "mean": -2.076752699422942,
+          "sd": 0.7467043608606685
+        },
+        "max_mean_z": {
+          "mean": null,
+          "sd": null
+        },
+        "max_rhat": {
+          "mean": null,
+          "sd": null
+        },
+        "max_sd_rel_err": {
+          "mean": null,
+          "sd": null
+        },
+        "mode_tvd": {
+          "mean": null,
+          "sd": null
+        },
+        "pareto_khat": {
+          "mean": 0.9622042835016931,
+          "sd": 0.11963927304877013
+        },
+        "rms_mean_z": {
+          "mean": null,
+          "sd": null
+        },
+        "rms_sd_rel_err": {
+          "mean": null,
+          "sd": null
+        },
+        "swd": {
+          "mean": 11.675362557719312,
+          "sd": 0.29608779115613143
+        },
+        "wall_time_sec": {
+          "mean": 1.8774118559861865,
+          "sd": 0.5483479425712021
+        }
+      },
+      "blackjax_nuts": {
+        "divergences": {
+          "mean": 3.3333333333333335,
+          "sd": 2.3094010767585034
+        },
+        "ess": {
+          "mean": 23.216497569338653,
+          "sd": 3.930201258520565
+        },
+        "ess_ratio": {
+          "mean": 0.019347081307782215,
+          "sd": 0.0032751677154338027
+        },
+        "log_z_abs_err": {
+          "mean": null,
+          "sd": null
+        },
+        "log_z_hat": {
+          "mean": null,
+          "sd": null
+        },
+        "max_mean_z": {
+          "mean": null,
+          "sd": null
+        },
+        "max_rhat": {
+          "mean": 1.0895845684766619,
+          "sd": 0.02529047563503582
+        },
+        "max_sd_rel_err": {
+          "mean": null,
+          "sd": null
+        },
+        "mode_tvd": {
+          "mean": null,
+          "sd": null
+        },
+        "pareto_khat": {
+          "mean": null,
+          "sd": null
+        },
+        "rms_mean_z": {
+          "mean": null,
+          "sd": null
+        },
+        "rms_sd_rel_err": {
+          "mean": null,
+          "sd": null
+        },
+        "swd": {
+          "mean": 9.202643441207433,
+          "sd": 0.827720784180992
+        },
+        "wall_time_sec": {
+          "mean": 4.418293278334507,
+          "sd": 0.22604369653358478
+        }
+      },
+      "jet_sheaf_mis": {
+        "divergences": {
+          "mean": null,
+          "sd": null
+        },
+        "ess": {
+          "mean": 96.3673027964689,
+          "sd": 61.04474543332347
+        },
+        "ess_ratio": {
+          "mean": 0.09410869413717667,
+          "sd": 0.05961400921222995
+        },
+        "log_z_abs_err": {
+          "mean": 0.7738934198803872,
+          "sd": 0.27800385429495816
+        },
+        "log_z_hat": {
+          "mean": -0.7738934198803872,
+          "sd": 0.27800385429495816
+        },
+        "max_mean_z": {
+          "mean": null,
+          "sd": null
+        },
+        "max_rhat": {
+          "mean": null,
+          "sd": null
+        },
+        "max_sd_rel_err": {
+          "mean": null,
+          "sd": null
+        },
+        "mode_tvd": {
+          "mean": null,
+          "sd": null
+        },
+        "pareto_khat": {
+          "mean": 0.6410539594384689,
+          "sd": 0.25100666311559844
+        },
+        "rms_mean_z": {
+          "mean": null,
+          "sd": null
+        },
+        "rms_sd_rel_err": {
+          "mean": null,
+          "sd": null
+        },
+        "swd": {
+          "mean": 10.191955786001394,
+          "sd": 0.5471246015277041
+        },
+        "wall_time_sec": {
+          "mean": 4.154579180991277,
+          "sd": 4.459212845743149
+        }
+      },
+      "jet_sheaf_pou": {
+        "divergences": {
+          "mean": null,
+          "sd": null
+        },
+        "ess": {
+          "mean": 57.01751609526,
+          "sd": 43.14192939367916
+        },
+        "ess_ratio": {
+          "mean": 0.05568116806177734,
+          "sd": 0.04213079042351481
+        },
+        "log_z_abs_err": {
+          "mean": 0.8529064518239308,
+          "sd": 0.31189397255084383
+        },
+        "log_z_hat": {
+          "mean": -0.8529064518239308,
+          "sd": 0.31189397255084383
+        },
+        "max_mean_z": {
+          "mean": null,
+          "sd": null
+        },
+        "max_rhat": {
+          "mean": null,
+          "sd": null
+        },
+        "max_sd_rel_err": {
+          "mean": null,
+          "sd": null
+        },
+        "mode_tvd": {
+          "mean": null,
+          "sd": null
+        },
+        "pareto_khat": {
+          "mean": 0.6665174116035371,
+          "sd": 0.2513224638121494
+        },
+        "rms_mean_z": {
+          "mean": null,
+          "sd": null
+        },
+        "rms_sd_rel_err": {
+          "mean": null,
+          "sd": null
+        },
+        "swd": {
+          "mean": 10.469895789321173,
+          "sd": 0.5540624487666304
+        },
+        "wall_time_sec": {
+          "mean": 4.430715027323458,
+          "sd": 5.197942124557324
+        }
+      },
+      "suite": "analytical"
+    },
+    "student_t_10d": {
+      "blackjax_multipathfinder": {
+        "divergences": {
+          "mean": null,
+          "sd": null
+        },
+        "ess": {
+          "mean": 104.70526842362368,
+          "sd": 45.41432890293119
+        },
+        "ess_ratio": {
+          "mean": 0.102251238694945,
+          "sd": 0.04434993056926874
+        },
+        "log_z_abs_err": {
+          "mean": 1.2113277418776331,
+          "sd": 0.2464690497724183
+        },
+        "log_z_hat": {
+          "mean": -1.2113277418776331,
+          "sd": 0.2464690497724183
+        },
+        "max_mean_z": {
+          "mean": null,
+          "sd": null
+        },
+        "max_rhat": {
+          "mean": null,
+          "sd": null
+        },
+        "max_sd_rel_err": {
+          "mean": null,
+          "sd": null
+        },
+        "mode_tvd": {
+          "mean": null,
+          "sd": null
+        },
+        "pareto_khat": {
+          "mean": 0.6748689062769091,
+          "sd": 0.10735928647990196
+        },
+        "rms_mean_z": {
+          "mean": null,
+          "sd": null
+        },
+        "rms_sd_rel_err": {
+          "mean": null,
+          "sd": null
+        },
+        "swd": {
+          "mean": 1.7245126972569835,
+          "sd": 0.031869577473271724
+        },
+        "wall_time_sec": {
+          "mean": 4.438005761689662,
+          "sd": 5.380009402542735
+        }
+      },
+      "blackjax_nuts": {
+        "divergences": {
+          "mean": 0.0,
+          "sd": 0.0
+        },
+        "ess": {
+          "mean": 689.6780617995702,
+          "sd": 75.426605015605
+        },
+        "ess_ratio": {
+          "mean": 0.5747317181663085,
+          "sd": 0.06285550417967084
+        },
+        "log_z_abs_err": {
+          "mean": null,
+          "sd": null
+        },
+        "log_z_hat": {
+          "mean": null,
+          "sd": null
+        },
+        "max_mean_z": {
+          "mean": null,
+          "sd": null
+        },
+        "max_rhat": {
+          "mean": 1.0039253408435167,
+          "sd": 0.002319753032612803
+        },
+        "max_sd_rel_err": {
+          "mean": null,
+          "sd": null
+        },
+        "mode_tvd": {
+          "mean": null,
+          "sd": null
+        },
+        "pareto_khat": {
+          "mean": null,
+          "sd": null
+        },
+        "rms_mean_z": {
+          "mean": null,
+          "sd": null
+        },
+        "rms_sd_rel_err": {
+          "mean": null,
+          "sd": null
+        },
+        "swd": {
+          "mean": 1.0221967596630501,
+          "sd": 0.11903524996464705
+        },
+        "wall_time_sec": {
+          "mean": 2.762443607323803,
+          "sd": 0.9610447087548275
+        }
+      },
+      "jet_sheaf_mis": {
+        "divergences": {
+          "mean": null,
+          "sd": null
+        },
+        "ess": {
+          "mean": 952.3451784550977,
+          "sd": 2.2362121967014446
+        },
+        "ess_ratio": {
+          "mean": 0.9300245883350563,
+          "sd": 0.0021838009733412544
+        },
+        "log_z_abs_err": {
+          "mean": 0.0028926243797252247,
+          "sd": 0.001088198654380018
+        },
+        "log_z_hat": {
+          "mean": -0.0014209350972305874,
+          "sd": 0.0032720796428041057
+        },
+        "max_mean_z": {
+          "mean": null,
+          "sd": null
+        },
+        "max_rhat": {
+          "mean": null,
+          "sd": null
+        },
+        "max_sd_rel_err": {
+          "mean": null,
+          "sd": null
+        },
+        "mode_tvd": {
+          "mean": null,
+          "sd": null
+        },
+        "pareto_khat": {
+          "mean": -1.830169466798315,
+          "sd": 0.0907370320433576
+        },
+        "rms_mean_z": {
+          "mean": null,
+          "sd": null
+        },
+        "rms_sd_rel_err": {
+          "mean": null,
+          "sd": null
+        },
+        "swd": {
+          "mean": 0.8665332982190389,
+          "sd": 0.08949032004113693
+        },
+        "wall_time_sec": {
+          "mean": 2.200406178327588,
+          "sd": 3.4230585973353267
+        }
+      },
+      "jet_sheaf_pou": {
+        "divergences": {
+          "mean": null,
+          "sd": null
+        },
+        "ess": {
+          "mean": 952.3451784550977,
+          "sd": 2.2362121967014446
+        },
+        "ess_ratio": {
+          "mean": 0.9300245883350563,
+          "sd": 0.0021838009733412544
+        },
+        "log_z_abs_err": {
+          "mean": 0.0028926243797252247,
+          "sd": 0.001088198654380018
+        },
+        "log_z_hat": {
+          "mean": -0.0014209350972305874,
+          "sd": 0.0032720796428041057
+        },
+        "max_mean_z": {
+          "mean": null,
+          "sd": null
+        },
+        "max_rhat": {
+          "mean": null,
+          "sd": null
+        },
+        "max_sd_rel_err": {
+          "mean": null,
+          "sd": null
+        },
+        "mode_tvd": {
+          "mean": null,
+          "sd": null
+        },
+        "pareto_khat": {
+          "mean": -1.830169466798315,
+          "sd": 0.0907370320433576
+        },
+        "rms_mean_z": {
+          "mean": null,
+          "sd": null
+        },
+        "rms_sd_rel_err": {
+          "mean": null,
+          "sd": null
+        },
+        "swd": {
+          "mean": 0.8509571355961633,
+          "sd": 0.0585794399701905
+        },
+        "wall_time_sec": {
+          "mean": 2.200406178327588,
+          "sd": 3.4230585973353267
+        }
+      },
+      "suite": "analytical"
+    }
+  },
+  "config": {
+    "analytical_targets": [
+      "student_t_10d",
+      "gmm_4mode_10d",
+      "neals_funnel_10d"
+    ],
+    "n_pilot_rays": 32,
+    "n_radial_pairs": 2,
+    "nuts_chains": 4,
+    "nuts_samples": 300,
+    "nuts_warmup": 250,
+    "pf_num_paths": 8,
+    "pf_num_samples": 1024,
+    "posteriordb_models": [
+      "blr",
+      "low_dim_gauss_mix",
+      "eight_schools_noncentered"
+    ],
+    "seeds": [
+      0,
+      1,
+      2
+    ],
+    "total_rays": 256,
+    "total_wall_time_sec": 256.28
+  }
+}

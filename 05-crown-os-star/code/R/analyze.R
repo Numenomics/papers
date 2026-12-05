@@ -296,4 +296,61 @@ write_typst_table_safe(
   align = c("left", "left", "right", "right", "right", "right", "right")
 )
 
-cat("R analysis complete: generated 3 figures (.svg/.pdf) and 3 Typst tables.\n")
+# Table 4: SOTA reference points (BlackJAX NUTS / SMC) & posteriordb validation
+if (file.exists("results/sota_posteriordb.csv")) {
+  sota_df <- read_csv("results/sota_posteriordb.csv", show_col_types = FALSE)
+
+  target_order <- c(
+    "logreg_4d", "logreg_12d", "gmm_4d_2mode",
+    "student_t_4d", "bnn_7d_tanh", "posteriordb_blr"
+  )
+  method_order <- c("alpha-CROWN-OS*", "BlackJAX NUTS", "BlackJAX SMC")
+
+  t4 <- sota_df |>
+    mutate(
+      t_ord = match(target, target_order),
+      m_ord = match(method, method_order),
+      guarantee = case_when(
+        method == "alpha-CROWN-OS*" ~ "Exact i.i.d.",
+        method == "BlackJAX NUTS"   ~ "Asymp. MCMC",
+        TRUE                        ~ "Asymp. SMC"
+      ),
+      ess_str = sprintf("%.0f", n_draws_or_ess),
+      log_u_clean = ifelse(!is.na(log_z_upper) & abs(log_z_upper) < 0.005, 0, log_z_upper),
+      ev_str = case_when(
+        method == "alpha-CROWN-OS*" ~ sprintf("[%.2f, %.2f]", log_z_lower, log_u_clean),
+        method == "BlackJAX NUTS"   ~ "--",
+        TRUE                        ~ sprintf("%.2f (est.)", log_z_hat)
+      ),
+      diag_str = case_when(
+        target == "posteriordb_blr" & method == "alpha-CROWN-OS*" ~ sprintf("z=%.2f, 0 viol.", max_mean_z),
+        target == "posteriordb_blr" & method == "BlackJAX NUTS"   ~ sprintf("z=%.2f, Rhat=%.2f", max_mean_z, max_rhat),
+        target == "posteriordb_blr" & method == "BlackJAX SMC"    ~ sprintf("z=%.1f", max_mean_z),
+        target == "gmm_4d_2mode" & method == "alpha-CROWN-OS*"    ~ sprintf("m1=%.2f, 0 viol.", mode1_frac),
+        target == "gmm_4d_2mode" & method == "BlackJAX NUTS"      ~ sprintf("m1=%.2f, Rhat=%.2f", mode1_frac, max_rhat),
+        target == "gmm_4d_2mode" & method == "BlackJAX SMC"       ~ sprintf("m1=%.2f", mode1_frac),
+        method == "alpha-CROWN-OS*"                               ~ sprintf("%.1f%%, 0 viol.", 100 * accept_rate),
+        method == "BlackJAX NUTS"                                 ~ sprintf("Rhat=%.2f", max_rhat),
+        TRUE                                                      ~ "stoch. only"
+      ),
+      time_str = sprintf("%.1f", wall_s)
+    ) |>
+    arrange(t_ord, m_ord) |>
+    transmute(
+      Target = target_label,
+      Method = method,
+      Guarantee = guarantee,
+      `ESS / n` = ess_str,
+      `log Z / [log L, log U]` = ev_str,
+      `Diag. / Err.` = diag_str,
+      `Time (s)` = time_str
+    )
+
+  write_typst_table_safe(
+    t4,
+    "results/tables/table_sota_posteriordb.typ",
+    align = c("left", "left", "left", "right", "right", "right", "right")
+  )
+}
+
+cat("R analysis complete: generated 3 figures (.svg/.pdf) and 4 Typst tables.\n")
