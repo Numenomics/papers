@@ -1,0 +1,14 @@
+# Build artifacts (keep final PDFs optional or tracked per paper; ignore intermediates)
+*.aux
+*.log
+*.out
+*.toc
+.Rhistory
+.RData
+.Rproj.user
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+.DS_Store
+*.tmp

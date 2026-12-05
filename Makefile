@@ -1,0 +1,28 @@
+PAPERS := 01-jet-sheaf-atlas 02-spatial-jit-km 03-bayes-afl 04-levy-curl-transport
+
+.PHONY: all pdf analyze bench clean $(PAPERS)
+
+all: analyze pdf
+
+pdf:
+	@for p in $(PAPERS); do \
+		echo "=== Compiling $$p ==="; \
+		$(MAKE) -C $$p pdf || exit 1; \
+	done
+
+analyze:
+	@for p in $(PAPERS); do \
+		echo "=== Running R analysis for $$p ==="; \
+		$(MAKE) -C $$p analyze || exit 1; \
+	done
+
+bench:
+	@for p in $(PAPERS); do \
+		echo "=== Running local benchmark for $$p ==="; \
+		$(MAKE) -C $$p bench || exit 1; \
+	done
+
+clean:
+	@for p in $(PAPERS); do \
+		$(MAKE) -C $$p clean; \
+	done
