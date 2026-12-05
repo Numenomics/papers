@@ -93,8 +93,7 @@ nav = f"""<nav class="num-nav">
   <a href="../">&larr; All Papers</a>
   <span class="nav-title">{title}</span>
   <span class="nav-actions">
-    <a href="../pdfs/{slug}.pdf">View PDF</a>
-    <a href="../pdfs/{slug}.pdf" download="{slug}.pdf">Download</a>
+    <a href="../pdfs/{slug}.pdf">PDF</a>
   </span>
 </nav>"""
 
@@ -111,8 +110,7 @@ PY
                 <h2>${title}</h2>
                 <div class=\"actions\">
                   <a class=\"btn primary\" href=\"html/${slug}.html\">Read HTML</a>
-                  <a class=\"btn\" href=\"pdfs/${slug}.pdf\">View PDF (${size})</a>
-                  <a class=\"btn\" href=\"pdfs/${slug}.pdf\" download=\"${slug}.pdf\">Download</a>
+                  <a class=\"btn\" href=\"pdfs/${slug}.pdf\">PDF (${size})</a>
                 </div>
               </article>"
             fi
