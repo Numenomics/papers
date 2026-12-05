@@ -416,7 +416,7 @@ def build_lanczos_positive_operator(
         w = jnp.where(active, whitened_hvp(v_safe), 0.0)
         alpha_j = jnp.where(active, jnp.dot(v_safe, w), 0.0)
         w = w - alpha_j * v_safe - beta_prev * v_prev
-        # Full Modified Gram-Schmidt reorthogonalization against all prior basis vectors
+        # Full Classical Gram-Schmidt (CGS) reorthogonalization against all prior basis vectors
         proj = Q_c @ w  # (m,)
         w = w - proj @ Q_c  # (d,)
         beta_j = jnp.where(active, jnp.linalg.norm(w), 0.0)
@@ -479,8 +479,8 @@ def krylov_magnus_integrate(
     qt = (q - anchor) / s
     pt = s * p
 
-    w2 = omegas**2
     pos = omegas > 1e-3
+    w2 = jnp.where(pos, omegas**2, 0.0)
     safe_w = jnp.where(pos, omegas, 1.0)
     shifts = jnp.where(pos, g_hat / (safe_w**2), 0.0)  # d_j = g_hat_j / w_j^2
     cos_wh = jnp.where(pos, jnp.cos(safe_w * h_stiff), 1.0)

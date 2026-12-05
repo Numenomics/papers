@@ -5,7 +5,7 @@
   stroke: none,
   inset: (x: 4.5pt, y: 3.2pt),
   table.hline(stroke: 1.0pt),
-  table.header([*Bias (nats)*], [*Med. Max h\_C*], [*2-Conn. Alarm*], [*Tree Alarm*], [*Diag. Top-1*], [*Gen. GLS Top-1*], [*Gen.+Bi Top-1*], [*Gen.+Bi Top-2*]),
+  table.header([*Bias (nats)*], [*Med. Max Hol.*], [*2-Conn. Alarm*], [*Tree Alarm*], [*Diag. Top-1*], [*Gen. GLS Top-1*], [*Gen.+Bi Top-1*], [*Gen.+Bi Top-2*]),
   table.hline(stroke: 0.6pt),
   [0.0], [2.31], [0.0%], [0.0%], [--], [--], [--], [--],
   [0.5], [10.60], [100.0%], [0.0%], [75.0%], [75.0%], [91.7%], [91.7%],

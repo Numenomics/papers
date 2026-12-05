@@ -209,9 +209,9 @@ p3 <- ggplot(loc_df, aes(x = mag_label, y = top1_pct, fill = localizer)) +
     name = NULL
   ) +
   labs(
-    title = "Top-1 Silent Mode-Drop Fault Localization on 29-Edge Graph",
-    subtitle = "100% holonomy recall (0% FPR); Gen. GLS + z_bi lifts >=1 nat Top-1 from 72.2% to 100%",
-    x = "Injected Silent Mode-Drop Bias Magnitude",
+    title = "Top-1 Injected-Bias Fault Localization on 29-Edge Graph",
+    subtitle = "Controlled single-edge bias injection: 100% recall (0% FPR); Gen.+Bi reaches 100% (>=1 nat)",
+    x = "Injected Single-Edge Bias Magnitude",
     y = "Top-1 Exact Edge Localization Accuracy"
   ) +
   theme_numenomics(base_size = 9.5) +
@@ -319,7 +319,7 @@ tab2_df <- fault_df %>%
 write_typst_table_compact(
   tab2_df,
   out_path = file.path(paper_root, "results/tables/tab2_fault_localization.typ"),
-  col_names = c("Bias (nats)", "Med. Max h_C", "2-Conn. Alarm", "Tree Alarm", "Diag. Top-1", "Gen. GLS Top-1", "Gen.+Bi Top-1", "Gen.+Bi Top-2"),
+  col_names = c("Bias (nats)", "Med. Max Hol.", "2-Conn. Alarm", "Tree Alarm", "Diag. Top-1", "Gen. GLS Top-1", "Gen.+Bi Top-1", "Gen.+Bi Top-2"),
   align = c("right", "right", "right", "right", "right", "right", "right", "right")
 )
 
@@ -339,7 +339,7 @@ tab3_df <- tierc_df %>%
   ) %>%
   transmute(
     Regime    = recode(regime, hard_shifted = "Hard Prior Shift", clean_overlap = "Clean Overlap (Null)"),
-    Edge      = edge,
+    Edge      = gsub("->", "\u2192", edge, fixed = TRUE),
     Evals     = comma(evals),
     UniRMSE   = sprintf("%.4f", uni_rmse),
     BiRMSE    = sprintf("%.4f", bi_rmse),
@@ -350,7 +350,7 @@ tab3_df <- tierc_df %>%
 write_typst_table_compact(
   tab3_df,
   out_path = file.path(paper_root, "results/tables/tab3_tier_c_bidirectional.typ"),
-  col_names = c("Regime", "Edge", "Matched Evals", "Uni. SMC RMSE", "Bi. SMC RMSE", "Med. z_bi", "Alarm (z_bi>3)"),
+  col_names = c("Regime", "Edge", "Matched Evals", "Uni. SMC RMSE", "Bi. SMC RMSE", "Med. Bi-z", "Alarm (>3)"),
   align = c("left", "left", "right", "right", "right", "right", "right")
 )
 
@@ -485,7 +485,7 @@ p6 <- ggplot(inc_plot_df, aes(x = m_models, y = value, color = method, shape = m
   scale_shape_manual(values = c(16, 17, 15), name = NULL) +
   labs(
     title = "Incremental Online Model Attachment (M = 12 -> 16 Hot-Reload, N = 512)",
-    subtitle = "Attaching k = 3 neighbors cuts cumulative evals 8.9x vs. full rebuild while matching/beating RMSE",
+    subtitle = "Attaching k = 3 neighbors cuts cumulative evals 8.9x vs. full rebuild (31 vs. 25 final edges)",
     x = "Total Models in Graph (M)",
     y = NULL
   ) +
@@ -540,7 +540,7 @@ if (file.exists(sota_json_path)) {
   write_typst_table_compact(
     tab6_df,
     out_path = file.path(paper_root, "results/tables/tab6_sota_posteriordb.typ"),
-    col_names = c("Method", "Total Evals", "Rep. SD (nats)", "vs. SMC (nats)", "\u03c7\u00b2/df", "Max h_C", "Time (s)"),
+    col_names = c("Method", "Total Evals", "Rep. SD (nats)", "vs. SMC (nats)", "\u03c7\u00b2/df", "Max Hol.", "Time (s)"),
     align = c("left", "right", "right", "right", "right", "right", "right")
   )
   cat("Generated 6 figures (PDF+SVG) and 6 Typst tables cleanly.\n")

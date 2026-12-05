@@ -304,33 +304,47 @@ if (file.exists("results/sota_posteriordb.csv")) {
     "logreg_4d", "logreg_12d", "gmm_4d_2mode",
     "student_t_4d", "bnn_7d_tanh", "posteriordb_blr"
   )
-  method_order <- c("alpha-CROWN-OS*", "BlackJAX NUTS", "BlackJAX SMC")
+  method_order <- c(
+    "alpha-CROWN-OS*",
+    "BlackJAX NUTS",
+    "BlackJAX NUTS (QR)",
+    "BlackJAX SMC",
+    "BlackJAX SMC (QR)"
+  )
 
   t4 <- sota_df |>
     mutate(
       t_ord = match(target, target_order),
       m_ord = match(method, method_order),
+      is_nuts = grepl("^BlackJAX NUTS", method),
+      is_smc  = grepl("^BlackJAX SMC", method),
       guarantee = case_when(
         method == "alpha-CROWN-OS*" ~ "Exact i.i.d.",
-        method == "BlackJAX NUTS"   ~ "Asymp. MCMC",
+        is_nuts                     ~ "Asymp. MCMC",
         TRUE                        ~ "Asymp. SMC"
       ),
-      ess_str = sprintf("%.0f", n_draws_or_ess),
-      log_u_clean = ifelse(!is.na(log_z_upper) & abs(log_z_upper) < 0.005, 0, log_z_upper),
+      ess_str = case_when(
+        is_smc ~ sprintf("%.0f (P)", n_draws_or_ess),
+        TRUE   ~ sprintf("%.0f", n_draws_or_ess)
+      ),
+      # Outward rounding for displayed certified intervals: floor lower, ceiling upper
+      log_l_out = ifelse(!is.na(log_z_lower), floor(log_z_lower * 100) / 100, NA_real_),
+      log_u_out = ifelse(!is.na(log_z_upper), ceiling(log_z_upper * 100) / 100, NA_real_),
+      log_u_clean = ifelse(!is.na(log_u_out) & abs(log_u_out) < 0.005, 0, log_u_out),
       ev_str = case_when(
-        method == "alpha-CROWN-OS*" ~ sprintf("[%.2f, %.2f]", log_z_lower, log_u_clean),
-        method == "BlackJAX NUTS"   ~ "--",
+        method == "alpha-CROWN-OS*" ~ sprintf("[%.2f, %.2f]", log_l_out, log_u_clean),
+        is_nuts                     ~ "--",
         TRUE                        ~ sprintf("%.2f (est.)", log_z_hat)
       ),
       diag_str = case_when(
         target == "posteriordb_blr" & method == "alpha-CROWN-OS*" ~ sprintf("z=%.2f, 0 viol.", max_mean_z),
-        target == "posteriordb_blr" & method == "BlackJAX NUTS"   ~ sprintf("z=%.2f, Rhat=%.2f", max_mean_z, max_rhat),
-        target == "posteriordb_blr" & method == "BlackJAX SMC"    ~ sprintf("z=%.1f", max_mean_z),
+        target == "posteriordb_blr" & is_nuts                     ~ sprintf("z=%.2f, Rhat=%.2f", max_mean_z, max_rhat),
+        target == "posteriordb_blr" & is_smc                      ~ sprintf("z=%.2f", max_mean_z),
         target == "gmm_4d_2mode" & method == "alpha-CROWN-OS*"    ~ sprintf("m1=%.2f, 0 viol.", mode1_frac),
-        target == "gmm_4d_2mode" & method == "BlackJAX NUTS"      ~ sprintf("m1=%.2f, Rhat=%.2f", mode1_frac, max_rhat),
-        target == "gmm_4d_2mode" & method == "BlackJAX SMC"       ~ sprintf("m1=%.2f", mode1_frac),
+        target == "gmm_4d_2mode" & is_nuts                        ~ sprintf("m1=%.2f, Rhat=%.2f", mode1_frac, max_rhat),
+        target == "gmm_4d_2mode" & is_smc                         ~ sprintf("m1=%.2f", mode1_frac),
         method == "alpha-CROWN-OS*"                               ~ sprintf("%.1f%%, 0 viol.", 100 * accept_rate),
-        method == "BlackJAX NUTS"                                 ~ sprintf("Rhat=%.2f", max_rhat),
+        is_nuts                                                   ~ sprintf("Rhat=%.2f", max_rhat),
         TRUE                                                      ~ "stoch. only"
       ),
       time_str = sprintf("%.1f", wall_s)

@@ -229,7 +229,7 @@ fig3_khat <- ggplot(
   ) +
   labs(
     title = "PSIS Pareto k-hat Diagnostic Across All Seeds (Capped at 2.5)",
-    subtitle = "Values \u2264 0.5 indicate finite IS variance; > 0.7 flags unreliable curved-ridge proposals",
+    subtitle = "Diagnostic guide: <= 0.5 good; > 0.7 flags unreliable curved-ridge proposals",
     x = NULL,
     y = "Pareto k-hat"
   ) +
@@ -290,15 +290,16 @@ tab1 <- agg %>%
     `|log Z err|` = fmt_pm_u(logz_mean, logz_sd, 3),
     SWD = fmt_pm_u(swd_mean, swd_sd, 2),
     `Pareto k` = fmt_pm_u(khat_mean, khat_sd, 2),
-    `Exec (s)` = fmt_pm_u(exec_mean, exec_sd, 2)
+    `Exec (s)` = fmt_pm_u(exec_mean, exec_sd, 2),
+    `Wall (s)` = fmt_pm_u(wall_mean, wall_sd, 2)
   )
 
 write_compact_typst_table(
   tab1,
   file.path(paper_dir, "results", "tables", "tab1_main_benchmark.typ"),
-  align = c("left", "left", "right", "right", "right", "right", "right"),
-  inset_x = "4pt",
-  inset_y = "2.6pt"
+  align = c("left", "left", "right", "right", "right", "right", "right", "right"),
+  inset_x = "3.0pt",
+  inset_y = "2.5pt"
 )
 
 # Table 2: Multimodal Mode-Weight TVD & Cech-Nerve Holonomy Summary
@@ -333,7 +334,7 @@ tab3_nerve <- agg %>%
     `Splits` = sprintf("%.1f", splits_mean),
     `Edges` = sprintf("%.1f", edges_mean),
     `Tri.` = sprintf("%.1f", tri_mean),
-    `Holonomy` = ifelse(is.na(hol_mean), "--", fmt_pm_u(hol_mean, hol_sd, 2)),
+    `Holonomy` = ifelse(is.na(hol_mean) | tri_mean == 0, "--", fmt_pm_u(hol_mean, hol_sd, 2)),
     `Pareto k` = fmt_pm_u(khat_mean, khat_sd, 2),
     `|log Z err|` = fmt_pm_u(logz_mean, logz_sd, 3)
   )

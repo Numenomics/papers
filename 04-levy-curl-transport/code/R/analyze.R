@@ -114,7 +114,7 @@ p_ess <- ggplot(agg, aes(x = target_f, y = ess_pct_mean, fill = method_f)) +
   scale_fill_manual(values = method_colors, name = "Variant") +
   scale_y_continuous(labels = function(x) paste0(x, "%"), expand = expansion(mult = c(0, 0.12))) +
   labs(
-    title = "Effective Sample Size Across Factorial Ablation",
+    title = "Effective Sample Size Across Ablation Variants",
     subtitle = "Mean \u00b1 SD over 4 seeds (K = 24 steps, N = 1,024 particles)",
     x = NULL,
     y = "Terminal ESS (%)"
@@ -208,8 +208,8 @@ p_frontier <- ggplot(df_front, aes(x = khat_cap, y = ess_pct, color = method_f, 
   scale_x_continuous(limits = c(-0.25, 3.6), breaks = c(0, 0.7, 1.5, 2.5, 3.5)) +
   scale_y_continuous(labels = function(x) paste0(x, "%"), limits = c(0, ymax_front)) +
   labs(
-    title = "Reliability Frontier Across All 100 Benchmark Runs",
-    subtitle = "Adaptive Lévy-Curl + WFR consistently occupies the reliable low-k-hat, high-ESS quadrant",
+    title = "Terminal ESS vs. Pareto k-hat Across 100 Benchmark Runs",
+    subtitle = "Residual post-cloning weights (frequent WFR cloning resets terminal weight dispersion)",
     x = "Pareto k-hat (capped at 3.5)",
     y = "Terminal ESS (%)"
   ) +
@@ -244,7 +244,7 @@ tab1_df <- agg %>%
     `log Z RMSE` = sprintf("%.3f", log_z_rmse),
     `log Z Bias` = sprintf("%+.3f", log_z_bias),
     `SWD` = fmt_pm_u(swd_mean, swd_sd, 2),
-    `Pareto k-hat` = sprintf("%.2f", khat_mean)
+    `Pareto k-hat` = fmt_pm_u(khat_mean, khat_sd, 2)
   )
 
 write_typst_table(
@@ -365,6 +365,14 @@ if (file.exists(sota_csv)) {
     align = c("left", "left", "right", "right", "right", "right")
   )
   tighten_typst_table(file.path(tab_dir, "sota_posteriordb.typ"), inset_x = "4pt", inset_y = "2.6pt")
+  # Visually separate analytical targets (top) from posteriordb models (bottom)
+  tab3_lines <- readLines(file.path(tab_dir, "sota_posteriordb.typ"), warn = FALSE)
+  pdb_idx <- grep("low\\\\_dim\\\\_gauss\\\\_mix", tab3_lines)
+  if (length(pdb_idx) > 0) {
+    split_at <- pdb_idx[1]
+    tab3_lines <- append(tab3_lines, "  table.hline(stroke: 0.4pt),", after = split_at - 1)
+    writeLines(tab3_lines, file.path(tab_dir, "sota_posteriordb.typ"))
+  }
   cat("Generated 3 figures in", fig_dir, "and 3 Typst tables in", tab_dir, "\n")
 } else {
   cat("Generated 3 figures in", fig_dir, "and 2 Typst tables in", tab_dir, "\n")

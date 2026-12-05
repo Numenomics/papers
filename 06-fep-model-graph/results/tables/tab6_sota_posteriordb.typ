@@ -5,7 +5,7 @@
   stroke: none,
   inset: (x: 4.5pt, y: 3.2pt),
   table.hline(stroke: 1.0pt),
-  table.header([*Method*], [*Total Evals*], [*Rep. SD (nats)*], [*vs. SMC (nats)*], [*χ²/df*], [*Max h\_C*], [*Time (s)*]),
+  table.header([*Method*], [*Total Evals*], [*Rep. SD (nats)*], [*vs. SMC (nats)*], [*χ²/df*], [*Max Hol.*], [*Time (s)*]),
   table.hline(stroke: 0.6pt),
   [FEP Graph (Gen. GLS)], [80,303], [0.0457], [0.3323], [1.05], [1.38], [7.87],
   [FEP Graph (Diag. GLS)], [80,303], [0.0476], [0.3259], [0.50], [1.06], [7.87],

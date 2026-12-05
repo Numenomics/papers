@@ -12,7 +12,7 @@ two-phase (plan_key / exec_key) holonomy refinement.
 from __future__ import annotations
 
 import time
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from functools import partial
 from typing import Callable
 
@@ -1206,6 +1206,7 @@ class FrozenFEPGraphPlan:
     plan_max_holonomy: float
     plan_evals: int = 0
     refine_rounds_used: int = 0
+    pilot_estimates: list[EdgeEstimate] = field(default_factory=list)
 
 
 def _run_edge_with_plan(
@@ -1257,6 +1258,7 @@ def plan_and_refine_fep_graph(
     spanning_tree_only: bool = False,
     use_full_covariance: bool = True,
     use_bidirectional_tier_c: bool = True,
+    n_mix_components: int = 1,
 ) -> FrozenFEPGraphPlan:
     """Phase 1 (uses plan_key ONLY): plan graph, fit pseudo-priors, and refine via holonomy."""
     edges, _, cycles = build_2connected_perturbation_graph(
@@ -1272,12 +1274,20 @@ def plan_and_refine_fep_graph(
 
     for i, j in edges:
         sch = build_edge_schema(models[i], models[j], i, j)
-        q_pj = fit_conditional_pseudo_prior(
-            pilot_draws[j], sch.shared_dst_idx, sch.priv_dst_idx
-        )
-        q_pi = fit_conditional_pseudo_prior(
-            pilot_draws[i], sch.shared_src_idx, sch.priv_src_idx
-        )
+        if n_mix_components > 1:
+            q_pj: PseudoPrior = fit_conditional_mix_pseudo_prior(
+                pilot_draws[j], sch.shared_dst_idx, sch.priv_dst_idx, n_components=n_mix_components
+            )
+            q_pi: PseudoPrior = fit_conditional_mix_pseudo_prior(
+                pilot_draws[i], sch.shared_src_idx, sch.priv_src_idx, n_components=n_mix_components
+            )
+        else:
+            q_pj = fit_conditional_pseudo_prior(
+                pilot_draws[j], sch.shared_dst_idx, sch.priv_dst_idx
+            )
+            q_pi = fit_conditional_pseudo_prior(
+                pilot_draws[i], sch.shared_src_idx, sch.priv_src_idx
+            )
         k_run, ke = jax.random.split(k_run)
         init_tier = "tier_a_is" if sch.d_priv_dst == 0 else "tier_b_bridge"
         ep = FrozenEdgePlan(sch, q_pj, q_pi, tier=init_tier, smc_betas=16)
@@ -1350,6 +1360,7 @@ def plan_and_refine_fep_graph(
         plan_max_holonomy=final_hol,
         plan_evals=plan_evals,
         refine_rounds_used=rounds_used,
+        pilot_estimates=pilot_ests,
     )
 
 
@@ -1539,11 +1550,19 @@ def attach_model_to_fep_graph(
         new_edge_plans.append(ep)
         new_pilot_ests.append(est)
 
-    # Check holonomy on newly formed cycles (refining ONLY new edges, strictly on plan_key)
+    # Check holonomy on newly formed cycles (refining ONLY new edges, strictly on plan_key).
+    # Use cached Phase 1 pilot estimates (never Phase 2 state.estimates) to prevent
+    # exec_key -> plan_key leakage across sequential attachments.
+    if len(state.plan.pilot_estimates) != len(state.plan.edges):
+        raise ValueError(
+            "state.plan.pilot_estimates must match state.plan.edges to preserve Phase 1 / Phase 2 separation."
+        )
+    cached_pilot_ests = list(state.plan.pilot_estimates)
+
     for _ in range(max_refine_rounds):
         if not new_cycles:
             break
-        pilot_combined_ests = list(state.estimates) + new_pilot_ests
+        pilot_combined_ests = cached_pilot_ests + new_pilot_ests
         sol_pilot = solve_cycle_closure_laplacian(
             len(all_models),
             all_edges,
@@ -1607,6 +1626,7 @@ def attach_model_to_fep_graph(
         else 0.0
     )
 
+    all_pilot_estimates = cached_pilot_ests + new_pilot_ests
     new_plan = FrozenFEPGraphPlan(
         edges=all_edges,
         cycles=all_cycles,
@@ -1614,6 +1634,7 @@ def attach_model_to_fep_graph(
         plan_max_holonomy=max_hol_all,
         plan_evals=state.plan.plan_evals + attach_plan_evals,
         refine_rounds_used=state.plan.refine_rounds_used,
+        pilot_estimates=all_pilot_estimates,
     )
     new_state = FEPGraphState(
         models=all_models,

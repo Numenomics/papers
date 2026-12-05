@@ -5,9 +5,9 @@
   stroke: none,
   inset: (x: 4.5pt, y: 3.2pt),
   table.hline(stroke: 1.0pt),
-  table.header([*Regime*], [*Edge*], [*Matched Evals*], [*Uni. SMC RMSE*], [*Bi. SMC RMSE*], [*Med. z\_bi*], [*Alarm (z\_bi>3)*]),
+  table.header([*Regime*], [*Edge*], [*Matched Evals*], [*Uni. SMC RMSE*], [*Bi. SMC RMSE*], [*Med. Bi-z*], [*Alarm (>3)*]),
   table.hline(stroke: 0.6pt),
-  [Clean Overlap (Null)], [M03\_x1\_x2->M06\_x12\_int], [50,176], [0.0353], [0.0381], [0.86], [0.0%],
-  [Hard Prior Shift], [M15\_wide\_int->M16\_shifted\_prior], [50,176], [6.3694], [3.5140], [8.52], [100.0%],
+  [Clean Overlap (Null)], [M03\_x1\_x2→M06\_x12\_int], [50,176], [0.0353], [0.0381], [0.86], [0.0%],
+  [Hard Prior Shift], [M15\_wide\_int→M16\_shifted\_prior], [50,176], [6.3694], [3.5140], [8.52], [100.0%],
   table.hline(stroke: 1.0pt),
 )

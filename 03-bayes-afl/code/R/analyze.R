@@ -108,12 +108,14 @@ tax_df <- bench_df %>%
     solver_label = factor(
       solver,
       levels = c("pathfinder_is", "bayessort_gen1", "local_hmc", "tempered_smc", "bayessort_gen2", "bayessort_gen3"),
-      labels = c("Pathfinder IS", "BayesSort Gen-1", "Local HMC", "Tempered SMC", "BayesSort Gen-2", "BayesSort Gen-3")
+      labels = c("Diag. Laplace IS", "BayesSort Gen-1", "Local HMC", "Tempered SMC", "BayesSort Gen-2", "BayesSort Gen-3")
     ),
+    diag_alarm = (!is.na(rhat) & rhat > 1.05) | (!is.na(k_hat) & k_hat > 0.50),
     outcome = case_when(
       silent_fail == 1 ~ "Silent failure",
       flagged_fail == 1 ~ "Flagged failure",
-      TRUE ~ "Clean pass"
+      diag_alarm ~ "Flagged pass",
+      TRUE ~ "Strict clean pass"
     )
   ) %>%
   count(solver_label, outcome) %>%
@@ -121,7 +123,7 @@ tax_df <- bench_df %>%
   mutate(frac = n / sum(n)) %>%
   ungroup() %>%
   mutate(
-    outcome = factor(outcome, levels = c("Silent failure", "Flagged failure", "Clean pass"))
+    outcome = factor(outcome, levels = c("Silent failure", "Flagged failure", "Flagged pass", "Strict clean pass"))
   )
 
 p2 <- ggplot(tax_df, aes(x = solver_label, y = frac, fill = outcome)) +
@@ -139,12 +141,13 @@ p2 <- ggplot(tax_df, aes(x = solver_label, y = frac, fill = outcome)) +
     values = c(
       "Silent failure" = unname(numenomics_palette["accent"]),
       "Flagged failure" = unname(numenomics_palette["gold"]),
-      "Clean pass" = unname(numenomics_palette["teal"])
+      "Flagged pass" = unname(numenomics_palette["secondary"]),
+      "Strict clean pass" = unname(numenomics_palette["teal"])
     )
   ) +
   labs(
     x = NULL,
-    y = "Share of 10 shrunk minimal counterexamples",
+    y = "Share of 10 shrunk counterexamples (3D)",
     fill = NULL
   ) +
   theme_numenomics(base_size = 9.5) +
@@ -208,22 +211,22 @@ tab1_fuzz <- camp_df %>%
   group_by(method) %>%
   summarise(
     Method = recode(first(method), "bayes_afl" = "Bayes-AFL (ours)", "random_ast" = "Random AST (ablation)"),
-    `Solvable Silent Rate` = sprintf("%.1f%% (%.2f/run)", 100 * mean(silent_discovery_rate), mean(solvable_silent)),
-    `Oracle Gate Pass` = sprintf("%.1f%%", 100 * mean(oracle_pass_rate)),
+    `Solvable Silent` = sprintf("%.1f%% (%.2f\u00A0\u00B1\u00A0%.2f)", 100 * mean(silent_discovery_rate), mean(solvable_silent), sd(solvable_silent)),
+    `Oracle Pass (Silent)` = sprintf("%.1f%% (%d/%d)", 100 * sum(solvable_silent) / sum(silent_failures), sum(solvable_silent), sum(silent_failures)),
     `Hygiene Pass` = sprintf("%.1f%%", 100 * mean(hygiene_pass_rate)),
-    `Unique Silent Sigs` = sprintf("%.2f", mean(unique_silent_sigs)),
-    `Bitmap States` = sprintf("%.1f\u00A0\u00B1\u00A0%.1f", mean(unique_bitmap_states), sd(unique_bitmap_states)),
+    `Unique Silent Sigs` = sprintf("%.2f\u00A0\u00B1\u00A0%.2f", mean(unique_silent_sigs), sd(unique_silent_sigs)),
+    `Bitmap States (SD)` = sprintf("%.1f\u00A0\u00B1\u00A0%.1f", mean(unique_bitmap_states), sd(unique_bitmap_states)),
     .groups = "drop"
   ) %>%
   select(-method)
 
 static_row <- tibble(
-  Method = "Static Benchmark Suite (4 targets)",
-  `Solvable Silent Rate` = sprintf("%.1f%% (1/4 Gen-1)", 100 * summary_json$method_comparison$static_suite$gen1_silent_fail_rate),
-  `Oracle Gate Pass` = "100.0% (curated)",
+  Method = "Static Suite (4 targets, 10D)",
+  `Solvable Silent` = sprintf("%.1f%% (1/4 Gen-1)", 100 * summary_json$method_comparison$static_suite$gen1_silent_fail_rate),
+  `Oracle Pass (Silent)` = "n/a (curated)",
   `Hygiene Pass` = "100.0%",
   `Unique Silent Sigs` = "1 (fixed)",
-  `Bitmap States` = "4 (static)"
+  `Bitmap States (SD)` = "n/a (4 targets)"
 )
 
 tab1_out <- bind_rows(tab1_fuzz, static_row)
@@ -246,20 +249,22 @@ tax_summary <- bench_df %>%
     ),
     Solver = recode(
       solver,
-      "pathfinder_is" = "Pathfinder IS",
+      "pathfinder_is" = "Diag. Laplace IS",
       "bayessort_gen1" = "BayesSort Gen-1",
       "local_hmc" = "Local HMC (4 chains)",
       "tempered_smc" = "Tempered SMC",
       "bayessort_gen2" = "BayesSort Gen-2 (audits)",
       "bayessort_gen3" = "BayesSort Gen-3 (probe)"
-    )
+    ),
+    diag_alarm = (!is.na(rhat) & rhat > 1.05) | (!is.na(k_hat) & k_hat > 0.50),
+    strict_pass = (e_true < 0.25) & !diag_alarm
   ) %>%
   group_by(solver_order, Solver) %>%
   summarise(
-    `Silent Fail` = sprintf("%.0f%%", 100 * mean(silent_fail)),
-    `Flagged Fail` = sprintf("%.0f%%", 100 * mean(flagged_fail)),
-    `Clean Pass` = sprintf("%.0f%%", 100 * mean(clean_pass)),
-    `Mean e_true` = sprintf("%.3f", mean(e_true)),
+    `Silent` = sprintf("%.0f%%", 100 * mean(silent_fail)),
+    `Flagged` = sprintf("%.0f%%", 100 * mean(flagged_fail)),
+    `Acc. / Strict Pass` = sprintf("%.0f%% / %.0f%%", 100 * mean(clean_pass), 100 * mean(strict_pass)),
+    `Mean Err` = sprintf("%.3f", mean(e_true)),
     `Mean TVD` = sprintf("%.3f", mean(tvd)),
     `Mean SWD` = sprintf("%.3f", mean(swd)),
     `Mean Evals` = format(round(mean(evals)), big.mark = ","),
@@ -275,7 +280,7 @@ write_typst_table(
 )
 
 # ---------------------------------------------------------------------------
-# Table 3: Tier B Realistic Hierarchical & Mixture Transfer
+# Table 3: Tier B Non-Fuzzed Transfer Suite
 # ---------------------------------------------------------------------------
 
 tier_b_tab <- bench_df %>%
@@ -298,29 +303,31 @@ tier_b_tab <- bench_df %>%
     solver_order = match(solver, c("pathfinder_is", "local_hmc", "tempered_smc", "bayessort_gen3")),
     Model = recode(
       target,
-      "tierB_centered_hier_funnel_6d" = "Centered Funnel (6D)",
-      "tierB_bimodal_mix_regression_4d" = "Bimodal Mix Reg (4D)",
-      "tierB_robust_student_t_reg_5d" = "Student-t Reg (5D)",
-      "tierB_sparse_horseshoe_6d" = "Sparse Horseshoe (6D)",
-      "tierB_corr_logistic_reg_5d" = "Corr. Logistic (5D)",
+      "tierB_centered_hier_funnel_6d" = "Centered Funnel Prior (6D, syn.)",
+      "tierB_bimodal_mix_regression_4d" = "Bimodal Gaussian Mix (4D, syn.)",
+      "tierB_robust_student_t_reg_5d" = "Rotated Student-t (5D, syn.)",
+      "tierB_sparse_horseshoe_6d" = "Global-Scale Shrinkage (6D)",
+      "tierB_corr_logistic_reg_5d" = "Corr. Logistic Reg (5D)",
       "tierB_prior_data_conflict_4d" = "Prior-Data Conflict (4D)"
     ),
     Solver = recode(
       solver,
-      "pathfinder_is" = "Pathfinder IS",
+      "pathfinder_is" = "Diag. Laplace IS",
       "local_hmc" = "Local HMC",
       "tempered_smc" = "Tempered SMC",
       "bayessort_gen3" = "BayesSort Gen-3"
     ),
     Diagnostic = case_when(
-      !is.na(rhat) ~ sprintf("Rhat=%.3f", rhat),
-      !is.na(k_hat) ~ sprintf("khat=%.3f", k_hat),
+      !is.na(rhat) ~ sprintf("R-hat=%.3f", rhat),
+      !is.na(k_hat) ~ sprintf("k-hat=%.3f", k_hat),
       TRUE ~ "--"
     ),
+    diag_alarm = (!is.na(rhat) & rhat > 1.05) | (!is.na(k_hat) & k_hat > 0.50),
     Outcome = case_when(
       silent_fail == 1 ~ "Silent fail",
       flagged_fail == 1 ~ "Flagged fail",
-      TRUE ~ "Clean pass"
+      diag_alarm ~ "Flagged pass",
+      TRUE ~ "Strict pass"
     )
   ) %>%
   arrange(model_order, solver_order) %>%
@@ -328,7 +335,8 @@ tier_b_tab <- bench_df %>%
     Model,
     Solver,
     Stage = as.character(stage_used),
-    `e_true` = sprintf("%.3f", e_true),
+    Evals = format(round(evals), big.mark = ","),
+    Error = sprintf("%.3f", e_true),
     TVD = sprintf("%.3f", tvd),
     Diagnostic,
     Outcome
@@ -337,7 +345,7 @@ tier_b_tab <- bench_df %>%
 write_typst_table(
   tier_b_tab,
   file.path(tab_dir, "tab3_tier_b_transfer.typ"),
-  align = c("left", "left", "right", "right", "right", "right", "left")
+  align = c("left", "left", "right", "right", "right", "right", "right", "left")
 )
 
 # ---------------------------------------------------------------------------
@@ -358,11 +366,11 @@ coevol_plot_df <- coevol_df %>%
   group_by(gen_label) %>%
   summarise(
     `Solvable silent fail` = mean(silent_discovery_rate),
-    `Clean pass` = mean(clean_pass_rate),
+    `Accuracy pass` = mean(clean_pass_rate),
     .groups = "drop"
   ) %>%
-  pivot_longer(cols = c(`Solvable silent fail`, `Clean pass`), names_to = "metric", values_to = "rate") %>%
-  mutate(metric = factor(metric, levels = c("Solvable silent fail", "Clean pass")))
+  pivot_longer(cols = c(`Solvable silent fail`, `Accuracy pass`), names_to = "metric", values_to = "rate") %>%
+  mutate(metric = factor(metric, levels = c("Solvable silent fail", "Accuracy pass")))
 
 p4a <- ggplot(coevol_plot_df, aes(x = gen_label, y = rate, fill = metric)) +
   geom_col(position = position_dodge(width = 0.68), width = 0.60, color = "white", linewidth = 0.3) +
@@ -378,7 +386,7 @@ p4a <- ggplot(coevol_plot_df, aes(x = gen_label, y = rate, fill = metric)) +
   scale_fill_manual(
     values = c(
       "Solvable silent fail" = unname(numenomics_palette["accent"]),
-      "Clean pass" = unname(numenomics_palette["teal"])
+      "Accuracy pass" = unname(numenomics_palette["teal"])
     )
   ) +
   labs(
@@ -459,18 +467,13 @@ gen_labels <- c("BayesSort Gen-1", "BayesSort Gen-2 (audits)", "BayesSort Gen-3 
 
 tab4_out <- bind_rows(lapply(seq_along(gen_keys), function(i) {
   g <- coevol_by_gen[[gen_keys[i]]]
-  gain_str <- if (i == 1) {
-    "Baseline"
-  } else {
-    sprintf("%+.1f%%", 100 * g$robustness_gain_vs_gen1)
-  }
   tibble(
     `Target Generation` = gen_labels[i],
-    `Solvable Silent` = sprintf("%.1f%% (%d/%d)", 100 * g$mean_silent_discovery_rate, g$total_solvable_silent, g$total_evaluations),
-    `Clean Pass` = sprintf("%.1f%%", 100 * g$mean_clean_pass_rate),
-    `Mean e_true` = sprintf("%.3f", g$mean_e_true),
+    `Solvable / Raw Silent` = sprintf("%d/%d (%.1f%%) / %d/%d", g$total_solvable_silent, g$total_evaluations, 100 * g$mean_silent_discovery_rate, g$total_silent_failures, g$total_evaluations),
+    `Acc. Pass` = sprintf("%.1f%%", 100 * g$mean_clean_pass_rate),
+    `Mean Err` = sprintf("%.3f", g$mean_e_true),
     `Mean TVD` = sprintf("%.3f", g$mean_tvd),
-    `Robustness vs. Gen-1` = gain_str
+    `Mean Evals` = format(round(g$mean_evals), big.mark = ",")
   )
 }))
 
@@ -515,7 +518,21 @@ if (file.exists(sota_csv_path) && file.exists(sota_json_path)) {
   agg_shrunk <- sota_json$aggregates$bayes_afl_shrunk
   agg_pdb <- sota_json$aggregates$posteriordb
   gen3_ref <- bench_df %>%
-    filter(suite == "bayes_afl_shrunk", solver == "bayessort_gen3")
+    filter(suite == "bayes_afl_shrunk", solver == "bayessort_gen3") %>%
+    mutate(
+      diag_alarm = (!is.na(rhat) & rhat > 1.05) | (!is.na(k_hat) & k_hat > 0.50),
+      strict_pass = (e_true < 0.25) & !diag_alarm
+    )
+
+  sota_strict_rate <- function(suite_name, solver_name) {
+    sub <- sota_df %>% filter(suite == suite_name, solver == solver_name)
+    if (solver_name == "blackjax_nuts") {
+      ok <- (sub$e_true < 0.25) & (is.na(sub$rhat) | sub$rhat <= 1.05) & (is.na(sub$divergences) | sub$divergences == 0)
+    } else {
+      ok <- (sub$e_true < 0.25) & (is.na(sub$k_hat) | sub$k_hat <= 0.50)
+    }
+    mean(ok)
+  }
 
   pdb_models <- c("eight_schools_centered", "low_dim_gauss_mix", "blr")
   pdb_labels <- c("  eight-schools (10D)", "  gauss-mix (5D)", "  blr (6D)")
@@ -523,24 +540,29 @@ if (file.exists(sota_csv_path) && file.exists(sota_json_path)) {
   pdb_detail_rows <- bind_rows(lapply(seq_along(pdb_models), function(i) {
     sub_n <- sota_df %>% filter(suite == "posteriordb", target == pdb_models[i], solver == "blackjax_nuts")
     sub_p <- sota_df %>% filter(suite == "posteriordb", target == pdb_models[i], solver == "blackjax_multipathfinder")
-    out_n <- ifelse(sub_n$silent_fail == 1, "Silent", ifelse(sub_n$flagged_fail == 1, "Flagged", "Pass"))
-    out_p <- ifelse(sub_p$silent_fail == 1, "Silent", ifelse(sub_p$flagged_fail == 1, "Flagged", "Pass"))
+    n_alarm <- (!is.na(sub_n$rhat) & sub_n$rhat > 1.05) | (!is.na(sub_n$divergences) & sub_n$divergences > 0)
+    p_alarm <- !is.na(sub_p$k_hat) & sub_p$k_hat > 0.50
+    out_n <- ifelse(sub_n$silent_fail == 1, "Silent", ifelse(sub_n$flagged_fail == 1, "Flagged fail", ifelse(n_alarm, "Flagged pass", "Strict pass")))
+    out_p <- ifelse(sub_p$silent_fail == 1, "Silent", ifelse(sub_p$flagged_fail == 1, "Flagged fail", ifelse(p_alarm, "Flagged pass", "Strict pass")))
+    diag_n <- ifelse(!is.na(sub_n$divergences) & sub_n$divergences > 0,
+                     sprintf("R-hat=%.3f (%d div)", sub_n$rhat, sub_n$divergences),
+                     sprintf("R-hat=%.3f", sub_n$rhat))
     tibble(
       `Benchmark / Target` = pdb_labels[i],
       Solver = "NUTS / MPF",
-      Outcome = paste0(out_n, " / ", out_p),
+      `Outcome (Silent / Acc. / Strict)` = paste0(out_n, " / ", out_p),
       Error = sprintf("%.3f / %.3f", sub_n$e_true, sub_p$e_true),
       TVD = "--",
-      Diagnostic = sprintf("Rhat=%.3f / khat=%.3f", sub_n$rhat, sub_p$k_hat)
+      Diagnostic = sprintf("%s / k-hat=%.3f", diag_n, sub_p$k_hat)
     )
   }))
 
   tab6_out <- bind_rows(
     tibble(
       `Benchmark / Target` = c(
-        "Bayes-AFL Shrunk (10)",
-        "Bayes-AFL Shrunk (10)",
-        "Bayes-AFL Shrunk (10)",
+        "Bayes-AFL Shrunk (10, 3D)",
+        "Bayes-AFL Shrunk (10, 3D)",
+        "Bayes-AFL Shrunk (10, 3D)",
         "posteriordb Static (3)",
         "posteriordb Static (3)"
       ),
@@ -551,12 +573,12 @@ if (file.exists(sota_csv_path) && file.exists(sota_json_path)) {
         "BlackJAX NUTS",
         "BlackJAX MPF"
       ),
-      Outcome = c(
-        sprintf("%.0f%% silent / %.0f%% pass", 100 * agg_shrunk$blackjax_nuts$silent_fail_rate, 100 * agg_shrunk$blackjax_nuts$clean_pass_rate),
-        sprintf("%.0f%% silent / %.0f%% pass", 100 * agg_shrunk$blackjax_multipathfinder$silent_fail_rate, 100 * agg_shrunk$blackjax_multipathfinder$clean_pass_rate),
-        sprintf("%.0f%% silent / %.0f%% pass", 100 * mean(gen3_ref$silent_fail), 100 * mean(gen3_ref$clean_pass)),
-        sprintf("%.0f%% silent / %.0f%% pass", 100 * agg_pdb$blackjax_nuts$silent_fail_rate, 100 * agg_pdb$blackjax_nuts$clean_pass_rate),
-        sprintf("%.0f%% silent / %.0f%% pass", 100 * agg_pdb$blackjax_multipathfinder$silent_fail_rate, 100 * agg_pdb$blackjax_multipathfinder$clean_pass_rate)
+      `Outcome (Silent / Acc. / Strict)` = c(
+        sprintf("%.0f%% / %.0f%% / %.0f%%", 100 * agg_shrunk$blackjax_nuts$silent_fail_rate, 100 * agg_shrunk$blackjax_nuts$clean_pass_rate, 100 * sota_strict_rate("bayes_afl_shrunk", "blackjax_nuts")),
+        sprintf("%.0f%% / %.0f%% / %.0f%%", 100 * agg_shrunk$blackjax_multipathfinder$silent_fail_rate, 100 * agg_shrunk$blackjax_multipathfinder$clean_pass_rate, 100 * sota_strict_rate("bayes_afl_shrunk", "blackjax_multipathfinder")),
+        sprintf("%.0f%% / %.0f%% / %.0f%%", 100 * mean(gen3_ref$silent_fail), 100 * mean(gen3_ref$clean_pass), 100 * mean(gen3_ref$strict_pass)),
+        sprintf("%.0f%% / %.0f%% / %.1f%%", 100 * agg_pdb$blackjax_nuts$silent_fail_rate, 100 * agg_pdb$blackjax_nuts$clean_pass_rate, 100 * sota_strict_rate("posteriordb", "blackjax_nuts")),
+        sprintf("%.0f%% / %.0f%% / %.0f%%", 100 * agg_pdb$blackjax_multipathfinder$silent_fail_rate, 100 * agg_pdb$blackjax_multipathfinder$clean_pass_rate, 100 * sota_strict_rate("posteriordb", "blackjax_multipathfinder"))
       ),
       Error = c(
         sprintf("%.3f", agg_shrunk$blackjax_nuts$mean_err),
@@ -573,11 +595,11 @@ if (file.exists(sota_csv_path) && file.exists(sota_json_path)) {
         "--"
       ),
       Diagnostic = c(
-        sprintf("med Rhat=%.3f", agg_shrunk$blackjax_nuts$median_rhat),
-        sprintf("med khat=%.3f", agg_shrunk$blackjax_multipathfinder$median_khat),
-        "Phase-0 + SMC",
-        sprintf("med Rhat=%.3f", agg_pdb$blackjax_nuts$median_rhat),
-        sprintf("med khat=%.3f", agg_pdb$blackjax_multipathfinder$median_khat)
+        sprintf("med R-hat=%.3f", agg_shrunk$blackjax_nuts$median_rhat),
+        sprintf("med k-hat=%.3f", agg_shrunk$blackjax_multipathfinder$median_khat),
+        sprintf("med k-hat=%.3f", median(gen3_ref$k_hat, na.rm = TRUE)),
+        sprintf("med R-hat=%.3f", agg_pdb$blackjax_nuts$median_rhat),
+        sprintf("med k-hat=%.3f", agg_pdb$blackjax_multipathfinder$median_khat)
       )
     ),
     pdb_detail_rows

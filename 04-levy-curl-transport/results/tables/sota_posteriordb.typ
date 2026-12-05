@@ -19,6 +19,7 @@
   [Neal's Funnel (10D)], [Adaptive Lévy-Curl], [10.64], [--], [1.190], [k-hat=0.39],
   [Neal's Funnel (10D)], [BlackJAX SMC], [10.93], [--], [1.110], [7 steps],
   [Neal's Funnel (10D)], [BlackJAX NUTS], [8.96], [--], [--], [R-hat=1.11 (5 div)],
+  table.hline(stroke: 0.4pt),
   [low\_dim\_gauss\_mix (5D)], [Adaptive Lévy-Curl], [0.226], [0.146], [-2127.4], [k-hat=0.57],
   [low\_dim\_gauss\_mix (5D)], [BlackJAX SMC], [0.400], [0.161], [-2125.6], [27 steps],
   [low\_dim\_gauss\_mix (5D)], [BlackJAX NUTS], [0.018], [0.038], [--], [R-hat=1.00],

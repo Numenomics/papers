@@ -5,7 +5,7 @@
   stroke: none,
   inset: (x: 3.4pt, y: 3.2pt),
   table.hline(stroke: 1.0pt),
-  table.header([*Target*], [*Variant*], [*tau1/tau2*], [*F1/F2/S %*], [*Bounce*], [*SWD*], [*Energy Dist*], [*Perm. p*], [*Inv. Test*]),
+  table.header([*Target*], [*Variant*], [*τ1/τ2*], [*F1/F2/S %*], [*Bounce*], [*SWD*], [*Energy Dist*], [*Perm. p*], [*Inv. Test*]),
   table.hline(stroke: 0.6pt),
   [Neal's Funnel (10D)], [Exact Reversible Guard], [5.5/17.8], [14/41/45], [15.5%], [0.452], [0.0012], [0.345], [PASS],
   [Neal's Funnel (10D)], [Broken Guard (No Rev. Check)], [5.5/17.8], [20/42/38], [0.0%], [0.440], [0.0398], [0.095], [PASS],

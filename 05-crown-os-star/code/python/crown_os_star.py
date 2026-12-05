@@ -786,7 +786,7 @@ def _sample_std_trunc_normal_1d(
     """
     Exact 1D standard truncated normal on [a, b] with zero extreme-tail underflow.
     Uses inverse-CDF in the bulk and Robert's (1995) truncated-exponential
-    rejection (>= 98% first-try acceptance) when a > 5 or b < -5.
+    rejection when a > 5 or b < -5.
     """
 
     def _bulk_icdf(k: jax.Array) -> jax.Array:
@@ -796,10 +796,10 @@ def _sample_std_trunc_normal_1d(
         return jnp.clip(ndtri(pa + u_rng * (pb - pa)), a, b)
 
     def _robert_pos_tail(k: jax.Array, lo: jax.Array, hi: jax.Array) -> jax.Array:
-        # Propose z from TruncExp(rate=lam) on [lo, hi]; accept w.p. exp(-0.5*(z - lo)^2)
+        # Propose z from TruncExp(rate=lam) on [lo, hi]; accept w.p. exp(-0.5*(z - lam)^2)
         lam = jnp.maximum(lo, 1.0)
         width = hi - lo
-        one_minus_exp = -jnp.expm1(-lam * width)
+        one_minus_exp = jnp.where(jnp.isinf(hi), 1.0, -jnp.expm1(-lam * width))
 
         def _cond(state):
             _, _, accepted = state
@@ -810,7 +810,7 @@ def _sample_std_trunc_normal_1d(
             cur_k, k1, k2 = jax.random.split(cur_k, 3)
             u1 = jax.random.uniform(k1, (), minval=1e-15, maxval=1.0 - 1e-15)
             z = lo - jnp.log1p(-u1 * one_minus_exp) / lam
-            log_acc = -0.5 * ((z - lo) ** 2)
+            log_acc = -0.5 * ((z - lam) ** 2)
             acc = jnp.log(jax.random.uniform(k2, (), minval=1e-300)) <= log_acc
             return cur_k, z, acc
 
@@ -881,10 +881,10 @@ def sample_exact_tail_slabs(
             return jax.lax.cond(
                 go_left,
                 lambda kk: _sample_std_trunc_normal_1d(
-                    kk, jnp.asarray(-1e6), a0[j_idx]
+                    kk, jnp.asarray(-jnp.inf), a0[j_idx]
                 ),
                 lambda kk: _sample_std_trunc_normal_1d(
-                    kk, b0[j_idx], jnp.asarray(1e6)
+                    kk, b0[j_idx], jnp.asarray(jnp.inf)
                 ),
                 k_t,
             )
@@ -1158,11 +1158,14 @@ def build_refined_crown_partition(
     eval_o_batch = jax.jit(jax.vmap(o_fn))
     zeros_d = jnp.zeros((dim,), dtype=jnp.float64)
 
-    # Exterior slab log mass
-    log_in_total = jnp.sum(
-        log_std_normal_interval_prob((L0 - mu0) / sigma0, (U0 - mu0) / sigma0)
-    )
-    log_mass_tail = float(m_global + _log1mexp(log_in_total))
+    # Exterior slab log mass computed directly from disjoint log-slab probabilities
+    # to avoid _log1mexp floor inflation when the core probability rounds near 1.
+    a0_std = (L0 - mu0) / sigma0
+    b0_std = (U0 - mu0) / sigma0
+    log_in_vec = log_std_normal_interval_prob(a0_std, b0_std)
+    log_out_vec = jnp.logaddexp(log_ndtr(a0_std), log_ndtr(-b0_std))
+    prefix_log_in = jnp.concatenate([jnp.array([0.0]), jnp.cumsum(log_in_vec[:-1])])
+    log_mass_tail = float(m_global + jax.scipy.special.logsumexp(prefix_log_in + log_out_vec))
 
     def _fresh_box_bound(l_c: jax.Array, u_c: jax.Array):
         if use_ibp_only:
@@ -1542,27 +1545,51 @@ def compute_certified_evidence_bounds(
 def _robert_tail_batch_np(
     a_np: np.ndarray, b_np: np.ndarray, seed: int
 ) -> np.ndarray:
-    """Vectorized exact Robert (1995) truncated-exponential rejection for |a|>5 or |b|>5."""
+    """Vectorized exact Robert (1995) truncated-exponential rejection for a > 5 or b < -5."""
     rng = np.random.default_rng(seed)
     neg = b_np < -5.0
     lo = np.where(neg, -b_np, a_np)
     hi = np.where(neg, -a_np, b_np)
     lam = np.maximum(lo, 1.0)
     width = hi - lo
-    one_minus_exp = -np.expm1(-lam * width)
+    one_minus_exp = np.where(np.isinf(hi), 1.0, -np.expm1(-lam * width))
 
     out = np.empty_like(lo)
     rem = np.arange(lo.shape[0])
     while rem.size > 0:
         u1 = rng.uniform(1e-15, 1.0 - 1e-15, size=rem.size)
         z = lo[rem] - np.log1p(-u1 * one_minus_exp[rem]) / lam[rem]
-        log_acc = -0.5 * ((z - lo[rem]) ** 2)
+        log_acc = -0.5 * ((z - lam[rem]) ** 2)
         u2 = rng.uniform(1e-300, 1.0, size=rem.size)
         acc = np.log(u2) <= log_acc
         out[rem[acc]] = z[acc]
         rem = rem[~acc]
     out = np.clip(out, lo, hi)
     return np.where(neg, -out, out)
+
+
+def _sample_std_trunc_normal_batch_np(
+    a_np: np.ndarray, b_np: np.ndarray, seed: int
+) -> np.ndarray:
+    """Exact 1D standard truncated normal on [a, b] (including half-lines)."""
+    from scipy.special import erf as sp_erf, ndtri as sp_ndtri
+
+    rng = np.random.default_rng(seed)
+    out = np.empty_like(a_np, dtype=np.float64)
+    tail_mask = (a_np > 5.0) | (b_np < -5.0)
+    bulk_mask = ~tail_mask
+    if np.any(bulk_mask):
+        a_b = a_np[bulk_mask]
+        b_b = b_np[bulk_mask]
+        pa = np.where(np.isneginf(a_b), 0.0, 0.5 * (1.0 + sp_erf(a_b * _INV_SQRT2)))
+        pb = np.where(np.isposinf(b_b), 1.0, 0.5 * (1.0 + sp_erf(b_b * _INV_SQRT2)))
+        u = rng.uniform(1e-15, 1.0 - 1e-15, size=a_b.shape[0])
+        out[bulk_mask] = np.clip(sp_ndtri(pa + u * (pb - pa)), a_b, b_b)
+    if np.any(tail_mask):
+        out[tail_mask] = _robert_tail_batch_np(
+            a_np[tail_mask], b_np[tail_mask], seed + 7919
+        )
+    return out
 
 
 def _sample_exact_tail_slabs_batch_np(
@@ -1612,9 +1639,11 @@ def _sample_exact_tail_slabs_batch_np(
             m = int(np.sum(mask_out))
             p_left = 1.0 / (1.0 + math.exp(float(log_right[j] - log_left[j])))
             go_left = rng.uniform(0.0, 1.0, size=m) < p_left
-            lo_arr = np.where(go_left, -1e6, b0[j])
-            hi_arr = np.where(go_left, a0[j], 1e6)
-            z[mask_out, j] = _robert_tail_batch_np(lo_arr, hi_arr, seed + 13 * j + 1)
+            lo_arr = np.where(go_left, -np.inf, b0[j])
+            hi_arr = np.where(go_left, a0[j], np.inf)
+            z[mask_out, j] = _sample_std_trunc_normal_batch_np(
+                lo_arr, hi_arr, seed + 13 * j + 1
+            )
 
     return mu0_np[None, :] + sigma0_np[None, :] * z
 
@@ -1723,19 +1752,27 @@ def sample_exact_os_star(
     )
     eval_fn = part._eval_o_batch if part._eval_o_batch is not None else jax.jit(jax.vmap(o_fn))
     log_true_o = eval_fn(xs)
-    viol_mask = log_true_o > log_env_o + 1e-9
+    viol_mask = (
+        jnp.isnan(log_true_o)
+        | jnp.isnan(log_env_o)
+        | (log_true_o > log_env_o + 1e-9)
+    )
     accepted_mask = jnp.log(u_acc) <= (log_true_o - log_env_o)
 
     acc_rate = float(jnp.mean(accepted_mask))
     exact_draws = xs[accepted_mask]
+    # Note: Z_hat = U_tot * acc_rate is unbiased for Z; log(Z_hat) is a consistent
+    # plug-in estimator of log Z (downward-biased at finite N by Jensen's inequality).
     log_z_hat = log_u_tot + float(jnp.log(max(acc_rate, 1e-30)))
     return exact_draws, {
         "n_proposals": float(n_proposals),
         "n_exact_draws": float(exact_draws.shape[0]),
         "accept_rate": acc_rate,
         "soundness_violations": float(jnp.sum(viol_mask)),
+        "max_upper_gap": float(jnp.max(log_true_o - log_env_o)),
         "log_z_upper_certified": log_u_tot,
-        "log_z_hat_unbiased": log_z_hat,
+        "log_z_hat": log_z_hat,
+        "log_z_hat_unbiased": log_z_hat,  # kept as legacy alias for Z_hat = U_tot * p_acc
     }
 
 

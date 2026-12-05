@@ -41,15 +41,15 @@ target_labels <- c(
 method_labels <- c(
   "spatial_jit_km_mp" = "3-Tier KM-MP (Ours)",
   "standard_fp64_hmc" = "Standard fp64 HMC",
-  "dr_adaptive_hmc"   = "DR / Adaptive Leapfrog",
+  "dr_adaptive_hmc"   = "2-Level Rev. Leapfrog",
   "pure_bf16_hmc"     = "Pure bf16-Force HMC"
 )
 
 method_colors <- c(
-  "3-Tier KM-MP (Ours)"     = unname(numenomics_palette["primary"]),
-  "Standard fp64 HMC"       = unname(numenomics_palette["slate"]),
-  "DR / Adaptive Leapfrog"  = unname(numenomics_palette["accent"]),
-  "Pure bf16-Force HMC"     = unname(numenomics_palette["teal"])
+  "3-Tier KM-MP (Ours)"    = unname(numenomics_palette["primary"]),
+  "Standard fp64 HMC"      = unname(numenomics_palette["slate"]),
+  "2-Level Rev. Leapfrog"  = unname(numenomics_palette["accent"]),
+  "Pure bf16-Force HMC"    = unname(numenomics_palette["teal"])
 )
 
 fmt_pm_u <- function(mean_val, sd_val, digits = 2) {
@@ -157,7 +157,7 @@ table2_df <- stress_df %>%
   transmute(
     Target       = as.character(target_label),
     Variant      = as.character(variant_label),
-    `tau1/tau2`  = sprintf("%.1f/%.1f", tau_stiff, tau_mid),
+    `τ1/τ2`      = sprintf("%.1f/%.1f", tau_stiff, tau_mid),
     `F1/F2/S %`  = sprintf("%.0f/%.0f/%.0f", fast_path_frac * 100, mid_path_frac * 100, stiff_path_frac * 100),
     `Bounce`     = sprintf("%.1f%%", boundary_bounce_rate * 100),
     SWD          = sprintf("%.3f", swd),
@@ -200,7 +200,7 @@ p1 <- ggplot(
 ) +
   geom_col(position = position_dodge(width = 0.78), width = 0.72, alpha = 0.92) +
   geom_errorbar(
-    aes(ymin = pmax(ess_g_m - ess_g_s / sqrt(3), 0.01), ymax = ess_g_m + ess_g_s / sqrt(3)),
+    aes(ymin = pmax(ess_g_m - ess_g_s, 0.01), ymax = ess_g_m + ess_g_s),
     position = position_dodge(width = 0.78),
     width = 0.22,
     linewidth = 0.35,
@@ -211,9 +211,9 @@ p1 <- ggplot(
   guides(fill = guide_legend(nrow = 2, byrow = TRUE)) +
   labs(
     title = "Sampling Efficiency Across Multiscale and Stiff Targets",
-    subtitle = "Min-ESS per 1,000 fp64-equivalent gradient evaluations (mean \u00B1 SE, 3 seeds; log scale)",
+    subtitle = "Min-ESS per 1,000 modeled fp64-equiv. gradients (mean \u00B1 SD, 3 seeds; log scale)",
     x = NULL,
-    y = "Min-ESS / 1k fp64-Equiv. Grads"
+    y = "Min-ESS / 1k Modeled Grads"
   ) +
   theme_numenomics(base_size = 9.5) +
   theme(
@@ -270,8 +270,8 @@ p2 <- ggplot(
     name = "Boundary Guard"
   ) +
   labs(
-    title = "Exact-Start Invariance Stress Test at Median Stiffness Threshold",
-    subtitle = "128 exact-start chains x 40 steps forcing ~35-50% fast/stiff boundary crossings",
+    title = "Exact-Start Invariance Stress Test at Nested Thresholds",
+    subtitle = "128 exact-start chains x 40 steps at (tau1, tau2) = (p50, p80) plus kappa = 10^6 oscillator",
     x = NULL,
     y = NULL
   ) +
@@ -309,10 +309,10 @@ p3 <- ggplot(
   ) +
   scale_size_continuous(range = c(2.0, 5.0), name = "Fast Path (%)") +
   labs(
-    title = "Hyperparameter Sensitivity Plateau on Neal's Funnel (10D)",
-    subtitle = "Efficiency rises smoothly with curvature quantile while exact MH invariance preserves posterior accuracy",
+    title = "Hyperparameter Sensitivity Grid on Neal's Funnel (10D)",
+    subtitle = "Modeled ESS/1kG across pilot curvature quantiles and anchor widths (single seed per cell)",
     x = "Pilot Curvature Quantile (tau_stiff)",
-    y = "Min-ESS / 1k fp64-Equiv. Grads"
+    y = "Min-ESS / 1k Modeled Grads"
   ) +
   theme_numenomics(base_size = 9.5)
 
@@ -474,17 +474,19 @@ if (file.exists(sota_path)) {
       `Max z`      = fmt_opt(max_mean_z, 3),
       `RMS z`      = fmt_opt(rms_mean_z, 3),
       `Max SD Err` = fmt_opt(max_sd_rel_err, 3),
-      `Div.`       = sprintf("%d", as.integer(divergences)),
+      `Div.`       = ifelse(method == "spatial_jit_km_mp", NA_character_, sprintf("%d", as.integer(divergences))),
+      `Max R-hat`  = sprintf("%.3f", max_rhat),
       `Min-ESS`    = sprintf("%.1f", min_ess),
-      `ESS/1kG`    = sprintf("%.2f", ess_per_1k_grad)
+      `ESS/1kG`    = sprintf("%.2f", ess_per_1k_grad),
+      `Wall (s)`   = sprintf("%.2f", wall_s)
     )
 
   write_compact_typst_table(
     table4_df,
     "results/tables/table4_sota_posteriordb.typ",
-    align = c("left", "left", "right", "right", "right", "right", "right", "right", "right"),
-    inset_x = "3.2pt",
-    inset_y = "2.8pt"
+    align = c("left", "left", "right", "right", "right", "right", "right", "right", "right", "right", "right"),
+    inset_x = "2.5pt",
+    inset_y = "2.6pt"
   )
 }
 

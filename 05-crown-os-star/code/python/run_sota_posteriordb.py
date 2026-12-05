@@ -160,7 +160,7 @@ def _run_alpha_crown_target(
         "log_z_lower": float(enc["log_z_lower_certified"]),
         "log_z_upper": float(enc["log_z_upper_certified"]),
         "enclosure_width": float(enc["enclosure_width"]),
-        "log_z_hat": float(stats["log_z_hat_unbiased"]),
+        "log_z_hat": float(stats["log_z_hat"]),
         "wall_s": float(wall_s),
     }
     return draws_np, info
@@ -199,17 +199,38 @@ def _build_posteriordb_blr_crown_spec(pdb_model: sp.PosteriorDBModel) -> dict[st
         + 0.5 * math.log(2.0 * math.pi * sig_s**2)
     )
 
-    def g_s(s: np.ndarray) -> np.ndarray:
-        return (
-            const_term
-            - 0.5 * np.exp(2.0 * s) / 100.0
-            - (N - D - 1.0) * s
-            - 0.5 * np.exp(-2.0 * s) * rss_min
-            + 0.5 * ((s - mu_s) / sig_s) ** 2
-        )
-
-    s_grid = np.linspace(-5.0, 5.0, 400001)
-    m_global = float(np.max(g_s(s_grid))) + 1e-4
+    # Proven analytical global upper bound M_global >= sup_{s in R} g(s):
+    # g(s) = const_term - 0.5*exp(2s)/100 - (N-D-1)*s - 0.5*rss_min*exp(-2s)
+    #        + 0.5*((s - mu_s)/sig_s)^2.
+    # 1) Right tail s >= s_hi: since N-D-1 > 0 and -0.5*rss_min*exp(-2s) < 0,
+    #    g'(s) < -0.01*exp(2s) + (s - mu_s)/sig_s^2.
+    #    Verify g'(s_hi) < 0 and g''(s) < 0 for all s >= s_hi => sup_{s >= s_hi} g(s) = g(s_hi).
+    # 2) Left tail s <= s_lo: g'(s) > rss_min*exp(-2s) - (N-D-1) - (mu_s - s)/sig_s^2 - 0.01*exp(2s_lo).
+    #    Verify g'(s_lo) > 0 and d/ds[rss_min*exp(-2s) - (mu_s - s)/sig_s^2] < 0 for s <= s_lo
+    #    => sup_{s <= s_lo} g(s) = g(s_lo).
+    # 3) Compact interval [s_lo, s_hi]: rigorous monotone interval upper bound over
+    #    10,000 subintervals [a_i, b_i].
+    s_lo, s_hi = -5.0, 5.0
+    assert N - D - 1 > 0 and s_hi > mu_s and s_lo < mu_s
+    # Right-tail monotonicity certificate:
+    assert 0.02 * math.exp(2.0 * s_hi) > 1.0 / (sig_s**2)
+    assert 0.01 * math.exp(2.0 * s_hi) > (s_hi - mu_s) / (sig_s**2)
+    # Left-tail monotonicity certificate:
+    assert 2.0 * rss_min * math.exp(-2.0 * s_lo) > 1.0 / (sig_s**2)
+    assert rss_min * math.exp(-2.0 * s_lo) > (
+        (N - D - 1.0) + (mu_s - s_lo) / (sig_s**2) + 0.01 * math.exp(2.0 * s_lo)
+    )
+    edges = np.linspace(s_lo, s_hi, 10001)
+    a_sub, b_sub = edges[:-1], edges[1:]
+    quad_hi = 0.5 * np.maximum((a_sub - mu_s) ** 2, (b_sub - mu_s) ** 2) / (sig_s**2)
+    sub_upper = (
+        const_term
+        - 0.5 * np.exp(2.0 * a_sub) / 100.0
+        - (N - D - 1.0) * a_sub
+        - 0.5 * np.exp(-2.0 * b_sub) * rss_min
+        + quad_hi
+    )
+    m_global = float(np.max(sub_upper)) + 1e-10
 
     def o_fn(w: jax.Array) -> jax.Array:
         u = w[:D]
@@ -530,6 +551,65 @@ def main() -> None:
             rms_mean_z=sc_smc["rms_mean_z"],
             max_sd_rel_err=sc_smc["max_sd_rel_err"],
             wall_s=smc_blr["wall_s"],
+        )
+    )
+
+    # Also run BlackJAX NUTS and SMC on the exact same QR-standardized target
+    # for an apples-to-apples comparison with alpha-CROWN-OS*.
+    blr_qr_lp = _make_full_log_prob(blr_spec)
+    nuts_blr_qr = sp.run_blackjax_nuts(
+        blr_qr_lp,
+        pdb_blr.dim,
+        jax.random.PRNGKey(301),
+        n_warmup=400,
+        n_samples=500,
+        n_chains=4,
+    )
+    sc_nuts_qr = sp.score_against_posteriordb(
+        blr_spec["to_unconstrained"](nuts_blr_qr["draws"]), pdb_blr
+    )
+    rows.append(
+        _make_row(
+            target="posteriordb_blr",
+            target_label="posteriordb blr (6D)",
+            dim=pdb_blr.dim,
+            method="BlackJAX NUTS (QR)",
+            draw_type="Asymptotic MCMC",
+            evidence_type="None",
+            n_draws_or_ess=nuts_blr_qr["min_ess"],
+            max_rhat=nuts_blr_qr["max_rhat"],
+            divergences=nuts_blr_qr["divergences"],
+            max_mean_z=sc_nuts_qr["max_mean_z"],
+            rms_mean_z=sc_nuts_qr["rms_mean_z"],
+            max_sd_rel_err=sc_nuts_qr["max_sd_rel_err"],
+            wall_s=nuts_blr_qr["wall_s"],
+        )
+    )
+
+    smc_blr_qr = sp.run_blackjax_adaptive_smc(
+        blr_qr_lp,
+        pdb_blr.dim,
+        jax.random.PRNGKey(401),
+        n_particles=512,
+        n_mcmc_steps=5,
+    )
+    sc_smc_qr = sp.score_against_posteriordb(
+        blr_spec["to_unconstrained"](smc_blr_qr["draws"]), pdb_blr
+    )
+    rows.append(
+        _make_row(
+            target="posteriordb_blr",
+            target_label="posteriordb blr (6D)",
+            dim=pdb_blr.dim,
+            method="BlackJAX SMC (QR)",
+            draw_type="Asymptotic SMC",
+            evidence_type="Stochastic log Z",
+            n_draws_or_ess=float(len(smc_blr_qr["draws"])),
+            log_z_hat=smc_blr_qr["log_z_hat"],
+            max_mean_z=sc_smc_qr["max_mean_z"],
+            rms_mean_z=sc_smc_qr["rms_mean_z"],
+            max_sd_rel_err=sc_smc_qr["max_sd_rel_err"],
+            wall_s=smc_blr_qr["wall_s"],
         )
     )
 

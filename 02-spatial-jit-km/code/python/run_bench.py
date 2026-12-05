@@ -620,17 +620,17 @@ def energy_distance_permutation_pvalue(
         e_xy = np.mean(d_xy)
         e_xx = np.sum(d_xx) / (nx * (nx - 1))
         e_yy = np.sum(d_yy) / (ny * (ny - 1))
-        return float(max(0.0, 2.0 * e_xy - e_xx - e_yy))
+        return float(2.0 * e_xy - e_xx - e_yy)
 
-    obs = _ed_from_idx(np.arange(nx), np.arange(nx, nx + ny))
+    obs_signed = _ed_from_idx(np.arange(nx), np.arange(nx, nx + ny))
     ge_count = 1
     perm_idx = np.arange(nx + ny)
     for _ in range(n_perm):
         rng.shuffle(perm_idx)
         val = _ed_from_idx(perm_idx[:nx], perm_idx[nx:])
-        if val >= obs - 1e-12:
+        if val >= obs_signed - 1e-12:
             ge_count += 1
-    return obs, float(ge_count) / float(n_perm + 1)
+    return float(max(0.0, obs_signed)), float(ge_count) / float(n_perm + 1)
 
 
 def run_boundary_stress_test(

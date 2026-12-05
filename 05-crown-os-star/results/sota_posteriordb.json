@@ -6,12 +6,12 @@
       "dim": 4,
       "divergences": "",
       "draw_type": "Exact i.i.d.",
-      "enclosure_width": 1.6563388025788086,
+      "enclosure_width": 1.6563388025885892,
       "evidence_type": "Certified [L, U]",
-      "log_z_hat": -16.455169531331798,
+      "log_z_hat": -16.455169531322017,
       "log_z_lower": -17.757202233830235,
       "log_z_true": NaN,
-      "log_z_upper": -16.100863431251426,
+      "log_z_upper": -16.100863431241645,
       "max_boxes": 128,
       "max_mean_z": NaN,
       "max_rhat": NaN,
@@ -23,7 +23,7 @@
       "soundness_violations": 0,
       "target": "logreg_4d",
       "target_label": "LogReg (4D)",
-      "wall_s": 10.027580346970353
+      "wall_s": 7.692731233953964
     },
     {
       "accept_rate": NaN,
@@ -47,7 +47,7 @@
       "soundness_violations": "",
       "target": "logreg_4d",
       "target_label": "LogReg (4D)",
-      "wall_s": 4.323340903036296
+      "wall_s": 3.186768160026986
     },
     {
       "accept_rate": NaN,
@@ -71,19 +71,19 @@
       "soundness_violations": "",
       "target": "logreg_4d",
       "target_label": "LogReg (4D)",
-      "wall_s": 1.9543429519981146
+      "wall_s": 1.5291208639973775
     },
     {
       "accept_rate": 0.08642578125,
       "dim": 12,
       "divergences": "",
       "draw_type": "Exact i.i.d.",
-      "enclosure_width": 55.08992626872215,
+      "enclosure_width": 55.08992626872499,
       "evidence_type": "Certified [L, U]",
-      "log_z_hat": -16.213053502353528,
+      "log_z_hat": -16.213053502350693,
       "log_z_lower": -68.85451051749011,
       "log_z_true": NaN,
-      "log_z_upper": -13.76458424876796,
+      "log_z_upper": -13.764584248765125,
       "max_boxes": 128,
       "max_mean_z": NaN,
       "max_rhat": NaN,
@@ -95,7 +95,7 @@
       "soundness_violations": 0,
       "target": "logreg_12d",
       "target_label": "LogReg (12D)",
-      "wall_s": 7.3758704259525985
+      "wall_s": 6.747663746995386
     },
     {
       "accept_rate": NaN,
@@ -119,7 +119,7 @@
       "soundness_violations": "",
       "target": "logreg_12d",
       "target_label": "LogReg (12D)",
-      "wall_s": 3.169138186960481
+      "wall_s": 2.512415477016475
     },
     {
       "accept_rate": NaN,
@@ -143,7 +143,7 @@
       "soundness_violations": "",
       "target": "logreg_12d",
       "target_label": "LogReg (12D)",
-      "wall_s": 2.335468518023845
+      "wall_s": 1.7817604640149511
     },
     {
       "accept_rate": 0.250732421875,
@@ -167,7 +167,7 @@
       "soundness_violations": 0,
       "target": "gmm_4d_2mode",
       "target_label": "2-Mode GMM (4D)",
-      "wall_s": 6.9559345209854655
+      "wall_s": 5.950905583973508
     },
     {
       "accept_rate": NaN,
@@ -191,7 +191,7 @@
       "soundness_violations": "",
       "target": "gmm_4d_2mode",
       "target_label": "2-Mode GMM (4D)",
-      "wall_s": 5.115626254002564
+      "wall_s": 4.0848305690451525
     },
     {
       "accept_rate": NaN,
@@ -215,19 +215,19 @@
       "soundness_violations": "",
       "target": "gmm_4d_2mode",
       "target_label": "2-Mode GMM (4D)",
-      "wall_s": 1.9200057159760036
+      "wall_s": 1.4407992049818859
     },
     {
       "accept_rate": 0.040283203125,
       "dim": 4,
       "divergences": "",
       "draw_type": "Exact i.i.d.",
-      "enclosure_width": 7.44258331806299,
+      "enclosure_width": 7.442583318098091,
       "evidence_type": "Certified [L, U]",
-      "log_z_hat": -20.59061750158996,
+      "log_z_hat": -20.59061750155486,
       "log_z_lower": -24.82138012683419,
       "log_z_true": NaN,
-      "log_z_upper": -17.3787968087712,
+      "log_z_upper": -17.378796808736098,
       "max_boxes": 256,
       "max_mean_z": NaN,
       "max_rhat": NaN,
@@ -239,7 +239,7 @@
       "soundness_violations": 0,
       "target": "student_t_4d",
       "target_label": "Student-t (4D)",
-      "wall_s": 6.326954966003541
+      "wall_s": 5.361355401983019
     },
     {
       "accept_rate": NaN,
@@ -263,7 +263,7 @@
       "soundness_violations": "",
       "target": "student_t_4d",
       "target_label": "Student-t (4D)",
-      "wall_s": 2.7911429420346394
+      "wall_s": 2.3056627950281836
     },
     {
       "accept_rate": NaN,
@@ -287,7 +287,7 @@
       "soundness_violations": "",
       "target": "student_t_4d",
       "target_label": "Student-t (4D)",
-      "wall_s": 1.2220125480089337
+      "wall_s": 1.02791242004605
     },
     {
       "accept_rate": 0.009765625,
@@ -311,7 +311,7 @@
       "soundness_violations": 0,
       "target": "bnn_7d_tanh",
       "target_label": "tanh BNN (7D)",
-      "wall_s": 12.242786399030592
+      "wall_s": 10.316562990017701
     },
     {
       "accept_rate": NaN,
@@ -335,7 +335,7 @@
       "soundness_violations": "",
       "target": "bnn_7d_tanh",
       "target_label": "tanh BNN (7D)",
-      "wall_s": 6.136902860016562
+      "wall_s": 5.4998252259683795
     },
     {
       "accept_rate": NaN,
@@ -359,19 +359,19 @@
       "soundness_violations": "",
       "target": "bnn_7d_tanh",
       "target_label": "tanh BNN (7D)",
-      "wall_s": 2.415956613025628
+      "wall_s": 2.1984441709937528
     },
     {
       "accept_rate": 0.98681640625,
       "dim": 6,
       "divergences": "",
       "draw_type": "Exact i.i.d.",
-      "enclosure_width": 0.04691073926889544,
+      "enclosure_width": 0.046910739531313084,
       "evidence_type": "Certified [L, U]",
-      "log_z_hat": -195.65880062634642,
+      "log_z_hat": -195.658800626084,
       "log_z_lower": -195.69244009685954,
       "log_z_true": NaN,
-      "log_z_upper": -195.64552935759065,
+      "log_z_upper": -195.64552935732823,
       "max_boxes": 64,
       "max_mean_z": 0.03168247831123314,
       "max_rhat": NaN,
@@ -383,7 +383,7 @@
       "soundness_violations": 0,
       "target": "posteriordb_blr",
       "target_label": "posteriordb blr (6D)",
-      "wall_s": 9.934725534985773
+      "wall_s": 8.793404580035713
     },
     {
       "accept_rate": NaN,
@@ -407,7 +407,7 @@
       "soundness_violations": "",
       "target": "posteriordb_blr",
       "target_label": "posteriordb blr (6D)",
-      "wall_s": 3.6214165879646316
+      "wall_s": 3.420660971023608
     },
     {
       "accept_rate": NaN,
@@ -431,9 +431,57 @@
       "soundness_violations": "",
       "target": "posteriordb_blr",
       "target_label": "posteriordb blr (6D)",
-      "wall_s": 1.9328745430102572
+      "wall_s": 1.8217863889876753
+    },
+    {
+      "accept_rate": NaN,
+      "dim": 6,
+      "divergences": 0,
+      "draw_type": "Asymptotic MCMC",
+      "enclosure_width": NaN,
+      "evidence_type": "None",
+      "log_z_hat": NaN,
+      "log_z_lower": NaN,
+      "log_z_true": NaN,
+      "log_z_upper": NaN,
+      "max_boxes": "",
+      "max_mean_z": 0.04085823537361621,
+      "max_rhat": 1.000246253849302,
+      "max_sd_rel_err": 0.032487790292269,
+      "method": "BlackJAX NUTS (QR)",
+      "mode1_frac": NaN,
+      "n_draws_or_ess": 2572.8907828382166,
+      "rms_mean_z": 0.026714877538478444,
+      "soundness_violations": "",
+      "target": "posteriordb_blr",
+      "target_label": "posteriordb blr (6D)",
+      "wall_s": 2.897278374992311
+    },
+    {
+      "accept_rate": NaN,
+      "dim": 6,
+      "divergences": "",
+      "draw_type": "Asymptotic SMC",
+      "enclosure_width": NaN,
+      "evidence_type": "Stochastic log Z",
+      "log_z_hat": -195.1788513359301,
+      "log_z_lower": NaN,
+      "log_z_true": NaN,
+      "log_z_upper": NaN,
+      "max_boxes": "",
+      "max_mean_z": 0.2945948867367188,
+      "max_rhat": NaN,
+      "max_sd_rel_err": 0.14179342134716455,
+      "method": "BlackJAX SMC (QR)",
+      "mode1_frac": NaN,
+      "n_draws_or_ess": 512.0,
+      "rms_mean_z": 0.21378461077874159,
+      "soundness_violations": "",
+      "target": "posteriordb_blr",
+      "target_label": "posteriordb blr (6D)",
+      "wall_s": 1.0463091930141672
     }
   ],
   "total_soundness_violations": 0,
-  "total_wall_s": 98.691
+  "total_wall_s": 87.091
 }
