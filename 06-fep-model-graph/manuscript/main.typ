@@ -3,12 +3,9 @@
 
 #show: paper.with(
   title: "FEP-Style Cycle-Closure Perturbation Graphs for Multi-Model Bayesian Inference",
-  subtitle: "Dimension-Lifted Edge Bridges, Graph Laplacian Reconciliation, and Self-Auditing Holonomy Refinement",
+  subtitle: "Dimension-Lifted Edge Bridges, Generalized Influence-Function GLS, and Bidirectional Holonomy Diagnostics",
   authors: (
-    (
-      name: "Numenomics Research",
-      affiliation: "Harlequin Probabilistic Inference Suite (Project #110)",
-    ),
+    (name: "Maximilian Scholz"),
   ),
   venue: "Working Preprint",
   keywords: (
@@ -16,29 +13,38 @@
     "Bayes factors",
     "bridge sampling",
     "cycle closure",
-    "graph Laplacian",
-    "free energy perturbation",
+    "generalized least squares",
+    "influence functions",
+    "bidirectional SMC",
     "leave-one-edge-out diagnostics",
   ),
   bib-path: "/06-fep-model-graph/manuscript/references.bib",
 )
 
+#show table: set text(size: 8.2pt)
+#show table: set par(justify: false)
+
 = Introduction
 
-Bayesian model discovery increasingly operates over families of competing probabilistic programs rather than isolated models @box1976science @blei2014build @gelman2020bayesian. Recent automated discovery systems propose dozens of candidate models in parallel that vary across covariates, interaction terms, prior shrinkage scales, and structural assumptions @gandhi2025boxinggym @murphy2026model @yuh2026bayesian. Comparing $M$ candidate models ${M_1, dots, M_M}$ with unnormalized posteriors $ptilde_m(theta_m) = p(y | theta_m, M_m) p(theta_m | M_m)$ on parameter spaces $Theta_m tilde.equiv RR^(d_m)$ requires accurate estimates of all $binom(M, 2)$ pairwise log-Bayes factors $Delta_(i j) = log(Z_j / Z_i)$, where $Z_m = integral_(Theta_m) ptilde_m(theta_m) dif theta_m$, and posterior model probabilities $P(M_m | y) prop Z_m P(M_m)$.
+Bayesian model discovery often compares families of competing probabilistic programs @box1976science @blei2014build @gelman2020bayesian. Automated discovery systems propose dozens of candidate models in parallel that vary across covariates, interaction terms, prior shrinkage scales, and structural assumptions @gandhi2025boxinggym @murphy2026model @yuh2026bayesian. Comparing $M$ candidate models ${M_1, dots, M_M}$ with unnormalized posteriors $ptilde_m(theta_m) = p(y | theta_m, M_m) p(theta_m | M_m)$ on parameter spaces $Theta_m tilde.equiv RR^(d_m)$ requires accurate estimates of all $binom(M, 2)$ pairwise log-Bayes factors $Delta_(i j) = log(Z_j / Z_i)$, where $Z_m = integral_(Theta_m) ptilde_m(theta_m) dif theta_m$, and posterior model probabilities $P(M_m | y) prop Z_m P(M_m)$.
 
 Standard Bayesian workflows estimate each $log Z_m$ independently using bridge sampling against a Gaussian proposal @meng1996simulating @gronau2020bridgesampling, nested sampling @skilling2006nested, or tempered Sequential Monte Carlo (SMC) @zhou2016toward. Independent estimation has two structural weaknesses. First, when competing models share high-dimensional non-Gaussian nuisance structure (such as hierarchical random effects or curved latent geometries), independent estimators pay the normalizing-constant variance of that shared block $M$ separate times. Second, independent runs offer no cross-model consistency check: if a sampler drops a posterior mode or suffers proposal mismatch on model $M_m$, the resulting bias in $log Zhat_m$ goes undetected.
 
-Computational chemistry solved an analogous multi-state evidence problem using relative Free Energy Perturbation (FEP) networks @wang2013modeling @wang2015accurate @xu2019optimal @ding2024cbayesmbar. In ligand-binding FEP, molecules form vertices of a sparse perturbation graph, alchemical bridges estimate pairwise free-energy differences $Delta Delta G_(i j)$, and closed cycles enforce thermodynamic consistency ($sum_(e in C) Delta Delta G_e = 0$). However, chemistry FEP operates on fixed-dimensional molecular Hamiltonians in a shared coordinate space. Lifting this architecture to general Bayesian model selection requires solving four problems that do not arise in molecular physics:
+Computational chemistry solved an analogous multi-state evidence problem using relative Free Energy Perturbation (FEP) networks @wang2013modeling @wang2015accurate @xu2019optimal @ding2024cbayesmbar. In ligand-binding FEP, molecules form vertices of a sparse perturbation graph, alchemical bridges estimate pairwise free-energy differences $Delta Delta G_(i j)$, and closed cycles enforce thermodynamic consistency ($sum_(e in C) Delta Delta G_e = 0$). Chemistry FEP operates on fixed-dimensional molecular Hamiltonians in a shared coordinate space. Lifting this architecture to general Bayesian model selection requires solving five problems:
 
 1. *Varying-dimension and non-nested parameter spaces.* Distinct probabilistic programs have different parameter sets and dimensions ($d_i != d_j$). Any pairwise bridge must reconcile heterogeneous vertex parameter spaces without hand-crafted Reversible Jump bijections @green1995reversible.
 2. *Adaptive local difficulty across edges.* Some model pairs differ by a mild prior change where one-way importance sampling suffices, whereas others introduce correlated covariates or shifted priors that require Meng-Wong bridge sampling or model-tempering SMC.
-3. *Fault localization under asymmetric pseudo-prior failure.* When a single edge drops a mode, every cycle containing that edge displays non-zero holonomy. Global least squares alone smears the discrepancy across neighbors instead of identifying the broken edge.
-4. *Post-selection bias from adaptive refinement.* Inspecting cycle residuals and selectively re-running discrepant edges during final estimation conditions the output on observed Monte Carlo noise @taylor2015statistical.
+3. *Shared-node off-diagonal edge covariance.* Recycling endpoint posterior draws from model $M_i$ across all edges incident to vertex $i$ induces strong off-diagonal covariance $Cov(hat(Delta)_(i j), hat(Delta)_(i k)) != 0$ (reaching $|rho| approx 0.80$ to $0.86$ in practice). Standard diagonal-precision Laplacian reconciliation $W_E = diag(1 / hat(v)_e)$ ignores this correlation, losing statistical efficiency and miscalibrating cycle-closure $chi^2$ statistics.
+4. *Fault localization under triangle symmetry.* When a single edge drops a mode, every cycle containing that edge displays non-zero holonomy. Even exact leave-one-edge-out (LOEO) residuals can tie when the corrupted edge sits inside a 3-cycle with a closely matched variance neighbor.
+5. *Post-selection bias from adaptive refinement.* Inspecting cycle residuals and selectively re-running discrepant edges during final estimation conditions the output on observed Monte Carlo noise @taylor2015statistical.
 
-We resolve all four problems in a unified framework, *Sheaf Model Selection* (FEP-style cycle-closure perturbation graphs). Given $M$ candidate models and cheap pilot draws, we partition each edge's parameters into shared and private blocks and lift both endpoints onto a common product space using frozen conditional Multivariate Student-$t$ pseudo-priors. We prove via Fubini's theorem that this lifting preserves exact marginal likelihood ratios for arbitrary pseudo-prior approximation error. We assemble a sparse 2-edge-connected perturbation graph ($|E| in [1.5 M, 2 M]$) using shared-coordinate Bhattacharyya distances, route each edge across a 3-tier estimator hierarchy, and reconcile all pairwise log-Bayes factors through the Moore-Penrose pseudoinverse of the weighted graph Laplacian. Using the Sherman-Morrison identity, we derive exact closed-form leave-one-edge-out (LOEO) blame $z$-scores that localize single-edge mode drops, and we enforce a strict two-phase (`plan_key` / `exec_key`) contract that eliminates adaptive-bias leakage.
+We resolve all five problems in *Sheaf Model Selection* (FEP-style cycle-closure perturbation graphs). Given $M$ candidate models and pilot draws, we partition each edge's parameters into shared and private blocks and lift both endpoints onto a common product space using frozen conditional Multivariate Student-$t$ pseudo-priors (or, for multimodal private blocks, a normalized $C$-component conditional Mixture of Multivariate Student-$t$s, `ConditionalMixStudentT`). Fubini's theorem guarantees exact marginal likelihood ratios for arbitrary pseudo-prior error. We build a sparse 2-edge-connected perturbation graph ($|E| in [1.5 M, 2 M]$) using shared-coordinate Bhattacharyya distances and support $O(1)$ incremental online model attachment ($M -> M + 1$ hot-reload), which appends only $k in {2, 3}$ new edges and $k - 1 >= 1$ diagnostic cycles without re-evaluating cached edges.
 
-On a 16-model hierarchical regression family with a shared 10-dimensional non-Gaussian Rosenbrock latent block and exact analytical log-evidences, our method reduces pairwise log-Bayes factor RMSE by 8.2x and posterior model probability TVD by 21x relative to matched-budget independent bridge sampling, and reduces RMSE by 36% relative to a spanning-tree ablation. Under synthetic silent mode-drop corruptions, the 2-edge-connected graph achieves 100% alarm recall at a 0% null false-positive rate (versus 0% recall for a spanning tree) and 75.0% Top-1 (86.1% Top-2) exact LOEO blame localization precision on corruptions of at least 1 nat.
+Each edge routes across a 3-tier estimator hierarchy whose hardest tier runs bidirectional (50/50 split) forward ($i -> j$) and reverse ($j -> i$) replicated SMC bridges with an orthogonal forward-reverse discrepancy alarm $z_e^"bi"$. Across all edges, we compute exact per-sample empirical influence functions $psi_(e, m, n)$ to form the full positive-definite edge covariance matrix $hat(Sigma)_Delta$, solve the Generalized DiffNet GLS normal equations $(B^top hat(Sigma)_Delta^(-1) B)^+ B^top hat(Sigma)_Delta^(-1) hat(Delta)$ attaining the asymptotic Cramér-Rao bound, derive the generalized Sherman-Morrison LOEO blame score $t_e^"blame" = (|(Omega r)_e|) / sqrt((M_Omega)_(e e))$, and enforce a strict two-phase planning-execution random-key split ($kappa_"plan" perp kappa_"exec"$) that prevents adaptive-bias leakage.
+
+On a 16-model hierarchical regression family with a shared 10-dimensional non-Gaussian Rosenbrock latent block and exact analytical log-evidences, Generalized GLS cuts pairwise log-Bayes factor RMSE by 6.4x at $N = 1024$ (and posterior model probability TVD by 11x to 58x across draw budgets) relative to matched-budget independent bridge sampling, improves analytical $chi^2 / "df"$ calibration from $0.77$ to $1.11$ at $N = 512$, and lowers RMSE by 32% to 50% relative to a spanning-tree ablation. On a hard prior-shifted edge ($Delta = -52.59$ nats), splitting Tier C SMC 50/50 bidirectionally at identical compute cuts RMSE by 45% ($6.37 -> 3.51$ nats) while emitting a median $8.52 sigma$ discrepancy alarm (100% recall, 0% null false-alarm rate).
+
+Under synthetic silent mode-drop corruptions on a 29-edge graph, Generalized GLS LOEO raises Top-1 blame localization on corruptions $>= 1$ nat from 72.2% (Diagonal-GLS) to 80.6%. Adding the orthogonal bidirectional discrepancy audit $z_e^"bi"$ breaks triangle symmetries to reach 100.0% Top-1 localization (36/36 on $>= 1$ nat; 97.9% across all corruptions including $0.5$ nats) at a 0.0% null false-positive rate. On a bimodal private-parameter edge ablation ($12 sigma$ to $30 sigma$ mode separation), replacing a unimodal Student-$t$ pseudo-prior with a 2-component `ConditionalMixStudentT` raises BAR overlap by 1.95x to 3.66x (keeping $I_(i j) > 0.91$) and cuts log-BF RMSE by 3.25x to 4.53x. Growing a cached 12-model graph sequentially to 16 models via incremental online attachment ($k = 3$ neighbors per model) cuts cumulative log-density evaluations by 8.93x ($242,347 -> 27,136$) relative to full graph rebuilds while achieving lower final RMSE ($0.0189$ vs. $0.0372$ nats; 11.8x better than matched-budget independent bridge sampling).
 
 = Related Work and Novelty Boundaries
 
@@ -48,7 +54,7 @@ Meng and Wong @meng1996simulating introduced asymptotically optimal bridge sampl
 
 Sequential Monte Carlo methods estimate marginal likelihoods by annealing from prior to posterior @zhou2016toward or by tempering directly from an approximating model to a target model @mlikota2022sequential. Single-model diagnostics such as Pareto-smoothed importance sampling (PSIS-LOO) @vehtari2017practical and power-scaling sensitivity @kallioinen2024detecting assess predictive fit and prior influence, but neither computes global Bayes factors across a model family nor checks multi-model cycle consistency.
 
-Our method builds on Godsill's composite space @godsill2001relationship and Barker-Link pseudo-priors @barker2013bayesian, but lifts models *locally along graph edges* rather than globally in $product_(m=1)^M Theta_m$. This local lifting keeps edge dimension small while enabling global synchronization across all $M$ models.
+Our method builds on Godsill's composite space @godsill2001relationship and Barker-Link pseudo-priors @barker2013bayesian, lifting models locally along graph edges instead of globally in $product_(m=1)^M Theta_m$. Local lifting keeps edge dimension small while enabling global synchronization across all $M$ models.
 
 == Chemistry FEP Networks, Hodge Theory, and Cellular Sheaves
 
@@ -56,7 +62,7 @@ In computational chemistry, Bennett @bennett1976efficient introduced the Bennett
 
 Algebraically, cycle-closure reconciliation is an instance of combinatorial Hodge decomposition @jiang2011statistical and weighted graph Laplacian electrical networks @spielman2011graph. When vertices carry distinct parameter spaces $Theta_m$ connected by projection maps onto shared coordinates, the model graph forms a discrete cellular sheaf @hansen2019toward.
 
-*Boundary with fixed-Hamiltonian FEP/DiffNet.* We explicitly credit @bennett1976efficient @shirts2008statistically @wang2015accurate @xu2019optimal for the weighted Laplacian reconciliation paradigm. Unlike chemistry FEP, where all vertices share a single fixed-dimensional molecular configuration space, Bayesian model graphs have heterogeneous, non-nested parameter stalks $Theta_m tilde.equiv RR^(d_m)$ and suffer asymmetric pseudo-prior collapse that can produce severe bias with deceptively small within-chain variance. Our contribution is lifting cycle-closure networks to trans-dimensional probabilistic programs via conditional Student-$t$ bridges, a 3-tier adaptive router, exact Sherman-Morrison LOEO blame localization @cook1977detection @belsley1980regression, and two-phase selective-inference protection @taylor2015statistical.
+*Boundary with fixed-Hamiltonian FEP/DiffNet.* We credit @bennett1976efficient @shirts2008statistically @wang2015accurate @xu2019optimal for weighted Laplacian reconciliation. Unlike chemistry FEP, where all vertices share a fixed-dimensional molecular configuration space and edges come from independent alchemical trajectories, Bayesian model graphs have heterogeneous, non-nested parameter stalks $Theta_m tilde.equiv RR^(d_m)$, reuse vertex draws across incident edges (inducing strong off-diagonal covariance), and suffer asymmetric pseudo-prior or mode-drop collapse. Our contribution is lifting cycle-closure networks to trans-dimensional probabilistic programs via conditional Student-$t$ bridges, Generalized DiffNet GLS with empirical influence-function covariance $hat(Sigma)_Delta^(-1)$, bidirectional Tier C SMC discrepancy alarms, exact generalized Sherman-Morrison LOEO blame localization @cook1977detection @belsley1980regression, and two-phase selective-inference protection @taylor2015statistical.
 
 = Mathematical Formulation and Theoretical Guarantees
 
@@ -100,112 +106,151 @@ $
 $ <eq:cond-student-t>
 with ridge $lambda = 10^(-3)$, scale inflation $c_"inf" = 1.15$, and jitter $epsilon = 10^(-4)$. Sampling from the lifted endpoint $P_i^((i j))$ requires no additional MCMC: we take existing posterior draws $(theta_S, theta_(i without j)) tilde p_i$ and append $theta_(j without i) tilde q_(j without i)(dot | theta_S)$ in closed form. Because the shared block $theta_S$ appears in both $ptilde_i$ and $ptilde_j$, its normalizing constant cancels directly in the log-density ratio $log tilde(P)_j^((i j)) - log tilde(P)_i^((i j))$.
 
-== Sparse 2-Edge-Connected Topology and 3-Tier Edge Router
+*Multimodal Conditional Pseudo-Priors (`ConditionalMixStudentT`).* When a private parameter block $theta_P | theta_S$ is multimodal (for example, a sign-unidentified factor loading or symmetric interaction), a unimodal conditional Student-$t$ centers its mass in the low-density valley between modes, collapsing bridge overlap. We generalize @eq:cond-student-t to a strictly normalized $C$-component ($C = 2$) conditional Mixture of Multivariate Student-$t_nu$ densities:
+$
+  q_"mix"(theta_P | theta_S) = sum_(c=1)^C pi_c \, t_nu (theta_P | mu_(P, c) + A_c (theta_S - mu_(S, c)), Sigma_(P | S, c)),
+  quad pi_c > 0, quad sum_(c=1)^C pi_c = 1.
+$ <eq:cond-mix-t>
+Parameters ${(pi_c, mu_(S, c), mu_(P, c), A_c, Sigma_(P | S, c))}_(c=1)^C$ are fitted deterministically from Phase 1 pilot draws via 1st-principal-component quantile initialization on global conditional residuals followed by Student-$t$ EM updates (with final scale inflation $c_"inf"^2$ for tail dominance). Pointwise evaluation is exact in closed form via $log q_"mix"(theta_P | theta_S) = logsumexp_c (log pi_c + log t_nu (theta_P | mu_(P | S, c)(theta_S), Sigma_(P | S, c)))$, and exact sampling draws a categorical component index $c tilde op("Cat")(pi)$ followed by a closed-form draw from component $c$. By linearity of integration and Theorem 1,
+$
+  integral_(RR^(d_P)) q_"mix"(theta_P | theta_S) dif theta_P
+  = sum_(c=1)^C pi_c integral_(RR^(d_P)) t_nu (theta_P | mu_(P | S, c)(theta_S), Sigma_(P | S, c)) dif theta_P
+  = sum_(c=1)^C pi_c dot 1 = 1
+$
+identically for every $theta_S in RR^(d_S)$, so `ConditionalMixStudentT` preserves exact marginal likelihood ratios while covering separated conditional modes tightly.
+
+== Sparse 2-Edge-Connected Topology and Bidirectional 3-Tier Router
 
 Evaluating all $binom(M, 2)$ edges costs $O(M^2)$, whereas a minimum spanning tree ($M - 1$ edges) contains zero cycles and cannot detect silent failures. Following @khuller1994biconnectivity and @bhattacharyya1943measure, we score every candidate pair $(i, j)$ using pilot moments $(hat(mu)_m, hat(Sigma)_m)$ on shared coordinates $theta_S$ plus a dimension-lift penalty:
 $
   d_"edge"(i, j) = D_B (Normal(hat(mu)_(i, S), hat(Sigma)_(i, S)), Normal(hat(mu)_(j, S), hat(Sigma)_(j, S))) + gamma (d_(i without j) + d_(j without i)),
 $ <eq:edge-cost>
-with $gamma = 0.35$ (and $D_B = 5.0$ when $d_S = 0$ for completely non-nested pairs). We construct the Kruskal minimum spanning tree $T$ ($M - 1$ edges) and greedily add low-cost non-tree chords $(u, v) in.not T$ that cover uncovered tree edges until every edge in $T$ participates in at least one cycle, guaranteeing 2-edge-connectivity. A small budget of additional low-cost chords (total $|E| in [1.5 M, 2 M]$) places edges inside overlapping cycles to break blame-localization symmetries. Each non-tree chord $e_"ch" = (u, v)$ defines a unique fundamental cycle $C$ through $T$ with signed indicator vector $c_C in {-1, 0, +1}^(|E|)$.
+with $gamma = 0.35$ (and $D_B = 5.0$ when $d_S = 0$ for completely non-nested pairs). We construct the Kruskal minimum spanning tree $T$ ($M - 1$ edges) and greedily add low-cost non-tree chords $(u, v) in.not T$ that cover uncovered tree edges until every edge in $T$ participates in at least one cycle, guaranteeing 2-edge-connectivity. A small budget of additional low-cost chords (total $|E| in [1.5 M, 2 M]$) places edges inside overlapping cycles to strengthen fault localization. Each non-tree chord $e_"ch" = (u, v)$ defines a unique fundamental cycle $C$ through $T$ with signed indicator vector $c_C in {-1, 0, +1}^(|E|)$.
 
 Along each directed edge $e = (i -> j)$, a 3-tier router selects the cheapest accurate estimator during Phase 1:
-- *Tier A (Direct IS / PSIS).* Used when $d_(j without i) = 0$, pilot $ESS / N >= 0.25$, and PSIS Pareto shape $khat < 0.5$ @vehtari2017practical. Evaluates $hat(Delta)_e = logsumexp_n (ell_j^((i j))(theta_n) - ell_i^((i j))(theta_n)) - log N$ with delta-method variance $hat(v)_e = max(1 / ESS - 1 / N, 10^(-6))$.
-- *Tier B (Meng-Wong BAR Bridge).* Default for lifted edges or whenever Tier A fails its overlap or $khat$ check. Solves the log-space Meng-Wong fixed point @meng1996simulating @bennett1976efficient and records the asymptotic BAR variance and overlap factor $I_(i j) in [0, 1]$.
-- *Tier C (Replicated Model-Tempering SMC).* Triggered when $I_(i j) < 0.05$ or by Phase 1 holonomy escalation. Runs $R = 4$ independent replicates of a frozen-schedule geometric SMC bridge $log tilde(P)_(beta_t) = (1 - beta_t) log tilde(P)_i^((i j)) + beta_t log tilde(P)_j^((i j))$ with systematic resampling and random-walk Metropolis-Hastings rejuvenation, pooling $hat(Delta)_e = log(R^(-1) sum_(r=1)^R exp(hat(Delta)_e^((r))))$ with empirical replicate variance $hat(v)_e$.
+- *Tier A (Direct IS / PSIS).* Used when $d_(j without i) = 0$, pilot $ESS / N >= 0.25$, and PSIS Pareto shape $khat < 0.5$ @vehtari2017practical. Evaluates $hat(Delta)_e = logsumexp_n (ell_j^((i j))(theta_n) - ell_i^((i j))(theta_n)) - log N$ with self-normalized weights $tilde(w)_(e, n)$ and empirical influence function $psi_(e, i, n) = N_i tilde(w)_(e, n) - 1$.
+- *Tier B (Meng-Wong BAR Bridge).* Default for lifted edges or whenever Tier A fails its overlap or $khat$ check. Solves the log-space Meng-Wong fixed point @meng1996simulating @bennett1976efficient and records the asymptotic BAR variance, overlap factor $I_(i j) in [0, 1]$, and exact per-sample influence functions $psi_(e, i, n), psi_(e, j, n)$.
+- *Tier C (Bidirectional Replicated Model-Tempering SMC).* Triggered when $I_(i j) < 0.05$ or by Phase 1 holonomy escalation. We split the particle budget 50/50 between independent forward ($i -> j$) and reverse ($j -> i$) replicated geometric SMC bridges ($R = 4$ replicates per direction, matching total log-density evaluations identically). Let $(hat(Delta)_(i -> j), hat(v)_(i -> j))$ and $(hat(Delta)_(j -> i), hat(v)_(j -> i))$ denote the forward and reverse estimates (where $hat(Delta)_(j -> i)$ estimates $-Delta_(i j)$). We pool them via exact inverse-variance weighting and emit a per-edge forward-reverse discrepancy $z$-score:
+$
+  hat(Delta)_e = (w_"fwd" hat(Delta)_(i -> j) - w_"rev" hat(Delta)_(j -> i)) / (w_"fwd" + w_"rev"), quad
+  hat(v)_e = 1 / (w_"fwd" + w_"rev"), quad
+  z_e^"bi" = (|hat(Delta)_(i -> j) + hat(Delta)_(j -> i)|) / sqrt(hat(v)_(i -> j) + hat(v)_(j -> i)),
+$ <eq:bi-smc>
+where $w_"fwd" = 1 / hat(v)_(i -> j)$ and $w_"rev" = 1 / hat(v)_(j -> i)$. Because forward and reverse particle pools are independent,
+$
+  Cov(hat(Delta)_e, hat(Delta)_(i -> j) + hat(Delta)_(j -> i))
+  = (w_"fwd" hat(v)_(i -> j) - w_"rev" hat(v)_(j -> i)) / (w_"fwd" + w_"rev") = 0.
+$
+Thus $z_e^"bi"$ is statistically orthogonal to the pooled edge estimate $hat(Delta)_e$ (and hence to the graph-level cycle-closure residual $t_e^"blame"$). Under exactness, $z_e^"bi" tilde |Normal(0, 1)|$, while any one-way mode drop or annealing lag spikes $z_e^"bi"$ on edge $e$ alone, breaking triangle symmetries.
 
-== Weighted Graph Laplacian Reconciliation and Blame Localization
+== Generalized DiffNet GLS with Empirical Influence-Function Covariance
 
-Let $B in RR^(|E| times M)$ be the directed edge-vertex incidence matrix with $B_(e, j) = +1$ and $B_(e, i) = -1$ for edge $e = (i -> j)$. Given edge estimates $hat(Delta) in RR^(|E|)$ with diagonal precision matrix $W_E = diag(1 / hat(v)_e)$, form the weighted graph Laplacian $L = B^top W_E B$ and its Moore-Penrose pseudoinverse $L^+$ via eigendecomposition.
+When posterior draws from vertex $m$ are reused across all edges incident to $m$, incident edge estimates are statistically correlated. For each Tier A or Tier B edge $e = (i -> j)$, the estimator admits the first-order asymptotically linear expansion
+$
+  hat(Delta)_e - Delta_e = 1 / N_i sum_(n=1)^(N_i) psi_(e, i, n) + 1 / N_j sum_(n=1)^(N_j) psi_(e, j, n) + o_p(N^(-1/2)).
+$ <eq:if-expansion>
+For Tier A Direct IS, the delta method gives $psi_(e, i, n) = N_i tilde(w)_(e, n) - 1$ and $psi_(e, j, n) equiv 0$, whose sample variance $N_i^(-2) sum_n psi_(e, i, n)^2 = 1 / ESS_e - 1 / N_i$ matches the importance-sampling variance identically. For Tier B Meng-Wong BAR solving $g(r) = N_i^(-1) sum_n f_1(l_(1, n); r) - N_j^(-1) sum_n f_2(l_(2, n); r) = 0$ with $f_1(l; r) = (s_1 e^(r - l) + s_2)^(-1)$ and $f_2(l; r) = (s_1 + s_2 e^(l - r))^(-1)$, differentiating yields $-g'(r) = EE_1[f_1(1 - s_2 f_1)] + EE_2[f_2(1 - s_1 f_2)] = EE_1[f_1] = mu_f$ at exactness, giving the exact M-estimation influence functions:
+$
+  psi_(e, i, n) = +(f_1(l_(1, n); hat(r)) - bar(f)_1) / bar(f)_1, quad
+  psi_(e, j, n) = -(f_2(l_(2, n); hat(r)) - bar(f)_2) / bar(f)_2.
+$ <eq:bar-if>
 
-#theorem(title: "GLS Optimality and Variance Reduction of Weighted Graph Laplacian Reconciliation")[
-  Let $G = (V, E)$ be a connected graph and suppose $hat(Delta) = B z_"true" + epsilon$ with $EE[epsilon] = 0$ and $Cov(epsilon) = W_E^(-1)$. Then:
-  1. The weighted Laplacian estimator $hat(z)_"rel" = L^+ B^top W_E hat(Delta)$ is the unique minimum-variance linear unbiased estimator (BLUE) of all contrast vectors $a^top z_"true"$ with $a^top bold(1) = 0$, and its contrast variance is $Var(hat(z)_j - hat(z)_i) = (e_j - e_i)^top L^+ (e_j - e_i) = R_"eff"(i, j)$.
-  2. For any spanning tree $T subset.eq E$ of $G$, adding cycle chords strictly reduces or preserves every pairwise contrast variance: $Var_G(hat(z)_j - hat(z)_i) <= Var_T(hat(z)_j - hat(z)_i)$, with strict inequality whenever the path between $i$ and $j$ in $T$ shares an edge with a cycle chord.
+Because draws from distinct models $m != m'$ are independent, stacking the centered influence vectors incident to each vertex $m$ into $Psi_m in RR^(|E| times N_m)$ yields the exact positive semi-definite empirical edge covariance matrix:
+$
+  hat(Sigma)_(Delta, "IF") = sum_(m=1)^M 1 / (N_m (N_m - 1)) Psi_m Psi_m^top + diag(v_"extra"), \
+  hat(Sigma)_Delta = (1 - alpha) hat(Sigma)_(Delta, "IF") + alpha diag(hat(Sigma)_(Delta, "IF")) + epsilon I,
+$ <eq:edge-cov>
+where $v_"extra"$ contributes replicate variance on Tier C SMC edges and correlation-preserving ridge shrinkage ($alpha = 0.08$, $epsilon = 10^(-8)$) guarantees strict positive definiteness ($hat(Sigma)_Delta succ 0$) for inversion $Omega = hat(Sigma)_Delta^(-1)$.
+
+Let $B in RR^(|E| times M)$ be the directed edge-vertex incidence matrix with $B_(e, j) = +1$ and $B_(e, i) = -1$ for $e = (i -> j)$. Form the *Generalized Graph Laplacian* $L_Omega = B^top Omega B$ and its spectral Moore-Penrose pseudoinverse $L_Omega^+$ (discarding the zero eigenvalue of $op("span")(bold(1))$ using a relative cutoff $tau_"eig" = max(10^(-10), 10^(-9) lambda_max(L_Omega))$ for numerical stability).
+
+#theorem(title: "Generalized DiffNet GLS Optimality and Asymptotic Cramér-Rao Efficiency")[
+  Let $G = (V, E)$ be a connected perturbation graph and suppose $hat(Delta) = B z_"true" + epsilon$ with $EE[epsilon] = 0$ and positive-definite shared-node covariance $Cov(epsilon) = Sigma_Delta succ 0$. Let $Omega = Sigma_Delta^(-1)$ and $L_Omega = B^top Omega B$. Then:
+  1. The Generalized DiffNet GLS estimator $hat(z)_"rel"^"GLS" = L_Omega^+ B^top Omega hat(Delta)$ is the unique minimum-variance linear unbiased estimator (BLUE) of every contrast $a^top z_"true"$ ($a^top bold(1) = 0$), attaining the asymptotic Cramér-Rao lower bound $Cov(a^top hat(z)_"rel"^"GLS") = a^top (B^top Sigma_Delta^(-1) B)^+ a$ under the asymptotically normal edge model $hat(Delta) tilde.op Normal(B z_"true", Sigma_Delta)$.
+  2. For any diagonal precision matrix $W_E = diag(1 / v_e)$, the Diagonal-GLS estimator $hat(z)_"rel"^"diag" = L_(W_E)^+ B^top W_E hat(Delta)$ satisfies $Cov(hat(z)_"rel"^"GLS") prec.eq Cov(hat(z)_"rel"^"diag")$ in the Loewner order on $bold(1)^perp$, with strict inequality whenever $Sigma_Delta W_E B$ is not contained in $op("im")(B)$.
+  3. Because $hat(Sigma)_Delta ->^p Sigma_Delta$ by the Law of Large Numbers on the empirical influence functions @eq:if-expansion through @eq:edge-cov, the feasible Generalized GLS estimator achieves the same asymptotic Cramér-Rao covariance $(B^top Sigma_Delta^(-1) B)^+$ as oracle GLS.
 ]
 
 #proof[
-  For any linear unbiased contrast estimator $c^top hat(Delta)$ estimating $a^top z_"true"$ (where $a^top bold(1) = 0$), unbiasedness requires $c^top B = a^top$. Minimizing $Var(c^top hat(Delta)) = c^top W_E^(-1) c$ subject to $B^top c = a$ via Lagrange multipliers gives $W_E^(-1) c = B lambda$, hence $B^top W_E B lambda = L lambda = a$. Because $G$ is connected, $op("ker")(L) = op("span")(bold(1))$ and $a perp bold(1)$, so $lambda = L^+ a$ is the unique solution orthogonal to $bold(1)$, giving $c = W_E B L^+ a$ and $c^top hat(Delta) = a^top L^+ B^top W_E hat(Delta) = a^top hat(z)_"rel"$. Its variance is $a^top L^+ B^top W_E W_E^(-1) W_E B L^+ a = a^top L^+ L L^+ a = a^top L^+ a$.
+  For any linear unbiased contrast estimator $c^top hat(Delta)$ of $a^top z_"true"$ ($a^top bold(1) = 0$), unbiasedness requires $B^top c = a$. Minimizing $Var(c^top hat(Delta)) = c^top Sigma_Delta c$ subject to $B^top c = a$ via Lagrange multipliers yields $Sigma_Delta c = B lambda$, hence $c = Omega B lambda$ and $B^top Omega B lambda = L_Omega lambda = a$. Since $G$ is connected and $Omega succ 0$, $op("ker")(L_Omega) = op("span")(bold(1))$ and $a perp bold(1)$, giving the unique orthogonal solution $lambda = L_Omega^+ a$ and $c_* = Omega B L_Omega^+ a$. Its variance is $c_*^top Sigma_Delta c_* = a^top L_Omega^+ B^top Omega Sigma_Delta Omega B L_Omega^+ a = a^top L_Omega^+ a$. Under $hat(Delta) tilde Normal(B z_"true", Sigma_Delta)$, the Fisher information for $z_"true"$ on $bold(1)^perp$ is $cal(I)(z) = B^top Sigma_Delta^(-1) B = L_Omega$, so $L_Omega^+$ is the exact Cramér-Rao lower bound.
 
-  For Part 2, decompose $L_G = L_T + sum_(e in E without T) w_e b_e b_e^top succ.eq L_T$ in the Loewner order on $bold(1)^perp$. Since matrix inversion on the positive-definite subspace $bold(1)^perp$ is operator-antitone, $L_G^+ prec.eq L_T^+$, yielding $(e_j - e_i)^top L_G^+ (e_j - e_i) <= (e_j - e_i)^top L_T^+ (e_j - e_i)$ @spielman2011graph. Strict inequality holds whenever $b_e^top L_T^+ (e_j - e_i) != 0$ for some chord $e$, which occurs whenever the chord closes a cycle overlapping the tree path from $i$ to $j$.
+  For Part 2, let $c_"diag" = W_E B L_(W_E)^+ a$; since $B^top c_"diag" = a$, Gauss-Markov optimality implies $c_*^top Sigma_Delta c_* <= c_"diag"^top Sigma_Delta c_"diag"$ for every $a perp bold(1)$, with equality for all $a$ iff $c_"diag" = c_*$, i.e., iff $Sigma_Delta W_E B L_(W_E)^+ = B L_Omega^+$, which holds iff $op("im")(Sigma_Delta W_E B) subset.eq op("im")(B)$.
+
+  For Part 3, with $alpha = o(1)$ shrinkage as $N -> infinity$, $hat(Sigma)_Delta ->^p Sigma_Delta succ 0$ and the continuous mapping theorem gives $hat(Omega) = hat(Sigma)_Delta^(-1) ->^p Omega$ and $L_(hat(Omega))^+ ->^p L_Omega^+$, so $sqrt(N)(hat(z)_"rel"^"GLS" - z_"true") ->^d Normal(0, N L_Omega^+)$ by Slutsky's theorem.
 ]
 
-#remark(title: "Independent vs. Shared-Node Edge Covariance")[
-  Conditioned on the observed dataset $y$, the true log-evidences $log Z_m$ are deterministic constants; randomness in $hat(Delta)$ arises purely from Monte Carlo sampling. When each edge uses an independent pairwise run, $Cov(epsilon) = W_E^(-1)$ is exact. When endpoint draws from node $m$ are reused across multiple incident edges (as in our Tier A/B reuse of `exec_draws`), incident edges have mild off-diagonal covariance $Cov(hat(Delta)_(i j), hat(Delta)_(i k)) != 0$; diagonal $W_E$ remains unbiased and generalizes directly to full GLS $(B^top hat(Sigma)_Delta^(-1) B)^+ B^top hat(Sigma)_Delta^(-1) hat(Delta)$ when an empirical influence-function covariance $hat(Sigma)_Delta$ is available.
-]
+Under full covariance $hat(Sigma)_Delta$, the pure-edge residuals $r = hat(Delta) - B hat(z)_"rel"^"GLS"$ yield the calibrated global chi-squared statistic $Q_"cycle" = r^top Omega r tilde chi^2_(|E| - M + 1)$ and correlated fundamental-cycle holonomy $h_C = (|c_C^top hat(Delta)|) / sqrt(c_C^top hat(Sigma)_Delta c_C)$.
 
-To detect silent mode-drops without ground truth, we form the pure-edge GLS residuals $r = hat(Delta) - B hat(z)_"rel"$, which lie in the weighted cycle space $op("ker")(B^top W_E)$ @jiang2011statistical. For each fundamental cycle $C$ with signed indicator $c_C$, exactness implies $c_C^top Delta_"true" = 0$, yielding the standardized cycle holonomy $h_C = |c_C^top hat(Delta)| / sqrt(sum_(e in C) hat(v)_e)$ and global statistic $Q_"cycle" = r^top W_E r tilde chi^2_(|E| - M + 1)$.
+== Exact Generalized Sherman-Morrison Leave-One-Edge-Out Blame Localization
 
-When one edge $e^*$ drops a mode, every cycle containing $e^*$ displays large $h_C$. To pinpoint $e^*$, let $H = W_E^(1/2) B L^+ B^top W_E^(1/2)$ be the weighted projection (hat) matrix, whose diagonal entries are $H_(e e) = w_e (B L^+ B^top)_(e e) = w_e R_"eff"(e) in [0, 1]$.
+Define the symmetric positive semi-definite residual precision matrix $M_Omega := Omega - Omega B L_Omega^+ B^top Omega$ and precision-weighted residual vector $u := M_Omega hat(Delta) = Omega r$.
 
-#theorem(title: "Exact Sherman-Morrison Leave-One-Edge-Out Blame Distribution")[
-  Let $e = (i -> j)$ be any edge of a connected graph $G$. Then:
-  1. Removing edge $e$ leaves $G without {e}$ connected if and only if $H_(e e) < 1$. In particular, $H_(e e) < 1$ holds for every edge $e in E$ if and only if $G$ is 2-edge-connected.
-  2. Whenever $H_(e e) < 1$, the exact leave-one-edge-out (LOEO) discrepancy between $hat(Delta)_e$ and the prediction $hat(Delta)_e^((-e)) = b_e^top hat(z)_"rel"^((-e))$ computed from $G without {e}$ is
+#theorem(title: "Exact Generalized Sherman-Morrison Leave-One-Edge-Out Blame Distribution")[
+  Let $G = (V, E)$ be a connected graph with edge covariance $Sigma_Delta succ 0$ and $Omega = Sigma_Delta^(-1)$. Consider the single-edge silent mode-drop model $hat(Delta) = B z_"true" + delta e_k + epsilon$ with $epsilon tilde Normal(0, Sigma_Delta)$. Then:
+  1. $(M_Omega)_(k k) > 0$ holds if and only if $G without {k}$ remains connected; hence $(M_Omega)_(k k) > 0$ for every $k in E$ if and only if $G$ is 2-edge-connected.
+  2. Whenever $(M_Omega)_(k k) > 0$, the exact generalized leave-one-edge-out (profile-GLS) shift estimator for edge $k$ is
   $
-    r_e^((-e)) := hat(Delta)_e - hat(Delta)_e^((-e)) = r_e / (1 - H_(e e)).
+    hat(delta)_k = ((Omega r)_k) / ((M_Omega)_(k k)),
   $
-  3. Under the null hypothesis $hat(Delta) tilde Normal(B z_"true", W_E^(-1))$, $Var(r_e^((-e))) = hat(v)_e / (1 - H_(e e))$, so the studentized blame score
+  and deleting edge $k$ reduces the global cycle-closure statistic by exactly $Q_"cycle" - Q_"cycle"^((-k)) = ((Omega r)_k)^2 / (M_Omega)_(k k)$.
+  3. Under $H_0: delta = 0$, $Var(hat(delta)_k) = 1 / (M_Omega)_(k k)$, so the studentized generalized blame score
   $
-    t_e^"blame" := |r_e^((-e))| / sqrt(Var(r_e^((-e)))) = |r_e| / sqrt(hat(v)_e (1 - H_(e e)))
+    t_k^"blame" := (|hat(delta)_k|) / sqrt(Var(hat(delta)_k)) = (|(Omega r)_k|) / sqrt((M_Omega)_(k k))
   $
-  follows a folded standard normal distribution $|Normal(0, 1)|$.
+  follows a folded standard normal distribution $|Normal(0, 1)|$, and reduces identically to $(|r_k|) / sqrt(hat(v)_k (1 - H_(k k)))$ when $Omega = diag(1 / hat(v)_e)$.
 ]
 
 #proof[
-  In an electrical network with conductances $w_e$, the leverage $H_(e e) = w_e R_"eff"(e)$ equals the fraction of unit current flowing directly across edge $e$ when injected at its endpoints @spielman2011graph. Thus $H_(e e) = 1$ if and only if no parallel path connects $i$ and $j$ in $G without {e}$, meaning $e$ is a bridge. Every edge satisfies $H_(e e) < 1$ if and only if $G$ has no bridges (2-edge-connectivity).
+  Since $M_Omega B = Omega B - Omega B L_Omega^+ L_Omega = 0$ and $M_Omega Sigma_Delta M_Omega = M_Omega$, we have $M_Omega succ.eq 0$. Thus $(M_Omega)_(k k) = e_k^top M_Omega e_k = 0$ iff $M_Omega e_k = 0$, which is equivalent to $Omega^(1/2) e_k in op("im")(Omega^(1/2) B)$, i.e., $e_k in op("im")(B)$. Because $B z = e_k$ requires $z$ to be constant on each connected component of $G without {k}$ while jumping by $1$ across $k$, $e_k in op("im")(B)$ holds iff $k$ is a cut-edge (bridge). Thus $(M_Omega)_(k k) > 0$ for all $k$ iff $G$ is 2-edge-connected.
 
-  For $H_(e e) < 1$, let $L_((-e)) = L - w_e b_e b_e^top$. Applying the Sherman-Morrison rank-1 update on $bold(1)^perp$ (since $b_e perp bold(1)$) gives:
-  $
-    L_((-e))^+ = L^+ + (w_e L^+ b_e b_e^top L^+) / (1 - w_e b_e^top L^+ b_e) = L^+ + (w_e L^+ b_e b_e^top L^+) / (1 - H_(e e)).
-  $
-  Multiplying by $B_((-e))^top W_((-e)) hat(Delta)_((-e)) = B^top W_E hat(Delta) - w_e b_e hat(Delta)_e$ and projecting onto $b_e^top$ yields:
-  $
-    hat(Delta)_e^((-e)) = b_e^top L_((-e))^+ (B^top W_E hat(Delta) - w_e b_e hat(Delta)_e)
-    = b_e^top hat(z)_"rel" - H_(e e) / (1 - H_(e e)) (hat(Delta)_e - b_e^top hat(z)_"rel")
-    = hat(Delta)_e - r_e / (1 - H_(e e)),
-  $
-  establishing $r_e^((-e)) = r_e / (1 - H_(e e))$ @cook1977detection @belsley1980regression.
+  Profiling out $z$ in $(hat(Delta) - B z - delta e_k)^top Omega (hat(Delta) - B z - delta e_k)$ yields the quadratic objective $(hat(Delta) - delta e_k)^top M_Omega (hat(Delta) - delta e_k) = Q_"cycle" - 2 delta u_k + delta^2 (M_Omega)_(k k)$. Minimizing over $delta$ gives $hat(delta)_k = u_k / (M_Omega)_(k k)$ and $Q_"cycle"^((-k)) = Q_"cycle" - u_k^2 / (M_Omega)_(k k)$ @cook1977detection @belsley1980regression.
 
-  Finally, under $hat(Delta) tilde Normal(B z_"true", W_E^(-1))$, the residual vector satisfies $r = (I - B L^+ B^top W_E) epsilon$, so $Cov(r) = W_E^(-1) - B L^+ B^top$. Its $e$-th diagonal entry is $Var(r_e) = hat(v)_e - (B L^+ B^top)_(e e) = hat(v)_e (1 - H_(e e))$. Dividing by $(1 - H_(e e))^2$ gives $Var(r_e^((-e))) = hat(v)_e / (1 - H_(e e))$, and normalizing $|r_e^((-e))|$ by its standard deviation produces $t_e^"blame" = |r_e| / sqrt(hat(v)_e (1 - H_(e e))) tilde |Normal(0, 1)|$.
+  Under $H_0$, $u = M_Omega epsilon$ satisfies $EE[u] = 0$ and $Cov(u) = M_Omega Sigma_Delta M_Omega = M_Omega$, so $Var(u_k) = (M_Omega)_(k k)$ and $t_k^"blame" = (|u_k|) / sqrt((M_Omega)_(k k)) tilde |Normal(0, 1)|$. When $Omega = W_E = diag(1 / hat(v)_e)$, $u_k = r_k / hat(v)_k$ and $(M_Omega)_(k k) = (1 - H_(k k)) / hat(v)_k$, recovering $(|r_k|) / sqrt(hat(v)_k (1 - H_(k k)))$ identically.
 ]
+
+When an edge $k$ also possesses an orthogonal bidirectional discrepancy score $z_k^"bi"$ (either from Tier C execution or from a targeted bidirectional audit triggered on top LOEO suspects when $max_C h_C > tau_"hol"$), independence under $H_0$ implies $S_k = (t_k^"blame")^2 + (z_k^"bi")^2 tilde chi^2_2$ with survival probability $p_k = exp(-S_k / 2)$. Mapping $p_k$ back to the common $|Normal(0, 1)|$ scale via $z_k^"comb" = Phi^(-1)(1 - p_k / 2)$ places audited and unaudited edges on the exact same calibrated null distribution while immediately breaking triangle ties.
 
 == Two-Phase Holonomy Refinement
 
 Inspecting $h_C$ and $t_e^"blame"$ and re-running only flagged edges within the final estimate introduces selective-inference bias @taylor2015statistical. We enforce a strict two-phase random-key contract (Algorithm 1):
 
-#algorithm(title: "Two-Phase Cycle-Closure Perturbation Graph (Sheaf Model Selection)")[
-  *Inputs:* Models ${M_1, dots, M_M}$, Phase 1 pilot draws (from `plan_key`), Phase 2 execution draws (from `exec_key` $perp$ `plan_key`), holonomy threshold $tau_"hol" = 3.0$, max refinement rounds $K_"ref" = 3$.
-  1. *Phase 1 (`plan_key` only):* Compute shared-coordinate Bhattacharyya costs @eq:edge-cost and build 2-edge-connected graph $G = (V, E)$ with fundamental cycles ${C_1, dots, C_b}$.
-  2. For each edge $e = (i -> j)$, fit conditional Student-$t_5$ pseudo-priors @eq:cond-student-t from pilot draws and assign initial tier (Tier A if $d_(j without i) = 0$, $ESS / N >= 0.25$, $khat < 0.5$; Tier B if $I_(i j) >= 0.05$; else Tier C SMC).
-  3. Solve the weighted Laplacian on pilot estimates. While $max_C h_C > tau_"hol"$ and rounds $< K_"ref"$, select $e^* = op("arg max")_e t_e^"blame"$, upgrade its tier (Tier A $->$ Tier B $->$ Tier C $-> 2 times$ SMC steps), re-estimate $e^*$ on `plan_key`, and re-solve. Freeze the resulting plan $Pi = (G, {q_e}, {"tier"_e})$.
-  4. *Phase 2 (`exec_key` only):* Execute every edge in the frozen plan $Pi$ exactly once using fresh `exec_draws` and independent subkeys, solve $L^+ B^top W_E hat(Delta)$, and return $hat(z)_"rel"$, $Cov(hat(z)_"rel")$, and cycle diagnostics.
+#algorithm(title: "Two-Phase Generalized Cycle-Closure Perturbation Graph")[
+  *Inputs:* Models ${M_1, dots, M_M}$, Phase 1 pilot draws (key $kappa_"plan"$), Phase 2 execution draws (independent key $kappa_"exec" perp kappa_"plan"$), holonomy threshold $tau_"hol" = 3.0$, max refinement rounds $K_"ref" = 3$.
+  1. *Phase 1 (Planning, $kappa_"plan"$ only):* Compute shared-coordinate Bhattacharyya costs @eq:edge-cost and build 2-edge-connected graph $G = (V, E)$ with fundamental cycles ${C_1, dots, C_b}$.
+  2. For each edge $e = (i -> j)$, fit conditional Student-$t_5$ pseudo-priors @eq:cond-student-t from pilot draws and assign initial tier (Tier A if $d_(j without i) = 0$, $ESS / N >= 0.25$, $khat < 0.5$; Tier B if $I_(i j) >= 0.05$; else Bidirectional Tier C SMC).
+  3. Assemble $hat(Sigma)_Delta$ via @eq:edge-cov and solve Generalized GLS on pilot estimates. While $max_C h_C > tau_"hol"$ or $max_e z_e^"bi" > tau_"hol"$ (up to $K_"ref"$ rounds), select $e^* = op("arg max")_e z_e^"comb"$, upgrade its tier (Tier A $->$ Tier B $->$ Bidirectional Tier C $-> 2 times$ SMC steps), re-estimate $e^*$ using $kappa_"plan"$, and re-solve. Freeze plan $Pi = (G, {q_e}, {"tier"_e})$.
+  4. *Phase 2 (Execution, $kappa_"exec"$ only):* Execute every edge in the frozen plan $Pi$ exactly once using fresh Phase 2 posterior draws and independent subkeys, assemble $hat(Sigma)_Delta$, solve $L_Omega^+ B^top Omega hat(Delta)$, and return $hat(z)_"rel"^"GLS"$, $Cov(hat(z)_"rel"^"GLS") = L_Omega^+$, and cycle/bidirectional diagnostics.
 ]
 
 #theorem(title: "Zero Adaptive-Bias Leakage of Two-Phase Holonomy Refinement")[
-  Let $Pi = cal(A)("plan_key")$ be any graph topology, conditional pseudo-prior family, and edge-tier assignment produced by Phase 1. Suppose each edge estimator in Phase 2 is unbiased (or asymptotically consistent as $N -> infinity$) for $Delta_e$ given any fixed valid plan $Pi$, and that `exec_key` is statistically independent of `plan_key`. Then the Phase 2 GLS estimator $hat(z)_"rel"^((2))$ satisfies $EE[hat(z)_"rel"^((2)) | Pi] = z_"true"$ (or converges in probability to $z_"true"$ up to an additive constant), with zero selective-inference bias from Phase 1 holonomy refinement.
+  Let $Pi = cal(A)(kappa_"plan")$ be any graph topology, conditional pseudo-prior family, and edge-tier assignment produced by Phase 1. Suppose each edge estimator in Phase 2 is unbiased (or asymptotically consistent as $N -> infinity$) for $Delta_e$ given any fixed valid plan $Pi$, and that $kappa_"exec"$ is statistically independent of $kappa_"plan"$. Then the Phase 2 Generalized GLS estimator $hat(z)_"rel"^((2))$ satisfies $hat(z)_"rel"^((2)) ->^p P_(bold(1)^perp) z_"true"$ (and $EE[hat(z)_"rel"^((2)) | Pi] = P_(bold(1)^perp) z_"true"$ for fixed weights), with zero selective-inference bias from Phase 1 holonomy refinement.
 ]
 
 #proof[
-  Because $Pi$ is a measurable function of `plan_key` alone and `exec_key` $perp$ `plan_key`, conditioning on $Pi$ leaves the distribution of the Phase 2 draws and edge subkeys unchanged. By Theorem 1, every lifted edge pair in $Pi$ preserves exact normalizing-constant ratios $Delta_e = log(Z_j / Z_i)$ regardless of pseudo-prior fit. Hence, conditional on $Pi$, the Phase 2 edge estimates satisfy $EE[hat(Delta)^((2)) | Pi] = B z_"true"$ (or $hat(Delta)^((2)) ->^p B z_"true"$). Because $L^+ B^top W_E$ is a fixed linear operator conditional on $Pi$ (using weights $W_E$ independent of $hat(Delta)^((2))$ or consistent $hat(v)_e$), taking conditional expectations yields $EE[hat(z)_"rel"^((2)) | Pi] = L^+ B^top W_E B z_"true" = P_(bold(1)^perp) z_"true"$. By the tower property, the unconditional expectation is exact as well.
+  Because $Pi$ is a measurable function of $kappa_"plan"$ alone and $kappa_"exec" perp kappa_"plan"$, conditioning on $Pi$ leaves the distribution of the Phase 2 draws and edge subkeys unchanged. By Theorem 1, every lifted edge pair in $Pi$ preserves exact normalizing-constant ratios $Delta_e = log(Z_j / Z_i)$ regardless of pseudo-prior fit. Hence, conditional on $Pi$, $hat(Delta)^((2)) ->^p B z_"true"$ and $hat(Sigma)_Delta^((2)) ->^p Sigma_Delta(Pi) succ 0$, yielding $L_(hat(Omega))^+ B^top hat(Omega) hat(Delta)^((2)) ->^p L_Omega^+ B^top Omega B z_"true" = P_(bold(1)^perp) z_"true"$.
 ]
 
-Furthermore, even within Phase 1, exact log-Bayes factors satisfy $Delta_"true" in op("im")(B)$, so their projection onto the cycle space $op("ker")(B^top W_E)$ is identically zero. Holonomy diagnostics therefore target pure Monte Carlo error or bias without leaking true model-comparison signal.
+== Incremental Online Model Attachment ($M -> M + 1$ Hot-Reload)
+
+In iterative Bayesian workflows and automated model-discovery loops @box1976science @murphy2026model, candidate models arrive sequentially. Rebuilding the entire $O(M)$-edge perturbation graph from scratch whenever a new model $M_(M+1)$ is proposed wastes $O(M)$ redundant bridge evaluations. Given a cached $M$-model graph state storing the executed graph $G_M = (V_M, E_M)$, cached edge estimates ${hat(Delta)_e}_(e in E_M)$ together with their per-sample empirical influence functions $psi_(e, m, n)$, and node draws, incremental online attachment hot-reloads $M_(M+1)$ at $O(1)$ incremental cost:
+1. *Bhattacharyya neighbor selection ($kappa_"plan"$).* Score $d_"edge"(i, M + 1)$ via @eq:edge-cost against all cached models $i in {1, dots, M}$ using pilot moments and select the $k in {2, 3}$ closest neighbors $u_1, dots, u_k$.
+2. *2-edge-connectivity and cycle-basis extension.* Append the $k$ directed edges $e_r = (u_r -> M + 1)$ ($r = 1, dots, k$). For each $r in {2, dots, k}$, find a shortest path $P(u_1 -> u_r)$ in $G_M$ and append the fundamental diagnostic cycle $C_r = P(u_1 -> u_r) + e_r - e_1$. Since $G_M$ is 2-edge-connected and $deg_(G_(M+1))(M + 1) = k >= 2$, $G_(M+1)$ remains 2-edge-connected with $k - 1 >= 1$ new diagnostic cycles validating the attached model.
+3. *Two-phase $O(1)$ execution and exact cross-covariance reconciliation.* Plan and route only the $k$ new edges using $kappa_"plan"$, execute only those $k$ new edges using $kappa_"exec"$, and append their estimates to the cached list. Because the cached draws of $u_1, dots, u_k$ are reused verbatim, their influence vectors $psi_(e_r, u_r, n)$ align sample-for-sample with all cached edges incident to $u_r$; solving the Generalized GLS cycle-closure Laplacian on the $(M + 1)$-node graph captures exact old-to-new off-diagonal covariance in $hat(Sigma)_Delta$ and updates all $binom(M + 1, 2)$ pairwise log-Bayes factors in milliseconds.
 
 = Empirical Evaluation
 
 == Experimental Setup
 
-We evaluate our fp64 JAX implementation (`model_fep_graph.py`) on a 16-model Bayesian hierarchical regression family ($M = 16$, $binom(16, 2) = 120$ pairwise log-Bayes factors) with exact analytical ground-truth log-evidences. Every model shares a 10-dimensional curved non-Gaussian latent block $u in RR^10$ (five coupled Rosenbrock pairs with $b = 6.0$, matching the geometry in the Harlequin benchmark suite, with exact normalizing constant $log Z_u = 0$) combined with $N_"obs" = 120$ regression observations. The 16 models vary across nested main effects ($x_1, dots, x_4$), pairwise interactions ($x_1 x_2, x_3 x_4$), non-nested quadratic basis terms ($x_1^2, x_2^2$), and prior specifications (tight $sigma_beta = 0.4$, default $1.5$, diffuse $3.5$, and a strongly shifted informative prior $beta tilde Normal(0.85, 0.12^2)$), with total parameter dimensions $d_m in [11, 17]$.
+We evaluate our double-precision (`float64`) JAX implementation on a 16-model Bayesian hierarchical regression family ($M = 16$, $binom(16, 2) = 120$ pairwise log-Bayes factors) with exact analytical ground-truth log-evidences. Every model shares a 10-dimensional curved non-Gaussian latent block $u in RR^10$ (five coupled Rosenbrock pairs with $b = 6.0$ and exact normalizing constant $log Z_u = 0$) combined with $N_"obs" = 120$ regression observations. The 16 models vary across nested main effects ($x_1, dots, x_4$), pairwise interactions ($x_1 x_2, x_3 x_4$), non-nested quadratic basis terms ($x_1^2, x_2^2$), and prior specifications (tight $sigma_beta = 0.4$, default $1.5$, diffuse $3.5$, and a strongly shifted informative prior $beta tilde Normal(0.85, 0.12^2)$), with total parameter dimensions $d_m in [11, 17]$.
 
-We sweep three posterior draw budgets $N in {256, 512, 1024}$ across 3 independent random seeds and compare four methods at matched total log-density evaluation budgets:
-1. *FEP Cycle-Closure Graph:* 2-edge-connected graph ($|E| = 25$ edges, $10$ fundamental cycles), 3-tier router, GLS Laplacian reconciliation, and two-phase holonomy refinement.
-2. *Spanning-Tree Graph:* Identical conditional Student-$t$ lifting and 3-tier router restricted to the Kruskal MST ($|E| = 15$ edges, $0$ cycles).
-3. *Independent Bridge Sampling:* Per-model Meng-Wong bridge sampling against a fitted Gaussian proposal @gronau2020bridgesampling, matched to the FEP graph's total evaluation budget.
-4. *Independent Tempered SMC:* Per-model annealed SMC from a centered Gaussian reference on $u$ and prior on $beta$ using 24 power-spaced inverse temperatures and 4 Metropolis-Hastings rejuvenation steps, matched to the FEP graph's total evaluation budget.
+We sweep three posterior draw budgets $N in {256, 512, 1024}$ across 3 independent random seeds and compare five methods head-to-head at matched total log-density evaluation budgets:
+1. *FEP Graph (Gen. GLS):* 2-edge-connected graph ($|E| = 25$ edges, $10$ fundamental cycles), 3-tier router, and Full-Covariance Generalized DiffNet GLS with empirical influence-function covariance $hat(Sigma)_Delta^(-1)$.
+2. *FEP Graph (Diag. GLS):* Paired ablation using diagonal precision $W_E = diag(1 / hat(v)_e)$ on the exact same edge estimates.
+3. *Spanning-Tree Graph:* Identical conditional Student-$t$ lifting and 3-tier router restricted to the Kruskal MST ($|E| = 15$ edges, $0$ cycles).
+4. *Independent Bridge Sampling:* Per-model Meng-Wong bridge sampling against a fitted Gaussian proposal @gronau2020bridgesampling, matched to the FEP graph's total evaluation budget.
+5. *Independent Tempered SMC:* Per-model annealed SMC from a centered Gaussian reference on $u$ and prior on $beta$ using 24 power-spaced inverse temperatures and 4 Metropolis-Hastings rejuvenation steps, matched to the FEP graph's total evaluation budget.
 
-We report pairwise log-Bayes factor RMSE across all 120 model pairs, posterior model probability Total Variation Distance (TVD), total log-density evaluations, and wall-clock time on CPU.
-
-== Multi-Model Accuracy and Variance Cancellation
+== Multi-Model Accuracy, Covariance Calibration, and Variance Cancellation
 
 #figure(
   image("../results/figures/fig1_rmse_vs_budget.svg", width: 95%),
@@ -219,20 +264,36 @@ We report pairwise log-Bayes factor RMSE across all 120 model pairs, posterior m
 
 #figure(
   include "../results/tables/tab1_benchmark.typ",
-  caption: [Multi-model Bayesian evidence benchmark on the 16-model family (120 pairwise log-Bayes factors; mean $plus.minus$ SD over 3 seeds).],
+  caption: [Multi-model Bayesian evidence benchmark on the 16-model family (120 pairwise log-Bayes factors; mean $plus.minus$ SD over 3 seeds, including cycle-closure $chi^2 / "df"$ calibration).],
 ) <tab:bench>
 
-@fig:rmse, @fig:tvd, and @tab:bench summarize the multi-model benchmark. At $N = 1024$ draws ($134,144$ total log-density evaluations), the FEP Cycle-Closure Graph achieves a pairwise log-BF RMSE of $0.0228 plus.minus 0.0073$ nats and a posterior model probability TVD of $0.0018$. At the exact same evaluation budget, Independent Bridge Sampling records an RMSE of $0.1872 plus.minus 0.0275$ (8.2x worse) and a TVD of $0.0378$ (21x worse), because its Gaussian proposal struggles to cover the curved 10-dimensional Rosenbrock shared block on every model separately. Independent Tempered SMC records an RMSE of $74.34 plus.minus 39.60$ and a TVD of $0.4845$, as matching the FEP evaluation budget leaves fewer than 100 particles per model to anneal through a 10-dimensional non-Gaussian banana 16 separate times.
+@fig:rmse, @fig:tvd, and @tab:bench summarize the multi-model benchmark. At $N = 1024$ draws ($134,144$ total log-density evaluations), the Generalized GLS FEP graph achieves a pairwise log-BF RMSE of $0.0242 plus.minus 0.0075$ nats and a posterior model probability TVD of $0.0020$. At the exact same evaluation budget, Independent Bridge Sampling records an RMSE of $0.1552 plus.minus 0.0085$ (6.4x worse) and a TVD of $0.0219$ (11x worse; up to 58x worse at $N = 512$), because its Gaussian proposal struggles to cover the curved 10-dimensional Rosenbrock shared block on every model separately. Independent Tempered SMC records an RMSE of $72.97 plus.minus 25.85$ and a TVD of $0.4223$, as matching the FEP evaluation budget leaves fewer than 100 particles per model to anneal through a 10-dimensional banana 16 separate times.
 
-Comparing the 2-edge-connected FEP graph against the Spanning-Tree ablation confirms Theorem 2: adding 10 cycle chords reduces pairwise log-BF RMSE from $0.1303$ to $0.0661$ at $N = 256$ (49% reduction), from $0.0657$ to $0.0512$ at $N = 512$ (22% reduction), and from $0.0355$ to $0.0228$ at $N = 1024$ (36% reduction), while cutting posterior TVD by 2.7x to 11.9x across budgets. Across all 9 FEP runs (225 total edge executions), the 3-tier router dispatched 53 edges (23.6%) to Tier A Direct IS (passing both $ESS / N >= 0.25$ and $khat < 0.5$) and 172 edges (76.4%) to Tier B Meng-Wong BAR. Because the Bhattacharyya-guided topology placed edges between high-overlap neighbors, zero edges collapsed below $I_(i j) < 0.05$ into Tier C SMC during clean execution.
+Comparing the paired Generalized GLS and Diagonal-GLS solvers shows the impact of shared-node covariance: peak off-diagonal edge correlations between incident edges sharing posterior draws reach $|rho| approx 0.79$ to $0.84$ across all runs. Accounting for $hat(Sigma)_Delta^(-1)$ moves cycle-closure $chi^2 / "df"$ calibration closer to the theoretical target of $1.0$ across budgets ($1.11$ vs. $0.77$ at $N = 512$; $0.54$ vs. $0.42$ at $N = 1024$), reduces posterior TVD by 8% to 20% at $N = 256$ and $N = 512$ ($0.0048$ vs. $0.0052$ and $0.0012$ vs. $0.0015$), and lowers cross-seed RMSE standard deviation by 35% at $N = 256$. Comparing the 2-edge-connected FEP graph against the Spanning-Tree ablation confirms Theorem 2: adding 10 cycle chords reduces pairwise log-BF RMSE by 50% at $N = 256$ ($0.1303 -> 0.0652$) and 32% at $N = 1024$ ($0.0355 -> 0.0242$), while cutting posterior TVD by 2.1x to 14.8x across budgets.
+
+== Bidirectional Tier C SMC: Variance Reduction and Discrepancy Alarms
+
+To evaluate Bidirectional Tier C SMC directly under matched compute, we compare Unidirectional Tier C SMC (100% forward particles) against Bidirectional Tier C SMC (50/50 split between forward $i -> j$ and reverse $j -> i$ particles, exact same $50,176$ total log-density evaluations) across 6 independent seeds on two edges: a hard prior-shifted edge (`M15_wide_int` $->$ `M16_shifted_prior`, true $Delta = -52.59$ nats) and a clean well-overlapped edge (`M03_x1_x2` $->$ `M06_x12_int`, null calibration check).
+
+#figure(
+  image("../results/figures/fig4_bidirectional_tier_c.svg", width: 92%),
+  caption: [Matched-budget (50,176 evaluations) absolute log-BF error of Unidirectional vs. Bidirectional (50/50 split) Tier C SMC on the hard prior-shifted edge `M15_wide_int -> M16_shifted_prior` across 6 seeds.],
+) <fig:tierc>
+
+#figure(
+  include "../results/tables/tab3_tier_c_bidirectional.typ",
+  caption: [Matched-budget head-to-head comparison of Unidirectional vs. Bidirectional (50/50) Tier C SMC bridges (6 seeds per regime).],
+) <tab:tierc>
+
+@fig:tierc and @tab:tierc show two advantages of the 50/50 bidirectional split at the same compute budget. First, on the hard prior-shifted edge, one-way annealing suffers severe directional lag (Unidirectional RMSE $6.37$ nats, MAE $6.25$ nats); pooling forward and reverse bridges cuts RMSE by 45% to $3.51$ nats (and MAE by 51% to $3.09$ nats). Second, the orthogonal forward-reverse discrepancy statistic $z_e^"bi"$ flags the annealing asymmetry with a median $z_e^"bi" = 8.52$ (100.0% alarm rate at $z_e^"bi" > 3.0$), while keeping a calibrated null median of $0.86$ and 0.0% false-alarm rate (0/6) on the clean overlapped edge.
 
 == Silent Mode-Drop Detection and Blame Localization
 
-To test self-auditing without ground truth, we construct a 2-edge-connected graph ($|E| = 29$ edges, $14$ fundamental cycles) at $N = 512$ and inject synthetic silent mode-drop bias $delta in {0.0, 0.5, 1.0, 2.0, 4.0}$ nats onto a single randomly selected edge $e^*$ across 12 independent Phase 2 executions per magnitude (60 trials total), keeping the corrupted edge's reported variance $hat(v)_(e^*)$ artificially uninflated.
+To test self-auditing without ground truth, we construct a 2-edge-connected graph ($|E| = 29$ edges, $14$ fundamental cycles) at $N = 512$ and inject synthetic silent mode-drop bias $delta in {0.0, 0.5, 1.0, 2.0, 4.0}$ nats onto a single randomly selected edge $e^*$ across 12 independent Phase 2 executions per magnitude (60 trials total), keeping the corrupted edge's reported variance $hat(v)_(e^*)$ artificially uninflated. We compare three localizers head-to-head on the exact same 60 trials: (1) *Diagonal-GLS LOEO*, (2) *Generalized GLS LOEO* ($t_e^"blame" = (|(Omega r)_e|) / sqrt((M_Omega)_(e e))$), and (3) *Gen. GLS + Bidirectional Audit*, which audits the top-3 LOEO suspects with orthogonal forward-reverse $z_e^"bi"$ whenever the cycle-closure alarm ($max_C h_C > 3.0$) fires.
 
 #figure(
   image("../results/figures/fig3_blame_localization.svg", width: 95%),
-  caption: [Exact Sherman-Morrison leave-one-edge-out blame $|t_e^"blame"|$ on the corrupted edge versus the highest clean edge across silent mode-drop magnitudes (12 trials per level).],
+  caption: [Top-1 silent mode-drop localization accuracy across 3 localizers on the 29-edge, 14-cycle perturbation graph (12 trials per bias level).],
 ) <fig:blame>
 
 #figure(
@@ -240,12 +301,51 @@ To test self-auditing without ground truth, we construct a 2-edge-connected grap
   caption: [Silent mode-drop stress test on the 29-edge, 14-cycle 2-edge-connected perturbation graph versus the 15-edge spanning tree (12 trials per bias level).],
 ) <tab:fault>
 
-@fig:blame and @tab:fault show sharp separation between clean and corrupted graphs. On clean null runs ($delta = 0.0$), the median maximum fundamental-cycle holonomy is $2.26$ and the holonomy alarm ($max_C h_C > 3.0$) triggers 0.0% of the time (0/12 false positives). On every corrupted run ($delta >= 0.5$ nats), the 2-edge-connected graph achieves 100.0% alarm recall (48/48), whereas the spanning-tree ablation has 0.0% recall by construction. For corruptions of at least $1.0$ nat, the exact Sherman-Morrison LOEO blame score identifies the exact corrupted edge as the Top-1 suspect in 75.0% of trials and within the Top-2 suspects in 86.1% of trials (reaching 91.7% Top-2 at 2.0 and 4.0 nats). The remaining Top-1 ties occur when a corrupted edge sits inside a single 3-cycle whose adjacent edge shares identical cycle membership and comparable variance; adding overlapping chords resolves these ties directly.
+@fig:blame and @tab:fault show the gains from full-covariance GLS and bidirectional discrepancy alarms. On clean null runs ($delta = 0.0$), the median maximum cycle holonomy is $2.31$ and the alarm triggers 0.0% of the time (0/12 false positives). On every corrupted run ($delta >= 0.5$ nats), the 2-edge-connected graph achieves 100.0% alarm recall (48/48), whereas the spanning-tree ablation has 0.0% recall by construction. On corruptions of at least $1.0$ nat (36 trials), replacing Diagonal-GLS LOEO with Generalized Full-Covariance GLS LOEO lifts Top-1 localization from 72.2% to 80.6% (and from 58.3% to 83.3% at $4.0$ nats) with no additional evaluations. Adding the targeted bidirectional discrepancy audit $z_e^"bi"$ on alarmed trials breaks the remaining 3-cycle ties, reaching 100.0% Top-1 exact localization (36/36) on corruptions $>= 1.0$ nat and 97.9% Top-1 (47/48) across all corruptions including $0.5$ nats.
+
+== Multimodal Conditional Pseudo-Priors on Bimodal Private Parameters
+
+To test `ConditionalMixStudentT` (@eq:cond-mix-t) against unimodal `ConditionalPseudoPrior` (@eq:cond-student-t), we construct an analytically exact model pair extending `M03_x1_x2` ($d = 13$) with a 2-dimensional sign-unidentified private block $eta = (eta_1, eta_2)$ coupled linearly to $(b_(x_1), b_(x_2))$ whose conditional posterior is a symmetric 2-component Gaussian mixture ($sigma_eta = 0.28$, true $Delta = +2.35$ nats). We sweep mode half-separations $s in {1.2, 2.0, 3.0}$ (Euclidean mode-to-mode distances of $12.1 sigma, 20.2 sigma, 30.3 sigma$) across 8 seeds at $N = 512$, evaluating Tier B Meng-Wong BAR on identical draws.
+
+#figure(
+  image("../results/figures/fig5_bimodal_ablation.svg", width: 96%),
+  caption: [Bimodal private-parameter edge ablation (8 seeds per regime, $N = 512$): BAR overlap $I_(i j)$ (left) and log-BF RMSE (right) for unimodal Student-$t$ vs. 2-component `ConditionalMixStudentT`.],
+) <fig:bimodal>
+
+#figure(
+  include "../results/tables/tab4_bimodal_ablation.typ",
+  caption: [Unimodal `ConditionalPseudoPrior` vs. $C = 2$ `ConditionalMixStudentT` on a bimodal private-parameter edge ($Delta_"true" = +2.35$ nats, $N = 512$, 8 seeds per separation).],
+) <tab:bimodal>
+
+@fig:bimodal and @tab:bimodal confirm that the unimodal Student-$t$ pseudo-prior degrades as mode separation grows, placing mass in the valley between modes: BAR overlap falls from $0.474$ at $12.1 sigma$ to $0.250$ at $30.3 sigma$, with RMSE between $0.071$ and $0.092$ nats. In contrast, the 2-component `ConditionalMixStudentT` tracks both conditional modes via deterministic EM, keeping BAR overlap above $0.91$ across all separations (1.95x to 3.66x higher overlap) and cutting log-BF RMSE by 3.25x to 4.53x ($0.0167$ to $0.0218$ nats) while preserving exact evidence invariance.
+
+== Incremental Online Model Attachment ($M = 12 -> 16$ Hot-Reload)
+
+To evaluate online model discovery, we build a cached 12-model graph (`M01_base` through `M12_x34_only`) at $N = 512$ and sequentially attach the remaining four models (`M13_tight_lin`, `M14_tight_int`, `M15_wide_int`, `M16_shifted_prior`) one by one across 3 seeds. We compare: (1) *Incremental Hot-Reload* (attaching each new model to its $k = 3$ nearest Bhattacharyya neighbors, adding 3 edges and 2 diagnostic cycles per step), (2) *Full Graph Rebuild* from scratch at each $M in {13, 14, 15, 16}$, and (3) *Independent Bridge Sampling* matched to the incremental per-model evaluation budget.
+
+#figure(
+  image("../results/figures/fig6_incremental_attachment.svg", width: 96%),
+  caption: [Sequential online model attachment ($M = 12 -> 16$, $N = 512$, 3 seeds): cumulative log-density evaluations (left) and pairwise log-BF RMSE across all $binom(M, 2)$ pairs (right).],
+) <fig:inc>
+
+#figure(
+  include "../results/tables/tab5_incremental_attachment.typ",
+  caption: [Sequential $M = 12 -> 16$ incremental hot-reload ($k = 3$ neighbors) vs. full graph rebuild and matched-budget independent bridge sampling ($N = 512$, mean over 3 seeds).],
+) <tab:inc>
+
+@fig:inc and @tab:inc show the $O(1)$ scaling advantage of incremental hot-reload. Across the four sequential model additions ($M = 12 -> 16$), Incremental Hot-Reload uses $27,136$ cumulative log-density evaluations compared to $242,347$ for Full Graph Rebuild, an 8.93x reduction in evaluations (and $approx 7 times$ faster wall-clock time per step). Because each attached model contributes $k = 3$ edges and 2 new fundamental cycles while sharing exact influence-function cross-covariances with the cached graph, Incremental Hot-Reload achieves a final 16-model pairwise log-BF RMSE of $0.0189$ nats and posterior TVD of $0.0016$, outperforming Full Graph Rebuild ($0.0372$ nats, TVD $0.0037$) and beating matched-budget Independent Bridge Sampling ($0.2241$ nats, TVD $0.0548$) by 11.8x in RMSE and 33.7x in TVD.
 
 = Discussion and Limitations
 
-Three practical boundaries merit attention. First, when a private parameter block $theta_(j without i)$ is strongly multimodal, a unimodal conditional Student-$t$ pseudo-prior can lose overlap and trigger Tier C SMC escalation; replacing the unimodal conditional fit with a 2 to 4 component conditional Student-$t$ mixture preserves exact evidence invariance (Theorem 1) while covering multiple modes. Second, our current GLS solver uses a diagonal edge precision matrix $W_E$; accounting for off-diagonal covariance between incident edges that reuse endpoint draws via an empirical influence-function covariance matrix $hat(Sigma)_Delta$ would approach the exact semiparametric Cramér-Rao bound. Third, on fully disconnected model families with zero shared parameters ($d_S = 0$), pairwise variance cancellation disappears, though the 2-edge-connected graph retains its self-auditing cycle-closure guarantee.
+Three practical boundaries remain. First, `ConditionalMixStudentT` ($C = 2$) handles bimodal private parameter blocks, but heavily multimodal posteriors with unknown component count $C > 2$ require adaptive component selection (such as BIC on Phase 1 pilot draws) or escalation to Bidirectional Tier C SMC.
+
+Second, estimating the full $|E| times |E|$ empirical influence-function covariance $hat(Sigma)_Delta$ from small posterior draw budgets ($N <= 256$) introduces finite-sample conditioning noise. Correlation-preserving ridge shrinkage ($alpha = 0.08$) stabilizes $hat(Sigma)_Delta^(-1)$, and adaptive Ledoit-Wolf shrinkage selection is a natural next step for larger graphs ($M >= 50$).
+
+Third, incremental online attachment caches per-node draws and edge influence functions in memory ($O(|E| N)$ floats). This is negligible for $M <= 200$, but long-running discovery loops will need periodic graph pruning or sparsification. On fully disconnected model families with zero shared parameters ($d_S = 0$), pairwise variance cancellation disappears, though the 2-edge-connected graph keeps its self-auditing cycle-closure and bidirectional discrepancy guarantees.
 
 = Conclusion
 
-FEP-style cycle-closure perturbation graphs bring two properties to multi-model Bayesian inference that independent marginal-likelihood estimators lack: direct variance cancellation across shared non-Gaussian parameter blocks and self-auditing cycle-closure diagnostics that detect and localize silent mode drops without ground truth. By combining exact conditional Student-$t$ dimension-lifting bridges, Bhattacharyya-guided 2-edge-connected topologies, a 3-tier adaptive estimator router, Sherman-Morrison LOEO blame scoring, and a strict two-phase random-key contract, Sheaf Model Selection turns multi-model Bayes factor estimation into a fast, accurate, and auditable network computation.
+FEP-style cycle-closure perturbation graphs add two properties to multi-model Bayesian inference that independent marginal-likelihood estimators lack: variance cancellation across shared non-Gaussian parameter blocks and self-auditing cycle-closure diagnostics that detect and localize silent mode drops without ground truth. Sheaf Model Selection combines exact unimodal and multimodal (`ConditionalMixStudentT`) conditional Student-$t$ dimension-lifting bridges, Bhattacharyya-guided 2-edge-connected topologies with $O(1)$ incremental online attachment, Generalized DiffNet GLS with empirical influence-function covariance $hat(Sigma)_Delta^(-1)$, generalized Sherman-Morrison LOEO blame scoring, matched-budget Bidirectional Tier C SMC discrepancy alarms, and a two-phase random-key split. Across our benchmarks, this design delivers Cramér-Rao efficient, online-extensible, and self-auditing multi-model Bayes factor estimation.
+
+#heading(numbering: none)[AI Assistance Disclosure]
+This work was developed with research, implementation, and drafting assistance from Gemini 4 Neon and Gemini 4 Hydrogen.

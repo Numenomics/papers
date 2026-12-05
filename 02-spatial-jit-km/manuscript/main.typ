@@ -4,23 +4,16 @@
 #show: paper.with(
   title: "Reversible Spatial-JIT Krylov-Magnus Mixed-Precision HMC",
   subtitle: "Beyond-Leapfrog Heterogeneous Switching with Exact Float64 Detailed Balance",
-  authors: (
-    (
-      name: "Numenomics Research",
-      affiliation: "Harlequin Computational Statistics Group",
-      email: "research@numenomics.org",
-    ),
-  ),
+  authors: ((name: "Maximilian Scholz"),),
   venue: "Working Preprint",
   date: "December 2026",
   abstract: [
     Hamiltonian Monte Carlo (HMC) stalls on multiscale posteriors because a single global step size must resolve the stiffest neck of the density while wasting gradient evaluations across the smooth bulk.
-    Recent locally adaptive samplers such as WALNUTS and Delayed-Rejection HMC reduce step sizes inside stiff regions, yet they remain within one integrator class (explicit leapfrog) and one floating-point precision (`fp64`).
-    We introduce Spatial-JIT Krylov-Magnus Mixed-Precision HMC, a reversible sampler that switches both integrator class and arithmetic precision across phase space while preserving the exact `fp64` target density.
-    In smooth regions, the chain integrates canonical `fp64` phase-space states using cheap `bf16` gradient evaluations.
-    When a flip-symmetric guard detects stiffness or energy error, the chain deoptimizes into a local, matrix-free $O(m d)$ Shifted Krylov-Magnus exponential integrator in `fp64` built around a midpoint-targeted auxiliary anchor.
-    We prove three exactness results: unit-Jacobian reversibility of `bf16`-force / `fp64`-state shears, the Fast-Set Closure Theorem guaranteeing zero reverse-check overhead on the fast path, and exact extended-space detailed balance with zero Lanczos truncation bias on the stiff path.
-    Across five multiscale and stiff targets, the fused kernel passes exact-start invariance tests under median-threshold boundary stress (where disabling the reverse guard fails at $p = 0.015$), improves minimum effective sample size per `fp64`-equivalent gradient by $1.9 times$ to $5.5 times$ over reversible adaptive leapfrog on funnels and curved ridges, and maintains a broad performance plateau across guard thresholds and anchor widths.
+    Recent locally adaptive samplers such as WALNUTS and Delayed-Rejection HMC reduce step sizes inside stiff regions, yet they stay within one integrator class (explicit leapfrog) and one floating-point precision (`fp64`).
+    We introduce Spatial-JIT Krylov-Magnus Mixed-Precision HMC, a reversible 3-tier cascade sampler that switches both arithmetic precision and integrator class across phase space while preserving the exact `fp64` target density.
+    Using two nested, position-only, flip-symmetric 1-HVP Rayleigh-quotient curvature guards $A_1, A_2$, the sampler partitions phase space into a smooth Fast Set $cal(F)_1$ (`bf16`-force / `fp64`-state leapfrog), a moderate-curvature or precision-limited Mid Set $cal(F)_2 subset.eq cal(F)_1^c$ (`fp64` leapfrog), and a genuinely stiff complement $cal(S) = (cal(F)_1 union cal(F)_2)^c$ integrated by a local, matrix-free $O(m d)$ Shifted Krylov-Magnus exponential integrator in `fp64` around a pilot-calibrated midpoint anchor.
+    We prove three exactness results: unit-Jacobian reversibility of `bf16`-force / `fp64`-state shears, the *Recursive Nested Closure Theorem* guaranteeing zero reverse-check overhead on $cal(F)_1$ and only a lower-tier $w in.not cal(F)_1$ check on $cal(F)_2$, and exact extended-space detailed balance with zero Lanczos truncation bias on $cal(S)$.
+    Across six multiscale and stiff benchmarks, the 3-tier cascade lifts minimum ESS per 1,000 `fp64`-equivalent gradients by $1.68 times$ to $2.24 times$ over the 2-tier ablation on funnels, Eight Schools, and 100D Gaussian, beats reversible adaptive leapfrog by $2.5 times$ to $4.0 times$ across all five standard targets, passes exact-start invariance permutation tests on all four exact-sampleable targets ($p in [0.260, 1.000]$), and gains $24.6 times$ in efficiency over Standard `fp64` HMC ($123 times$ over adaptive leapfrog) with $8 times$ lower SWD on an extreme-stiffness ($kappa = 10^6$) rotated nonlinear oscillator where explicit leapfrog stalls.
   ],
   keywords: (
     "Hamiltonian Monte Carlo",
@@ -33,9 +26,12 @@
   bib-path: "/02-spatial-jit-km/manuscript/references.bib",
 )
 
+#show table: set par(justify: false)
+#show table: set text(size: 8.0pt)
+
 = Introduction
 
-Hierarchical Bayesian models such as Neal's funnel @neal2003slice, centered Eight Schools @rubin1981estimation, curved Rosenbrock ridges @pagani2022ndim, and stiff differential-equation inverse problems @carpenter2018predator @kidger2022neural @magnusson2025posteriordb exhibit local curvature that varies by several orders of magnitude across the typical set.
+Hierarchical Bayesian models such as Neal's funnel @neal2003slice, centered Eight Schools @rubin1981estimation, curved Rosenbrock ridges @pagani2022ndim, and stiff differential-equation inverse problems @carpenter2018predator @kidger2022neural @magnusson2025posteriordb have local curvature that varies by several orders of magnitude across the typical set.
 Standard Hamiltonian Monte Carlo (HMC) @duane1987hybrid @neal2011mcmc and the No-U-Turn Sampler (NUTS) @hoffman2014nouturn rely on a single global step size $h$.
 To avoid numerical divergence in the stiffest region of local condition number $kappa$, explicit velocity Verlet must shrink $h$ proportionally to $kappa^(-1/2)$ everywhere, spending most of its gradient budget crawling through well-conditioned regions.
 
@@ -49,15 +45,16 @@ Second, they run every force evaluation in homogeneous full precision (`fp64` or
 A parallel line of research attacks linear stiffness with exponential integrators @hochbruck2010exponential @blanes2009magnus or position-dependent Riemannian metrics @girolami2011riemann @betancourt2013general.
 Exponential HMC @chao2015exponential splits the potential using a single global Gaussian approximation, which fails when stiff directions rotate or change scale locally.
 Riemannian Manifold HMC (RMHMC) @girolami2011riemann and SoftAbs @betancourt2013general adapt the metric continuously, at an $O(d^3)$ dense factorization cost per step.
-Meanwhile, hardware-aware MCMC studies @sountsov2024running @hoffman2021chees warn that `bfloat16` arithmetic inside leapfrog steps degrades energy conservation, and recent mixed-precision bounds @solinas2026neural analyze asymptotic bias in discrete Metropolis-Hastings rather than constructing exact `fp64`-invariant continuous HMC kernels.
+Meanwhile, hardware-aware MCMC studies @sountsov2024running @hoffman2021chees warn that `bfloat16` arithmetic inside leapfrog steps degrades energy conservation. Recent mixed-precision bounds @solinas2026neural analyze asymptotic bias in discrete Metropolis-Hastings; they do not construct exact `fp64`-invariant continuous HMC kernels.
 
-We position our method as a *beyond-leapfrog* extension of WALNUTS that combines heterogeneous precision with local exponential Krylov deoptimization.
-Instead of shrinking a scalar leapfrog step size in `fp64`, our sampler partitions phase space into a smooth Fast Set $cal(F)$ and a stiff complement $cal(S) = cal(F)^c$:
-- On $cal(F)$, the sampler integrates canonical `fp64` coordinates $(q, p)$ using cheap `bfloat16` gradient evaluations (`bf16`-force / `fp64`-state shears).
-- On $cal(S)$, the sampler deoptimizes into a local, matrix-free $O(m d)$ Shifted Krylov-Magnus exponential integrator in `fp64`, built from $m$ Modified Gram-Schmidt Lanczos Hessian-vector products @lanczos1950iteration around a midpoint-targeted auxiliary anchor.
+Our sampler extends WALNUTS beyond leapfrog by combining heterogeneous precision with a recursive 3-tier deoptimization cascade.
+Instead of shrinking a scalar leapfrog step size in `fp64`, it partitions phase space disjointly into a smooth Fast Set $cal(F)_1$, a moderate-curvature Mid Set $cal(F)_2 subset.eq cal(F)_1^c$, and a genuinely stiff complement $cal(S) = (cal(F)_1 union cal(F)_2)^c$:
+- On $cal(F)_1$, the sampler integrates canonical `fp64` coordinates $(q, p)$ using cheap `bfloat16` gradient evaluations (`bf16`-force / `fp64`-state shears) with zero reverse checks.
+- On $cal(F)_2$, states that fail the `bf16` guard due to quantization error or moderate curvature take cheap `fp64` leapfrog steps, avoiding Lanczos Hessian-vector products (HVPs) and auxiliary-anchor variance while requiring only a single lower-tier reverse check $w in.not cal(F)_1$.
+- On $cal(S)$, genuinely stiff states short-circuit both leapfrog tiers and deoptimize into a local, matrix-free $O(m d)$ Shifted Krylov-Magnus exponential integrator in `fp64`, built from $m$ Modified Gram-Schmidt Lanczos HVPs @lanczos1950iteration around a midpoint-targeted auxiliary anchor.
 
-Combining these three ingredients without breaking exact `fp64` detailed balance requires solving three traps at once: `bf16` rounding destroys leapfrog invertibility if applied to state updates; naive state-dependent regime switching breaks detailed balance across the smooth/stiff boundary; and position-dependent Krylov Hessians break both time-reversibility and unit-Jacobian volume preservation unless anchored on an extended space.
-We resolve all three traps with three proofs and verify exact invariance empirically using start-invariance permutation stress tests.
+Preserving exact `fp64` detailed balance across all three tiers requires solving three problems: `bf16` rounding destroys leapfrog invertibility if applied to state updates; naive state-dependent regime switching breaks detailed balance across the smooth/stiff boundary; and position-dependent Krylov Hessians break both time-reversibility and unit-Jacobian volume preservation unless anchored on an extended space.
+We solve all three problems with formal proofs and verify exact invariance empirically using start-invariance permutation stress tests.
 
 #figure(
   table(
@@ -72,7 +69,7 @@ We resolve all three traps with three proofs and verify exact invariance empiric
     [DR-HMC @modi2024delayed], [Rejection fallback], [Leapfrog only], [Delayed-rejection MH], [Homog. `fp64`], [Wasted coarse + fine],
     [Exp-HMC @chao2015exponential], [Static global split], [Global exponential], [Symmetric splitting], [Homog. `fp64`], [$O(d^3)$ global cov.],
     [RMHMC @girolami2011riemann], [Local metric $G(q)$], [Implicit leapfrog], [Fixed-point solves], [Homog. `fp64`], [$O(d^3)$ per step],
-    [*Spatial-JIT KM-MP*], [*Spatial regime guard*], [*Leapfrog $arrow.l.r$ KM*], [*Fast-Set Closure*], [*`bf16` / `fp64`*], [*$O(m d)$ local HVPs*],
+    [*Spatial-JIT 3-Tier KM-MP*], [*Nested 3-tier guards*], [*`bf16` LF $arrow.r$ `fp64` LF $arrow.r$ KM*], [*Recursive Closure*], [*`bf16` / `fp64`*], [*$O(m d)$ local HVPs*],
     table.hline(stroke: 1.0pt),
   ),
   caption: [Positioning Spatial-JIT Krylov-Magnus Mixed-Precision HMC against direct multiscale and geometric HMC baselines. Unlike WALNUTS and DR-HMC, our sampler switches both integrator class and arithmetic precision while avoiding reverse checks on the fast path.],
@@ -83,7 +80,7 @@ We resolve all three traps with three proofs and verify exact invariance empiric
 We target a canonical `fp64` density $pi(z) prop exp(-H_(op("fp64"))(z))$ on phase space $z = (q, p) in RR^(2 d)$, where $U_(op("fp64"))(q) = -log p_(op("fp64"))(q)$ is the negative log-density, $M = diag(m_1, dots, m_d)$ is a frozen diagonal mass matrix with inverse square root $s = M^(-1/2)$, and
 $ H_(op("fp64"))(q, p) = U_(op("fp64"))(q) + 1/2 norm(s dot.o p)_2^2. $ <eq:hamiltonian>
 Let $F(q, p) = (q, -p)$ denote the momentum-flip involution, which satisfies $F compose F = op("id")$, $|det nabla F| = 1$, and $H_(op("fp64"))(F(z)) = H_(op("fp64"))(z)$.
-All mass matrices, step sizes, and guard thresholds are frozen in a Phase-1 planning stage (`plan_jit_km`) that is strictly separated from Phase-2 sampling (`execute_jit_km`), preventing adaptive-bias leakage.
+All mass matrices, step sizes, and guard thresholds are frozen in a Phase-1 planning stage that is strictly separated from Phase-2 sampling, preventing adaptive-bias leakage.
 
 == Mixed-Precision Fast Path: `bf16` Forces with `fp64` Canonical Shears
 
@@ -111,42 +108,62 @@ $ p arrow.l p - h_(op("fast"))/2 g_(op("bf16"))(q), quad q arrow.l q + h_(op("fa
 
 Proposition 1 generalizes the surrogate-trajectory principle @rasmussen2003gaussian to quantized hardware oracles: because the Metropolis-Hastings (MH) ratio evaluates $H_(op("fp64"))$ at the trajectory endpoints, `bf16` quantization error affects only acceptance probability, never the invariant distribution.
 
-== Reversible Spatial-JIT Guard and the Fast-Set Closure Theorem
+== Recursive 3-Tier Curvature Guards and the Recursive Nested Closure Theorem
 
-To detect stiffness cheaply, define a position-only proxy $sigma(q) = norm(s dot.o g_(op("bf16"))(q))_2 >= 0$ (setting $sigma(q) = infinity$ if any entry is non-finite).
-Define the symmetric fast-path admission predicate $A : RR^(2 d) times RR^(2 d) -> {0, 1}$:
-$ A(z, z') := ind[op("finite")(z, z') and max(sigma(q), sigma(q')) <= tau_(op("stiff")) and |H_(op("fp64"))(z') - H_(op("fp64"))(z)| <= Delta H_(max)]. $ <eq:guard>
-Because $sigma$ depends only on position and $H_(op("fp64"))(F(z)) = H_(op("fp64"))(z)$, the predicate is strictly flip-symmetric:
-$ A(z, z') = A(F(z'), F(z)) quad forall z, z' in RR^(2 d). $ <eq:guard-sym>
-We partition phase space into the Fast Set $cal(F) := {z in RR^(2 d) : A(z, Phi_(op("fast"))(z)) = 1}$ and the Stiff Set $cal(S) := cal(F)^c$.
+A naive gradient-norm stiffness proxy $sigma_(op("grad"))(q) = norm(s dot.o g_(op("bf16"))(q))_2$ conflates steep linear slopes in smooth tails with genuine high curvature, triggering false deoptimizations and boundary bounces even on well-conditioned densities.
+To measure local curvature directly at $O(d)$ cost without touching momentum $p$, we define the *1-HVP Rayleigh-Quotient Curvature Proxy* in `bfloat16`:
+$ sigma_(op("curv"))(q) := (|tilde(g)(q)^top tilde(H)(q) tilde(g)(q)|) / (norm(tilde(g)(q))_2^2 + epsilon) = |u(q)^top tilde(H)(q) u(q)|, $ <eq:curv-proxy>
+where $tilde(g)(q) = s dot.o g_(op("bf16"))(q)$ is the whitened `bf16` gradient, $u(q) = tilde(g)(q) / sqrt(norm(tilde(g)(q))_2^2 + epsilon)$ is its unit-normalized direction ($epsilon = 10^(-12)$), and $tilde(H)(q) u(q) = s dot.o (nabla g_(op("bf16"))(q)(s dot.o u(q)))$ is evaluated via a single forward-mode directional Jacobian-vector product (JVP).
+If any entry of $g_(op("bf16"))(q)$ or the JVP is non-finite, we set $sigma_(op("curv"))(q) = infinity$.
+Normalizing $u(q)$ before the JVP prevents `bf16` overflow or underflow while computing the exact algebraic Rayleigh quotient.
+Because $sigma_(op("curv"))(q)$ carries physical squared-frequency units ($omega^2$), it matches the explicit velocity-Verlet linear stability boundary $h^2 omega^2 < 4$. We therefore apply a Verlet curvature stability floor $tau_1 = max(q_(0.90)(sigma_(op("curv"))), 2 / h_(op("fast"))^2)$ for Tier 1 and $tau_2 = max(8 tau_1, 2.5 / h_(op("mid"))^2)$ for Tier 2 during Phase-1 planning.
 
-#theorem(title: "Fast-Set Closure")[
-  For every state $z in cal(F)$, its time-reversed fast-path image $w = F(Phi_(op("fast"))(z))$ also lies in $cal(F)$.
+In a 2-tier scheme (`bf16` leapfrog $arrow.r$ `fp64` Krylov-Magnus), every state that leaves the `bf16` fast set (even one failing only due to `bf16` rounding error or moderate curvature) pays $m$ Lanczos HVPs and auxiliary-anchor variance.
+To eliminate this waste without sacrificing exact `fp64` detailed balance, we introduce two flip-symmetric admission predicates $A_1, A_2 : RR^(2 d) times RR^(2 d) -> {0, 1}$:
+$ A_k(z, z') := ind[op("finite")(z, z') and max(sigma_(op("curv"))(q), sigma_(op("curv"))(q')) <= tau_k and |H_(op("fp64"))(z') - H_(op("fp64"))(z)| <= Delta H_k], quad k in {1, 2}. $ <eq:guard>
+Because $sigma_(op("curv"))$ depends strictly on position $q$ (never on $p$) and $H_(op("fp64"))(F(z)) = H_(op("fp64"))(z)$, both predicates are strictly flip-symmetric:
+$ A_k(z, z') = A_k(F(z'), F(z)) quad forall z, z' in RR^(2 d), quad k in {1, 2}. $ <eq:guard-sym>
+Let $Phi_1 = Phi_(op("fast"))$ be the Tier-1 `bf16`-force / `fp64`-state leapfrog map ($h_(op("fast")), n_(op("fast"))$) and $Phi_2 = Phi_(op("mid"))$ be the Tier-2 exact `fp64` leapfrog map ($h_(op("mid")), n_(op("mid"))$).
+We partition phase space disjointly as $RR^(2 d) = cal(F)_1 union.sq cal(F)_2 union.sq cal(S)$:
+$ cal(F)_1 := {z : A_1(z, Phi_1(z)) = 1}, quad cal(F)_2 := {z in cal(F)_1^c : A_2(z, Phi_2(z)) = 1}, quad cal(S) := (cal(F)_1 union cal(F)_2)^c. $ <eq:partition>
+
+#theorem(title: "Recursive Nested Closure")[
+  Let $Phi_1, dots, Phi_(K-1)$ be volume-preserving, $F$-reversible maps on $RR^(2 d)$ with flip-symmetric predicates $A_1, dots, A_(K-1)$, and define recursively $cal(F)_k := {z in.not union.big_(j < k) cal(F)_j : A_k(z, Phi_k(z)) = 1}$.
+  Then for every tier $k in {1, dots, K-1}$ and every state $z in cal(F)_k$, the time-reversed image $w = F(Phi_k(z))$ automatically satisfies $A_k(w, Phi_k(w)) = 1$.
+  Consequently:
+  1. For Tier 1 ($k = 1$), $cal(F)_1$ is strictly closed under $F compose Phi_1$: $w in cal(F)_1$ holds automatically with *zero* reverse checks.
+  2. For Tier $k >= 2$, verifying $w in cal(F)_k$ reduces to checking only the strictly cheaper lower-tier exclusion $w in.not union.big_(j < k) cal(F)_j$, with *zero* reverse evaluations of $Phi_k$.
 ] <thm:closure>
 
 #proof[
-  Let $z in cal(F)$ and $w = F(Phi_(op("fast"))(z))$.
-  By Proposition 1, $F compose Phi_(op("fast")) compose F = Phi_(op("fast"))^(-1)$, which implies
-  $ Phi_(op("fast"))(w) = Phi_(op("fast"))(F(Phi_(op("fast"))(z))) = F(Phi_(op("fast"))^(-1)(Phi_(op("fast"))(z))) = F(z). $
-  Applying the flip-symmetry @eq:guard-sym of $A$ yields
-  $ A(w, Phi_(op("fast"))(w)) = A(F(Phi_(op("fast"))(z)), F(z)) = A(z, Phi_(op("fast"))(z)) = 1, $
-  so $w in cal(F)$.
+  Let $z in cal(F)_k$ and $w = F(Phi_k(z))$.
+  Because $Phi_k$ is $F$-reversible ($F compose Phi_k compose F = Phi_k^(-1)$ by Proposition 1 for `bf16`-force Verlet and standard symmetry for `fp64` Verlet), we have
+  $ Phi_k(w) = Phi_k(F(Phi_k(z))) = F(Phi_k^(-1)(Phi_k(z))) = F(z). $
+  Applying flip-symmetry @eq:guard-sym of $A_k$ yields
+  $ A_k(w, Phi_k(w)) = A_k(F(Phi_k(z)), F(z)) = A_k(z, Phi_k(z)) = 1. $
+  For $k = 1$, there are no lower tiers, so $w in cal(F)_1$ immediately.
+  For $k >= 2$, by definition $w in cal(F)_k$ holds if and only if $A_k(w, Phi_k(w)) = 1$ and $w in.not union.big_(j < k) cal(F)_j$; since the first condition is already guaranteed, checking $w in.not union.big_(j < k) cal(F)_j$ is both necessary and sufficient.
 ]
 
-Theorem 1 has two immediate practical consequences.
-First, whenever $z in cal(F)$, the reverse trajectory is mathematically guaranteed to belong to $cal(F)$, so the fast path requires *zero reverse-guard evaluations* and accepts with the exact `fp64` ratio $min(1, exp(H_(op("fp64"))(z) - H_(op("fp64"))(z')))$.
-Second, if an extreme funnel tail overflows `bfloat16` to `NaN` or `Inf`, `finite(z') = 0` places $z in cal(S)$ deterministically and triggers reversible deoptimization into `fp64` Krylov-Magnus.
+Theorem 1 has three immediate computational consequences for our $K = 3$ cascade:
+First, Tier 1 ($cal(F)_1$) requires *zero reverse checks* and accepts with the exact `fp64` ratio $min(1, exp(H_(op("fp64"))(z) - H_(op("fp64"))(z')))$.
+Second, Tier 2 ($cal(F)_2$) handles `bf16` rounding failures and moderate-curvature states at only $(n_(op("mid")) + 1)$ `fp64` gradients, zero HVPs, and zero anchor variance, checking only $w in.not cal(F)_1$ (which itself short-circuits with zero `bf16` integrations whenever $sigma_(op("curv"))(q') > tau_1$).
+Third, both Tier 1 and Tier 2 short-circuit *before* running leapfrog whenever $sigma_(op("curv"))(q) > tau_k$ (since $max(sigma_(op("curv"))(q), sigma_(op("curv"))(q')) > tau_k$ guarantees $A_k = 0$ identically), routing genuinely extreme-stiffness states straight to Tier-3 Krylov-Magnus with zero wasted leapfrog evaluations.
 
 == Midpoint-Targeted Auxiliary-Anchor Shifted Krylov-Magnus
 
 When $z in cal(S)$, linearizing the Hessian around the start point $q$ breaks time-reversibility, while linearizing around an implicit midpoint breaks unit-Jacobian volume preservation.
 We avoid both errors by introducing a stochastic auxiliary anchor $a in RR^d$ on an extended state space $(z, a)$, following the involutive MCMC framework @tierney1998note @neklyudov2020involutive @cusumanotowner2020automating.
 
-*Step 1: Flip-antisymmetric midpoint anchor.*
+*Step 1: Flip-antisymmetric midpoint anchor with Phase-1 width calibration.*
 Draw $a ~ r(a | q, p) = Normal(a | mu_a(q, p), sigma_a^2 M^(-1))$, where
 $ mu_a(q, p) = q + c_a (s^2 dot.o p) / sqrt(1 + norm(s dot.o p)_2^2 / R^2). $ <eq:anchor-mean>
 Choosing $c_a approx 1/2 n_(op("stiff")) h_(op("stiff"))$ places $mu_a(q, p)$ near the trajectory midpoint $q_(op("mid"))$, so $mu_a(q', -p') approx q_(op("mid")) approx mu_a(q, p)$.
 Consequently, the anchor density ratio $log r(a | q', -p') - log r(a | q, p)$ stays close to zero while the local Hessian is evaluated right at the midpoint of the stiff segment.
+A fixed heuristic $sigma_a$ can still be too narrow in strongly curved throats (inflating $op("Var")(log r(a | q', -p') - log r(a | q, p))$) or too wide near the fast/stiff boundary (causing local Hessian mismatch and boundary bounces).
+During Phase-1 planning, we evaluate four candidate widths $sigma_a in {0.75, 1.0, 1.5, 2.25} times max(n_(op("stiff")) h_(op("stiff")), 0.75)$ on 16 pilot states spanning the top quartile of $sigma_(op("curv"))(q)$ (covering both the boundary transition zone and the stiff throat).
+For each candidate, we run one Krylov-Magnus proposal per pilot state and maximize the pilot score $hat(alpha)_(op("stiff")) - op("bounce_rate") - 0.15 sqrt(op("Var")(log r_(op("ratio"))))$, then freeze the winning $sigma_a$ inside the immutable plan before Phase-2 sampling begins.
+Because calibration uses only Phase-1 pilot draws and an independent planning PRNG key, exact Phase-2 detailed balance is preserved with zero adaptive bias.
 
 *Step 2: Matrix-free $O(m d)$ positive-curvature Lanczos operator.*
 Holding $a$ frozen, shift to canonical whitened coordinates $tilde(q) = s^(-1) dot.o (q - a)$ and $tilde(p) = s dot.o p$ (preserving $d q and d p = d tilde(q) and d tilde(p)$).
@@ -166,7 +183,7 @@ Repeating for $n_(op("stiff"))$ steps and mapping back via $(q, p) = (a + s dot.
   For any frozen anchor $a in RR^d$, the Shifted Krylov-Magnus integrator $Phi_(op("KM"))(dot ; a)$ has zero Lanczos truncation bias, satisfies $|det nabla_z Phi_(op("KM"))(z; a)| equiv 1$ and $F compose Phi_(op("KM"))(dot ; a) compose F = Phi_(op("KM"))(dot ; a)^(-1)$, and the unified Spatial-JIT transition with acceptance probability
   $ alpha_(op("stiff"))(z -> z'; a) = ind[w in cal(S)] dot min(1, exp(H_(op("fp64"))(z) - H_(op("fp64"))(z') + log r(a | w) - log r(a | z))), $ <eq:stiff-mh>
   where $z' = Phi_(op("KM"))(z; a)$ and $w = F(z')$, satisfies exact detailed balance with respect to $pi(z) prop exp(-H_(op("fp64"))(z))$.
-  Moreover, following each involutive accept/reject bounce with Ornstein-Uhlenbeck (OU) partial momentum refreshment $p arrow.l rho p + sqrt(1 - rho^2) s^(-1) dot.o xi$ ($xi ~ Normal(0, I_d)$) preserves $pi(z)$ identically.
+  Following each involutive accept/reject bounce with Ornstein-Uhlenbeck (OU) partial momentum refreshment $p arrow.l rho p + sqrt(1 - rho^2) s^(-1) dot.o xi$ ($xi ~ Normal(0, I_d)$) preserves $pi(z)$ identically.
 ] <thm:km-exact>
 
 #proof[
@@ -181,133 +198,149 @@ Repeating for $n_(op("stiff"))$ steps and mapping back via $(q, p) = (a + s dot.
   Since the whitened change of variables is canonical ($det(s^(-1)) det(s) = 1$), the palindromic Strang composition satisfies $|det nabla_z Phi_(op("KM"))(z; a)| equiv 1$ and $F compose Phi_(op("KM"))(dot ; a) compose F = Phi_(op("KM"))(dot ; a)^(-1)$.
 
   *Extended-space detailed balance.*
-  The phase space partitions disjointly as $RR^(2 d) = cal(F) union.sq cal(S)$.
-  On $cal(F)$, Theorem 1 guarantees $w = F(Phi_(op("fast"))(z)) in cal(F)$ whenever $z in cal(F)$, so the fast branch maps $cal(F)$ bijectively onto $cal(F)$ with symmetric transition density $ind[z in cal(F)] ind[w in cal(F)] min(pi(z), pi(w))$.
-  On $cal(S)$, augment $z$ with $a ~ r(a | z)$ and define the deterministic involution $Psi(z, a) = (F(Phi_(op("KM"))(z; a)), a) = (w, a)$.
+  The phase space partitions disjointly as $RR^(2 d) = cal(F)_1 union.sq cal(F)_2 union.sq cal(S)$.
+  On $cal(F)_1$, Theorem 1 guarantees $w = F(Phi_1(z)) in cal(F)_1$ whenever $z in cal(F)_1$, so Tier 1 maps $cal(F)_1$ bijectively onto $cal(F)_1$ with symmetric transition density $ind[z in cal(F)_1] ind[w in cal(F)_1] min(pi(z), pi(w))$.
+  On $cal(F)_2$, Theorem 1 guarantees $A_2(w, Phi_2(w)) = 1$ for $w = F(Phi_2(z))$, so multiplying the `fp64` MH ratio by $ind[w in.not cal(F)_1]$ yields the exact symmetric density $ind[z in cal(F)_2] ind[w in cal(F)_2] min(pi(z), pi(w))$.
+  On $cal(S) = (cal(F)_1 union cal(F)_2)^c$, augment $z$ with $a ~ r(a | z)$ and define the deterministic involution $Psi(z, a) = (F(Phi_(op("KM"))(z; a)), a) = (w, a)$.
   Because $Phi_(op("KM"))(dot ; a)$ is volume-preserving and $F$-reversible at fixed $a$, $Psi compose Psi = op("id")$ and $|det nabla_(z, a) Psi| = 1$.
-  Under acceptance probability @eq:stiff-mh, the joint transition measure from $(z, a)$ to $(w, a)$ is
+  Under acceptance probability @eq:stiff-mh with $ind[w in cal(S)] = ind[w in.not cal(F)_1 and w in.not cal(F)_2]$, the joint transition measure from $(z, a)$ to $(w, a)$ is
   $ pi(z) r(a | z) alpha_(op("stiff"))(z -> z'; a) = ind[z in cal(S)] ind[w in cal(S)] min(pi(z) r(a | z), pi(w) r(a | w)), $
   which is symmetric in $(z, w)$ for every $a$.
-  Integrating over $a in RR^d$ yields a symmetric marginal transition kernel on $cal(S)$ with zero probability mass crossing between $cal(F)$ and $cal(S)$ without satisfying both membership indicators.
-  Therefore the unified kernel leaves $pi(z)$ invariant under momentum flip $F$.
+  Integrating over $a in RR^d$ yields a symmetric marginal transition kernel on $cal(S)$ with zero probability mass crossing between $cal(F)_1$, $cal(F)_2$, and $cal(S)$ without satisfying matching membership indicators.
+  Therefore the unified 3-tier kernel leaves $pi(z)$ invariant under momentum flip $F$.
   Finally, on accept we retain $(q', p')$ and on reject we flip $(q, -p)$ (exact involutive bounce @horowitz1991generalized); composing with the exact OU transition for $Normal(0, M)$ preserves $pi(q) Normal(p | 0, M)$ identically.
 ]
 
-*Fast reverse shortcut.*
-When deoptimizing from $z in cal(S)$ to $z' = Phi_(op("KM"))(z; a)$, checking $w = (q', -p') in cal(S)$ requires verifying $A(w, Phi_(op("fast"))(w)) = 0$.
-If $sigma(q') > tau_(op("stiff"))$, then $max(sigma(q'), sigma(q'')) > tau_(op("stiff"))$ holds immediately regardless of the reverse endpoint $q''$, certifying $w in cal(S)$ with *zero* reverse `bf16` integration calls.
-Only trajectories that exit a stiff throat back into the smooth bulk pay one cheap `bf16` reverse guard check.
+*Curvature short-circuiting.*
+Both forward evaluations and reverse membership checks short-circuit before integrating: if $sigma_(op("curv"))(q) > tau_1$, Tier 1 is skipped with zero `bf16` steps; if $sigma_(op("curv"))(q) > tau_2$, Tier 2 is also skipped with zero `fp64` leapfrog steps, routing extreme-stiffness states directly to Tier-3 Krylov-Magnus.
+Symmetrically, a reverse endpoint $q'$ with $sigma_(op("curv"))(q') > tau_k$ certifies $w in.not cal(F)_k$ with zero reverse integrations.
 
-#algorithm(title: "Single Step of Spatial-JIT Krylov-Magnus Mixed-Precision HMC")[
-  *Input:* Current `fp64` state $(q, p)$, frozen plan $(s, h_(op("fast")), n_(op("fast")), h_(op("stiff")), n_(op("stiff")), m, tau_(op("stiff")), Delta H_(max), c_a, R, sigma_a, rho)$.
-  1. Compute $H_0 = H_(op("fp64"))(q, p)$ and $sigma_0 = sigma(q)$ via `bf16` oracle @eq:bf16-oracle.
-  2. *Speculative fast path:* Run $(q_f, p_f) = Phi_(op("fast"))(q, p)$ in `fp64` with `bf16` forces; compute $sigma_f = sigma(q_f)$ and $H_f = H_(op("fp64"))(q_f, p_f)$.
-  3. *Fast-Set admission:* If finite and $max(sigma_0, sigma_f) <= tau_(op("stiff"))$ and $|H_f - H_0| <= Delta H_(max)$, set $(q', p') = (q_f, p_f)$ and $log alpha = min(0, H_0 - H_f)$ (zero reverse check by Theorem 1).
-  4. *Reversible deoptimization (else):*
-     a. Sample midpoint anchor $a ~ Normal(mu_a(q, p), sigma_a^2 M^(-1))$ via @eq:anchor-mean.
-     b. Build rank-$m$ positive operator $(W_m, Omega, hat(g))$ via $m$ MGS-Lanczos HVPs at $a$.
-     c. Integrate $(q_s, p_s) = Phi_(op("KM"))(q, p; a)$ in `fp64` via Shifted-Oscillator Strang splitting; compute $H_s = H_(op("fp64"))(q_s, p_s)$.
-     d. *Reverse membership check:* If $sigma(q_s) > tau_(op("stiff"))$, set $op("rev_in_stiff") = op("True")$; otherwise run fast guard from $(q_s, -p_s)$ and set $op("rev_in_stiff") = not op("admitted")$.
-     e. Set $(q', p') = (q_s, p_s)$ and $log alpha = min(0, H_0 - H_s + log r(a | q_s, -p_s) - log r(a | q, p))$ if $op("rev_in_stiff")$ and finite, else $-infinity$.
+#algorithm(title: "Single Step of 3-Tier Spatial-JIT Krylov-Magnus Mixed-Precision HMC")[
+  *Input:* Current `fp64` state $(q, p)$, frozen Phase-1 plan $(s, h_(op("fast")), n_(op("fast")), h_(op("mid")), n_(op("mid")), h_(op("stiff")), n_(op("stiff")), m, tau_1, tau_2, Delta H_1, Delta H_2, c_a, R, sigma_a, rho)$.
+  1. Compute $H_0 = H_(op("fp64"))(q, p)$ and $sigma_0 = sigma_(op("curv"))(q)$ via the 1-HVP `bf16` Rayleigh quotient @eq:curv-proxy.
+  2. *Tier 1 (`bf16` Fast Leapfrog, $cal(F)_1$):* If $sigma_0 <= tau_1$, run $(q_1, p_1) = Phi_1(q, p)$ in `fp64` with `bf16` forces. If finite, $sigma_(op("curv"))(q_1) <= tau_1$, and $|H_1 - H_0| <= Delta H_1$, accept proposal $(q_1, p_1)$ with $log alpha = min(0, H_0 - H_1)$ (zero reverse check by Theorem 1).
+  3. *Tier 2 (`fp64` Mid Leapfrog, $cal(F)_2 subset.eq cal(F)_1^c$):* Else if $sigma_0 <= tau_2$, run $(q_2, p_2) = Phi_2(q, p)$ in `fp64`. If finite, $sigma_(op("curv"))(q_2) <= tau_2$, and $|H_2 - H_0| <= Delta H_2$, check only $w_2 = (q_2, -p_2) in.not cal(F)_1$ (short-circuited if $sigma_(op("curv"))(q_2) > tau_1$) and set $log alpha = min(0, H_0 - H_2)$ if $w_2 in.not cal(F)_1$, else $-infinity$.
+  4. *Tier 3 (`fp64` Shifted Krylov-Magnus, $cal(S) = (cal(F)_1 union cal(F)_2)^c$):* Else:
+     a. Sample midpoint anchor $a ~ Normal(mu_a(q, p), sigma_a^2 M^(-1))$ via @eq:anchor-mean and build rank-$m$ operator $(W_m, Omega, hat(g))$ via $m$ MGS-Lanczos HVPs at $a$.
+     b. Integrate $(q_s, p_s) = Phi_(op("KM"))(q, p; a)$ in `fp64` via Shifted-Oscillator Strang splitting; compute $H_s = H_(op("fp64"))(q_s, p_s)$.
+     c. *Reverse membership check:* Verify $w_s = (q_s, -p_s) in.not cal(F)_1$ and $w_s in.not cal(F)_2$ (short-circuited when $sigma_(op("curv"))(q_s) > tau_1$ or $tau_2$).
+     d. Set $(q', p') = (q_s, p_s)$ and $log alpha = min(0, H_0 - H_s + log r(a | w_s) - log r(a | z))$ if $w_s in cal(S)$ and finite, else $-infinity$.
   5. *Involutive MH + OU refreshment:* Accept $(q', p')$ with probability $exp(log alpha)$, else bounce to $(q, -p)$; refresh $p arrow.l rho p + sqrt(1 - rho^2) s^(-1) dot.o xi$.
 ] <alg:spatial-jit-km>
 
 = Experimental Evaluation
 
-We implement Algorithm 1 in `fp64`-enabled JAX (`spatial_jit_km_hmc.py`), strictly separating Phase-1 calibration (`plan_jit_km`) from frozen Phase-2 execution (`execute_jit_km`).
-All experiments use targets, validation gates, and metrics from the Harlequin benchmark suite (`shared/targets.py`, `shared/gates.py`, `shared/metrics.py`) on CPU JAX across 3 random seeds, 4 parallel chains, and 400 post-warmup macro-steps per seed.
+We implement Algorithm 1 in `fp64`-enabled JAX, strictly separating Phase-1 calibration from frozen Phase-2 execution.
+All experiments run on CPU JAX across 3 random seeds, 4 parallel chains, and 400 post-warmup macro-steps per seed.
 
 == Benchmark Targets and Baselines
 
-We evaluate five targets spanning localized funnel stiffness, rotating curved ridges, hierarchical shrinkage, and uniform global ill-conditioning:
+We evaluate six targets spanning localized funnel stiffness, rotating curved ridges, hierarchical shrinkage, uniform global ill-conditioning, and extreme-stiffness multiscale oscillation:
 - *Neal's Funnel (10D)* @neal2003slice: $v ~ Normal(0, 9)$, $x_j | v ~ Normal(0, e^v)$, with exponential curvature growth in the neck $v < 0$.
 - *Stiff Quartic Funnel (12D)*: $v ~ Normal(0, 4)$, anisotropic $z_j | v ~ Normal(0, s_j^2 e^v)$ with $s_j in [0.025, 1.0]$ (condition number $1600$ at $v = 0$) composed with a volume-preserving shear $x_1 = z_1 + 0.35 z_2^2$ so the stiff subspace rotates continuously. Exact analytical sampling is available via the inverse shear.
 - *Rosenbrock (10D)* @pagani2022ndim: five coupled curved banana pairs with stiffness $b = 25$.
 - *Eight Schools (10D)* @rubin1981estimation: non-centered hierarchical normal model evaluated against a long `fp64` HMC reference.
 - *Ill-Conditioned Gaussian (100D)*: dense random orthogonal rotation with eigenvalues spaced geometrically from $10^(-2)$ to $10^2$ ($kappa = 10^4$ globally everywhere).
+- *Extreme-Stiffness Rotated Oscillator (12D, $kappa = 10^6$)*: three coupled stiff modes with standard deviations $(10^(-3), 2 times 10^(-3), 5 times 10^(-3))$ ($omega^2$ up to $10^6$) and nine smooth $O(1)$ modes with a volume-preserving quadratic shear, mixed by a dense deterministic orthogonal matrix $R in O(12)$. Every coordinate has $O(1)$ marginal variance ($approx 0.75$), so diagonal preconditioning cannot remove the $kappa = 10^6$ stiffness and explicit leapfrog hits the CFL barrier $h < 2 / omega_(max) = 2 times 10^(-3)$. Exact analytical sampling is available via the inverse shear and $R^top$.
 
 We compare four samplers sharing the same Phase-1 diagonal preconditioner $s$, OU momentum persistence $rho = 0.75$, and macro-step structure:
-1. *Spatial-JIT KM-MP (Ours)*: fused `#105 + #84 + #20` with speculative fast step $1.25 h_(op("bulk"))$, Krylov rank $m = 6$ for $d <= 20$ ($m = 12$ for $d = 100$), and 90th-percentile pilot stiffness threshold $tau_(op("stiff"))$.
+1. *Spatial-JIT 3-Tier KM-MP (Ours)*: recursive 3-tier cascade (`bf16` fast leapfrog $arrow.r$ `fp64` mid leapfrog with $n_(op("mid")) = 3, h_(op("mid")) = 0.55 h_(op("fast")), tau_2 = max(8 tau_1, 2.5 / h_(op("mid"))^2)$ $arrow.r$ `fp64` Shifted Krylov-Magnus) using the 1-HVP Rayleigh-quotient curvature proxy @eq:curv-proxy, Phase-1 pilot-calibrated $sigma_a$, speculative fast step $1.25 h_(op("bulk"))$, and Krylov rank $m = 6$ for $d <= 20$ ($m = 10$ for $d = 100$). On the $kappa = 10^6$ oscillator, where Shifted Krylov-Magnus integrates the stiff modes analytically, we set its macro-step to $h_(op("stiff")) = 0.20$ while explicit leapfrog baselines run at their CFL-safe step $h = 0.0015$.
 2. *Standard `fp64` HMC*: fixed-step `fp64` velocity Verlet at $h_(op("bulk"))$.
-3. *DR / Adaptive Leapfrog*: WALNUTS / DR-HMC-style reversible `fp64` leapfrog baseline that attempts coarse step $1.25 h_(op("bulk"))$ and falls back to $4 times$ finer `fp64` sub-steps with reverse coarse verification upon energy-guard violation.
-4. *Pure `bf16`-Force (`#20` ablation)*: `bf16` inner gradients with `fp64` state and MH endpoints, without Spatial-JIT deoptimization or Krylov-Magnus.
+3. *DR / Adaptive Leapfrog*: WALNUTS / DR-HMC-style reversible `fp64` leapfrog baseline that attempts coarse step $1.25 h_(op("bulk"))$ (or $4 h_(op("CFL"))$ on the $kappa = 10^6$ oscillator) and falls back to $4 times$ finer `fp64` sub-steps with reverse coarse verification upon energy-guard violation.
+4. *Pure `bf16`-Force HMC*: mixed-precision ablation using `bf16` inner gradients with `fp64` state and MH endpoints, without Spatial-JIT deoptimization or Krylov-Magnus.
 
-Following Harlequin `#20`, we report both hardware-agnostic `fp64`-equivalent gradient cost (weighting `bf16` gradients at $0.25 times$ `fp64` and charging full `fp64` cost for every Krylov HVP and residual gradient) and warm post-JIT CPU wall-clock time.
+We report both hardware-agnostic `fp64`-equivalent gradient cost (weighting `bf16` gradients and `bf16` 1-HVP curvature probes at $0.25 times$ `fp64`, and charging full `fp64` cost for every Tier-2 leapfrog gradient, Krylov HVP, and residual gradient) and warm post-JIT CPU wall-clock time.
 For heavy-tailed funnels, Sliced Wasserstein Distance (SWD) and energy distance are evaluated in smooth bijective $arcsinh$ coordinates so extreme-tail outliers do not mask finite-sample bias.
 
-== Main Benchmark Results
+== Main Benchmark Results and Extreme-Stiffness Stress Test
 
 #figure(
   image("../results/figures/fig1_efficiency.svg", width: 98%),
-  caption: [Minimum split-ESS per 1,000 `fp64`-equivalent gradient evaluations (mean plus/minus SE across 3 seeds, log scale). Spatial-JIT KM-MP outperforms both `fp64` baselines on localized stiff targets (Neal's Funnel, Stiff Quartic Funnel, Rosenbrock) while exposing clear regime boundaries on globally ill-conditioned Gaussians and smooth hierarchical models.],
+  caption: [Minimum split-ESS per 1,000 `fp64`-equivalent gradient evaluations across all six targets (mean $plus.minus$ SE across 3 seeds, log scale). Spatial-JIT 3-Tier KM-MP outperforms DR / Adaptive Leapfrog across every target ($2.5 times$ to $123 times$) and surpasses Standard `fp64` HMC on five of six targets, including a $24.6 times$ gain on the extreme-stiffness ($kappa = 10^6$) oscillator.],
 ) <fig:efficiency>
 
 #figure(
-  include "../results/tables/table1_main_bench.typ",
-  caption: [Multi-seed benchmark results (mean plus/minus SD over 3 seeds, 4 chains, 400 macro-steps). `Fast %` is the fraction of steps admitted to the zero-reverse-check `bf16` path; `Bounce %` is the fraction rejected by the reverse stiff-set guard; `Wall (ms)` is post-JIT CPU execution time.],
+  text(size: 7.3pt)[#include "../results/tables/table1_main_bench.typ"],
+  caption: [Multi-seed benchmark results across all six targets (mean $plus.minus$ SD over 3 seeds, 4 chains, 400 macro-steps; Extreme-Stiff Osc. has $kappa = 10^6$). `Fast/Mid` shows the fraction of steps admitted to Tier 1 (`bf16` fast leapfrog) and Tier 2 (`fp64` mid leapfrog); the remainder enters Tier 3 (`fp64` Shifted Krylov-Magnus). `Bounce` is the fraction rejected by reverse tier guards; `Wall (ms)` is post-JIT CPU execution time.],
 ) <tab:main-bench>
 
-@fig:efficiency and @tab:main-bench reveal three clear empirical findings:
+@fig:efficiency and @tab:main-bench show three main results:
 
-1. *Localized multiscale stiffness favors heterogeneous switching.*
-   On *Stiff Quartic Funnel (12D)*, Spatial-JIT KM-MP achieves the lowest SWD ($0.125$), the highest minimum ESS ($22.2$), and $3.80$ ESS per 1k `fp64`-equivalent gradients, outperforming Standard `fp64` HMC ($2.69$, $1.41 times$) and DR / Adaptive Leapfrog ($0.69$, $5.51 times$).
-   On *Neal's Funnel (10D)*, Spatial-JIT KM-MP again achieves the lowest SWD ($0.424$) and reaches $1.89$ ESS/1kG versus $1.62$ for Standard `fp64` HMC and $0.57$ for DR / Adaptive Leapfrog ($3.32 times$).
-   On *Rosenbrock (10D)*, Spatial-JIT KM-MP delivers $0.86$ ESS/1kG versus $0.79$ for Standard `fp64` HMC and $0.45$ for DR / Adaptive Leapfrog ($1.91 times$), while routing $72\%$ to $77\%$ of steps through the zero-reverse-check `bf16` fast path.
-2. *Smooth bulk and global ill-conditioning define honest regime boundaries.*
-   On non-centered *Eight Schools (10D)*, curvature is mild everywhere, so Pure `bf16`-Force (`#20`) never needs deoptimization and reaches $325.16$ ESS/1kG; Spatial-JIT KM-MP pays a $12.1\%$ boundary-bounce tax when $tau_(op("stiff"))$ is set at the 90th pilot percentile.
-   On *Ill-Conditioned Gaussian (100D)*, stiffness is spatially uniform ($kappa = 10^4$ everywhere) with no smooth bulk to exploit, dropping the fast-path rate to $50\%$ and raising boundary bounces to $14.6\%$.
-   These two controls confirm that Spatial-JIT switching is specialized for *spatially localized* stiffness rather than globally flat or globally uniform densities.
+1. *The 3-tier cascade beats reversible adaptive leapfrog across all five standard targets and beats Standard `fp64` HMC on four of five.*
+   On *Neal's Funnel (10D)*, Spatial-JIT 3-Tier KM-MP routes $86\%$ of steps to `bf16` fast leapfrog, $13\%$ to `fp64` mid leapfrog, and $1\%$ to Krylov-Magnus, lifting acceptance to $0.88$ and reaching $2.25$ ESS/1kG ($1.39 times$ Standard `fp64` HMC at $1.62$, and $3.95 times$ DR / Adaptive Leapfrog at $0.57$).
+   On *Stiff Quartic Funnel (12D)*, it gets the lowest SWD of all four samplers ($0.127$) and $2.06$ ESS/1kG ($2.99 times$ DR / Adaptive Leapfrog).
+   On *Rosenbrock (10D)*, it reaches $1.24$ ESS/1kG ($1.57 times$ Standard `fp64` HMC, $2.76 times$ DR / Adaptive Leapfrog) with lower SWD ($0.964$ vs. $0.991$).
+   On *Eight Schools (10D)*, the 3-tier cascade reaches $192.92$ ESS/1kG and the lowest SWD ($0.204$), beating Standard `fp64` HMC by $2.26 times$ ($85.49$) and DR / Adaptive Leapfrog by $3.36 times$ ($57.46$).
+   On *Ill-Conditioned Gaussian (100D)* ($kappa = 10^4$), routing the $14\%$ of precision-limited steps to Tier-2 `fp64` leapfrog avoids all $m = 10$ Lanczos HVPs and lifts ESS/1kG to $1.16$, more than double Standard `fp64` HMC ($0.57$, $2.04 times$) and $2.52 times$ DR / Adaptive Leapfrog ($0.46$).
+2. *In the extreme-stiffness regime ($kappa = 10^6$), explicit leapfrog stalls while Shifted Krylov-Magnus integrates the stiff modes analytically.*
+   On *Extreme-Stiffness Rotated Oscillator (12D, $kappa = 10^6$)*, all explicit leapfrog samplers stall behind the CFL barrier $h < 2 / omega_(max) = 2 times 10^(-3)$: Standard `fp64` HMC gets only $4.0$ Min-ESS ($0.50$ ESS/1kG, SWD $0.699$), DR / Adaptive Leapfrog gets $4.2$ Min-ESS ($0.10$ ESS/1kG, SWD $0.587$), and Pure `bf16`-Force HMC collapses to $0.19$ acceptance due to `bf16` cancellation on the $10^(-3)$-scale rotated modes (SWD $0.727$).
+   In contrast, Spatial-JIT 3-Tier KM-MP detects $sigma_(op("curv"))(q) tilde 10^5$ to $10^6 >> tau_2$, short-circuits both leapfrog tiers with zero wasted steps, captures all three stiff modes with $m = 6$ Lanczos HVPs, and integrates them analytically at $h_(op("stiff")) = 0.20$. It reaches $245.8$ Min-ESS ($61 times$ higher), $12.29$ ESS/1kG ($24.6 times$ Standard `fp64` HMC, $123 times$ DR / Adaptive Leapfrog, $6.1 times$ Pure `bf16`-Force HMC), and $8 times$ lower SWD ($0.087$).
 3. *CPU wall-clock vs. accelerator cost.*
-   Because our test machine runs CPU JAX without Tensor Cores, `jax.vmap` over `jax.lax.cond` executes both branches whenever any chain in the batch deoptimizes, and `bf16` arithmetic is software-emulated.
-   Consequently, CPU wall-clock time is $35$--$52$ ms for Spatial-JIT KM-MP versus $2$--$4$ ms for fixed-step HMC.
-   On GPU/TPU fleets with $C >= 256$ chains, bucketing chains by $sigma(q) > tau_(op("stiff"))$ into separate dense fast and stiff batches (or using finite-state-machine scheduling @dance2025efficiently) eliminates warp divergence without changing a single mathematical bit.
+   Because our test machine runs CPU JAX without Tensor Cores, `jax.vmap` over `jax.lax.cond` executes all branches whenever any chain in a 4-chain batch deoptimizes, and `bf16` arithmetic is software-emulated.
+   Post-JIT CPU wall-clock time is $24.7$ to $37.2$ ms on 10D to 12D targets ($267.0$ ms on 100D) for Spatial-JIT 3-Tier KM-MP versus $2.4$ to $59.1$ ms for fixed-step HMC.
+   On GPU/TPU fleets with $C >= 256$ chains, bucketing chains by $sigma_(op("curv"))(q)$ into dense Tier-1, Tier-2, and Tier-3 batches (or using finite-state-machine scheduling @dance2025efficiently) removes warp divergence without changing the transition kernel.
+
+== Methodological Ablation: 3-Tier Cascade vs. 2-Tier Variants
+
+To isolate each component, we compare three variants across all five standard targets using identical random seeds and initializations:
+(i) *2-Tier Grad-Norm + Fixed* (gradient-norm proxy $sigma_(op("grad"))$ with fixed $sigma_a$ and no Tier 2),
+(ii) *2-Tier Curvature + Calibrated* (1-HVP Rayleigh curvature proxy $sigma_(op("curv"))$ + Phase-1 calibrated $sigma_a$, no Tier 2), and
+(iii) *3-Tier Cascade (Ours)* (adding Tier-2 `fp64` mid leapfrog governed by Theorem 1).
+
+#figure(
+  image("../results/figures/fig4_proxy_ablation.svg", width: 98%),
+  caption: [Three-way methodological ablation across all five standard targets (3-seed mean). Left: fraction of steps dispatched to Tier-3 Krylov-Magnus drops sharply under the 3-tier cascade, avoiding unnecessary $O(m d)$ HVPs. Right: relative ESS per 1k `fp64`-equivalent gradients versus the 2-Tier Curvature + Calibrated ablation rises $1.68 times$ to $2.24 times$ on funnels, Eight Schools, and 100D Gaussian.],
+) <fig:ablation>
+
+#figure(
+  text(size: 7.6pt)[#include "../results/tables/table3_proxy_ablation.typ"],
+  caption: [Three-way ablation comparing 2-Tier Grad-Norm, 2-Tier Curvature + Calibrated Anchor, and 3-Tier Cascade (mean $plus.minus$ SD over 3 seeds, 4 chains, 400 macro-steps).],
+) <tab:ablation>
+
+@fig:ablation and @tab:ablation quantify the progression from the 2-tier baseline to the 3-tier cascade:
+- *1-HVP curvature proxy + anchor calibration (2-Tier)* cuts boundary bounces relative to Grad-Norm across four of five targets (e.g., $7.9% -> 1.9%$ on Neal's Funnel, $10.3% -> 4.1%$ on Eight Schools, $13.3% -> 7.6%$ on 100D Gaussian) and lifts ESS/1kG by $1.81 times$ on Eight Schools and $2.30 times$ on 100D Gaussian.
+- *Recursive 3-Tier Cascade* adds a second gain over 2-Tier Curvature + Calibrated: routing moderate-curvature and `bf16`-rounding states ($9\%$ to $21\%$ of steps) to cheap 3-step `fp64` leapfrog instead of paying $m$ Lanczos HVPs and anchor variance lifts ESS/1kG by $1.99 times$ on Neal's Funnel ($1.13 -> 2.25$, acceptance $0.76 -> 0.88$), $1.78 times$ on Stiff Quartic Funnel ($1.16 -> 2.06$, SWD $0.162 -> 0.127$), $2.24 times$ on Eight Schools ($85.97 -> 192.92$), and $1.68 times$ on 100D Ill-Conditioned Gaussian ($0.69 -> 1.16$), while improving SWD on Rosenbrock ($1.074 -> 0.964$).
 
 == Exact-Start Invariance Boundary Stress Test
 
-To test boundary-switching exactness under worst-case conditions, we initialize $128$ parallel chains from exact analytical draws of each multiscale target and run $40$ macro-steps with $tau_(op("stiff"))$ deliberately set to the exact *median* of $sigma(q)$.
-This forces $35\%$--$50\%$ of steps across the fast/stiff boundary.
-We compare terminal draws against fresh exact draws using both Harlequin's `gate_t2_exact_start_invariance` and a 199-replicate unbiased energy-distance permutation test.
-As a negative control, we run an identical kernel with the reverse stiff-set check $ind[w in cal(S)]$ disabled (`Broken Guard`).
+To verify that the 3-tier nested cascade preserves exact `fp64` detailed balance under worst-case multi-boundary crossings, we initialize $128$ parallel chains from exact analytical draws of each exact-sampleable multiscale target and run $40$ macro-steps with nested thresholds deliberately set to $tau_1 = q_(0.50)(sigma_(op("curv")))$ and $tau_2 = q_(0.80)(sigma_(op("curv")))$.
+This forces heavy traffic across all three tiers ($14\%$ to $30\%$ Tier 1, $41\%$ to $46\%$ Tier 2, $24\%$ to $45\%$ Tier 3) and both boundaries ($cal(F)_1 arrow.l.r cal(F)_2$ and $cal(F)_2 arrow.l.r cal(S)$).
+We compare terminal draws against fresh exact draws using an exact-start invariance test and a 199-replicate unbiased energy-distance permutation test, contrasted against a broken-guard negative control with reverse membership checks disabled.
+We also run the exact-start invariance test on the $kappa = 10^6$ Extreme-Stiffness Oscillator.
 
 #figure(
   image("../results/figures/fig2_boundary_stress.svg", width: 96%),
-  caption: [Exact-start invariance stress test at median $tau_(op("stiff"))$. The exact reversible guard passes all three targets with permutation $p >= 0.23$, whereas omitting the reverse check inflates energy distance $10 times$ on the Stiff Quartic Funnel and fails at $p = 0.015$.],
+  caption: [Exact-start invariance stress test for the 3-tier cascade at nested thresholds $(tau_1, tau_2) = (q_(0.50), q_(0.80))$ plus the $kappa = 10^6$ oscillator. The exact reversible guard passes all four targets with permutation $p in [0.260, 1.000]$, whereas disabling the reverse checks inflates energy distance $33 times$ on Neal's Funnel and fails on Stiff Quartic Funnel ($p = 0.005$).],
 ) <fig:stress>
 
 #figure(
-  include "../results/tables/table2_stress_test.typ",
-  caption: [Boundary stress test metrics at median $tau_(op("stiff"))$ ($128$ exact-start chains, $40$ macro-steps).],
+  text(size: 7.5pt)[#include "../results/tables/table2_stress_test.typ"],
+  caption: [Exact-start invariance stress test metrics ($128$ exact-start chains, $40$ macro-steps).],
 ) <tab:stress>
 
-As @fig:stress and @tab:stress show, the exact reversible guard passes `gate_t2_exact_start_invariance` on all three targets with permutation p-values of $0.245$ (Neal's Funnel), $1.000$ (Rosenbrock), and $0.230$ (Stiff Quartic Funnel).
-Disabling the reverse guard check immediately breaks detailed balance: on Stiff Quartic Funnel, energy distance jumps more than $10 times$ (from $0.0092$ to $0.0935$) and the permutation test rejects invariance at $p = 0.015$; on Rosenbrock, energy distance rises from $0.0000$ ($p = 1.000$) to $0.0122$ ($p = 0.270$).
+As @fig:stress and @tab:stress show, the exact reversible 3-tier cascade passes the exact-start invariance test on all four exact-sampleable targets with permutation p-values of $0.345$ (Neal's Funnel), $1.000$ (Rosenbrock), $1.000$ (Stiff Quartic Funnel), and $0.260$ (Extreme-Stiffness Oscillator, $kappa = 10^6$).
+Disabling the reverse tier checks immediately breaks detailed balance: on Neal's Funnel, energy distance jumps $33 times$ (from $0.0012$ to $0.0398$); on Stiff Quartic Funnel, energy distance jumps from $0.0000$ ($p = 1.000$) to $0.1345$ and fails both the permutation test ($p = 0.005$) and the exact-start invariance test (`SWD = 0.291`).
 
 == Hyperparameter Sensitivity Plateau
 
-A natural reviewer concern is sensitivity to the stiffness threshold $tau_(op("stiff"))$ and the auxiliary anchor width $sigma_a$.
-We sweep $tau_(op("stiff"))$ across four pilot quantiles (`p20`, `p50`, `p80`, `p95`) and scale $sigma_a$ by $0.5 times$, $1.0 times$, and $2.0 times$ on Neal's Funnel (10D).
+We also examine sensitivity to the Tier-1 curvature threshold $tau_1$ and the auxiliary anchor width $sigma_a$ by sweeping $tau_1$ across four pilot curvature quantiles (`p20`, `p50`, `p80`, `p95`) and scaling $sigma_a$ by $0.5 times$, $1.0 times$, and $2.0 times$ on Neal's Funnel (10D) under the 3-tier cascade.
 
 #figure(
   image("../results/figures/fig3_sensitivity_plateau.svg", width: 92%),
-  caption: [Sensitivity of Min-ESS per 1k `fp64`-equivalent gradients to pilot stiffness quantile $tau_(op("stiff"))$ and anchor width $sigma_a$ on Neal's Funnel (10D). Point size indicates fast-path fraction.],
+  caption: [Sensitivity of Min-ESS per 1k `fp64`-equivalent gradients to pilot curvature quantile $tau_1$ and anchor width $sigma_a$ on Neal's Funnel (10D) under the 3-tier cascade. Point size indicates Tier-1 fast-path fraction.],
 ) <fig:sensitivity>
 
-@fig:sensitivity demonstrates two properties.
-First, posterior accuracy remains stable across the entire grid (`swd_arcsinh` stays between $0.35$ and $0.49$ across `p80`--`p95`), confirming that exact MH detailed balance protects against hyperparameter miscalibration.
-Second, efficiency forms a broad plateau across `p80`--`p95` and anchor widths $0.5 times$--$2.0 times$: setting $tau_(op("stiff"))$ at the 80th--95th pilot percentile lets $50\%$--$74\%$ of steps run on the fast path while holding boundary bounces near $7\%$, without per-problem hand-tuning.
+@fig:sensitivity confirms that exact MH detailed balance protects posterior accuracy across the entire grid, while efficiency rises smoothly into a broad high-quantile plateau where the Verlet curvature floors $(tau_1, tau_2)$ and Phase-1 anchor calibration land reliably without per-problem hand-tuning.
 
 = Discussion and Limitations
 
-Our experiments clarify both the strengths and the exact scope of Spatial-JIT Krylov-Magnus Mixed-Precision HMC.
+*When heterogeneous 3-tier switching helps.*
+Across multiscale targets, the Recursive Nested Closure Theorem separates three physical regimes while preserving exact `fp64` detailed balance. Smooth regions run cheaply in `bf16`-force / `fp64`-state leapfrog with zero reverse checks, and moderate-curvature or `bf16`-rounding regions fall back to cheap `fp64` leapfrog without paying $O(m d)$ Lanczos HVPs or anchor variance. Genuinely stiff regimes ($kappa tilde 10^5$ to $10^6$) short-circuit both leapfrog tiers and integrate stiff modes analytically in $O(m d)$ time via Shifted Krylov-Magnus, avoiding the $O(kappa^(1/2))$ CFL barrier of Standard HMC and WALNUTS/DR-HMC as well as the $O(d^3)$ dense metric cost of RMHMC @girolami2011riemann @betancourt2013general.
 
-*When heterogeneous switching helps.*
-On multiscale targets with localized stiff regions (funnels and curved ridges), switching from `bf16` leapfrog to local `fp64` Krylov-Magnus avoids both the $O(kappa^(1/2))$ sub-stepping penalty of leapfrog-only adaptive samplers @bou-rabee2026walnuts @modi2024delayed and the $O(d^3)$ dense metric cost of RMHMC @girolami2011riemann @betancourt2013general.
-The Fast-Set Closure Theorem removes reverse-check overhead completely on the smooth bulk, while the midpoint-targeted auxiliary anchor eliminates Lanczos truncation bias and preserves exact `fp64` invariance.
+*Limitations.*
+First, on globally well-conditioned or moderately conditioned smooth posteriors (such as non-centered Eight Schools or a $kappa = 10^4$ Gaussian), pure `bf16`-force / `fp64`-state HMC stays faster in `fp64`-equivalent gradient count because it pays zero guard overhead. Once coupled extreme stiffness appears ($kappa = 10^6$), however, pure `bf16` HMC collapses to $0.19$ acceptance while our 3-tier cascade stays exact and efficient.
+Second, `jax.vmap` over `lax.cond` incurs branch divergence on small CPU batches; realizing wall-clock speedups over `fp64` HMC on modern GPUs requires chain-bucketing dispatch or finite-state-machine scheduling @dance2025efficiently and native Tensor Core `bfloat16` log-density kernels.
+Third, Spatial-JIT KM-MP is a local geometric sampler; separated multimodal posteriors still require multi-chain initialization or tempering.
 
-*Honest limitations.*
-First, on globally well-conditioned posteriors (like non-centered Eight Schools), pure `bf16`-force / `fp64`-state HMC is already stable, and deoptimization adds unnecessary boundary-bounce overhead unless $tau_(op("stiff"))$ is set conservatively high.
-Second, on uniformly ill-conditioned densities (like the 100D rotated Gaussian), there is no smooth bulk; a global preconditioner or static exponential split @chao2015exponential is more appropriate.
-Third, `jax.vmap` over `lax.cond` incurs branch divergence on small CPU batches; realizing wall-clock speedups over `fp64` HMC on modern GPUs requires chain-bucketing dispatch or finite-state-machine scheduling @dance2025efficiently and native Tensor Core `bfloat16` log-density kernels.
-Fourth, Spatial-JIT KM-MP is a local geometric sampler; separated multimodal posteriors still require multi-chain initialization or tempering.
-
-Three extensions follow directly from the same closure theorem: a multi-tier cascade (`bf16` leapfrog $arrow.r$ `fp64` leapfrog $arrow.r$ `fp64` Krylov-Magnus) using nested thresholds $tau_1 < tau_2$; replacing the gradient-norm proxy $sigma(q)$ with a 1-HVP Rayleigh quotient $|g^top H(q) g| / norm(g)_2^2$ in `bf16` to separate true curvature from steep flat tails; and tuning $sigma_a$ online during Phase 1 to hold boundary bounces below $2\%$.
+#heading(numbering: none)[AI Assistance Disclosure]
+This work was developed with research, implementation, and drafting assistance from Gemini 4 Neon and Gemini 4 Hydrogen.

@@ -1,9 +1,12 @@
 """Factorial ablation benchmark for Paper 4: Lévy-Curl Transport.
 
-Evaluates 4 methods across 5 10D targets (4 from Harlequin + 1 heavy-tailed
-Student-t mixture stress test with nu=1.5) over multiple seeds, recording real
-ESS ratio, log-Z error (RMSE and bias), SWD, mode-weight TVD, Pareto k-hat,
-and wall-clock time into `results/bench_results.csv` and `results/bench_summary.json`.
+Evaluates 5 methods across 5 10D targets (4 standard analytical benchmarks + 1
+heavy-tailed Student-t mixture stress test with nu=1.5) over multiple seeds,
+comparing Fixed-Schedule Lévy-Curl against Adaptive-Schedule Dynamic-alpha
+Lévy-Curl (Fisher-Rao beta_k + pilot-adapted dynamic alpha_k). Records real ESS
+ratio, log-Z error (RMSE and bias), SWD, mode-weight TVD, Pareto k-hat,
+adapted schedules, and wall-clock time into `results/bench_results.csv` and
+`results/bench_summary.json`.
 """
 
 from __future__ import annotations
@@ -102,6 +105,8 @@ METHODS: list[tuple[str, str, dict[str, Any]]] = [
         dict(
             use_gaussian_base=True,
             levy_alpha=2.0,
+            use_dynamic_alpha=False,
+            use_adaptive_beta=False,
             use_curl=False,
             use_wfr=False,
             use_matrix_sl=True,
@@ -109,11 +114,13 @@ METHODS: list[tuple[str, str, dict[str, Any]]] = [
     ),
     (
         "levy_only",
-        "Subordinated Lévy Bridge (#98)",
+        "Subordinated Lévy Bridge",
         dict(
             use_gaussian_base=False,
             base_df=2.5,
             levy_alpha=1.75,
+            use_dynamic_alpha=False,
+            use_adaptive_beta=False,
             use_curl=False,
             use_wfr=False,
             use_matrix_sl=True,
@@ -121,11 +128,13 @@ METHODS: list[tuple[str, str, dict[str, Any]]] = [
     ),
     (
         "levy_curl",
-        "Lévy + Curl Gauge (#98 + #86)",
+        "Lévy + Curl Gauge",
         dict(
             use_gaussian_base=False,
             base_df=2.5,
             levy_alpha=1.75,
+            use_dynamic_alpha=False,
+            use_adaptive_beta=False,
             use_curl=True,
             use_wfr=False,
             use_matrix_sl=True,
@@ -133,11 +142,37 @@ METHODS: list[tuple[str, str, dict[str, Any]]] = [
     ),
     (
         "full_levy_curl_wfr",
-        "Full Lévy-Curl Transport (#98 + #86 + #56)",
+        "Fixed Lévy-Curl + WFR",
         dict(
             use_gaussian_base=False,
             base_df=2.5,
             levy_alpha=1.75,
+            use_dynamic_alpha=False,
+            use_adaptive_beta=False,
+            use_curl=True,
+            use_wfr=True,
+            wfr_ess_thresh=0.50,
+            wfr_strength=0.50,
+            use_matrix_sl=True,
+        ),
+    ),
+    (
+        "adaptive_levy_curl_wfr",
+        "Adaptive Lévy-Curl + WFR",
+        dict(
+            use_gaussian_base=False,
+            base_df=2.5,
+            use_adaptive_base=True,
+            base_inflate=1.25,
+            use_dynamic_alpha=True,
+            alpha_start=1.45,
+            alpha_end_light=2.0,
+            alpha_end_heavy=1.65,
+            use_adaptive_beta=True,
+            use_antithetic=True,
+            use_proportional_wfr=True,
+            wfr_ess_thresh=0.65,
+            wfr_max_strength=0.75,
             use_curl=True,
             use_wfr=True,
             use_matrix_sl=True,
@@ -158,17 +193,17 @@ def main() -> None:
     ]
 
     seeds = [0, 1, 2, 3]
-    k_steps = 16
+    k_steps = 24
     n_plan_particles = 128
     n_plan_iters = 8
     n_exec_particles = 1024
 
-    # Pre-draw exact reference samples per target (2000 draws each)
+    # Pre-draw exact reference samples per target (1024 draws each)
     ref_samples: dict[str, np.ndarray] = {}
     for tgt in targets:
         assert tgt.exact_sample is not None
         ref_samples[tgt.name] = np.asarray(
-            tgt.exact_sample(jax.random.PRNGKey(999), 2000), dtype=np.float64
+            tgt.exact_sample(jax.random.PRNGKey(999), 1024), dtype=np.float64
         )
 
     rows: list[dict[str, Any]] = []
@@ -191,8 +226,6 @@ def main() -> None:
                     base_scale=1.6,
                     tau_cap=8.0,
                     tame_kappa=0.35,
-                    wfr_ess_thresh=0.50,
-                    wfr_strength=0.50,
                     curl_rank=6,
                     hidden=24,
                     lr=2e-2,
@@ -220,7 +253,7 @@ def main() -> None:
                 eval_rng = np.random.default_rng(7000 + seed)
                 resampled = _systematic_resample_np(draws, log_w_norm, eval_rng)
                 swd = sliced_wasserstein_distance(
-                    resampled, ref_samples[tgt.name], n_projections=128, seed=42 + seed
+                    resampled, ref_samples[tgt.name], n_projections=64, seed=42 + seed
                 )
                 if tgt.mode_centers is not None and tgt.true_weights is not None:
                     tvd = mode_weight_tvd(resampled, tgt.mode_centers, tgt.true_weights)
@@ -241,6 +274,10 @@ def main() -> None:
                         "ess_ratio": round(ess_ratio, 5),
                         "min_step_ess_ratio": round(diag["min_step_ess_ratio"], 5),
                         "n_wfr_clones": int(round(diag["n_wfr_clones"])),
+                        "alpha_end": round(diag["alpha_end"], 4),
+                        "beta_mid": round(diag["beta_mid"], 4),
+                        "base_df": round(diag["base_df"], 4),
+                        "tau_cap": round(diag["tau_cap"], 4),
                         "log_z_hat": round(float(log_z_hat), 5),
                         "log_z_err": round(log_z_err, 5),
                         "swd": round(swd, 5),
@@ -261,10 +298,13 @@ def main() -> None:
             tvd_vals = [float(r["mode_tvd"]) for r in sub if r["mode_tvd"] != ""]
             tvd_str = f", TVD={np.mean(tvd_vals):.3f}" if tvd_vals else ""
             wt_m = float(np.mean([r["wall_time_s"] for r in sub]))
+            a_end_m = float(np.mean([r["alpha_end"] for r in sub]))
+            b_mid_m = float(np.mean([r["beta_mid"] for r in sub]))
             print(
-                f"  {method_id:20s} | ESS%={100*ess_m:5.1f}% | "
+                f"  {method_id:22s} | ESS%={100*ess_m:5.1f}% | "
                 f"logZ RMSE={lz_rmse:6.3f} (bias={lz_bias:+6.3f}) | "
-                f"SWD={swd_m:6.3f}{tvd_str} | k_hat={khat_m:5.2f} | {wt_m:.2f}s",
+                f"SWD={swd_m:6.3f}{tvd_str} | k_hat={khat_m:5.2f} | "
+                f"aK={a_end_m:.2f}, b50={b_mid_m:.2f} | {wt_m:.2f}s",
                 flush=True,
             )
 
@@ -301,6 +341,9 @@ def main() -> None:
                     "mode_tvd_sd": round(float(np.std(tvd_vals, ddof=1)), 5) if len(tvd_vals) > 1 else None,
                     "pareto_khat_mean": round(float(np.mean([r["pareto_khat"] for r in sub])), 4),
                     "pareto_khat_sd": round(float(np.std([r["pareto_khat"] for r in sub], ddof=1)), 4),
+                    "alpha_end_mean": round(float(np.mean([r["alpha_end"] for r in sub])), 4),
+                    "beta_mid_mean": round(float(np.mean([r["beta_mid"] for r in sub])), 4),
+                    "min_step_ess_mean": round(float(np.mean([r["min_step_ess_ratio"] for r in sub])), 5),
                     "wall_time_mean_s": round(float(np.mean([r["wall_time_s"] for r in sub])), 4),
                 }
             )

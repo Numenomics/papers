@@ -1,16 +1,18 @@
 """
 Benchmark runner for Paper 5: CROWN-Accelerated Piecewise-Tilted OS* Exact Sampling.
 
-Runs four benchmark experiments on CPU in <60s total:
-  1. Dimensional scaling (2D-12D) on Bayesian Logistic Regression:
-     CROWN-OS* vs IBP-OS* vs Unrefined CROWN-OS* (K=1).
+Runs four benchmark experiments on CPU in <90s total:
+  1. Dimensional scaling (2D-16D) on Bayesian Logistic Regression (K=128, plus 16D K=512):
+     alpha-CROWN-OS* (optimized tangents + variance-weighted split + affine-fused Q) vs
+     CROWN-OS* (midpoint tangents) vs Unrefined CROWN-OS* (K=1) vs IBP-OS*.
   2. Non-log-concave & nonlinear model zoo:
-     4D Multimodal GMM (exact log Z), 4D Student-t robust regression,
-     7D 1-hidden-layer tanh BNN, and 7D 1-hidden-layer ReLU BNN.
-  3. Pre-whitening orthogonal rotation Q in O(d) ablation on correlated
-     Bayesian Logistic Regression (rho=0.85, d in {4, 6, 8}).
+     4D Multimodal GMM (exact log Z, tilted-mean split + lower alpha-CROWN),
+     4D Student-t robust regression (K=128 & K=512 + lower alpha-CROWN),
+     7D 1-hidden-layer tanh BNN and 7D ReLU BNN (tilted-mean split + lower alpha-CROWN).
+  3. Pre-whitening orthogonal rotation Q in O(d) & alpha-CROWN ablation on
+     correlated Bayesian Logistic Regression (rho=0.85, d in {4, 6, 8}).
   4. Certified evidence enclosure [log L_tot, log U_tot] convergence vs K
-     in {1, 4, 16, 64, 128, 256} for CROWN-OS* vs IBP-OS*.
+     in {1, 4, 16, 64, 128, 256, 512} for alpha-CROWN-OS* vs CROWN-OS* vs IBP-OS*.
 
 Writes:
   - results/bench_results.csv
@@ -224,10 +226,17 @@ def _score_partition_seeds(
     t_build: float,
     n_proposals: int,
     use_ibp_only: bool,
+    lower_alpha_top_m: int = 0,
+    lower_alpha_steps: int = 6,
 ) -> list[dict[str, Any]]:
     """Compute certified evidence bounds once and run exact OS* sampling across seeds."""
     enc = cos.compute_certified_evidence_bounds(
-        work_o_fn, part, use_ibp_only=use_ibp_only
+        work_o_fn,
+        part,
+        use_ibp_only=use_ibp_only,
+        alpha_top_m=lower_alpha_top_m,
+        alpha_steps=lower_alpha_steps,
+        alpha_lr=0.8,
     )
     if math.isfinite(target["log_z_true"]):
         tz = target["log_z_true"]
@@ -288,7 +297,14 @@ def evaluate_method(
     n_proposals: int = 4096,
     use_ibp_only: bool = False,
     use_prewhitening: bool = False,
+    split_rule: str = "gradient_gap",
+    split_point: str = "midpoint",
+    alpha_top_m: int = 0,
+    alpha_steps: int = 6,
+    alpha_lr: float = 0.8,
+    lower_alpha_top_m: int = 0,
     also_unrefined_name: str | None = None,
+    extra_snapshot_exp: tuple[int, str] | None = None,
 ) -> list[dict[str, Any]]:
     """Build partition, compute certified evidence enclosure, and draw exact OS* samples."""
     o_fn = target["o_fn"]
@@ -313,7 +329,12 @@ def evaluate_method(
         work_mu0 = mu0
         work_sigma0 = sigma0
 
-    snap_ks = (1,) if also_unrefined_name is not None else None
+    snap_list: list[int] = []
+    if also_unrefined_name is not None:
+        snap_list.append(1)
+    if extra_snapshot_exp is not None:
+        snap_list.append(extra_snapshot_exp[0])
+    snap_ks = tuple(sorted(set(snap_list))) if snap_list else None
     part = cos.build_refined_crown_partition(
         work_o_fn,
         work_mu0,
@@ -323,12 +344,58 @@ def evaluate_method(
         box_radius_sigma=radius,
         use_ibp_only=use_ibp_only,
         snapshot_ks=snap_ks,
+        split_rule=split_rule,
+        split_point=split_point,
+        alpha_top_m=alpha_top_m,
+        alpha_steps=alpha_steps,
+        alpha_lr=alpha_lr,
     )
     t_build = time.perf_counter() - t0
 
-    out = _score_partition_seeds(
-        experiment, target, work_o_fn, part, method, seeds, t_build, n_proposals, use_ibp_only
-    )
+    if extra_snapshot_exp is not None and part.snapshots is not None:
+        snap_k, snap_exp = extra_snapshot_exp
+        out = _score_partition_seeds(
+            experiment,
+            target,
+            work_o_fn,
+            part.snapshots[snap_k],
+            method,
+            seeds,
+            t_build * (snap_k / max_boxes),
+            n_proposals,
+            use_ibp_only,
+            lower_alpha_top_m=lower_alpha_top_m,
+            lower_alpha_steps=alpha_steps,
+        )
+        out.extend(
+            _score_partition_seeds(
+                snap_exp,
+                target,
+                work_o_fn,
+                part,
+                method,
+                seeds,
+                t_build,
+                n_proposals,
+                use_ibp_only,
+                lower_alpha_top_m=lower_alpha_top_m,
+                lower_alpha_steps=alpha_steps,
+            )
+        )
+    else:
+        out = _score_partition_seeds(
+            experiment,
+            target,
+            work_o_fn,
+            part,
+            method,
+            seeds,
+            t_build,
+            n_proposals,
+            use_ibp_only,
+            lower_alpha_top_m=lower_alpha_top_m,
+            lower_alpha_steps=alpha_steps,
+        )
     if also_unrefined_name is not None and part.snapshots is not None:
         out.extend(
             _score_partition_seeds(
@@ -353,21 +420,40 @@ def main() -> None:
     eval_seeds = (0, 1, 2)
 
     # -------------------------------------------------------------------------
-    # Experiment 1: Dimensional Scaling (2D-12D) on Bayesian Logistic Regression
+    # Experiment 1: Dimensional Scaling (2D-16D) on Bayesian Logistic Regression
     # -------------------------------------------------------------------------
-    print("[Exp 1] Dimensional scaling on Bayesian Logistic Regression (2D-12D)...", flush=True)
+    print("[Exp 1] Dimensional scaling on Bayesian Logistic Regression (2D-16D)...", flush=True)
     logreg_targets: dict[int, dict[str, Any]] = {}
-    for dim in (2, 4, 6, 8, 10, 12):
+    for dim in (2, 4, 6, 8, 10, 12, 16):
         tgt = make_logreg_target(dim=dim, n_obs=24, rho=0.0, prior_std=1.0, seed=0)
         logreg_targets[dim] = tgt
+        k_build = 512 if dim == 16 else 128
+        extra_snap = (128, "scaling_logreg_k512") if dim == 16 else None
+        rows.extend(
+            evaluate_method(
+                "scaling_logreg",
+                tgt,
+                "alpha-CROWN-OS*",
+                max_boxes=k_build,
+                seeds=eval_seeds,
+                use_prewhitening=True,
+                split_rule="variance",
+                split_point="midpoint",
+                alpha_top_m=24,
+                alpha_steps=6,
+                alpha_lr=0.8,
+                extra_snapshot_exp=extra_snap,
+            )
+        )
         rows.extend(
             evaluate_method(
                 "scaling_logreg",
                 tgt,
                 "CROWN-OS*",
-                max_boxes=128,
+                max_boxes=k_build,
                 seeds=eval_seeds,
                 also_unrefined_name="Unrefined CROWN-OS*",
+                extra_snapshot_exp=extra_snap,
             )
         )
         rows.extend(
@@ -375,24 +461,99 @@ def main() -> None:
                 "scaling_logreg",
                 tgt,
                 "IBP-OS*",
-                max_boxes=128,
+                max_boxes=k_build,
                 seeds=eval_seeds,
                 use_ibp_only=True,
+                extra_snapshot_exp=extra_snap,
             )
         )
 
     # -------------------------------------------------------------------------
-    # Experiment 2: Non-Log-Concave & Nonlinear Model Zoo
+    # Experiment 2 & 4 (shared K=512 builds for GMM & Student-t + 7D BNNs)
     # -------------------------------------------------------------------------
-    print("[Exp 2] Model zoo (GMM, Student-t, tanh BNN, ReLU BNN)...", flush=True)
+    print("[Exp 2 & 4] Model zoo (GMM, Student-t, tanh/ReLU BNN) & K=512 convergence...", flush=True)
     gmm_4d = make_gmm_likelihood_target(dim=4, seed=0)
     st_4d = make_student_t_regression_target(dim=4, n_obs=20, nu=3.0, seed=0)
     bnn_tanh = make_bnn_target(activation="tanh", n_obs=12, n_hidden=2, seed=0)
     bnn_relu = make_bnn_target(activation="relu", n_obs=12, n_hidden=2, seed=0)
 
+    snap_ks = (1, 4, 16, 64, 128, 256, 512)
+    for tgt, sp_alpha, lower_m_alpha, emit_zoo_ks in (
+        (logreg_targets[4], "midpoint", 0, ()),
+        (gmm_4d, "tilted_mean", 24, (128,)),
+        (st_4d, "midpoint", 24, (128, 512)),
+    ):
+        for method, use_ibp, split_r, split_p, a_top, l_top in (
+            ("alpha-CROWN-OS*", False, "variance", sp_alpha, 24, lower_m_alpha),
+            ("CROWN-OS*", False, "gradient_gap", "midpoint", 0, 0),
+            ("IBP-OS*", True, "gradient_gap", "midpoint", 0, 0),
+        ):
+            t0 = time.perf_counter()
+            part_full = cos.build_refined_crown_partition(
+                tgt["o_fn"],
+                tgt["mu0"],
+                tgt["sigma0"],
+                m_global=float(tgt["m_global"]),
+                max_boxes=max(snap_ks),
+                box_radius_sigma=float(tgt["box_radius_sigma"]),
+                use_ibp_only=use_ibp,
+                snapshot_ks=snap_ks,
+                split_rule=split_r,
+                split_point=split_p,
+                alpha_top_m=a_top,
+                alpha_steps=6,
+                alpha_lr=0.8,
+            )
+            t_full = time.perf_counter() - t0
+            assert part_full.snapshots is not None
+            for k in snap_ks:
+                conv_rows.extend(
+                    _score_partition_seeds(
+                        "convergence",
+                        tgt,
+                        tgt["o_fn"],
+                        part_full.snapshots[k],
+                        method,
+                        seeds=(0,),
+                        t_build=t_full * (k / max(snap_ks)),
+                        n_proposals=2048,
+                        use_ibp_only=use_ibp,
+                        lower_alpha_top_m=l_top if k >= 16 else 0,
+                        lower_alpha_steps=6,
+                    )
+                )
+            for zk in emit_zoo_ks:
+                rows.extend(
+                    _score_partition_seeds(
+                        "model_zoo",
+                        tgt,
+                        tgt["o_fn"],
+                        part_full.snapshots[zk],
+                        method,
+                        seeds=eval_seeds,
+                        t_build=t_full * (zk / max(snap_ks)),
+                        n_proposals=4096,
+                        use_ibp_only=use_ibp,
+                        lower_alpha_top_m=l_top,
+                        lower_alpha_steps=6,
+                    )
+                )
+            if emit_zoo_ks and method == "CROWN-OS*":
+                rows.extend(
+                    _score_partition_seeds(
+                        "model_zoo",
+                        tgt,
+                        tgt["o_fn"],
+                        part_full.snapshots[1],
+                        "Unrefined CROWN-OS*",
+                        seeds=eval_seeds,
+                        t_build=t_full / max(snap_ks),
+                        n_proposals=4096,
+                        use_ibp_only=False,
+                    )
+                )
+
     for tgt, k_boxes in (
-        (gmm_4d, 128),
-        (st_4d, 128),
         (bnn_tanh, 256),
         (bnn_relu, 256),
     ):
@@ -400,6 +561,21 @@ def main() -> None:
             evaluate_method(
                 "model_zoo",
                 tgt,
+                "alpha-CROWN-OS*",
+                max_boxes=k_boxes,
+                seeds=eval_seeds,
+                split_rule="variance",
+                split_point="tilted_mean",
+                alpha_top_m=24,
+                alpha_steps=6,
+                alpha_lr=0.8,
+                lower_alpha_top_m=24,
+            )
+        )
+        rows.extend(
+            evaluate_method(
+                "model_zoo",
+                tgt,
                 "CROWN-OS*",
                 max_boxes=k_boxes,
                 seeds=eval_seeds,
@@ -418,11 +594,26 @@ def main() -> None:
         )
 
     # -------------------------------------------------------------------------
-    # Experiment 3: Pre-Whitening Rotation Q Ablation (Correlated Posteriors)
+    # Experiment 3: Pre-Whitening Rotation Q & alpha-CROWN Ablation
     # -------------------------------------------------------------------------
-    print("[Exp 3] Pre-whitening rotation Q ablation (rho=0.85, 4D/6D/8D)...", flush=True)
+    print("[Exp 3] Pre-whitening rotation Q & alpha-CROWN ablation (rho=0.85, 4D/6D/8D)...", flush=True)
     for dim in (4, 6, 8):
         tgt = make_logreg_target(dim=dim, n_obs=32, rho=0.85, prior_std=1.2, seed=0)
+        rows.extend(
+            evaluate_method(
+                "prewhitening_ablation",
+                tgt,
+                "alpha-CROWN-OS* (Rotated Q)",
+                max_boxes=128,
+                seeds=eval_seeds,
+                use_prewhitening=True,
+                split_rule="variance",
+                split_point="midpoint",
+                alpha_top_m=24,
+                alpha_steps=6,
+                alpha_lr=0.8,
+            )
+        )
         rows.extend(
             evaluate_method(
                 "prewhitening_ablation",
@@ -453,41 +644,6 @@ def main() -> None:
                 use_ibp_only=True,
             )
         )
-
-    # -------------------------------------------------------------------------
-    # Experiment 4: Certified Evidence Enclosure Convergence vs Box Count K
-    # -------------------------------------------------------------------------
-    print("[Exp 4] Evidence enclosure convergence vs K in {1, 4, 16, 64, 128, 256}...", flush=True)
-    snap_ks = (1, 4, 16, 64, 128, 256)
-    for tgt in (logreg_targets[4], gmm_4d, st_4d):
-        for method, use_ibp in (("CROWN-OS*", False), ("IBP-OS*", True)):
-            t0 = time.perf_counter()
-            part_full = cos.build_refined_crown_partition(
-                tgt["o_fn"],
-                tgt["mu0"],
-                tgt["sigma0"],
-                m_global=float(tgt["m_global"]),
-                max_boxes=max(snap_ks),
-                box_radius_sigma=float(tgt["box_radius_sigma"]),
-                use_ibp_only=use_ibp,
-                snapshot_ks=snap_ks,
-            )
-            t_full = time.perf_counter() - t0
-            assert part_full.snapshots is not None
-            for k in snap_ks:
-                conv_rows.extend(
-                    _score_partition_seeds(
-                        "convergence",
-                        tgt,
-                        tgt["o_fn"],
-                        part_full.snapshots[k],
-                        method,
-                        seeds=(0,),
-                        t_build=t_full * (k / max(snap_ks)),
-                        n_proposals=2048,
-                        use_ibp_only=use_ibp,
-                    )
-                )
 
     total_wall = time.perf_counter() - t_global_start
     total_violations = sum(r["soundness_violations"] for r in rows) + sum(

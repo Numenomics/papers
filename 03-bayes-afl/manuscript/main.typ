@@ -4,16 +4,10 @@
 #show: paper.with(
   title: "Bayes-AFL: Coverage-Guided Adversarial Fuzzing for Bayesian Inference",
   subtitle: "Exposing and Hardening Algorithmic Silent Failures via Exact Pushforward Diffeomorphisms",
-  authors: (
-    (
-      name: "Numenomics Research",
-      affiliation: "Harlequin Project (#108 + #102)",
-      email: "research@numenomics.ai",
-    ),
-  ),
+  authors: ((name: "Maximilian Scholz"),),
   venue: "Working Preprint",
   abstract: [
-    Bayesian inference engines still rely on static benchmark suites such as `posteriordb`, Eight Schools, and Neal's funnel. Static benchmarks hide algorithmic blind spots, and standard convergence diagnostics such as split-$Rhat$ and Pareto-smoothed importance sampling ($khat$) can report clean convergence while the sampler misses entire modes or distorts posterior mass. We introduce *Bayes-AFL*, a coverage-guided adversarial fuzzer that searches for minimal, provably solvable target densities triggering algorithmic silent failures in MCMC, importance sampling, and adaptive inference routers. Bayes-AFL mutates a constructive pushforward diffeomorphism abstract syntax tree (AST) that provides exact analytical densities, exact gradients, and millisecond i.i.d. reference draws by construction. From the exact inverse map, we compute *exact latent-space Mode-TVD* via soft Bayes responsibilities, detecting mode collapse with zero asymptotic bias even when components overlap. To prevent the fuzzer from gaming fitness with intractable or degenerate traps, every counterexample must pass Red hygiene checks and an *Oracle Solvability Gate* proving that at least one reference solver succeeds within budget. Discovered counterexamples are reduced by *Delta-Shrinking* (`ddmin`), pruning redundant warps and halving deformation intensities toward identity. Across three 32-iteration CPU campaigns, Bayes-AFL discovers 2.17 times more solvable silent failures than unguided random AST fuzzing (13.5% vs. 6.2% per evaluation) while maintaining a 94.4% Oracle Solvability Gate pass rate (vs. 70.8% for random search). Delta-Shrinking removes 76.4% of warps and 76.2% of warp intensity on average. Co-evolving our adaptive router (*BayesSort*) with Bayes-AFL cuts its silent-failure rate on shrunk counterexamples from 50% (Gen-1) to 20% (Gen-2), and the discovered failure modes transfer directly to realistic Tier B hierarchical funnel, bimodal mixture regression, and heavy-tailed Student-$t$ models.
+    Bayesian inference engines still rely on static benchmark suites such as `posteriordb`, Eight Schools, and Neal's funnel. Static benchmarks hide algorithmic blind spots, and standard convergence diagnostics such as split-$Rhat$ and Pareto-smoothed importance sampling ($khat$) can report clean convergence while a sampler misses entire modes or distorts posterior mass. We introduce Bayes-AFL, a coverage-guided adversarial fuzzer that searches for minimal, provably solvable target densities triggering algorithmic silent failures in MCMC, importance sampling, and adaptive inference routers. Bayes-AFL mutates a constructive pushforward diffeomorphism abstract syntax tree (AST) that provides exact analytical densities, exact gradients, and millisecond i.i.d. reference draws by construction. From the exact inverse map, we compute exact latent-space Mode-TVD via soft Bayes responsibilities, detecting mode collapse with zero asymptotic bias even when components overlap. To prevent the fuzzer from gaming fitness with intractable or degenerate traps, every counterexample must pass numerical hygiene checks and an Oracle Solvability Gate proving that at least one reference solver succeeds within budget. An energy-guided corpus scheduler prioritizes mutating seeds with high continuous silent-failure margin (quiet diagnostics paired with large exact error), and promoted counterexamples are minimized by Delta-Shrinking (`ddmin`). Across three 32-iteration CPU campaigns, Bayes-AFL discovers 3.00 times more solvable silent failures than unguided random AST fuzzing (18.8% vs. 6.2% per evaluation; 5.00 vs. 2.00 unique silent signatures per run) while maintaining a 97.2% Oracle Solvability Gate pass rate (vs. 70.8% for random search). Delta-Shrinking removes 33.1% of warps and 53.8% of deformation intensity on average. Co-evolving our adaptive router (BayesSort) across three generations produces BayesSort Gen-3, which adds a Phase-0 overdispersed mode-probe, multi-diagnostic disagreement checks, and direct escalation to centered-prior Tempered SMC. On shrunk counterexamples, Gen-3 cuts silent failures from 50% (Gen-1) and 10% (Gen-2) to 0% (90% clean pass, mean $e_"true" = 0.136$). Under direct closed-loop 8D red-teaming on asymmetric multimodal-funnel hybrids, Gen-3 cuts solvable silent failures by 75.0% relative to Gen-1 (16.7% to 4.2%) and 88.9% relative to Gen-2 (37.5% to 4.2%) while lifting clean passes to 70.8%. Scaling dimension from 4D to 12D, exact pushforward ground-truth evaluation grows sub-linearly from 25.1 to 39.9 ms/candidate (with exact sampling and gradients under 1.2 ms), avoiding the reference-MCMC bottleneck while discovering 43.8% solvable silent failures in 12D. Across an expanded six-model Tier B applied Bayesian suite, BayesSort Gen-3 achieves 6/6 clean passes and zero silent failures.
   ],
   keywords: (
     "Bayesian inference",
@@ -26,6 +20,9 @@
   bib-path: "/03-bayes-afl/manuscript/references.bib",
 )
 
+#show table: set par(justify: false)
+#show table: set text(size: 8.2pt)
+
 = Introduction
 
 Applied Bayesian workflows depend on general-purpose inference engines such as NUTS @hoffman2014nouturn, Pathfinder @zhang2022pathfinder, and Sequential Monte Carlo (SMC) @delmoral2006sequential. Practitioners judge whether an inference run succeeded using post-hoc convergence diagnostics, primarily rank-normalized split-$Rhat$ @vehtari2021rhat, nested $Rhat$ @margossian2024nestedrhat, and Pareto-smoothed importance sampling shape $khat$ @vehtari2024psis @yao2018yes. These diagnostics catch many sampling defects, yet they share a structural blind spot. When all Markov chains are trapped inside one basin of a multimodal posterior, split-$Rhat$ can report $Rhat approx 1.00$ despite severe posterior bias @pompe2020framework. Similarly, when a local Laplace or variational proposal misses an isolated mode or an unmodeled heavy tail, $khat$ can remain below $0.5$ because the diagnostic only inspects importance ratios over the sampled support @vehtari2024psis.
@@ -36,12 +33,12 @@ Prior automated testing methods for probabilistic programming address orthogonal
 
 Building an evolutionary fuzzer for Bayesian inference faces three technical barriers. First, evaluating true posterior error normally requires long reference MCMC runs (often $10^5$ draws per candidate), which makes inner-loop evolutionary search prohibitively slow. Second, a naive fuzzer maximizing solver error will game the objective by synthesizing numerically degenerate or universally intractable targets (such as infinite-variance tails or modes separated by $10^6$ standard deviations) that no finite-budget algorithm can solve. Third, raw mutated posteriors contain stacked transformations that obscure which geometric feature actually caused the failure.
 
-We solve all three barriers with *Bayes-AFL*, a coverage-guided adversarial fuzzer paired with an adaptive escalation router (*BayesSort*, Harlequin `#102`). Our contributions are fourfold:
+We solve all three barriers with Bayes-AFL, a coverage-guided adversarial fuzzer paired with an adaptive escalation router (BayesSort). We make four contributions:
 
-1. *Constructive pushforward diffeomorphism AST with exact latent Mode-TVD.* We represent candidate targets as compositions of invertible, smooth warps applied to a Gaussian or Student-$t$ mixture base @rezende2015variational @dinh2017density @papamakarios2021normalizing @marzouk2016sampling. Every mutated program provides exact analytical log-densities, exact analytical gradients, and millisecond i.i.d. reference draws. Inverting draws back to the latent base yields exact soft Bayes responsibilities and an asymptotically unbiased *latent-space Mode-TVD* metric.
-2. *Diagnostic-bitmap coverage-guided fuzzing.* Following greybox fuzzers such as AFL @zalewski2014afl and AFL++ @fioraldi2020aflpp, Bayes-AFL hashes solver behavior (routing stage, diagnostic regime, silent-failure indicator, base family, multimodality, and primary warp) into a coverage bitmap and schedules parent mutations inversely with branch hit counts.
-3. *Oracle Solvability Gate and Delta-Shrinking (`ddmin`).* Every counterexample must pass numerical Red hygiene checks and an Oracle Solvability Gate proving that at least one reference primitive solves the target cleanly within budget. Promoted counterexamples are minimized by Delta-Shrinking @zeller2002simplifying @dutta2019storm, pruning redundant warps and halving warp intensities toward identity while preserving the silent failure.
-4. *Closed-loop co-evolution and Tier B real-world transfer.* We demonstrate empirically that counterexamples discovered by Bayes-AFL drive concrete hardening of the BayesSort router (cutting its silent-failure rate from 50% to 20%) and transfer directly to realistic Tier B hierarchical funnel, bimodal mixture regression, and heavy-tailed Student-$t$ regression models.
+1. *Constructive pushforward diffeomorphism AST with exact latent Mode-TVD.* We represent candidate targets as compositions of invertible, smooth warps applied to a Gaussian or Student-$t$ mixture base @rezende2015variational @dinh2017density @papamakarios2021normalizing @marzouk2016sampling. Every mutated program provides exact analytical log-densities, exact analytical gradients, and millisecond i.i.d. reference draws. Inverting draws back to the latent base yields exact soft Bayes responsibilities and an asymptotically unbiased latent-space Mode-TVD metric.
+2. *Energy-guided diagnostic-bitmap fuzzing.* Following greybox fuzzers such as AFL @zalewski2014afl and AFL++ @fioraldi2020aflpp, Bayes-AFL hashes solver behavior (routing stage, diagnostic regime, silent-failure indicator, base family, multimodality, and primary warp) into a coverage bitmap and schedules parent mutations using a continuous silent-failure margin weighted by branch rarity, signature novelty, and oracle solvability feedback.
+3. *Oracle Solvability Gate and Delta-Shrinking (`ddmin`).* Every counterexample must pass numerical hygiene checks and an Oracle Solvability Gate proving that at least one reference primitive solves the target cleanly within budget. Promoted counterexamples are minimized by Delta-Shrinking @zeller2002simplifying @dutta2019storm, pruning redundant warps and halving warp intensities toward identity while preserving the silent failure.
+4. *Three-generation co-evolution and six-model Tier B transfer.* Bayes-AFL counterexamples drive hardening of BayesSort across three generations. Adding a Phase-0 overdispersed mode-probe, Laplace-residual checks, and multi-diagnostic disagreement in Gen-3 reduces silent failures from 50% (Gen-1) and 10% (Gen-2) to 0% (Gen-3), and the hardened router transfers across six applied Bayesian models.
 
 = Related Work and Positioning
 
@@ -85,7 +82,7 @@ Let $p(theta)$ be a target probability density on $RR^D$ with unnormalized log-d
 To eliminate the reference-MCMC bottleneck while guaranteeing smooth, well-posed densities, Bayes-AFL defines a typed Tier A abstract syntax tree (AST) of pushforward diffeomorphisms.
 
 #definition(title: "Constructive Pushforward Diffeomorphism AST")[
-  A *pushforward program* $P = (B, (T_1, dots, T_K), c)$ in dimension $D in [2, 10]$ consists of:
+  A *pushforward program* $P = (B, (T_1, dots, T_K), c)$ in dimension $D in [2, 12]$ consists of:
   1. A tractable base mixture $B$ on $RR^D$ with $M in [1, 5]$ components, weights $pi in Delta^(M-1)$ ($pi_m >= 0.05$), means $mu_m in [-6, 6]^D$, scales $sigma_m in [0.1, 5.0]^D$, and component family either diagonal Gaussian or independent Student-$t$ ($nu >= 2.5$).
   2. A finite sequence of $K <= 6$ smooth $C^1$ bijections $T_k : RR^D -> RR^D$ drawn from five typed primitives: smoothly capped `FunnelWarp` ($y_j = x_j exp(0.5 alpha dot 3.5 tanh(x_a / 3.5))$ for $j != a$), volume-preserving `RosenbrockShear` ($y_j = x_j + alpha(x_a^2 - b)$ for $j != a$), elementwise `SinhArcsinh` ($y_j = sinh(delta_j arcsinh(x_j) + epsilon_j)$ with $delta_j > 0$), rank-1 `PlanarPinch` ($y = x + alpha tanh(u^top x + b) u$ with $|alpha| < 1$ and $norm(u)_2 = 1$), and rigid `OrthogonalMix` ($y = Q x + t$ with $Q^top Q = I_D$).
   3. An arbitrary hidden log-normalizing offset $c in RR$.
@@ -132,25 +129,27 @@ Without a solvability constraint, adversarial fuzzing degenerates into finding n
 ]
 
 #proposition(title: "Oracle Solvability Soundness and Non-Triviality")[
-  Every counterexample $P$ admitted by Bayes-AFL is (a) a smooth, normalizable density with finite second moments and bounded local Lipschitz constant on its typical set, and (b) provably solvable to accuracy $tau_"orc"$ by a finite-budget solver $cal(A)^* in cal(O)$. Thus any silent failure of a target solver $cal(A)$ on $P$ witnesses an actionable algorithmic or routing defect in $cal(A)$ rather than an unsolvable target pathology.
+  Every counterexample $P$ admitted by Bayes-AFL is (a) a smooth, normalizable density with finite second moments and bounded local Lipschitz constant on its typical set, and (b) provably solvable to accuracy $tau_"orc"$ by a finite-budget solver $cal(A)^* in cal(O)$. Any silent failure of a target solver $cal(A)$ on $P$ therefore witnesses an actionable algorithmic or routing defect in $cal(A)$, not an unsolvable target pathology.
 ]
 
 #proof[
   Part (a) follows directly from Proposition 1 and the Red Hygiene Gate: bounded covariance eigenvalues $[10^(-4), 10^4]$ and $nu >= 2.5$ guarantee finite second moments and non-degenerate support, while the bijection and Jacobian checks guarantee exact evaluation of $ell_P$ and $nabla ell_P$. Part (b) holds by construction of the Oracle Solvability Gate: admission requires an explicit witness $cal(A)^* in cal(O)$ with $e_"true"(cal(A)^*, P) <= tau_"orc"$. When $cal(A)$ fails silently ($e_"true"(cal(A), P) >= tau_"err"$ with clean diagnostics), the pair $(cal(A), cal(A)^*)$ forms a constructive differential witness that $P$ is tractable within budget.
 ]
 
-== Coverage-Guided Mutation and Delta-Shrinking (`ddmin`)
+== Energy-Guided Coverage Mutation and Delta-Shrinking (`ddmin`)
 
-Bayes-AFL maintains an evolutionary corpus $cal(C)$ and a branch-hit counter $h(b)$ indexed by the *diagnostic coverage bitmap*
-$ b(P, cal(A)) := ("stage"_"used", ind["silent"], ind["diag_clean"], "base_kind", ind[M > 1], "primary_warp"). $
-At each iteration, Bayes-AFL samples a parent $P in cal(C)$ with probability proportional to its branch-hit energy
-$ E(P) = 1 / (1 + h(b(P, cal(A)))) dot (0.25 + max(F(P), 0)), $
-where $F(P)$ is the dual-mode attack fitness rewarding false confidence (early exit or clean diagnostics with large $e_"true"$) and false escalation (expensive Stage 3 execution on targets that Pathfinder-IS solves cheaply). One of eight structured AST mutation operators then modifies $P$: perturbing warp parameters, inserting a new warp at the head, pruning a warp, swapping the primary warp, flipping between Gaussian and Student-$t$ bases, splitting or perturbing mixture modes, collapsing to a strongly warped unimodal target, or perturbing base moments and trailing rotations.
+Bayes-AFL maintains an evolutionary corpus $cal(C)$, a branch-hit counter $h(b)$ indexed by the *diagnostic coverage bitmap*
+$ b(P, cal(A)) := ("stage"_"used", ind["silent"], ind["diag_clean"], "base_kind", ind[M > 1], "primary_warp"), $
+and a structural signature counter $s("sig"(P))$. To steer search toward silent-failure boundaries instead of benign or flagged regions, we define each corpus entry's continuous *silent-failure margin*
+$ M_"silent"(P) := q_"diag"(P) dot max(max(e_"true", "TVD"_("mode")) - 0.10, 0) + 0.50 dot ind["silent"], $
+where the diagnostic quietness $q_"diag" in [0, 1]$ measures how far the emitted diagnostic sits below its alarm ceiling: $"clip"((0.70 - khat)/0.70, 0, 1)$ for importance-sampling stages and $"clip"((1.15 - Rhat)/0.15, 0, 1)$ for multi-chain MCMC. At each iteration, Bayes-AFL samples a parent $P in cal(C)$ with probability proportional to its *energy-guided scheduling weight*
+$ E(P) = 1 / (1 + h(b(P, cal(A)))) dot 1 / sqrt(1 + s("sig"(P))) dot (0.15 + max(F(P), 0) + 2.5 M_"silent"(P)) dot gamma_"orc"(P), $
+where $F(P)$ is the dual-mode attack fitness rewarding false confidence and false escalation, and $gamma_"orc"(P) in \{1.5, 1.0, 0.25\}$ up-weights oracle-verified solvable parents and down-weights unsolvable traps. One of eight structured AST mutation operators then modifies $P$: perturbing warp parameters, inserting a new warp at the head, pruning a warp, swapping the primary warp, flipping between Gaussian and Student-$t$ bases, splitting or perturbing mixture modes, collapsing to a strongly warped unimodal target, or perturbing base moments and trailing rotations.
 
 When a solvable silent counterexample $P$ is promoted, Bayes-AFL runs *Delta-Shrinking* (`ddmin`) @zeller2002simplifying. First, it performs greedy backward warp deletion: for $i = K, dots, 1$, it removes $T_i$ if the reduced program passes Red hygiene and preserves the failure predicate $psi(P')$ (silent failure or at least $80%$ of original error). Second, it tests halving ($0.5 times$) and $0.75 times$ scaling of all remaining warp intensities toward the identity map, followed by a final Oracle Solvability Gate check.
 
 #proposition(title: "Delta-Shrinking Termination and 1-Minimality")[
-  Let $P$ have $K$ warps and satisfy failure predicate $psi(P)$. If $psi$ is evaluated deterministically and the shrink budget allows $K + 2$ checks, Delta-Shrinking terminates in at most $K + 2$ evaluations with a reduced program $P^*$ satisfying $psi(P^*)$, $|"warps"(P^*)| <= K$, and $\|alpha(P^*)\|_1 <= \|alpha(P)\|_1$. Moreover, if the backward pruning pass is monotone under warp deletion, $P^*$ is 1-minimal: deleting any single remaining warp violates $psi$ or Red hygiene.
+  Let $P$ have $K$ warps and satisfy failure predicate $psi(P)$. If $psi$ is evaluated deterministically and the shrink budget allows $K + 2$ checks, Delta-Shrinking terminates in at most $K + 2$ evaluations with a reduced program $P^*$ satisfying $psi(P^*)$, $|"warps"(P^*)| <= K$, and $\|alpha(P^*)\|_1 <= \|alpha(P)\|_1$. If the backward pruning pass is monotone under warp deletion, $P^*$ is 1-minimal: deleting any single remaining warp violates $psi$ or Red hygiene.
 ]
 
 #proof[
@@ -172,16 +171,21 @@ When a solvable silent counterexample $P$ is promoted, Bayes-AFL runs *Delta-Shr
 
 = Experimental Evaluation
 
-All experiments run on CPU in 47.64 seconds total via our reproducible benchmark runner (`code/python/run_bench.py`), which checks analytical vector-Jacobian product (VJP) gradients against central finite differences before launching campaigns (verified maximum error $1.64 times 10^(-9)$).
+All experiments run on CPU in 82.06 seconds total via our reproducible benchmark runner (`code/python/run_bench.py`), which verifies analytical vector-Jacobian product (VJP) gradients on stacked Tier A ASTs and all six Tier B models against central finite differences before launching campaigns (verified maximum error $4.52 times 10^(-9)$).
 
 == Experimental Setup
 
-We evaluate three target-generation strategies against an adaptive 3-stage escalation router (*BayesSort*, Harlequin `#102`):
-- *Bayes-AFL (ours):* Coverage-guided AST mutation with branch-hit energy scheduling, Red hygiene, Oracle Solvability Gate, and Delta-Shrinking across 3 random seeds ($T = 32$ iterations per seed, 96 evaluations total).
-- *Random AST Fuzzing (ablation):* Unguided sampling of valid Tier A pushforward programs with identical budget ($3 times 32$ evaluations) and the same Oracle Solvability Gate, isolating the value of coverage feedback.
-- *Static Harlequin Suite:* Four exact-sampleable benchmark targets from `harlequin/shared/targets.py` (`neals_funnel_10d`, `rosenbrock_10d`, `gmm_4mode_10d`, and `student_t_10d`).
+We evaluate three target-generation strategies against our adaptive 3-stage escalation router (*BayesSort*):
+- *Bayes-AFL (ours):* Coverage-guided AST mutation with silent-failure-margin energy scheduling, Red hygiene, Oracle Solvability Gate, and Delta-Shrinking across 3 random seeds ($T = 32$ iterations per seed, 96 evaluations total).
+- *Random AST Fuzzing (ablation):* Unguided sampling of valid Tier A pushforward programs with identical budget ($3 times 32$ evaluations) and the same Oracle Solvability Gate, isolating the value of energy-guided coverage feedback.
+- *Static Benchmark Suite:* Four classic exact-sampleable 10D benchmark targets (`neals_funnel_10d`, `rosenbrock_10d`, `gmm_4mode_10d`, and `student_t_10d`).
 
-To test closed-loop co-evolution, we compare two generations of the BayesSort router alongside standalone *Local HMC* (4 chains, diagonal mass preconditioning), *Pathfinder IS* (diagonal Laplace importance sampling), and *Tempered SMC* (12-stage adaptive tempering with HMC rejuvenation). *BayesSort Gen-1* gates Stage 1 and Stage 2 early exits solely on $khat < 0.70$ and $"ESS"/N >= 0.03$. *BayesSort Gen-2* adds two independent soundness audits motivated by Bayes-AFL counterexamples: an outer-shell log-density envelope audit at $6 sigma$ along 10 whitened directions, and a dispersed multiscale basin audit from 8 radial shells ($1.5 sigma$ to $12 sigma$), plus strict `plan_key` and `exec_key` separation to eliminate selection bias. On final taxonomy evaluation, every counterexample is wrapped in a fresh random orthogonal isometry, shift, and hidden log-normalizing constant (`with_random_isometry`) so no solver can exploit coordinate alignment.
+To test closed-loop co-evolution, we compare three generations of the BayesSort router alongside standalone *Local HMC* (4 chains, diagonal mass preconditioning), *Pathfinder IS* (diagonal Laplace importance sampling), and *Tempered SMC* (12-stage adaptive tempering with HMC rejuvenation).
+- *BayesSort Gen-1* gates Stage 1 (Pathfinder IS) and Stage 2 (Student-$t$ tail-repair IS) early exits solely on $khat < 0.70$ and $"ESS"/N >= 0.03$.
+- *BayesSort Gen-2* adds two post-proposal soundness audits motivated by Gen-1 silent failures: an outer-shell log-density envelope audit at $6 sigma$ along 10 whitened directions and a dispersed multiscale basin audit from 8 radial shells ($1.5 sigma$ to $12 sigma$), plus strict planning-versus-execution RNG separation.
+- *BayesSort Gen-3* addresses remaining silent within-mode trapping before committing to any local solver via three coupled mechanisms: (i) a cheap *Phase-0 overdispersed multi-start MAP/gradient-basin probe* combining multiscale Gaussian and heavy-tailed Student-$t$ starts, a 5-point chord valley test ($0.35$-nat barrier), a translation-invariant antipodal radial sweep, and a 48-evaluation overdispersed Student-$t$ Laplace-residual probe that detects compact low-solid-angle secondary modes; (ii) *multi-diagnostic disagreement* comparing Gaussian Laplace IS against defensive Student-$t$ IS on mean shift, log-variance ratio, and joint $khat < 0.50$; and (iii) *direct escalation* to higher-step centered-prior Tempered SMC (300 particles, 18 tempering stages) that tracks the worst-case pre-resampling Pareto $khat$ across stages so particle collapse cannot hide behind post-resampling weight resets.
+
+On final taxonomy evaluation, every shrunk counterexample is wrapped in a fresh random orthogonal isometry, translation shift, and hidden log-normalizing constant so no solver can exploit coordinate alignment.
 
 == Coverage-Guided Discovery vs. Random AST and Static Suites
 
@@ -189,63 +193,103 @@ To test closed-loop co-evolution, we compare two generations of the BayesSort ro
 
 #figure(
   include "../results/tables/tab1_campaign_comparison.typ",
-  caption: [Comparison of Bayes-AFL against unguided Random AST fuzzing (mean across 3 seeds, 32 iterations each) and the static Harlequin benchmark suite.],
+  caption: [Comparison of Bayes-AFL against unguided Random AST fuzzing (mean across 3 seeds, 32 iterations each) and the 4-target static benchmark suite.],
 ) <tab-campaign>
 
 #figure(
   image("../results/figures/fig1_fuzz_discovery.svg", width: 100%),
-  caption: [Fuzzing progress over 32 iterations (mean +/- SE across 3 seeds). Panel A: Bayes-AFL discovers 2.17 times more solvable silent failures than unguided Random AST search. Panel B: Random AST visits more benign raw bitmap states by sampling uniformly, whereas Bayes-AFL concentrates mutation energy on silent-failure boundaries.],
+  caption: [Fuzzing progress over 32 iterations (mean $plus.minus$ SE across 3 seeds). Panel A: Energy-guided Bayes-AFL discovers 3.00 times more solvable silent failures than unguided Random AST search. Panel B: Random AST visits more benign raw bitmap states by sampling uniformly, whereas Bayes-AFL concentrates mutation energy on high-margin silent-failure boundaries.],
 ) <fig-discovery>
 
-Two empirical findings stand out. First, Bayes-AFL discovers *2.17 times more solvable silent failures* per campaign than unguided Random AST fuzzing: 13.5% of evaluations (mean 4.33 solvable silent failures per 32-iteration run, 3.33 unique silent signatures) versus 6.2% for Random AST (mean 2.00 per run, 2.00 unique signatures). Second, Bayes-AFL achieves a *94.4% Oracle Solvability Gate pass rate* (100% on seeds 1 and 2, 83.3% on seed 0), compared to 70.8% for Random AST (ranging from 50.0% to 87.5%). Unguided random AST sampling frequently drifts into unsolvable extreme warps, whereas mutating from solvable silent parents keeps the search anchored near tractable failure boundaries. Panel B of @fig-discovery also shows an instructive contrast: Random AST visits more raw bitmap tuples (25.7 vs. 19.3) because it spreads evaluations uniformly across non-failing warp families, while Bayes-AFL trades benign breadth for concentrated discovery of solvable silent failures.
+Energy-guided Bayes-AFL discovers 3.00 times more solvable silent failures per campaign than unguided Random AST fuzzing: 18.8% of evaluations (mean 6.00 solvable silent failures per 32-iteration run, 5.00 unique silent signatures) versus 6.2% for Random AST (mean 2.00 per run, 2.00 unique signatures). Bayes-AFL also maintains a 97.2% Oracle Solvability Gate pass rate (100% on seeds 1 and 2, 91.7% on seed 0), compared to 70.8% for Random AST (50.0% to 87.5%). Unguided random AST sampling often drifts into unsolvable extreme warps, whereas prioritizing corpus seeds with high silent-failure margin and verified oracle solvability keeps mutations near tractable failure boundaries. Panel B of @fig-discovery shows the corresponding trade-off: Random AST visits more raw bitmap tuples (25.7 vs. 21.7) by spreading evaluations uniformly across non-failing warp families, while Bayes-AFL concentrates evaluations on unique solvable silent failures.
 
 == Delta-Shrinking Minimality
 
-Across the 11 promoted solvable silent counterexamples from Bayes-AFL, Delta-Shrinking achieves a mean AST node compression ratio of *0.722* (a 27.8% reduction in structural nodes). More striking is warp reduction (@fig-shrinking): Delta-Shrinking prunes mean warp count from *1.91 to 0.45* (removing 76.4% of warps) and cuts mean deformation intensity from *0.382 to 0.091* (a 76.2% reduction), while preserving both silent failure and oracle solvability.
+Across the 11 promoted solvable silent counterexamples from Bayes-AFL, Delta-Shrinking reaches a mean AST node compression ratio of 0.902, pruning mean warp count from 1.36 to 0.91 (removing 33.1% of warps) and cutting mean deformation intensity from 0.344 to 0.159 (a 53.8% intensity reduction), while preserving both silent failure and oracle solvability (@fig-shrinking).
 
 #figure(
   image("../results/figures/fig3_delta_shrinking.svg", width: 100%),
   caption: [Delta-Shrinking (`ddmin`) complexity reduction across 11 promoted solvable silent counterexamples. Pruning redundant warps and halving deformation intensities isolates the minimal geometric cause of each failure.],
 ) <fig-shrinking>
 
-Concrete shrunk reproducers show why minimization matters for debugging. In seed 1 (slot 1), the raw fuzzed counterexample was a 6-node stacked program `d3:normal(K=2):RosenbrockShear+SinhArcsinh+OrthogonalMix` (3 warps, intensity 0.758) that caused BayesSort Gen-1 to silently fail ($khat = 0.066$, $"TVD" = 0.243$, $e_"true" = 0.449$). Delta-Shrinking stripped all three warps down to `d3:normal(K=2):Identity` (3 nodes, 0 warps), proving that the displaced minority mode alone triggered false confidence. In seed 1 (slot 2), Delta-Shrinking reduced `d3:normal(K=3):SinhArcsinh+OrthogonalMix` (intensity 0.719) to `d3:normal(K=3):SinhArcsinh` with halved intensity 0.359 while preserving $"TVD" = 0.477$ and $khat = 0.000$.
+Three shrunk reproducers show how minimization isolates failure causes. In seed 0 (slot 1), the raw fuzzed counterexample `d3:normal(K=2):PlanarPinch` (4 nodes, intensity 0.433) caused BayesSort Gen-1 to fail silently ($khat = -0.170$, $"TVD" = 0.713$, $e_"true" = 1.233$); Delta-Shrinking stripped `PlanarPinch` down to `d3:normal(K=2):Identity` (3 nodes, 0 warps), showing that the displaced minority mode alone triggered false confidence. In seed 1 (slot 2), Delta-Shrinking reduced the 6-node stacked program `d3:normal(K=3):SinhArcsinh+OrthogonalMix` (intensity 0.719) to `d3:normal(K=3):Identity` (4 nodes, 0 warps). Conversely, in seed 2 (slot 0), `d3:normal(K=2):RosenbrockShear` kept its shear warp at halved intensity ($0.236 -> 0.118$) because deleting the shear removed the silent failure, confirming that curvature actively contributed to mode trapping.
 
-== Solver Failure Taxonomy and Closed-Loop Co-Evolution
+== Solver Failure Taxonomy and Three-Generation Co-Evolution
 
-To map solver footprints and measure co-evolutionary hardening, we evaluate all five inference methods on 10 deduplicated shrunk minimal counterexamples wrapped in random orthogonal isometries. @tab-taxonomy and @fig-taxonomy report the breakdown into silent failures, flagged failures, and clean passes.
+To map solver footprints and measure co-evolutionary hardening across generations, we evaluate all six inference methods on 10 deduplicated shrunk minimal counterexamples wrapped in random orthogonal isometries. @tab-taxonomy and @fig-taxonomy report the breakdown into silent failures, flagged failures, and clean passes.
 
 #figure(
   include "../results/tables/tab2_solver_taxonomy.typ",
-  caption: [Solver failure taxonomy across 10 shrunk minimal counterexamples under random isometry blinding. Co-evolutionary hardening in BayesSort Gen-2 reduces silent failures from 50% to 20%.],
+  caption: [Solver failure taxonomy across 10 shrunk minimal counterexamples under random isometry blinding. Co-evolutionary hardening reduces BayesSort silent failures from 50% (Gen-1) and 10% (Gen-2) to 0% (Gen-3), while raising clean passes to 90%.],
 ) <tab-taxonomy>
 
 #figure(
   image("../results/figures/fig2_solver_taxonomy.svg", width: 100%),
-  caption: [Outcome breakdown across five solvers on 10 shrunk counterexamples. Single-mode Pathfinder IS and unhardened BayesSort Gen-1 fail silently on half of all counterexamples; Gen-2 soundness audits cut silent failures by 60% relative.],
+  caption: [Outcome breakdown across six solvers on 10 shrunk counterexamples. Pathfinder IS and unhardened BayesSort Gen-1 fail silently on half of all counterexamples; BayesSort Gen-3 eliminates every silent failure (0%) and achieves 90% clean passes.],
 ) <fig-taxonomy>
 
-Every standalone solver exhibits a distinct footprint. *Pathfinder IS* is cheapest (846 target evaluations) but achieves 0% clean passes and fails silently on 50% of counterexamples (mean $e_"true" = 0.808$, mean Mode-TVD $= 0.428$) because its diagonal Laplace proposal locks onto a single mode and emits low $khat$. *Local HMC* (4 chains, 5,247 evaluations) flags 60% of failures via elevated $Rhat$, yet still suffers a 30% silent-failure rate when all four chains initialize in the same basin and report $Rhat <= 1.05$ with mean Mode-TVD $= 0.235$. *Tempered SMC* achieves the highest clean-pass rate (70%) and lowest error (mean $e_"true" = 0.214$, mean Mode-TVD $= 0.083$), at the highest cost (17,964 evaluations).
+Each solver family has a distinct failure footprint:
+- *Pathfinder IS* is cheapest (845 target evaluations) but achieves 0% clean passes and fails silently on 50% of counterexamples (mean $e_"true" = 0.758$, mean Mode-TVD $= 0.485$) because its diagonal Laplace proposal locks onto a single mode with low $khat$.
+- *Local HMC* (4 chains, 5,248 evaluations) flags 50% of failures via elevated $Rhat$, yet still suffers a 10% silent-failure rate when all chains initialize inside one basin ($Rhat <= 1.05$, mean Mode-TVD $= 0.208$).
+- *Tempered SMC* (17,964 evaluations) reaches 70% clean passes (mean $e_"true" = 0.221$, mean Mode-TVD $= 0.077$), but still commits 20% silent failures when origin-centered priors miss shifted modes and post-resampling weight resets mask particle collapse.
+- *BayesSort Gen-1 $arrow.r$ Gen-2 $arrow.r$ Gen-3* hardens monotonically across generations. Unhardened Gen-1 fails silently on 50% of counterexamples (20% clean pass, mean $e_"true" = 0.688$, mean Mode-TVD $= 0.396$). Gen-2's outer-shell and dispersed-basin audits cut silent failures to 10% and raise clean passes to 80% (mean $e_"true" = 0.226$, mean Mode-TVD $= 0.099$). Gen-3's Phase-0 overdispersed mode-probe, Laplace-residual check, and direct centered-prior SMC escalation bring silent failures to 0%, raise clean passes to 90%, cut mean $e_"true"$ to 0.136, and cut mean Mode-TVD to 0.039 (an 80% reduction in Mode-TVD relative to Local HMC and 90% relative to Gen-1). On the 4-target static benchmark suite, Gen-3 likewise cuts silent failures from 25% (Gen-1 and Gen-2, both silently failing on `rosenbrock_10d`) to 0%.
 
-Comparing *BayesSort Gen-1* against *BayesSort Gen-2* demonstrates the constructive value of closed-loop co-evolution. Without Bayes-AFL's soundness audits, Gen-1 exits early on half of the counterexamples (50% silent failures, mean $e_"true" = 0.517$, mean Mode-TVD $= 0.281$). Adding the Gen-2 outer-shell tail and dispersed-basin audits cuts the silent-failure rate from *50% to 20%* (a 60% relative reduction), lowers mean $e_"true"$ from 0.517 to 0.344, lowers mean Mode-TVD from 0.281 to 0.174, and raises clean passes from 30% to 40%, while still spending 42% fewer evaluations than unconditional Tempered SMC (10,389 vs. 17,964).
+== Closed-Loop Two-Player Co-Evolution (Direct 8D Red-Teaming)
 
-== Real-World Transfer to Tier B Hierarchical Models
+To test whether Gen-3 holds up under direct adversarial search in higher dimensions, we run identical Bayes-AFL fuzzing budgets (3 seeds $times$ 8 iterations $= 24$ evaluations per generation) directly against BayesSort Gen-1, Gen-2, and Gen-3 in 8D, seeded with asymmetric multimodal + funnel-neck hybrids (`FunnelWarp` and `RosenbrockShear` composed with rotated 2-component normal and Student-$t$ mixtures). @tab-coevolution and Panel A of @fig-coevolution-scaling report the adversarial robustness progression.
 
-A natural concern with synthetic pushforward warps is whether discovered failures transfer to applied Bayesian models. We test all five solvers on three Tier B hierarchical and mixture templates with known references: a 6D centered hierarchical normal funnel (matching Eight Schools geometry @neal2003slice), a 4D bimodal mixture regression with label-switching basins, and a 5D correlated Student-$t$ ($nu = 3$) robust regression posterior. @tab-tierb reports the results.
+#figure(
+  include "../results/tables/tab4_coevolution_redteam.typ",
+  caption: [Closed-loop two-player co-evolution: direct Bayes-AFL red-teaming of BayesSort Gen-1, Gen-2, and Gen-3 in 8D under identical fuzzing budgets (3 seeds $times$ 8 iterations $= 24$ evaluations each).],
+) <tab-coevolution>
+
+#figure(
+  image("../results/figures/fig4_coevolution_scaling.svg", width: 100%),
+  caption: [Closed-loop adversarial robustness and dimensional scaling. Panel A: Under direct 8D Bayes-AFL red-teaming, Gen-3 cuts solvable silent failures to 4.2% (+75.0% robustness gain vs. Gen-1, +88.9% vs. Gen-2) while lifting clean passes to 70.8%. Panel B: Exact pushforward ground-truth latency scales sub-linearly from 25.1 ms (4D) to 39.9 ms/candidate (12D), avoiding the reference-MCMC bottleneck.],
+) <fig-coevolution-scaling>
+
+Two results follow from @tab-coevolution:
+- *Adaptive attacks expose intermediate blind spots.* Although Gen-2 improves clean passes (45.8% vs. 29.2%) and cuts mean $e_"true"$ (0.268 vs. 0.397) over Gen-1 in 8D, direct adaptive fuzzing discovers more solvable silent failures against Gen-2 (37.5%, 9/24) than Gen-1 (16.7%, 4/24). Because Gen-2's audits escalate shifted 8D hybrids to uncentered Tempered SMC whose post-resampling weight reset outputs $khat = 0.0$, Bayes-AFL converts Gen-1's flagged failures (54.2%) into silent Stage-3 failures in Gen-2.
+- *Gen-3 improves adversarial robustness while leaving a non-trivial game.* Direct 8D red-teaming against Gen-3 reduces solvable silent failures to 4.2% (1/24), a 75.0% reduction relative to Gen-1 and an 88.9% reduction relative to Gen-2, while raising clean passes to 70.8%, cutting mean $e_"true"$ by 48.2% ($0.397 -> 0.206$), and cutting mean Mode-TVD by 60.4% ($0.271 -> 0.107$). Bayes-AFL still uncovers one residual solvable silent failure in 8D (4.2%), showing that closed-loop fuzzing continues to surface actionable targets for later router generations.
+
+== Dimensional Scaling (4D to 12D)
+
+To verify that the constructive pushforward AST eliminates the 100k-draw reference-MCMC bottleneck as dimension grows, we run Bayes-AFL across $D in \{4, 8, 12\}$ (2 seeds $times$ 8 iterations per dimension) and time every ground-truth component per candidate (@tab-dim-scaling and Panel B of @fig-coevolution-scaling).
+
+#figure(
+  include "../results/tables/tab5_dim_scaling.typ",
+  caption: [Dimensional scaling of Bayes-AFL from 4D to 12D (mean across 2 seeds $times$ 8 iterations per dimension). Exact ground-truth evaluation remains under 40 ms/candidate even in 12D.],
+) <tab-dim-scaling>
+
+Across a $3 times$ increase in dimension from 4D to 12D, exact pushforward sampling plus analytical gradient evaluation on 800 draws stays nearly constant at 0.76 to 1.14 ms/candidate, and Red hygiene stays at 0.85 to 1.14 ms/candidate. Total exact ground-truth overhead (sampling, gradients, NED, NQE, SWD, exact latent Mode-TVD, and hygiene) scales sub-linearly from 25.06 ms (4D) to 31.62 ms (8D) to 39.92 ms/candidate (12D), a $1.59 times$ increase for $3 times$ the dimension and orders of magnitude faster than $10^5$-draw reference MCMC per candidate. Across all dimensions, Bayes-AFL keeps a 100% hygiene pass rate and reaches a 43.8% solvable silent-failure discovery rate with 100% Oracle Gate pass in 12D.
+
+== Real-World Transfer to Six Tier B Applied Bayesian Models
+
+To test whether adversarial hardening on synthetic Tier A diffeomorphisms transfers to realistic applied Bayesian posteriors, we evaluate Pathfinder IS, Local HMC, Tempered SMC, and BayesSort Gen-3 on an expanded suite of six Tier B models with verified analytical gradients and high-accuracy reference draws:
+1. *Centered Hierarchical Funnel (6D):* Eight-Schools-style hierarchical normal funnel @neal2003slice with exact generative reference draws.
+2. *Bimodal Mixture Regression (4D):* Label-switched 2-component regression posterior with known asymmetric weights $(0.65, 0.35)$.
+3. *Student-$t$ Robust Regression (5D):* Rotated heavy-tailed Student-$t$ ($nu = 3$) posterior with correlated coordinates.
+4. *Sparse Horseshoe Regression (6D):* Global-local shrinkage posterior with one strong signal and four sparse zeros, creating an asymmetric shrinkage funnel with exact conjugate-marginal reference draws.
+5. *Correlated Bayesian Logistic Regression (5D):* Binary regression ($N = 64$) under AR(1) covariates ($rho = 0.85$), producing a tilted, skewed posterior ridge.
+6. *Bimodal Prior-Data Conflict (4D):* Conflicting heavy-tailed Student-$t$ ($nu = 2.5$) prior and likelihood yielding two well-separated basins.
+
+@tab-tierb summarizes transfer performance across all six models.
 
 #figure(
   include "../results/tables/tab3_tier_b_transfer.typ",
-  caption: [Transfer evaluation on three realistic Tier B hierarchical and mixture models. Silent failures uncovered in Tier A recur directly on Tier B models, and BayesSort Gen-2 eliminates every silent failure across all three templates.],
+  caption: [Transfer evaluation across six realistic Tier B applied Bayesian models. Silent failures isolated in Tier A reappear on Tier B (Pathfinder IS and Local HMC both fail silently on Bimodal Mixture Regression), whereas BayesSort Gen-3 achieves 6/6 clean passes and zero silent failures.],
 ) <tab-tierb>
 
-The exact silent failure modes isolated in Tier A reappear on Tier B models:
-- On *Bimodal Mixture Regression (4D)*, Local HMC suffers a textbook silent failure: $Rhat = 1.011$ (barely above the strict 1.01 threshold) while missing the secondary mode with $"TVD" = 0.350$ and $e_"true" = 0.478$. Pathfinder IS fails silently on the same model ($khat = 0.047$, $"TVD" = 0.350$). BayesSort Gen-2 detects both basins and escalates to Stage 3 SMC, achieving $"TVD" = 0.010$ and $e_"true" = 0.086$.
-- On *Centered Hierarchical Funnel (6D)*, Pathfinder IS fails silently ($khat = 0.330$, $e_"true" = 0.438$), whereas BayesSort Gen-2 escalates to Stage 3 and flags the funnel ($Rhat = 1.151$, zero silent failure).
-- On *Student-$t$ Regression (5D)*, Pathfinder IS again fails silently ($khat = 0.094$, $e_"true" = 0.268$), and BayesSort Gen-1 stops prematurely at Stage 2 ($e_"true" = 0.661$). BayesSort Gen-2 catches the heavy tails via its outer-shell audit, escalates to Stage 3, and passes cleanly ($e_"true" = 0.171$, zero silent failure).
-
-Across all three Tier B models, BayesSort Gen-2 commits *zero silent failures*, confirming that hardening against shrunk Tier A counterexamples transfers directly to applied hierarchical and mixture posteriors.
+The silent failure modes isolated in Tier A recur directly on realistic Tier B models:
+- On *Bimodal Mixture Regression (4D)*, both Pathfinder IS ($khat = -0.008$, $"TVD" = 0.350$) and Local HMC ($Rhat = 1.013$, $"TVD" = 0.350$, $e_"true" = 0.484$) fail silently. BayesSort Gen-3 detects both basins in Phase-0, escalates directly to centered-prior SMC, and passes cleanly with $"TVD" = 0.003$ and $e_"true" = 0.073$.
+- On *Centered Hierarchical Funnel (6D)*, *Student-$t$ Regression (5D)*, *Sparse Horseshoe (6D)*, *Correlated Logistic (5D)*, and *Prior-Data Conflict (4D)*, Pathfinder IS fails across every model (0/6 clean passes overall, $e_"true" in [0.280, 0.736]$), while Local HMC flags the funnel ($Rhat = 1.398$, $e_"true" = 0.286$).
+- Across all six applied models, BayesSort Gen-3 achieves 6/6 clean passes and zero silent failures, with $e_"true" in [0.073, 0.208]$ and Mode-TVD $<= 0.028$ on both bimodal posteriors, confirming that hardening against shrunk Tier A counterexamples transfers to applied Bayesian models.
 
 = Limitations and Conclusion
 
-Bayes-AFL has two main boundaries. First, our current Tier A grammar covers dimensions $D in [2, 10]$ with up to 5 mixture components and 6 warps; scaling constructive pushforward fuzzing to $D >= 50$ requires sparse or low-rank coupling warps and tighter evaluation budgets for the Oracle Solvability Gate. Second, the Oracle Solvability Gate can only certify solvability relative to its fixed reference portfolio $cal(O)$; if every solver in $cal(O)$ fails on a genuinely solvable high-dimensional geometry, the gate conservatively rejects that candidate.
+Bayes-AFL has two main boundaries. First, our current Tier A grammar covers dimensions $D in [2, 12]$ with up to 5 mixture components and 6 warps; while exact ground-truth evaluation stays under 40 ms/candidate at 12D, scaling constructive pushforward fuzzing to $D >= 50$ requires sparse or low-rank coupling warps and tighter evaluation budgets for the Oracle Solvability Gate. Second, the Oracle Solvability Gate certifies solvability relative to its fixed reference portfolio $cal(O)$, and BayesSort Gen-3's extra reliability trades higher evaluation cost when Phase-0 escalates to Tempered SMC; tightening Phase-0 thresholds for strictly unimodal targets can reduce average evaluations without losing adversarial robustness.
 
-Even within these bounds, coverage-guided adversarial fuzzing changes how inference engines are tested. By combining a constructive pushforward diffeomorphism AST, exact latent-space Mode-TVD, an Oracle Solvability Gate, and Delta-Shrinking, Bayes-AFL turns silent-failure hunting from ad-hoc static benchmarking into an automated, reproducible red-team loop. It discovers 2.17 times more solvable silent failures than random AST search, shrinks counterexamples by removing over three-quarters of redundant warps, and drives measurable hardening in adaptive inference routers that transfers cleanly to realistic hierarchical and mixture models.
+By combining a constructive pushforward diffeomorphism AST, exact latent-space Mode-TVD, an Oracle Solvability Gate, silent-failure-margin energy scheduling, and Delta-Shrinking, Bayes-AFL turns silent-failure hunting into an automated, reproducible red-team loop. It finds 3.00 times more solvable silent failures than random AST search, removes over half of deformation intensity during shrinking, keeps exact ground-truth evaluation under 40 ms up to 12D, and drives three-generation closed-loop hardening in BayesSort that eliminates silent failures on shrunk counterexamples (50% to 0%), cuts direct 8D red-team silent failures by 75.0% (16.7% to 4.2%), and passes all six applied Bayesian models.
+
+#heading(numbering: none)[AI Assistance Disclosure]
+This work was developed with research, implementation, and drafting assistance from Gemini 4 Neon and Gemini 4 Hydrogen.

@@ -36,12 +36,19 @@ dir.create(tab_dir, recursive = TRUE, showWarnings = FALSE)
 
 raw <- read_csv(csv_path, show_col_types = FALSE)
 
-method_levels <- c("gaussian_bridge", "levy_only", "levy_curl", "full_levy_curl_wfr")
+method_levels <- c(
+  "gaussian_bridge",
+  "levy_only",
+  "levy_curl",
+  "full_levy_curl_wfr",
+  "adaptive_levy_curl_wfr"
+)
 method_labels <- c(
-  "gaussian_bridge"    = "Gaussian Bridge",
-  "levy_only"          = "Lévy Only (#98)",
-  "levy_curl"          = "Lévy + Curl (#98+#86)",
-  "full_levy_curl_wfr" = "Full Lévy-Curl (#98+#86+#56)"
+  "gaussian_bridge"        = "Gaussian Bridge",
+  "levy_only"              = "Lévy Only",
+  "levy_curl"              = "Lévy + Curl",
+  "full_levy_curl_wfr"     = "Fixed Lévy-Curl + WFR",
+  "adaptive_levy_curl_wfr" = "Adaptive Lévy-Curl + WFR"
 )
 target_levels <- c(
   "student_t_10d",
@@ -52,17 +59,18 @@ target_levels <- c(
 )
 target_labels <- c(
   "student_t_10d"     = "Student-t (10D)",
-  "student_t_mix_10d" = "Student-t Mix (nu=1.5)",
+  "student_t_mix_10d" = "Student-t Mix (\u03bd=1.5)",
   "gmm_4mode_10d"     = "GMM 4-Mode (10D)",
   "rosenbrock_10d"    = "Rosenbrock (10D)",
   "neals_funnel_10d"  = "Neal's Funnel (10D)"
 )
 
 method_colors <- c(
-  "Gaussian Bridge"              = unname(numenomics_palette["slate"]),
-  "Lévy Only (#98)"              = unname(numenomics_palette["gold"]),
-  "Lévy + Curl (#98+#86)"        = unname(numenomics_palette["purple"]),
-  "Full Lévy-Curl (#98+#86+#56)" = unname(numenomics_palette["primary"])
+  "Gaussian Bridge"          = unname(numenomics_palette["slate"]),
+  "Lévy Only"                = unname(numenomics_palette["gold"]),
+  "Lévy + Curl"              = unname(numenomics_palette["purple"]),
+  "Fixed Lévy-Curl + WFR"    = unname(numenomics_palette["teal"]),
+  "Adaptive Lévy-Curl + WFR" = unname(numenomics_palette["primary"])
 )
 
 df <- raw %>%
@@ -107,7 +115,7 @@ p_ess <- ggplot(agg, aes(x = target_f, y = ess_pct_mean, fill = method_f)) +
   scale_y_continuous(labels = function(x) paste0(x, "%"), expand = expansion(mult = c(0, 0.12))) +
   labs(
     title = "Effective Sample Size Across Factorial Ablation",
-    subtitle = "Mean +/- SD over 4 seeds (K = 16 steps, N = 1,024 particles)",
+    subtitle = "Mean \u00b1 SD over 4 seeds (K = 24 steps, N = 1,024 particles)",
     x = NULL,
     y = "Terminal ESS (%)"
   ) +
@@ -141,14 +149,18 @@ p_khat <- ggplot(agg_k, aes(x = target_f, y = khat_plot, fill = method_f)) +
     color = "#444444"
   ) +
   annotate(
-    "text",
+    "label",
     x = 0.55,
-    y = 0.78,
+    y = 1.05,
     label = "PSIS threshold (k-hat = 0.7)",
     hjust = 0,
-    size = 2.7,
+    vjust = 0.5,
+    size = 2.6,
     fontface = "italic",
-    color = numenomics_palette["accent"]
+    color = numenomics_palette["accent"],
+    fill = "white",
+    linewidth = 0,
+    label.padding = unit(0.12, "lines")
   ) +
   scale_fill_manual(values = method_colors, name = "Variant") +
   scale_y_continuous(limits = c(0, 3.25), breaks = c(0, 0.7, 1.5, 2.25, 3.0)) +
@@ -173,7 +185,7 @@ save_fig_vec(p_khat, file.path(fig_dir, "fig2_pareto_khat"), width = 6.4, height
 df_front <- df %>%
   mutate(khat_cap = pmin(pmax(pareto_khat, -0.2), 3.5))
 
-ymax_front <- max(62, max(df_front$ess_pct, na.rm = TRUE) * 1.08)
+ymax_front <- max(78, max(df_front$ess_pct, na.rm = TRUE) * 1.22)
 
 p_frontier <- ggplot(df_front, aes(x = khat_cap, y = ess_pct, color = method_f, shape = target_f)) +
   annotate(
@@ -185,10 +197,10 @@ p_frontier <- ggplot(df_front, aes(x = khat_cap, y = ess_pct, color = method_f, 
   geom_point(size = 2.3, alpha = 0.85) +
   annotate(
     "text",
-    x = -0.15, y = ymax_front * 0.96,
-    label = "Reliable regime\n(k-hat < 0.7, ESS > 5%)",
+    x = -0.18, y = ymax_front * 0.98,
+    label = "Reliable regime (k-hat < 0.7, ESS > 5%)",
     hjust = 0, vjust = 1,
-    size = 2.7, fontface = "bold",
+    size = 2.6, fontface = "bold",
     color = numenomics_palette["teal"]
   ) +
   scale_color_manual(values = method_colors, name = "Variant") +
@@ -196,8 +208,8 @@ p_frontier <- ggplot(df_front, aes(x = khat_cap, y = ess_pct, color = method_f, 
   scale_x_continuous(limits = c(-0.25, 3.6), breaks = c(0, 0.7, 1.5, 2.5, 3.5)) +
   scale_y_continuous(labels = function(x) paste0(x, "%"), limits = c(0, ymax_front)) +
   labs(
-    title = "Reliability Frontier Across All 80 Benchmark Runs",
-    subtitle = "Full Lévy-Curl Transport consistently occupies the reliable low-k-hat, high-ESS quadrant",
+    title = "Reliability Frontier Across All 100 Benchmark Runs",
+    subtitle = "Adaptive Lévy-Curl + WFR consistently occupies the reliable low-k-hat, high-ESS quadrant",
     x = "Pareto k-hat (capped at 3.5)",
     y = "Terminal ESS (%)"
   ) +
@@ -210,18 +222,28 @@ p_frontier <- ggplot(df_front, aes(x = khat_cap, y = ess_pct, color = method_f, 
 
 save_fig_vec(p_frontier, file.path(fig_dir, "fig3_reliability_frontier"), width = 6.4, height = 4.2)
 
+fmt_pm_u <- function(mean_val, sd_val, digits = 2) {
+  sprintf(paste0("%.", digits, "f \u00b1 %.", digits, "f"), mean_val, sd_val)
+}
+
+tighten_typst_table <- function(path, inset_x = "4pt", inset_y = "3pt") {
+  txt <- readLines(path, warn = FALSE)
+  txt <- sub("inset: \\(x: 6pt, y: 4.5pt\\)", sprintf("inset: (x: %s, y: %s)", inset_x, inset_y), txt)
+  writeLines(txt, path)
+}
+
 # =============================================================================
-# Table 1: Full Factorial Ablation Table (all 5 targets x 4 methods)
+# Table 1: Full Factorial Ablation Table (all 5 targets x 5 methods)
 # =============================================================================
 tab1_df <- agg %>%
   arrange(target_f, method_f) %>%
   transmute(
     Target = as.character(target_f),
     Variant = as.character(method_f),
-    `ESS (%)` = fmt_pm(ess_pct_mean, ess_pct_sd, 1),
+    `ESS (%)` = fmt_pm_u(ess_pct_mean, ess_pct_sd, 1),
     `log Z RMSE` = sprintf("%.3f", log_z_rmse),
     `log Z Bias` = sprintf("%+.3f", log_z_bias),
-    `SWD` = fmt_pm(swd_mean, swd_sd, 2),
+    `SWD` = fmt_pm_u(swd_mean, swd_sd, 2),
     `Pareto k-hat` = sprintf("%.2f", khat_mean)
   )
 
@@ -231,6 +253,7 @@ write_typst_table(
   col_names = names(tab1_df),
   align = c("left", "left", "right", "right", "right", "right", "right")
 )
+tighten_typst_table(file.path(tab_dir, "ablation_main.typ"), inset_x = "4pt", inset_y = "2.8pt")
 
 # =============================================================================
 # Table 2: Multimodal & Heavy-Tailed Mode-Weight TVD + Runtime Summary
@@ -241,9 +264,9 @@ tab2_df <- agg %>%
   transmute(
     Target = as.character(target_f),
     Variant = as.character(method_f),
-    `Mode TVD` = fmt_pm(tvd_mean, tvd_sd, 3),
-    `SWD` = fmt_pm(swd_mean, swd_sd, 2),
-    `ESS (%)` = fmt_pm(ess_pct_mean, ess_pct_sd, 1),
+    `Mode TVD` = fmt_pm_u(tvd_mean, tvd_sd, 3),
+    `SWD` = fmt_pm_u(swd_mean, swd_sd, 2),
+    `ESS (%)` = fmt_pm_u(ess_pct_mean, ess_pct_sd, 1),
     `Pareto k-hat` = sprintf("%.2f", khat_mean),
     `Time (s)` = sprintf("%.2f", wall_mean)
   )
@@ -254,5 +277,6 @@ write_typst_table(
   col_names = names(tab2_df),
   align = c("left", "left", "right", "right", "right", "right", "right")
 )
+tighten_typst_table(file.path(tab_dir, "multimodal_tvd.typ"), inset_x = "4pt", inset_y = "3.2pt")
 
 cat("Generated 3 figures in", fig_dir, "and 2 Typst tables in", tab_dir, "\n")

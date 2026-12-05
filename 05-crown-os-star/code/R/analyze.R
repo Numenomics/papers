@@ -18,6 +18,7 @@ source("../shared/R/typst_tables.R")
 write_typst_table_safe <- function(df, out_path, ...) {
   write_typst_table(df, out_path, ...)
   lines <- readLines(out_path)
+  lines <- sub("inset: \\(x: 6pt, y: 4.5pt\\)", "inset: (x: 4.5pt, y: 3.0pt)", lines)
   is_body <- grepl("^  \\[", lines)
   lines[is_body] <- gsub("\\*", "\\\\*", lines[is_body])
   writeLines(lines, out_path)
@@ -36,20 +37,22 @@ bench_df <- read_csv("results/bench_results.csv", show_col_types = FALSE)
 conv_df  <- read_csv("results/convergence_results.csv", show_col_types = FALSE)
 
 method_colors <- c(
-  "CROWN-OS*"               = unname(numenomics_palette["primary"]),
-  "Unrefined CROWN-OS*"     = unname(numenomics_palette["gold"]),
-  "IBP-OS*"                 = unname(numenomics_palette["accent"]),
-  "CROWN-OS* (Rotated Q)"   = unname(numenomics_palette["teal"]),
-  "CROWN-OS* (Axis-Aligned)" = unname(numenomics_palette["primary"]),
-  "IBP-OS* (Axis-Aligned)"  = unname(numenomics_palette["accent"])
+  "alpha-CROWN-OS*"               = unname(numenomics_palette["teal"]),
+  "CROWN-OS*"                     = unname(numenomics_palette["primary"]),
+  "Unrefined CROWN-OS*"           = unname(numenomics_palette["gold"]),
+  "IBP-OS*"                       = unname(numenomics_palette["accent"]),
+  "alpha-CROWN-OS* (Rotated Q)"   = unname(numenomics_palette["teal"]),
+  "CROWN-OS* (Rotated Q)"         = unname(numenomics_palette["gold"]),
+  "CROWN-OS* (Axis-Aligned)"      = unname(numenomics_palette["primary"]),
+  "IBP-OS* (Axis-Aligned)"        = unname(numenomics_palette["accent"])
 )
 
 # ---------------------------------------------------------------------------
-# Figure 1: Dimensional Scaling (2D-12D Bayesian Logistic Regression)
+# Figure 1: Dimensional Scaling (2D-16D Bayesian Logistic Regression)
 # ---------------------------------------------------------------------------
 scaling_summary <- bench_df |>
   filter(experiment == "scaling_logreg") |>
-  group_by(dim, method) |>
+  group_by(dim, max_boxes, method) |>
   summarise(
     acc_mean   = mean(accept_rate),
     acc_sd     = sd(accept_rate),
@@ -61,7 +64,24 @@ scaling_summary <- bench_df |>
     .groups = "drop"
   ) |>
   mutate(
-    method = factor(method, levels = c("CROWN-OS*", "Unrefined CROWN-OS*", "IBP-OS*"))
+    method = factor(method, levels = c("alpha-CROWN-OS*", "CROWN-OS*", "Unrefined CROWN-OS*", "IBP-OS*"))
+  )
+
+scaling_k512_summary <- bench_df |>
+  filter(experiment == "scaling_logreg_k512") |>
+  group_by(dim, max_boxes, method) |>
+  summarise(
+    acc_mean   = mean(accept_rate),
+    acc_sd     = sd(accept_rate),
+    width_mean = mean(enclosure_width),
+    dps_mean   = mean(draws_per_sec),
+    log_u_mean = mean(log_z_upper_certified),
+    log_l_mean = mean(log_z_lower_certified),
+    viol_sum   = sum(soundness_violations),
+    .groups = "drop"
+  ) |>
+  mutate(
+    method = factor(method, levels = c("alpha-CROWN-OS*", "CROWN-OS*", "Unrefined CROWN-OS*", "IBP-OS*"))
   )
 
 scaling_long <- bind_rows(
@@ -86,12 +106,12 @@ p1 <- ggplot(scaling_long, aes(x = dim, y = value, color = method, shape = metho
   geom_line(linewidth = 0.9) +
   geom_point(size = 2.4) +
   facet_wrap(~ panel, scales = "free_y", ncol = 2) +
-  scale_x_continuous(breaks = c(2, 4, 6, 8, 10, 12)) +
+  scale_x_continuous(breaks = c(2, 4, 6, 8, 10, 12, 16)) +
   scale_color_manual(values = method_colors, name = "Method") +
-  scale_shape_manual(values = c(16, 17, 15), name = "Method") +
+  scale_shape_manual(values = c(18, 16, 17, 15), name = "Method") +
   labs(
-    title = "Dimensional Scaling on Bayesian Logistic Regression (2D to 12D)",
-    subtitle = "Piecewise linear tilting (K = 128) vs. unrefined root box (K = 1) and constant IBP-OS* (K = 128)",
+    title = "Dimensional Scaling on Bayesian Logistic Regression (2D to 16D)",
+    subtitle = "\u03b1-CROWN-OS* (affine-fused Q) vs. CROWN-OS* (K = 128), Unrefined (K = 1), and IBP-OS*",
     x = "Posterior Dimension (d)",
     y = NULL
   ) +
@@ -112,7 +132,7 @@ target_labels <- c(
 conv_plot_df <- conv_df |>
   mutate(
     target_label = factor(target_labels[target], levels = unname(target_labels)),
-    method = factor(method, levels = c("CROWN-OS*", "IBP-OS*"))
+    method = factor(method, levels = c("alpha-CROWN-OS*", "CROWN-OS*", "IBP-OS*"))
   )
 
 p2 <- ggplot(conv_plot_df, aes(x = max_boxes, y = enclosure_width, color = method, linetype = method)) +
@@ -121,12 +141,12 @@ p2 <- ggplot(conv_plot_df, aes(x = max_boxes, y = enclosure_width, color = metho
   facet_wrap(~ target_label, scales = "free_y", ncol = 3) +
   scale_x_continuous(
     trans = "log2",
-    breaks = c(1, 4, 16, 64, 256),
-    labels = c("1", "4", "16", "64", "256")
+    breaks = c(1, 4, 16, 64, 512),
+    labels = c("1", "4", "16", "64", "512")
   ) +
   scale_y_log10(labels = label_number(accuracy = 0.1)) +
   scale_color_manual(values = method_colors, name = "Method") +
-  scale_linetype_manual(values = c("solid", "dashed"), name = "Method") +
+  scale_linetype_manual(values = c("solid", "dotdash", "dashed"), name = "Method") +
   labs(
     title = "Certified Evidence Enclosure Convergence Across Partition Refinement",
     subtitle = "Deterministic width (log U_tot - log L_tot, nats) vs. number of interior boxes K",
@@ -149,43 +169,57 @@ pw_summary <- bench_df |>
     dps_mean = mean(draws_per_sec),
     log_u    = mean(log_z_upper_certified),
     log_l    = mean(log_z_lower_certified),
+    width_mean = mean(enclosure_width),
     viol_sum = sum(soundness_violations),
     .groups = "drop"
   ) |>
   mutate(
     dim_label = factor(paste0(dim, "D (rho = 0.85)"), levels = c("4D (rho = 0.85)", "6D (rho = 0.85)", "8D (rho = 0.85)")),
-    method = factor(method, levels = c("CROWN-OS* (Rotated Q)", "CROWN-OS* (Axis-Aligned)", "IBP-OS* (Axis-Aligned)"))
+    method = factor(
+      method,
+      levels = c(
+        "alpha-CROWN-OS* (Rotated Q)",
+        "CROWN-OS* (Rotated Q)",
+        "CROWN-OS* (Axis-Aligned)",
+        "IBP-OS* (Axis-Aligned)"
+      )
+    )
   )
 
 p3 <- ggplot(pw_summary, aes(x = dim_label, y = acc_mean, fill = method)) +
-  geom_col(position = position_dodge(width = 0.72), width = 0.65) +
+  geom_col(position = position_dodge(width = 0.78), width = 0.70) +
   geom_text(
     aes(label = ifelse(acc_mean >= 0.05, sprintf("%.2f%%", acc_mean), "0.00%")),
-    position = position_dodge(width = 0.72),
+    position = position_dodge(width = 0.78),
     vjust = -0.4,
-    size = 2.6,
+    size = 2.3,
     color = "#222222"
   ) +
   scale_fill_manual(values = method_colors, name = "Method") +
-  scale_y_continuous(expand = expansion(mult = c(0, 0.16))) +
+  scale_y_continuous(expand = expansion(mult = c(0, 0.18))) +
   labs(
-    title = "Pre-Whitening Orthogonal Rotation Q Ablation on Correlated Posteriors",
-    subtitle = "Correlated Bayesian logistic regression (AR(1) design, rho = 0.85, K = 128); |det Q| = 1 preserves exactness",
+    title = "Pre-Whitening Q & \u03b1-CROWN Ablation on Correlated Posteriors",
+    subtitle = "Correlated Bayesian logistic regression (AR(1) design, \u03c1 = 0.85, K = 128); |det Q| = 1 preserves exactness",
     x = "Target Dimension & Correlation",
     y = "Exact Acceptance Rate (%)"
   ) +
-  theme_numenomics(base_size = 9.5)
+  theme_numenomics(base_size = 9.5) +
+  theme(legend.position = "bottom") +
+  guides(fill = guide_legend(nrow = 2))
 
-save_fig_safe(p3, "results/figures/fig3_prewhitening_ablation", width = 6.2, height = 3.2)
+save_fig_safe(p3, "results/figures/fig3_prewhitening_ablation", width = 6.5, height = 3.6)
 
 # ---------------------------------------------------------------------------
 # Typst Tables
 # ---------------------------------------------------------------------------
-# Table 1: Dimensional scaling (2D-12D Logistic Regression)
-t1 <- scaling_summary |>
-  arrange(dim, method) |>
+# Table 1: Dimensional scaling (2D-16D Logistic Regression, K=128 + 16D K=512)
+t1 <- bind_rows(
+  scaling_summary |> mutate(dim_str = paste0(dim, "D"), k_ord = 128),
+  scaling_k512_summary |> mutate(dim_str = paste0(dim, "D (K=512)"), k_ord = 512)
+) |>
+  arrange(dim, k_ord, method) |>
   transmute(
-    Dim = paste0(dim, "D"),
+    Dim = dim_str,
     Method = as.character(method),
     `Accept (%)` = sprintf("%.2f", 100 * acc_mean),
     `[log L, log U]` = sprintf("[%.2f, %.2f]", log_l_mean, log_u_mean),
@@ -200,8 +234,8 @@ write_typst_table_safe(
   align = c("left", "left", "right", "right", "right", "right", "right")
 )
 
-# Table 2: Non-log-concave & nonlinear model zoo
-zoo_labels <- c(
+# Table 2: Non-log-concave & nonlinear benchmarks
+bench_target_labels <- c(
   "gmm_2mode_4d"     = "2-Mode GMM (4D)",
   "student_t_reg_4d" = "Student-t Reg. (4D)",
   "bnn_tanh_7d"      = "tanh BNN (7D)",
@@ -221,16 +255,18 @@ t2 <- bench_df |>
     .groups = "drop"
   ) |>
   mutate(
-    target_order = match(target, names(zoo_labels)),
-    method = factor(method, levels = c("CROWN-OS*", "Unrefined CROWN-OS*", "IBP-OS*"))
+    target_order = match(target, names(bench_target_labels)),
+    k_group = ifelse(max_boxes == 1, ifelse(dim == 7, 256, 128), max_boxes),
+    method = factor(method, levels = c("alpha-CROWN-OS*", "CROWN-OS*", "Unrefined CROWN-OS*", "IBP-OS*")),
+    log_u_clean = ifelse(abs(log_u_mean) < 0.005, 0, log_u_mean)
   ) |>
-  arrange(target_order, method) |>
+  arrange(target_order, k_group, method) |>
   transmute(
-    Target = zoo_labels[target],
+    Target = bench_target_labels[target],
     Method = as.character(method),
     K = as.character(max_boxes),
     `Accept (%)` = sprintf("%.2f", 100 * acc_mean),
-    `[log L, log U]` = sprintf("[%.1f, %.2f]", log_l_mean, log_u_mean),
+    `[log L, log U]` = sprintf("[%.1f, %.2f]", log_l_mean, log_u_clean),
     `Width` = sprintf("%.1f", width_mean),
     `Viol.` = as.character(viol_sum)
   )
@@ -249,6 +285,7 @@ t3 <- pw_summary |>
     Method = as.character(method),
     `Accept (%)` = sprintf("%.2f", acc_mean),
     `log U_tot` = sprintf("%.2f", log_u),
+    `Width` = sprintf("%.2f", width_mean),
     `Draws/s` = sprintf("%.1f", dps_mean),
     `Viol.` = as.character(viol_sum)
   )
@@ -256,7 +293,7 @@ t3 <- pw_summary |>
 write_typst_table_safe(
   t3,
   "results/tables/table_prewhitening.typ",
-  align = c("left", "left", "right", "right", "right", "right")
+  align = c("left", "left", "right", "right", "right", "right", "right")
 )
 
 cat("R analysis complete: generated 3 figures (.svg/.pdf) and 3 Typst tables.\n")

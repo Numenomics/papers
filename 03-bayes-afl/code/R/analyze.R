@@ -1,5 +1,5 @@
 #!/usr/bin/env Rscript
-# Analysis script for Paper 3: Bayes-AFL (Harlequin #108 + #102)
+# Analysis script for Paper 3: Bayes-AFL
 # Generates vector figures (results/figures/*.svg, *.pdf) and Typst tables (results/tables/*.typ).
 
 suppressPackageStartupMessages({
@@ -9,6 +9,8 @@ suppressPackageStartupMessages({
   library(jsonlite)
   library(scales)
   library(readr)
+  library(gridExtra)
+  library(grid)
 })
 
 # Resolve paths relative to papers/03-bayes-afl/
@@ -88,7 +90,7 @@ p1 <- ggplot(trace_long, aes(x = iteration, y = mean_val, color = method_label, 
   ) +
   labs(
     x = "Fuzzing iteration",
-    y = "Count (mean +/- SE across 3 seeds)",
+    y = "Count (mean \u00B1 SE across 3 seeds)",
     color = NULL,
     fill = NULL
   ) +
@@ -105,8 +107,8 @@ tax_df <- bench_df %>%
   mutate(
     solver_label = factor(
       solver,
-      levels = c("pathfinder_is", "bayessort_gen1", "local_hmc", "bayessort_gen2", "tempered_smc"),
-      labels = c("Pathfinder IS", "BayesSort Gen-1", "Local HMC", "BayesSort Gen-2", "Tempered SMC")
+      levels = c("pathfinder_is", "bayessort_gen1", "local_hmc", "tempered_smc", "bayessort_gen2", "bayessort_gen3"),
+      labels = c("Pathfinder IS", "BayesSort Gen-1", "Local HMC", "Tempered SMC", "BayesSort Gen-2", "BayesSort Gen-3")
     ),
     outcome = case_when(
       silent_fail == 1 ~ "Silent failure",
@@ -148,7 +150,7 @@ p2 <- ggplot(tax_df, aes(x = solver_label, y = frac, fill = outcome)) +
   theme_numenomics(base_size = 9.5) +
   theme(panel.grid.major.y = element_blank())
 
-save_fig_vector(p2, file.path(fig_dir, "fig2_solver_taxonomy"), width = 6.2, height = 3.0)
+save_fig_vector(p2, file.path(fig_dir, "fig2_solver_taxonomy"), width = 6.2, height = 3.2)
 
 # ---------------------------------------------------------------------------
 # Figure 3: Delta-Shrinking (ddmin) AST Compression
@@ -210,13 +212,13 @@ tab1_fuzz <- camp_df %>%
     `Oracle Gate Pass` = sprintf("%.1f%%", 100 * mean(oracle_pass_rate)),
     `Hygiene Pass` = sprintf("%.1f%%", 100 * mean(hygiene_pass_rate)),
     `Unique Silent Sigs` = sprintf("%.2f", mean(unique_silent_sigs)),
-    `Bitmap States` = sprintf("%.1f +/- %.1f", mean(unique_bitmap_states), sd(unique_bitmap_states)),
+    `Bitmap States` = sprintf("%.1f\u00A0\u00B1\u00A0%.1f", mean(unique_bitmap_states), sd(unique_bitmap_states)),
     .groups = "drop"
   ) %>%
   select(-method)
 
 static_row <- tibble(
-  Method = "Static Suite (Harlequin, 4 targets)",
+  Method = "Static Benchmark Suite (4 targets)",
   `Solvable Silent Rate` = sprintf("%.1f%% (1/4 Gen-1)", 100 * summary_json$method_comparison$static_suite$gen1_silent_fail_rate),
   `Oracle Gate Pass` = "100.0% (curated)",
   `Hygiene Pass` = "100.0%",
@@ -238,14 +240,18 @@ write_typst_table(
 tax_summary <- bench_df %>%
   filter(suite == "bayes_afl_shrunk") %>%
   mutate(
-    solver_order = match(solver, c("pathfinder_is", "bayessort_gen1", "local_hmc", "bayessort_gen2", "tempered_smc")),
+    solver_order = match(
+      solver,
+      c("pathfinder_is", "bayessort_gen1", "local_hmc", "tempered_smc", "bayessort_gen2", "bayessort_gen3")
+    ),
     Solver = recode(
       solver,
       "pathfinder_is" = "Pathfinder IS",
       "bayessort_gen1" = "BayesSort Gen-1",
       "local_hmc" = "Local HMC (4 chains)",
-      "bayessort_gen2" = "BayesSort Gen-2 (hardened)",
-      "tempered_smc" = "Tempered SMC"
+      "tempered_smc" = "Tempered SMC",
+      "bayessort_gen2" = "BayesSort Gen-2 (audits)",
+      "bayessort_gen3" = "BayesSort Gen-3 (probe)"
     )
   ) %>%
   group_by(solver_order, Solver) %>%
@@ -273,21 +279,38 @@ write_typst_table(
 # ---------------------------------------------------------------------------
 
 tier_b_tab <- bench_df %>%
-  filter(suite == "tier_b_hierarchical") %>%
+  filter(
+    suite == "tier_b_hierarchical",
+    solver %in% c("pathfinder_is", "local_hmc", "tempered_smc", "bayessort_gen3")
+  ) %>%
   mutate(
+    model_order = match(
+      target,
+      c(
+        "tierB_centered_hier_funnel_6d",
+        "tierB_bimodal_mix_regression_4d",
+        "tierB_robust_student_t_reg_5d",
+        "tierB_sparse_horseshoe_6d",
+        "tierB_corr_logistic_reg_5d",
+        "tierB_prior_data_conflict_4d"
+      )
+    ),
+    solver_order = match(solver, c("pathfinder_is", "local_hmc", "tempered_smc", "bayessort_gen3")),
     Model = recode(
       target,
       "tierB_centered_hier_funnel_6d" = "Centered Funnel (6D)",
       "tierB_bimodal_mix_regression_4d" = "Bimodal Mix Reg (4D)",
-      "tierB_robust_student_t_reg_5d" = "Student-t Reg (5D)"
+      "tierB_robust_student_t_reg_5d" = "Student-t Reg (5D)",
+      "tierB_sparse_horseshoe_6d" = "Sparse Horseshoe (6D)",
+      "tierB_corr_logistic_reg_5d" = "Corr. Logistic (5D)",
+      "tierB_prior_data_conflict_4d" = "Prior-Data Conflict (4D)"
     ),
     Solver = recode(
       solver,
       "pathfinder_is" = "Pathfinder IS",
       "local_hmc" = "Local HMC",
       "tempered_smc" = "Tempered SMC",
-      "bayessort_gen1" = "BayesSort Gen-1",
-      "bayessort_gen2" = "BayesSort Gen-2"
+      "bayessort_gen3" = "BayesSort Gen-3"
     ),
     Diagnostic = case_when(
       !is.na(rhat) ~ sprintf("Rhat=%.3f", rhat),
@@ -300,6 +323,7 @@ tier_b_tab <- bench_df %>%
       TRUE ~ "Clean pass"
     )
   ) %>%
+  arrange(model_order, solver_order) %>%
   transmute(
     Model,
     Solver,
@@ -316,4 +340,165 @@ write_typst_table(
   align = c("left", "left", "right", "right", "right", "right", "left")
 )
 
-cat("[ok] Generated 3 vector figures and 3 Typst tables in results/\n")
+# ---------------------------------------------------------------------------
+# Figure 4: Closed-Loop 8D Co-Evolution & Dimensional Scaling (4D -> 12D)
+# ---------------------------------------------------------------------------
+
+coevol_df <- read_csv(file.path(results_dir, "coevolution_redteam.csv"), show_col_types = FALSE)
+scale_df <- read_csv(file.path(results_dir, "dim_scaling.csv"), show_col_types = FALSE)
+
+coevol_plot_df <- coevol_df %>%
+  mutate(
+    gen_label = factor(
+      target_solver,
+      levels = c("bayessort_gen1", "bayessort_gen2", "bayessort_gen3"),
+      labels = c("Gen-1", "Gen-2", "Gen-3")
+    )
+  ) %>%
+  group_by(gen_label) %>%
+  summarise(
+    `Solvable silent fail` = mean(silent_discovery_rate),
+    `Clean pass` = mean(clean_pass_rate),
+    .groups = "drop"
+  ) %>%
+  pivot_longer(cols = c(`Solvable silent fail`, `Clean pass`), names_to = "metric", values_to = "rate") %>%
+  mutate(metric = factor(metric, levels = c("Solvable silent fail", "Clean pass")))
+
+p4a <- ggplot(coevol_plot_df, aes(x = gen_label, y = rate, fill = metric)) +
+  geom_col(position = position_dodge(width = 0.68), width = 0.60, color = "white", linewidth = 0.3) +
+  geom_text(
+    aes(label = percent(rate, accuracy = 0.1)),
+    position = position_dodge(width = 0.68),
+    vjust = -0.35,
+    size = 2.6,
+    fontface = "bold",
+    color = "#1F2937"
+  ) +
+  scale_y_continuous(labels = percent_format(accuracy = 1), limits = c(0, 0.88), expand = c(0, 0.01)) +
+  scale_fill_manual(
+    values = c(
+      "Solvable silent fail" = unname(numenomics_palette["accent"]),
+      "Clean pass" = unname(numenomics_palette["teal"])
+    )
+  ) +
+  labs(
+    title = "A. Direct 8D Red-Teaming (Gen-1 -> Gen-3)",
+    x = "Target BayesSort generation",
+    y = "Rate across 3 x 8 red-team evals",
+    fill = NULL
+  ) +
+  theme_numenomics(base_size = 8.8) +
+  theme(
+    plot.title = element_text(size = 9.2, face = "bold"),
+    legend.position = "bottom"
+  )
+
+scale_long <- scale_df %>%
+  transmute(
+    dim_label = factor(paste0(dim, "D"), levels = c("4D", "8D", "12D")),
+    `Exact eval` = exact_eval_ms,
+    `Sample + grad` = exact_sample_ms,
+    `Red hygiene` = hygiene_ms,
+    total_ms = pushforward_total_ms
+  ) %>%
+  pivot_longer(
+    cols = c(`Exact eval`, `Sample + grad`, `Red hygiene`),
+    names_to = "component",
+    values_to = "ms"
+  ) %>%
+  mutate(component = factor(component, levels = c("Red hygiene", "Sample + grad", "Exact eval")))
+
+p4b <- ggplot(scale_long, aes(x = dim_label, y = ms, fill = component)) +
+  geom_col(width = 0.56, color = "white", linewidth = 0.3) +
+  geom_text(
+    data = scale_df %>% mutate(dim_label = factor(paste0(dim, "D"), levels = c("4D", "8D", "12D"))),
+    aes(x = dim_label, y = pushforward_total_ms, label = sprintf("%.1f ms", pushforward_total_ms)),
+    inherit.aes = FALSE,
+    vjust = -0.35,
+    size = 2.7,
+    fontface = "bold",
+    color = "#1F2937"
+  ) +
+  scale_y_continuous(limits = c(0, max(scale_df$pushforward_total_ms) * 1.24), expand = c(0, 0.01)) +
+  scale_fill_manual(
+    values = c(
+      "Exact eval" = unname(numenomics_palette["primary"]),
+      "Sample + grad" = unname(numenomics_palette["gold"]),
+      "Red hygiene" = unname(numenomics_palette["light"])
+    )
+  ) +
+  labs(
+    title = "B. Exact Pushforward Cost (4D -> 12D)",
+    x = "Target dimension",
+    y = "Exact ground-truth time (ms / cand)",
+    fill = NULL
+  ) +
+  theme_numenomics(base_size = 8.8) +
+  theme(
+    plot.title = element_text(size = 9.2, face = "bold"),
+    legend.position = "bottom"
+  )
+
+pdf(NULL)
+g4 <- arrangeGrob(p4a, p4b, ncol = 2)
+invisible(dev.off())
+cairo_pdf(file.path(fig_dir, "fig4_coevolution_scaling.pdf"), width = 6.6, height = 3.25)
+grid.draw(g4)
+invisible(dev.off())
+grDevices::svg(file.path(fig_dir, "fig4_coevolution_scaling.svg"), width = 6.6, height = 3.25)
+grid.draw(g4)
+invisible(dev.off())
+
+# ---------------------------------------------------------------------------
+# Table 4: Closed-Loop Two-Player Co-Evolution (Direct 8D Red-Teaming)
+# ---------------------------------------------------------------------------
+
+coevol_by_gen <- summary_json$closed_loop_coevolution$by_generation
+gen_keys <- c("bayessort_gen1", "bayessort_gen2", "bayessort_gen3")
+gen_labels <- c("BayesSort Gen-1", "BayesSort Gen-2 (audits)", "BayesSort Gen-3 (probe)")
+
+tab4_out <- bind_rows(lapply(seq_along(gen_keys), function(i) {
+  g <- coevol_by_gen[[gen_keys[i]]]
+  gain_str <- if (i == 1) {
+    "Baseline"
+  } else {
+    sprintf("%+.1f%%", 100 * g$robustness_gain_vs_gen1)
+  }
+  tibble(
+    `Target Generation` = gen_labels[i],
+    `Solvable Silent` = sprintf("%.1f%% (%d/%d)", 100 * g$mean_silent_discovery_rate, g$total_solvable_silent, g$total_evaluations),
+    `Clean Pass` = sprintf("%.1f%%", 100 * g$mean_clean_pass_rate),
+    `Mean e_true` = sprintf("%.3f", g$mean_e_true),
+    `Mean TVD` = sprintf("%.3f", g$mean_tvd),
+    `Robustness vs. Gen-1` = gain_str
+  )
+}))
+
+write_typst_table(
+  tab4_out,
+  file.path(tab_dir, "tab4_coevolution_redteam.typ"),
+  align = c("left", "right", "right", "right", "right", "right")
+)
+
+# ---------------------------------------------------------------------------
+# Table 5: Dimensional Scaling (4D -> 8D -> 12D)
+# ---------------------------------------------------------------------------
+
+tab5_out <- scale_df %>%
+  transmute(
+    Dim = paste0(dim, "D"),
+    `Sample+Grad (ms)` = sprintf("%.2f", exact_sample_ms),
+    `Exact Eval (ms)` = sprintf("%.2f", exact_eval_ms),
+    `Hygiene (ms)` = sprintf("%.2f", hygiene_ms),
+    `Total GT (ms/cand)` = sprintf("%.2f", pushforward_total_ms),
+    `Solvable Silent` = sprintf("%.1f%%", 100 * mean_silent_discovery_rate),
+    `Hygiene / Oracle` = sprintf("%.0f%% / %.0f%%", 100 * mean_hygiene_pass_rate, 100 * mean_oracle_pass_rate)
+  )
+
+write_typst_table(
+  tab5_out,
+  file.path(tab_dir, "tab5_dim_scaling.typ"),
+  align = c("left", "right", "right", "right", "right", "right", "right")
+)
+
+cat("[ok] Generated 4 vector figures and 5 Typst tables in results/\n")

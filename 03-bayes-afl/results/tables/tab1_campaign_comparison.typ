@@ -7,8 +7,8 @@
   table.hline(stroke: 1.0pt),
   table.header([*Method*], [*Solvable Silent Rate*], [*Oracle Gate Pass*], [*Hygiene Pass*], [*Unique Silent Sigs*], [*Bitmap States*]),
   table.hline(stroke: 0.6pt),
-  [Bayes-AFL (ours)], [13.5% (4.33/run)], [94.4%], [100.0%], [3.33], [19.3 +/- 0.6],
-  [Random AST (ablation)], [6.2% (2.00/run)], [70.8%], [100.0%], [2.00], [25.7 +/- 2.1],
-  [Static Suite (Harlequin, 4 targets)], [25.0% (1/4 Gen-1)], [100.0% (curated)], [100.0%], [1 (fixed)], [4 (static)],
+  [Bayes-AFL (ours)], [18.8% (6.00/run)], [97.2%], [100.0%], [5.00], [21.7 ± 3.2],
+  [Random AST (ablation)], [6.2% (2.00/run)], [70.8%], [100.0%], [2.00], [25.7 ± 2.1],
+  [Static Benchmark Suite (4 targets)], [25.0% (1/4 Gen-1)], [100.0% (curated)], [100.0%], [1 (fixed)], [4 (static)],
   table.hline(stroke: 1.0pt),
 )

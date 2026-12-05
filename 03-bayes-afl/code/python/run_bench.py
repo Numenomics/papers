@@ -1,13 +1,14 @@
-"""Benchmark runner for Paper 3: Bayes-AFL (Harlequin #108 + #102).
+"""Benchmark runner for Paper 3: Bayes-AFL.
 
-Executes real fuzzing campaigns (<60s CPU) comparing:
-  1. Bayes-AFL (coverage-guided mutation + Delta-Shrinking + Oracle Solvability Gate)
+Executes real fuzzing campaigns (<90s CPU) comparing:
+  1. Bayes-AFL (energy-guided coverage mutation + Delta-Shrinking + Oracle Solvability Gate)
   2. Random AST Fuzzing (no coverage feedback ablation)
-  3. Static Benchmark Suite (harlequin/shared/targets.py exact targets)
-  4. Tier B Realistic Hierarchical Templates (transfer validation)
+  3. Static Benchmark Suite (4 classic exact-sampleable targets)
+  4. Tier B Realistic Applied Bayesian Suite (6 models for transfer validation)
 
 Also evaluates the Solver Failure Taxonomy across Local HMC, Pathfinder IS,
-Tempered SMC, BayesSort Gen-1 (unhardened), and BayesSort Gen-2 (hardened)
+Tempered SMC, BayesSort Gen-1 (unhardened), BayesSort Gen-2 (audit-hardened),
+and BayesSort Gen-3 (Phase-0 mode-probe + multi-diagnostic disagreement)
 on discovered minimal counterexamples.
 
 Writes real results to:
@@ -45,10 +46,12 @@ from bayes_afl import (  # noqa: E402
     attack_fitness,
     build_tier_b_models,
     check_red_hygiene,
+    corpus_seed_energy,
     delta_shrink,
     diagnostic_bitmap_key,
     evaluate_against_exact,
     make_initial_seeds,
+    make_redteam_seeds,
     mutate_program,
     oracle_solvability_gate,
     random_program,
@@ -56,6 +59,7 @@ from bayes_afl import (  # noqa: E402
     run_pathfinder_is,
     run_scout_modes,
     run_tempered_smc,
+    silent_failure_margin,
     solve_bayessort,
 )
 from shared.metrics import energy_distance, mode_weight_tvd, sliced_wasserstein_distance  # noqa: E402
@@ -97,6 +101,19 @@ def verify_analytical_gradients() -> float:
             fd = (lp_p[0] - lp_m[0]) / (2.0 * eps)
             max_err = max(max_err, abs(fd - grads[i, j]))
     assert max_err < 1e-5, f"Analytical gradient check failed: max_err={max_err:.2e}"
+    # Also verify all 6 Tier B analytical gradients against central finite differences
+    for m in build_tier_b_models(seed=42):
+        pt = m.reference_draws[0]
+        _, g_an = m.log_prob_and_grad(pt[None, :])
+        for j in range(m.dim):
+            dx = np.zeros(m.dim)
+            dx[j] = eps
+            lp_p, _ = m.log_prob_and_grad((pt + dx)[None, :])
+            lp_m, _ = m.log_prob_and_grad((pt - dx)[None, :])
+            fd = (lp_p[0] - lp_m[0]) / (2.0 * eps)
+            err_j = abs(fd - g_an[0, j])
+            assert err_j < 1e-4, f"Tier B gradient check failed on {m.name}[{j}]: err={err_j:.2e}"
+            max_err = max(max_err, err_j)
     return float(max_err)
 
 
@@ -108,10 +125,13 @@ def evaluate_solver_on_program(
     """Run a single named solver on a PushforwardProgram and compute exact error & diagnostics."""
     oracle = MeteredOracle(dim=prog.dim, fn=prog.log_prob_and_grad_batch)
     if solver_name == "bayessort_gen1":
-        res = solve_bayessort(oracle, rng, hardened=False)
+        res = solve_bayessort(oracle, rng, generation=1)
         stage_used = int(res["stage_used"])
     elif solver_name == "bayessort_gen2":
-        res = solve_bayessort(oracle, rng, hardened=True)
+        res = solve_bayessort(oracle, rng, generation=2)
+        stage_used = int(res["stage_used"])
+    elif solver_name == "bayessort_gen3":
+        res = solve_bayessort(oracle, rng, generation=3)
         stage_used = int(res["stage_used"])
     elif solver_name == "local_hmc":
         scout = run_scout_modes(oracle, rng, n_starts=12, n_steps=35)
@@ -130,7 +150,9 @@ def evaluate_solver_on_program(
     else:
         raise ValueError(f"Unknown solver: {solver_name}")
 
+    t_ev0 = time.perf_counter()
     ev = evaluate_against_exact(prog, res["draws"], res["log_w"], seed=int(rng.integers(0, 10000)))
+    exact_eval_ms = (time.perf_counter() - t_ev0) * 1000.0
     k_hat = float(res.get("k_hat", float("nan")))
     rhat = float(res.get("rhat", float("nan")))
     silent = is_silent_failure(stage_used, k_hat, rhat, ev["e_true"], ev["tvd"])
@@ -149,6 +171,7 @@ def evaluate_solver_on_program(
         "silent_fail": silent,
         "flagged_fail": flagged,
         "clean_pass": (not silent) and (not flagged),
+        "exact_eval_ms": exact_eval_ms,
     }
 
 
@@ -162,14 +185,20 @@ def run_fuzz_campaign(
     seed: int,
     n_iterations: int = 32,
     target_solver: str = "bayessort_gen1",
+    dim: int = 3,
+    use_redteam_seeds: bool = False,
+    run_shrink: bool = True,
+    measure_timing: bool = False,
+    backfill_oracle: bool = True,
 ) -> dict[str, Any]:
     """Run one fuzzing campaign ('bayes_afl' or 'random_ast') and record per-iteration trace."""
     rng = np.random.default_rng(seed * 101 + (7 if method == "bayes_afl" else 13))
     corpus: list[dict[str, Any]] = []
     branch_hits: dict[tuple[Any, ...], int] = {}
+    sig_hits: dict[str, int] = {}
     trace_rows: list[dict[str, Any]] = []
 
-    seeds = make_initial_seeds(rng, dim=3)
+    seeds = make_redteam_seeds(rng, dim=dim) if use_redteam_seeds else make_initial_seeds(rng, dim=dim)
     n_hyg_pass = 0
     n_oracle_checked = 0
     n_oracle_pass = 0
@@ -177,19 +206,20 @@ def run_fuzz_campaign(
     n_solvable_silent = 0
     shrunk_records: list[dict[str, Any]] = []
     unique_silent_sigs: set[str] = set()
+    hygiene_times_ms: list[float] = []
+    exact_eval_times_ms: list[float] = []
+    exact_sample_times_ms: list[float] = []
+    iter_times_ms: list[float] = []
 
     for it in range(n_iterations):
+        t_it0 = time.perf_counter()
         if method == "bayes_afl":
             if it < len(seeds):
                 cand = replace(seeds[it], name=f"afl_s{seed}_seed{it}")
             else:
                 if corpus:
                     energies = np.array(
-                        [
-                            (1.0 / (1.0 + branch_hits.get(e["branch"], 1)))
-                            * (0.25 + max(float(e["fitness"]), 0.0))
-                            for e in corpus
-                        ],
+                        [corpus_seed_energy(e, branch_hits, sig_hits) for e in corpus],
                         dtype=np.float64,
                     )
                     energies = np.maximum(energies, 1e-6)
@@ -199,26 +229,41 @@ def run_fuzz_campaign(
                     parent = seeds[it % len(seeds)]
                 cand = mutate_program(parent, rng, idx=it)
         elif method == "random_ast":
-            cand = random_program(rng, idx=it, dim=3)
+            cand = random_program(rng, idx=it, dim=dim)
         else:
             raise ValueError(f"Unknown method: {method}")
 
+        t_h0 = time.perf_counter()
         ok_hyg, _, _ = check_red_hygiene(cand, rng)
+        hygiene_times_ms.append((time.perf_counter() - t_h0) * 1000.0)
         if ok_hyg:
             n_hyg_pass += 1
+            if measure_timing:
+                t_rng = np.random.default_rng(10000 + dim * 100 + it)
+                t_s0 = time.perf_counter()
+                xs_bench = cand.sample_exact(t_rng, 800)
+                cand.log_prob_and_grad_batch(xs_bench)
+                exact_sample_times_ms.append((time.perf_counter() - t_s0) * 1000.0)
             ev_s = evaluate_solver_on_program(cand, target_solver, rng)
+            exact_eval_times_ms.append(float(ev_s["exact_eval_ms"]))
             branch = diagnostic_bitmap_key(
                 cand, ev_s["stage_used"], ev_s["silent_fail"], ev_s["k_hat"], ev_s["rhat"]
             )
             branch_hits[branch] = branch_hits.get(branch, 0) + 1
+            sig_c = cand.signature()
+            sig_hits[sig_c] = sig_hits.get(sig_c, 0) + 1
             novelty = 0.12 / np.sqrt(branch_hits[branch])
             fit = attack_fitness(ev_s["stage_used"], ev_s["evals"], ev_s["e_true"], ev_s["silent_fail"])
+            margin = silent_failure_margin(
+                ev_s["stage_used"], ev_s["k_hat"], ev_s["rhat"], ev_s["e_true"], ev_s["tvd"], ev_s["silent_fail"]
+            )
             if method == "bayes_afl":
                 fit += novelty
 
             entry = {
                 "program": cand,
                 "fitness": float(fit),
+                "silent_margin": float(margin),
                 "branch": branch,
                 **ev_s,
             }
@@ -238,6 +283,7 @@ def run_fuzz_campaign(
                 else:
                     entry["oracle_ok"] = False
 
+        iter_times_ms.append((time.perf_counter() - t_it0) * 1000.0)
         trace_rows.append(
             {
                 "method": method,
@@ -252,7 +298,9 @@ def run_fuzz_campaign(
         )
 
     # Also check oracle solvability on non-silent top candidates if few silent were checked
-    if n_oracle_checked < 6:
+    min_orc = 6 if backfill_oracle else 2
+    max_orc = 8 if backfill_oracle else 2
+    if n_oracle_checked < min_orc:
         for entry in sorted(corpus, key=lambda r: r["fitness"], reverse=True):
             if "oracle_ok" in entry:
                 continue
@@ -263,7 +311,7 @@ def run_fuzz_campaign(
             entry["oracle_e"] = orc_e
             if ok_orc:
                 n_oracle_pass += 1
-            if n_oracle_checked >= 8:
+            if n_oracle_checked >= max_orc:
                 break
 
     # Delta-Shrinking (ddmin) on solvable silent counterexamples (for Bayes-AFL)
@@ -272,7 +320,7 @@ def run_fuzz_campaign(
         if e.get("silent_fail") and e.get("oracle_ok")
     ]
     shrunk_programs: list[PushforwardProgram] = []
-    if method == "bayes_afl":
+    if method == "bayes_afl" and run_shrink:
         for slot, entry in enumerate(solvable_silents[:4]):
             prog = entry["program"]
             nodes_before = prog.ast_node_count()
@@ -323,9 +371,17 @@ def run_fuzz_campaign(
     else:
         shrunk_programs = [e["program"] for e in solvable_silents[:4]]
 
+    mean_e_true = float(np.mean([e["e_true"] for e in corpus])) if corpus else float("nan")
+    mean_tvd = float(np.mean([e["tvd"] for e in corpus])) if corpus else float("nan")
+    mean_evals = float(np.mean([e["evals"] for e in corpus])) if corpus else float("nan")
+    clean_pass_rate = float(np.mean([e["clean_pass"] for e in corpus])) if corpus else 0.0
+    flagged_fail_rate = float(np.mean([e["flagged_fail"] for e in corpus])) if corpus else 0.0
+
     return {
         "method": method,
         "seed": seed,
+        "dim": dim,
+        "target_solver": target_solver,
         "n_iterations": n_iterations,
         "hygiene_pass_rate": n_hyg_pass / n_iterations,
         "oracle_checked": n_oracle_checked,
@@ -333,8 +389,17 @@ def run_fuzz_campaign(
         "silent_failures": n_silent_found,
         "solvable_silent": n_solvable_silent,
         "silent_discovery_rate": n_solvable_silent / n_iterations,
+        "clean_pass_rate": clean_pass_rate,
+        "flagged_fail_rate": flagged_fail_rate,
+        "mean_e_true": mean_e_true,
+        "mean_tvd": mean_tvd,
+        "mean_evals": mean_evals,
         "unique_bitmap_states": len(branch_hits),
         "unique_silent_sigs": len(unique_silent_sigs),
+        "mean_hygiene_ms": float(np.mean(hygiene_times_ms)) if hygiene_times_ms else 0.0,
+        "mean_exact_eval_ms": float(np.mean(exact_eval_times_ms)) if exact_eval_times_ms else 0.0,
+        "mean_exact_sample_ms": float(np.mean(exact_sample_times_ms)) if exact_sample_times_ms else 0.0,
+        "mean_iter_ms": float(np.mean(iter_times_ms)) if iter_times_ms else 0.0,
         "trace_rows": trace_rows,
         "shrunk_records": shrunk_records,
         "shrunk_programs": shrunk_programs,
@@ -365,7 +430,7 @@ def evaluate_static_suite(seed: int = 0) -> list[dict[str, Any]]:
         centered = ref_draws - np.mean(ref_draws, axis=0, keepdims=True)
         rms_scale = float(np.sqrt(np.mean(np.sum(centered**2, axis=1)))) + 1e-8
 
-        for solver_name in ("local_hmc", "pathfinder_is", "bayessort_gen1", "bayessort_gen2"):
+        for solver_name in ("local_hmc", "pathfinder_is", "bayessort_gen1", "bayessort_gen2", "bayessort_gen3"):
             oracle = MeteredOracle(dim=tgt.dim, fn=fn_np)
             if solver_name == "local_hmc":
                 scout = run_scout_modes(oracle, rng, n_starts=10, n_steps=30)
@@ -376,10 +441,13 @@ def evaluate_static_suite(seed: int = 0) -> list[dict[str, Any]]:
                 res = run_pathfinder_is(oracle, rng, scout["modes"][0], scout["inv_hess_diag"], n_draws=350)
                 stage_used = 1
             elif solver_name == "bayessort_gen1":
-                res = solve_bayessort(oracle, rng, hardened=False)
+                res = solve_bayessort(oracle, rng, generation=1)
+                stage_used = int(res["stage_used"])
+            elif solver_name == "bayessort_gen2":
+                res = solve_bayessort(oracle, rng, generation=2)
                 stage_used = int(res["stage_used"])
             else:
-                res = solve_bayessort(oracle, rng, hardened=True)
+                res = solve_bayessort(oracle, rng, generation=3)
                 stage_used = int(res["stage_used"])
 
             # Resample weighted draws for metrics
@@ -408,7 +476,7 @@ def evaluate_static_suite(seed: int = 0) -> list[dict[str, Any]]:
 
             rows.append(
                 {
-                    "suite": "static_harlequin",
+                    "suite": "static_suite",
                     "target": name,
                     "dim": tgt.dim,
                     "solver": solver_name,
@@ -441,7 +509,14 @@ def evaluate_tier_b(seed: int = 42) -> list[dict[str, Any]]:
         centered = ref - np.mean(ref, axis=0, keepdims=True)
         rms_scale = float(np.sqrt(np.mean(np.sum(centered**2, axis=1)))) + 1e-8
 
-        for solver_name in ("local_hmc", "pathfinder_is", "tempered_smc", "bayessort_gen1", "bayessort_gen2"):
+        for solver_name in (
+            "pathfinder_is",
+            "local_hmc",
+            "tempered_smc",
+            "bayessort_gen1",
+            "bayessort_gen2",
+            "bayessort_gen3",
+        ):
             oracle = MeteredOracle(dim=m.dim, fn=m.log_prob_and_grad)
             if solver_name == "local_hmc":
                 scout = run_scout_modes(oracle, rng, n_starts=12, n_steps=35)
@@ -456,10 +531,13 @@ def evaluate_tier_b(seed: int = 42) -> list[dict[str, Any]]:
                 res = run_tempered_smc(oracle, rng, init_modes=scout["modes"], n_particles=240, n_temps=12)
                 stage_used = 3
             elif solver_name == "bayessort_gen1":
-                res = solve_bayessort(oracle, rng, hardened=False)
+                res = solve_bayessort(oracle, rng, generation=1)
+                stage_used = int(res["stage_used"])
+            elif solver_name == "bayessort_gen2":
+                res = solve_bayessort(oracle, rng, generation=2)
                 stage_used = int(res["stage_used"])
             else:
-                res = solve_bayessort(oracle, rng, hardened=True)
+                res = solve_bayessort(oracle, rng, generation=3)
                 stage_used = int(res["stage_used"])
 
             lw = np.asarray(res["log_w"], dtype=np.float64)
@@ -503,6 +581,187 @@ def evaluate_tier_b(seed: int = 42) -> list[dict[str, Any]]:
                 }
             )
     return rows
+
+
+# ---------------------------------------------------------------------------
+# 4. Closed-Loop Two-Player Co-Evolution (Direct Red-Teaming Gen-1/2/3 in 8D)
+# ---------------------------------------------------------------------------
+
+
+def run_closed_loop_coevolution(
+    dim: int = 8,
+    n_iterations: int = 18,
+    seeds: tuple[int, ...] = (0, 1),
+) -> dict[str, Any]:
+    """Directly red-team BayesSort Gen-1, Gen-2, and Gen-3 under identical Bayes-AFL budgets
+    on higher-dimensional asymmetric multi-mode + funnel-neck hybrids."""
+    per_run_rows: list[dict[str, Any]] = []
+    agg_by_gen: dict[str, dict[str, Any]] = {}
+    targets = ("bayessort_gen1", "bayessort_gen2", "bayessort_gen3")
+
+    for solver_name in targets:
+        runs = []
+        for s in seeds:
+            camp = run_fuzz_campaign(
+                method="bayes_afl",
+                seed=s + 30,
+                n_iterations=n_iterations,
+                target_solver=solver_name,
+                dim=dim,
+                use_redteam_seeds=True,
+                run_shrink=False,
+                measure_timing=False,
+                backfill_oracle=False,
+            )
+            runs.append(camp)
+            per_run_rows.append(
+                {
+                    "experiment": "closed_loop_coevolution",
+                    "dim": dim,
+                    "target_solver": solver_name,
+                    "seed": s,
+                    "n_iterations": n_iterations,
+                    "silent_failures": camp["silent_failures"],
+                    "solvable_silent": camp["solvable_silent"],
+                    "silent_discovery_rate": round(camp["silent_discovery_rate"], 4),
+                    "flagged_fail_rate": round(camp["flagged_fail_rate"], 4),
+                    "clean_pass_rate": round(camp["clean_pass_rate"], 4),
+                    "mean_e_true": round(camp["mean_e_true"], 4),
+                    "mean_tvd": round(camp["mean_tvd"], 4),
+                    "mean_evals": round(camp["mean_evals"], 1),
+                    "hygiene_pass_rate": round(camp["hygiene_pass_rate"], 4),
+                    "oracle_pass_rate": round(camp["oracle_pass_rate"], 4),
+                    "unique_bitmap_states": camp["unique_bitmap_states"],
+                    "unique_silent_sigs": camp["unique_silent_sigs"],
+                }
+            )
+            print(
+                f"  [co-evol d={dim} {solver_name:14s} s={s}] "
+                f"solvable_silent={camp['solvable_silent']:2d}/{n_iterations} "
+                f"raw_silent={camp['silent_failures']:2d} "
+                f"clean={camp['clean_pass_rate']:.2f} "
+                f"e_true={camp['mean_e_true']:.3f}"
+            )
+
+        agg_by_gen[solver_name] = {
+            "dim": dim,
+            "n_seeds": len(seeds),
+            "n_iterations_per_seed": n_iterations,
+            "total_evaluations": len(seeds) * n_iterations,
+            "total_silent_failures": int(sum(c["silent_failures"] for c in runs)),
+            "total_solvable_silent": int(sum(c["solvable_silent"] for c in runs)),
+            "mean_solvable_silent": round(float(np.mean([c["solvable_silent"] for c in runs])), 2),
+            "mean_silent_discovery_rate": round(float(np.mean([c["silent_discovery_rate"] for c in runs])), 4),
+            "mean_raw_silent_rate": round(float(np.mean([c["silent_failures"] / n_iterations for c in runs])), 4),
+            "mean_flagged_fail_rate": round(float(np.mean([c["flagged_fail_rate"] for c in runs])), 4),
+            "mean_clean_pass_rate": round(float(np.mean([c["clean_pass_rate"] for c in runs])), 4),
+            "mean_e_true": round(float(np.mean([c["mean_e_true"] for c in runs])), 4),
+            "mean_tvd": round(float(np.mean([c["mean_tvd"] for c in runs])), 4),
+            "mean_evals": round(float(np.mean([c["mean_evals"] for c in runs])), 1),
+            "mean_hygiene_pass_rate": round(float(np.mean([c["hygiene_pass_rate"] for c in runs])), 4),
+            "mean_oracle_pass_rate": round(float(np.mean([c["oracle_pass_rate"] for c in runs])), 4),
+            "mean_unique_silent_sigs": round(float(np.mean([c["unique_silent_sigs"] for c in runs])), 2),
+        }
+
+    gen1_rate = agg_by_gen["bayessort_gen1"]["mean_silent_discovery_rate"]
+    for solver_name in targets:
+        cur_rate = agg_by_gen[solver_name]["mean_silent_discovery_rate"]
+        gain = (gen1_rate - cur_rate) / gen1_rate if gen1_rate > 0 else 0.0
+        agg_by_gen[solver_name]["robustness_gain_vs_gen1"] = round(float(gain), 4)
+
+    return {
+        "dim": dim,
+        "n_seeds": len(seeds),
+        "n_iterations_per_seed": n_iterations,
+        "by_generation": agg_by_gen,
+        "runs": per_run_rows,
+    }
+
+
+# ---------------------------------------------------------------------------
+# 5. Dimensional Scaling Check (4D -> 8D -> 12D)
+# ---------------------------------------------------------------------------
+
+
+def run_dimensional_scaling(
+    dims: tuple[int, ...] = (4, 8, 12),
+    n_iterations: int = 16,
+    seeds: tuple[int, ...] = (0, 1),
+) -> dict[str, Any]:
+    """Measure exact pushforward evaluation speed (ms/candidate) and solvable silent-failure
+    discovery rate as dimension scales from 4D to 12D."""
+    per_run_rows: list[dict[str, Any]] = []
+    agg_rows: list[dict[str, Any]] = []
+
+    for d in dims:
+        runs = []
+        for s in seeds:
+            camp = run_fuzz_campaign(
+                method="bayes_afl",
+                seed=s + 60,
+                n_iterations=n_iterations,
+                target_solver="bayessort_gen1",
+                dim=d,
+                use_redteam_seeds=False,
+                run_shrink=False,
+                measure_timing=True,
+                backfill_oracle=False,
+            )
+            runs.append(camp)
+            pf_total_ms = camp["mean_exact_sample_ms"] + camp["mean_exact_eval_ms"] + camp["mean_hygiene_ms"]
+            per_run_rows.append(
+                {
+                    "dim": d,
+                    "seed": s,
+                    "n_iterations": n_iterations,
+                    "exact_sample_ms": round(camp["mean_exact_sample_ms"], 2),
+                    "exact_eval_ms": round(camp["mean_exact_eval_ms"], 2),
+                    "hygiene_ms": round(camp["mean_hygiene_ms"], 2),
+                    "pushforward_total_ms": round(pf_total_ms, 2),
+                    "iter_total_ms": round(camp["mean_iter_ms"], 2),
+                    "silent_failures": camp["silent_failures"],
+                    "solvable_silent": camp["solvable_silent"],
+                    "silent_discovery_rate": round(camp["silent_discovery_rate"], 4),
+                    "hygiene_pass_rate": round(camp["hygiene_pass_rate"], 4),
+                    "oracle_pass_rate": round(camp["oracle_pass_rate"], 4),
+                    "unique_bitmap_states": camp["unique_bitmap_states"],
+                }
+            )
+            print(
+                f"  [dim-scale d={d:2d} s={s}] pf_ms={pf_total_ms:5.1f}ms "
+                f"(sample={camp['mean_exact_sample_ms']:.2f}, eval={camp['mean_exact_eval_ms']:.1f}, hyg={camp['mean_hygiene_ms']:.2f}) "
+                f"solvable_silent={camp['solvable_silent']:2d}/{n_iterations} "
+                f"hyg={camp['hygiene_pass_rate']:.2f} orc={camp['oracle_pass_rate']:.2f}"
+            )
+
+        mean_samp = float(np.mean([c["mean_exact_sample_ms"] for c in runs]))
+        mean_ev = float(np.mean([c["mean_exact_eval_ms"] for c in runs]))
+        mean_hyg = float(np.mean([c["mean_hygiene_ms"] for c in runs]))
+        agg_rows.append(
+            {
+                "dim": d,
+                "n_seeds": len(seeds),
+                "n_iterations_per_seed": n_iterations,
+                "exact_sample_ms": round(mean_samp, 2),
+                "exact_eval_ms": round(mean_ev, 2),
+                "hygiene_ms": round(mean_hyg, 2),
+                "pushforward_total_ms": round(mean_samp + mean_ev + mean_hyg, 2),
+                "iter_total_ms": round(float(np.mean([c["mean_iter_ms"] for c in runs])), 2),
+                "mean_solvable_silent": round(float(np.mean([c["solvable_silent"] for c in runs])), 2),
+                "mean_silent_discovery_rate": round(float(np.mean([c["silent_discovery_rate"] for c in runs])), 4),
+                "mean_hygiene_pass_rate": round(float(np.mean([c["hygiene_pass_rate"] for c in runs])), 4),
+                "mean_oracle_pass_rate": round(float(np.mean([c["oracle_pass_rate"] for c in runs])), 4),
+                "mean_bitmap_states": round(float(np.mean([c["unique_bitmap_states"] for c in runs])), 2),
+            }
+        )
+
+    return {
+        "dims": list(dims),
+        "n_seeds": len(seeds),
+        "n_iterations_per_seed": n_iterations,
+        "by_dim": agg_rows,
+        "runs": per_run_rows,
+    }
 
 
 # ---------------------------------------------------------------------------
@@ -573,10 +832,10 @@ def main() -> None:
         if len(taxonomy_progs) >= 10:
             break
 
-    # Evaluate all 5 solvers under random isometry blinding on discovered minimal counterexamples
+    # Evaluate all 6 solvers under random isometry blinding on discovered minimal counterexamples
     taxonomy_rows: list[dict[str, Any]] = []
     iso_rng = np.random.default_rng(2026)
-    solvers = ("local_hmc", "pathfinder_is", "tempered_smc", "bayessort_gen1", "bayessort_gen2")
+    solvers = ("local_hmc", "pathfinder_is", "tempered_smc", "bayessort_gen1", "bayessort_gen2", "bayessort_gen3")
     for idx, prog in enumerate(taxonomy_progs):
         blind_prog = prog.with_random_isometry(iso_rng)
         for solver_name in solvers:
@@ -606,8 +865,16 @@ def main() -> None:
     static_rows = evaluate_static_suite(seed=0)
     tier_b_rows = evaluate_tier_b(seed=42)
 
+    print("[stage] closed-loop two-player co-evolution (8D direct red-teaming Gen-1/2/3)")
+    coevolution_res = run_closed_loop_coevolution(dim=8, n_iterations=8, seeds=(0, 1, 2))
+
+    print("[stage] dimensional scaling check (4D -> 8D -> 12D)")
+    dim_scaling_res = run_dimensional_scaling(dims=(4, 8, 12), n_iterations=8, seeds=(0, 1))
+
     # Save CSVs
     write_csv(all_trace_rows, RESULTS_DIR / "fuzz_trace.csv")
+    write_csv(coevolution_res["runs"], RESULTS_DIR / "coevolution_redteam.csv")
+    write_csv(dim_scaling_res["by_dim"], RESULTS_DIR / "dim_scaling.csv")
 
     # Unified bench_results.csv contains taxonomy + static + tier_b rows with clean schema
     unified_rows: list[dict[str, Any]] = []
@@ -745,6 +1012,9 @@ def main() -> None:
                 "gen2_silent_fail_rate": round(
                     float(np.mean([r["silent_fail"] for r in static_rows if r["solver"] == "bayessort_gen2"])), 4
                 ),
+                "gen3_silent_fail_rate": round(
+                    float(np.mean([r["silent_fail"] for r in static_rows if r["solver"] == "bayessort_gen3"])), 4
+                ),
             },
         },
         "delta_shrinking": {
@@ -759,6 +1029,8 @@ def main() -> None:
         "solver_taxonomy": {s: _agg_solver(s) for s in solvers},
         "static_suite_results": static_rows,
         "tier_b_results": tier_b_rows,
+        "closed_loop_coevolution": coevolution_res,
+        "dimensional_scaling": dim_scaling_res,
     }
     (RESULTS_DIR / "bench_summary.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
     print(f"[done] benchmark completed in {wall_sec:.2f}s -> {RESULTS_DIR}")

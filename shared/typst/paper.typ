@@ -135,9 +135,9 @@
       column-gutter: 18pt,
       row-gutter: 8pt,
       ..authors.map(a => align(center)[
-        #text(weight: "bold", size: 10pt)[#a.name] \
-        #text(size: 8.8pt, fill: luma(80))[#a.affiliation]
-        #if "email" in a [\ #text(size: 8.2pt, font: "DejaVu Sans Mono", fill: luma(90))[#a.email]]
+        #text(weight: "bold", size: 10pt)[#a.name]
+        #if "affiliation" in a and a.affiliation != "" [\ #text(size: 8.8pt, fill: luma(80))[#a.affiliation]]
+        #if "email" in a and a.email != "" [\ #text(size: 8.2pt, font: "DejaVu Sans Mono", fill: luma(90))[#a.email]]
       ])
     )
   ]

@@ -1,11 +1,11 @@
 """
-CROWN-Accelerated Piecewise-Tilted OS* Exact Sampler (Harlequin #109).
+CROWN-Accelerated Piecewise-Tilted OS* Exact Sampler.
 
 Tier 0 finite-time exact i.i.d. Bayesian sampling on unbounded R^d via
-backward linear bound propagation (CROWN / LiRPA) over JAX computation graphs
-(jaxpr), closed-form piecewise-tilted Gaussian box integration, exact exterior
-tail slabs, monotonic volume shrinkage, and certified deterministic evidence
-enclosures [log L_tot, log U_tot].
+backward linear bound propagation (CROWN / alpha-CROWN) over JAX computation
+graphs (jaxpr), closed-form piecewise-tilted Gaussian box integration, exact
+exterior tail slabs, variance-weighted splitting, monotonic volume shrinkage,
+and certified deterministic evidence enclosures [log L_tot, log U_tot].
 
 Requires jax_enable_x64=True for sound fp64 envelopes and exact rejection.
 """
@@ -48,15 +48,17 @@ def _relax_convex(
     dfn: Callable[[jax.Array], jax.Array],
     l: jax.Array,
     u: jax.Array,
+    alpha: jax.Array | None = None,
 ) -> tuple[jax.Array, jax.Array, jax.Array, jax.Array]:
-    """Exact secant upper bound and midpoint-tangent lower bound for convex fn."""
+    """Exact secant upper bound and sound tangent lower bound at d* in [l, u] for convex fn."""
     m = 0.5 * (l + u)
-    fl, fu, fm = fn(l), fn(u), fn(m)
+    d_star = m if alpha is None else (l + jax.nn.sigmoid(alpha) * (u - l))
+    fl, fu, fd = fn(l), fn(u), fn(d_star)
     width = u - l
     slope_sec = jnp.where(width > 1e-12, (fu - fl) / jnp.maximum(width, 1e-12), dfn(m))
     ub_b = jnp.maximum(fl - slope_sec * l, fu - slope_sec * u)
-    lb_a = dfn(m)
-    lb_b = fm - lb_a * m
+    lb_a = dfn(d_star)
+    lb_b = fd - lb_a * d_star
     return _pad_bounds(lb_a, lb_b, slope_sec, ub_b)
 
 
@@ -65,40 +67,41 @@ def _relax_concave(
     dfn: Callable[[jax.Array], jax.Array],
     l: jax.Array,
     u: jax.Array,
+    alpha: jax.Array | None = None,
 ) -> tuple[jax.Array, jax.Array, jax.Array, jax.Array]:
-    """Exact midpoint-tangent upper bound and secant lower bound for concave fn."""
+    """Exact sound tangent upper bound at d* in [l, u] and secant lower bound for concave fn."""
     m = 0.5 * (l + u)
-    fl, fu, fm = fn(l), fn(u), fn(m)
+    d_star = m if alpha is None else (l + jax.nn.sigmoid(alpha) * (u - l))
+    fl, fu, fd = fn(l), fn(u), fn(d_star)
     width = u - l
     slope_sec = jnp.where(width > 1e-12, (fu - fl) / jnp.maximum(width, 1e-12), dfn(m))
     lb_b = jnp.minimum(fl - slope_sec * l, fu - slope_sec * u)
-    ub_a = dfn(m)
-    ub_b = fm - ub_a * m
+    ub_a = dfn(d_star)
+    ub_b = fd - ub_a * d_star
     return _pad_bounds(slope_sec, lb_b, ub_a, ub_b)
 
 
 def _relax_relu(
-    l: jax.Array, u: jax.Array
+    l: jax.Array, u: jax.Array, alpha: jax.Array | None = None
 ) -> tuple[jax.Array, jax.Array, jax.Array, jax.Array]:
-    """Exact tightest ReLU triangle relaxation (convex)."""
+    """Exact ReLU triangle relaxation (convex) with optional alpha-CROWN lower slope in [0, 1]."""
     width = u - l
     ub_a = jnp.where(
         u <= 0.0, 0.0, jnp.where(l >= 0.0, 1.0, u / jnp.maximum(width, 1e-12))
     )
     ub_b = jnp.where((l < 0.0) & (u > 0.0), -ub_a * l, 0.0)
-    # Adaptive lower slope: 1 if u > -l else 0 (minimizes relaxation area)
-    lb_a = jnp.where(
-        u <= 0.0, 0.0, jnp.where(l >= 0.0, 1.0, jnp.where(u > -l, 1.0, 0.0))
-    )
+    # Sound lower slope in [0, 1] for crossing neurons
+    cross_slope = jnp.where(u > -l, 1.0, 0.0) if alpha is None else jax.nn.sigmoid(alpha)
+    lb_a = jnp.where(u <= 0.0, 0.0, jnp.where(l >= 0.0, 1.0, cross_slope))
     lb_b = jnp.zeros_like(l)
     return _pad_bounds(lb_a, lb_b, ub_a, ub_b)
 
 
 def _relax_max_const(
-    l: jax.Array, u: jax.Array, c: jax.Array
+    l: jax.Array, u: jax.Array, c: jax.Array, alpha: jax.Array | None = None
 ) -> tuple[jax.Array, jax.Array, jax.Array, jax.Array]:
     """Exact relaxation for max(v, c) = c + relu(v - c)."""
-    lb_a, lb_b_shift, ub_a, ub_b_shift = _relax_relu(l - c, u - c)
+    lb_a, lb_b_shift, ub_a, ub_b_shift = _relax_relu(l - c, u - c, alpha=alpha)
     # max(v, c) = c + relu(v - c) <= c + ub_a*(v - c) + ub_b_shift
     ub_b = c + ub_b_shift - ub_a * c
     lb_b = c + lb_b_shift - lb_a * c
@@ -106,17 +109,20 @@ def _relax_max_const(
 
 
 def _relax_tanh(
-    l: jax.Array, u: jax.Array
+    l: jax.Array, u: jax.Array, alpha: jax.Array | None = None
 ) -> tuple[jax.Array, jax.Array, jax.Array, jax.Array]:
     """
     Exact S-shaped relaxation for tanh(v): convex on v <= 0, concave on v >= 0.
     Uses 20-step vectorized bisection plus exact endpoint/tangent verification
     so soundness holds unconditionally on all intervals [l, u].
+    When alpha is provided, parameterizes the tangent contact point d* in [l, u]
+    on purely concave (l >= 0) or purely convex (u <= 0) intervals.
     """
     fn = jnp.tanh
     dfn = lambda x: 1.0 - jnp.tanh(x) ** 2
     fl, fu = fn(l), fn(u)
     m = 0.5 * (l + u)
+    d_star = m if alpha is None else (l + jax.nn.sigmoid(alpha) * (u - l))
     width = u - l
     sec = jnp.where(width > 1e-12, (fu - fl) / jnp.maximum(width, 1e-12), dfn(m))
 
@@ -130,7 +136,7 @@ def _relax_tanh(
             return jnp.where(val <= 0.0, mid, a), jnp.where(val <= 0.0, b, mid)
 
         a_f, b_f = jax.lax.fori_loop(0, 20, _bisect, (lo_init, hi_init))
-        return 0.5 * (a_f + b_f)
+        return jax.lax.stop_gradient(0.5 * (a_f + b_f))
 
     # Crossing case lower tangent root t_L in [l, 0]:
     # g_L(t) = tanh(u) - tanh(t) - tanh'(t)*(u - t) = 0
@@ -142,25 +148,25 @@ def _relax_tanh(
             return jnp.where(val > 0.0, mid, a), jnp.where(val > 0.0, b, mid)
 
         a_f, b_f = jax.lax.fori_loop(0, 20, _bisect, (lo_init, hi_init))
-        return 0.5 * (a_f + b_f)
+        return jax.lax.stop_gradient(0.5 * (a_f + b_f))
 
     t_u = _solve_upper_root(jnp.zeros_like(u), jnp.maximum(u, 0.0))
     t_l = _solve_lower_root(jnp.minimum(l, 0.0), jnp.zeros_like(l))
 
     use_sec_u = (u <= 0.0) | ((l < 0.0) & (u > 0.0) & (dfn(u) >= sec))
-    use_tan_mid_u = l >= 0.0
-    ub_a = jnp.where(use_tan_mid_u, dfn(m), jnp.where(use_sec_u, sec, dfn(t_u)))
+    use_tan_u = l >= 0.0
+    ub_a = jnp.where(use_tan_u, dfn(d_star), jnp.where(use_sec_u, sec, dfn(t_u)))
     # Clamp candidate interior maximizer to [l, u] so u < 0 never probes outside [l, u]
-    t_u_eval = jnp.clip(jnp.where(use_tan_mid_u, m, t_u), l, u)
+    t_u_eval = jnp.clip(jnp.where(use_tan_u, d_star, t_u), l, u)
     ub_b = jnp.maximum(
         jnp.maximum(fl - ub_a * l, fu - ub_a * u),
         fn(t_u_eval) - ub_a * t_u_eval,
     )
 
     use_sec_l = (l >= 0.0) | ((l < 0.0) & (u > 0.0) & (dfn(l) >= sec))
-    use_tan_mid_l = u <= 0.0
-    lb_a = jnp.where(use_tan_mid_l, dfn(m), jnp.where(use_sec_l, sec, dfn(t_l)))
-    t_l_eval = jnp.clip(jnp.where(use_tan_mid_l, m, t_l), l, u)
+    use_tan_l = u <= 0.0
+    lb_a = jnp.where(use_tan_l, dfn(d_star), jnp.where(use_sec_l, sec, dfn(t_l)))
+    t_l_eval = jnp.clip(jnp.where(use_tan_l, d_star, t_l), l, u)
     lb_b = jnp.minimum(
         jnp.minimum(fl - lb_a * l, fu - lb_a * u),
         fn(t_l_eval) - lb_a * t_l_eval,
@@ -169,12 +175,12 @@ def _relax_tanh(
 
 
 def _relax_softplus(
-    l: jax.Array, u: jax.Array
+    l: jax.Array, u: jax.Array, alpha: jax.Array | None = None
 ) -> tuple[jax.Array, jax.Array, jax.Array, jax.Array]:
     """Exact overflow-safe convex relaxation for softplus(v) = log(1 + exp(v))."""
     fn = lambda z: jnp.logaddexp(0.0, z)
     dfn = jax.nn.sigmoid
-    return _relax_convex(fn, dfn, l, u)
+    return _relax_convex(fn, dfn, l, u, alpha=alpha)
 
 
 # =============================================================================
@@ -304,13 +310,20 @@ def _is_softplus_custom_jvp(eqn: Any, is_const_var: Callable[[Any], bool]) -> tu
     return False, -1
 
 
-def _make_crown_with_ibp_bounder(
+def _make_alpha_crown_with_ibp_bounder(
     o_fn: Callable[[jax.Array], jax.Array], dim: int
-) -> Callable[[jax.Array, jax.Array, float], tuple[jax.Array, jax.Array, jax.Array]]:
+) -> tuple[
+    Callable[[jax.Array, jax.Array, jax.Array | None, float], tuple[jax.Array, jax.Array, jax.Array]],
+    int,
+]:
     """
-    Internal bounder returning (a_crown, c_crown, c_ibp) in a single pass.
-    For sign=+1.0: o(x) <= a_crown^T x + c_crown and o(x) <= c_ibp.
-    For sign=-1.0: -o(x) <= a_crown^T x + c_crown and -o(x) <= c_ibp.
+    Trace o_fn once into a flat ClosedJaxpr and return (bounder, n_alpha):
+      bounder(l_box, u_box, alpha_flat=None, sign=1.0) -> (a_crown, c_crown, c_ibp)
+    When alpha_flat is None, uses standard midpoint tangents / adaptive ReLU slopes.
+    When alpha_flat is a 1D array of shape (n_alpha,), parameterizes every convex,
+    concave, ReLU, and non-crossing tanh tangent contact point via
+      d* = l + sigmoid(alpha) * (u - l) in [l, u],
+    preserving 100% mathematical soundness for every alpha_flat in R^{n_alpha}.
     """
     closed = jax.make_jaxpr(o_fn)(jnp.zeros((dim,), dtype=jnp.float64))
     jaxpr = closed.jaxpr
@@ -326,20 +339,99 @@ def _make_crown_with_ibp_bounder(
 
     constvar_set = set(jaxpr.constvars)
 
+    def _is_const_static(v: Any) -> bool:
+        return _is_literal(v) or (v in constvar_set)
+
+    # Pre-index alpha slices for every parameterized nonlinear primitive
+    alpha_slices: dict[int, tuple[int, int, tuple[int, ...]]] = {}
+    offset = 0
+    for idx_eqn, eqn in enumerate(eqns):
+        prim = eqn.primitive.name
+        params = eqn.params
+        var_indices = [i for i, v in enumerate(eqn.invars) if not _is_const_static(v)]
+        is_sp, sp_idx = _is_softplus_custom_jvp(eqn, _is_const_static)
+        v_in = None
+        if is_sp:
+            v_in = eqn.invars[sp_idx]
+        elif prim == "max" and len(var_indices) == 1:
+            v_in = eqn.invars[var_indices[0]]
+        elif prim in {"exp", "log", "log1p", "sqrt", "tanh"} or (
+            prim == "integer_pow" and params["y"] == 2
+        ):
+            v_in = eqn.invars[0]
+        if v_in is not None:
+            shape = tuple(v_in.aval.shape)
+            size = int(math.prod(shape)) if shape else 1
+            alpha_slices[idx_eqn] = (offset, offset + size, shape)
+            offset += size
+
+    n_alpha = offset
+
     def crown_with_ibp(
-        l_box: jax.Array, u_box: jax.Array, sign: float = 1.0
+        l_box: jax.Array,
+        u_box: jax.Array,
+        alpha_flat: jax.Array | None = None,
+        sign: float = 1.0,
     ) -> tuple[jax.Array, jax.Array, jax.Array]:
-        # 1. Forward IBP pass
+        # 1. Forward IBP pass (with exact affine fusion for purely-affine subgraphs)
         env_l: dict[Any, jax.Array] = {}
         env_u: dict[Any, jax.Array] = {}
+        env_aff: dict[Any, tuple[jax.Array, jax.Array]] = {}
         for cv, cval in zip(jaxpr.constvars, consts):
             arr = jnp.asarray(cval, dtype=jnp.float64)
             env_l[cv], env_u[cv] = arr, arr
         env_l[jaxpr.invars[0]] = l_box
         env_u[jaxpr.invars[0]] = u_box
+        env_aff[jaxpr.invars[0]] = (
+            jnp.eye(dim, dtype=jnp.float64),
+            jnp.zeros((dim,), dtype=jnp.float64),
+        )
+        m_box = 0.5 * (l_box + u_box)
+        r_box = 0.5 * (u_box - l_box)
+
         for eqn in eqns:
-            lo, hi = _forward_ibp_eqn(eqn, env_l, env_u)
-            env_l[eqn.outvars[0]], env_u[eqn.outvars[0]] = lo, hi
+            prim = eqn.primitive.name
+            params = eqn.params
+            var_indices = [
+                idx for idx, v in enumerate(eqn.invars) if not _is_const_static(v)
+            ]
+            is_affine = (
+                (prim in LINEAR_PRIMS)
+                or (prim == "dot_general" and len(var_indices) <= 1)
+                or (prim == "mul" and len(var_indices) <= 1)
+                or (prim == "div" and len(var_indices) == 1 and var_indices[0] == 0)
+            )
+            if is_affine and var_indices and all(
+                eqn.invars[idx] in env_aff for idx in var_indices
+            ):
+                def _aff_fwd(*active_vals):
+                    full_args = []
+                    ai = 0
+                    for v in eqn.invars:
+                        if _is_const_static(v):
+                            full_args.append(
+                                jnp.asarray(v.val, dtype=jnp.float64)
+                                if _is_literal(v)
+                                else env_l[v]
+                            )
+                        else:
+                            full_args.append(active_vals[ai])
+                            ai += 1
+                    return eqn.primitive.bind(*full_args, **params)
+
+                b_ins = [env_aff[eqn.invars[idx]][1] for idx in var_indices]
+                A_ins = [env_aff[eqn.invars[idx]][0] for idx in var_indices]
+                b_out, lin_fn = jax.linearize(_aff_fwd, *b_ins)
+                A_out = jax.vmap(lin_fn, in_axes=-1, out_axes=-1)(*A_ins)
+                env_aff[eqn.outvars[0]] = (A_out, b_out)
+                m_out = jnp.tensordot(A_out, m_box, axes=([-1], [0])) + b_out
+                r_out = jnp.tensordot(jnp.abs(A_out), r_box, axes=([-1], [0]))
+                pad = SOUND_EPS * (1.0 + jnp.abs(m_out) + r_out)
+                env_l[eqn.outvars[0]] = m_out - r_out - pad
+                env_u[eqn.outvars[0]] = m_out + r_out + pad
+            else:
+                lo, hi = _forward_ibp_eqn(eqn, env_l, env_u)
+                env_l[eqn.outvars[0]], env_u[eqn.outvars[0]] = lo, hi
 
         out_l = env_l[jaxpr.outvars[0]]
         out_u = env_u[jaxpr.outvars[0]]
@@ -365,7 +457,14 @@ def _make_crown_with_ibp_bounder(
                 return
             lam[var] = delta if var not in lam else (lam[var] + delta)
 
-        for eqn in reversed(eqns):
+        def get_alpha(idx_eqn: int) -> jax.Array | None:
+            if alpha_flat is None or idx_eqn not in alpha_slices:
+                return None
+            lo_i, hi_i, shape = alpha_slices[idx_eqn]
+            return alpha_flat[lo_i:hi_i].reshape(shape)
+
+        for idx_eqn in range(len(eqns) - 1, -1, -1):
+            eqn = eqns[idx_eqn]
             out_v = eqn.outvars[0]
             if out_v not in lam:
                 continue
@@ -442,13 +541,17 @@ def _make_crown_with_ibp_bounder(
                 c_acc = c_acc + jnp.sum(-lam_out * m12 + jnp.abs(lam_out) * r12)
                 continue
 
+            a_eqn = get_alpha(idx_eqn)
+
             # Case C0: logaddexp(c, z) = c + softplus(z - c)
             is_sp, sp_idx = _is_softplus_custom_jvp(eqn, is_const_var)
             if is_sp:
                 v_in = eqn.invars[sp_idx]
                 c_shift = get_const_val(eqn.invars[1 - sp_idx])
                 l_in, u_in = env_l[v_in], env_u[v_in]
-                lb_a, lb_b_s, ub_a, ub_b_s = _relax_softplus(l_in - c_shift, u_in - c_shift)
+                lb_a, lb_b_s, ub_a, ub_b_s = _relax_softplus(
+                    l_in - c_shift, u_in - c_shift, alpha=a_eqn
+                )
                 lb_b = c_shift + lb_b_s - lb_a * c_shift
                 ub_b = c_shift + ub_b_s - ub_a * c_shift
                 lam_pos = jnp.maximum(lam_out, 0.0)
@@ -462,7 +565,9 @@ def _make_crown_with_ibp_bounder(
                 v_idx = var_indices[0]
                 v_in = eqn.invars[v_idx]
                 c_val = get_const_val(eqn.invars[1 - v_idx])
-                lb_a, lb_b, ub_a, ub_b = _relax_max_const(env_l[v_in], env_u[v_in], c_val)
+                lb_a, lb_b, ub_a, ub_b = _relax_max_const(
+                    env_l[v_in], env_u[v_in], c_val, alpha=a_eqn
+                )
                 lam_pos = jnp.maximum(lam_out, 0.0)
                 lam_neg = jnp.minimum(lam_out, 0.0)
                 add_lam(v_in, lam_pos * ub_a + lam_neg * lb_a)
@@ -473,25 +578,27 @@ def _make_crown_with_ibp_bounder(
             v_in = eqn.invars[0]
             l_in, u_in = env_l[v_in], env_u[v_in]
             if prim == "exp":
-                lb_a, lb_b, ub_a, ub_b = _relax_convex(jnp.exp, jnp.exp, l_in, u_in)
+                lb_a, lb_b, ub_a, ub_b = _relax_convex(
+                    jnp.exp, jnp.exp, l_in, u_in, alpha=a_eqn
+                )
             elif prim == "integer_pow" and params["y"] == 2:
                 lb_a, lb_b, ub_a, ub_b = _relax_convex(
-                    lambda z: z**2, lambda z: 2.0 * z, l_in, u_in
+                    lambda z: z**2, lambda z: 2.0 * z, l_in, u_in, alpha=a_eqn
                 )
             elif prim == "log":
                 lb_a, lb_b, ub_a, ub_b = _relax_concave(
-                    jnp.log, lambda z: 1.0 / z, l_in, u_in
+                    jnp.log, lambda z: 1.0 / z, l_in, u_in, alpha=a_eqn
                 )
             elif prim == "log1p":
                 lb_a, lb_b, ub_a, ub_b = _relax_concave(
-                    jnp.log1p, lambda z: 1.0 / (1.0 + z), l_in, u_in
+                    jnp.log1p, lambda z: 1.0 / (1.0 + z), l_in, u_in, alpha=a_eqn
                 )
             elif prim == "sqrt":
                 lb_a, lb_b, ub_a, ub_b = _relax_concave(
-                    jnp.sqrt, lambda z: 0.5 / jnp.sqrt(z), l_in, u_in
+                    jnp.sqrt, lambda z: 0.5 / jnp.sqrt(z), l_in, u_in, alpha=a_eqn
                 )
             elif prim == "tanh":
-                lb_a, lb_b, ub_a, ub_b = _relax_tanh(l_in, u_in)
+                lb_a, lb_b, ub_a, ub_b = _relax_tanh(l_in, u_in, alpha=a_eqn)
             else:
                 raise NotImplementedError(
                     f"CROWN nonlinear primitive not supported: {prim}"
@@ -506,6 +613,24 @@ def _make_crown_with_ibp_bounder(
         # Final conservative fp64 outward pad on the composed linear intercept
         c_acc = c_acc + SOUND_EPS * (1.0 + jnp.abs(c_acc))
         return a_x, c_acc, c_ibp
+
+    return crown_with_ibp, n_alpha
+
+
+def _make_crown_with_ibp_bounder(
+    o_fn: Callable[[jax.Array], jax.Array], dim: int
+) -> Callable[[jax.Array, jax.Array, float], tuple[jax.Array, jax.Array, jax.Array]]:
+    """
+    Internal bounder returning (a_crown, c_crown, c_ibp) in a single pass.
+    For sign=+1.0: o(x) <= a_crown^T x + c_crown and o(x) <= c_ibp.
+    For sign=-1.0: -o(x) <= a_crown^T x + c_crown and -o(x) <= c_ibp.
+    """
+    alpha_bounder, _ = _make_alpha_crown_with_ibp_bounder(o_fn, dim)
+
+    def crown_with_ibp(
+        l_box: jax.Array, u_box: jax.Array, sign: float = 1.0
+    ) -> tuple[jax.Array, jax.Array, jax.Array]:
+        return alpha_bounder(l_box, u_box, None, sign)
 
     return jax.jit(crown_with_ibp, static_argnums=(2,))
 
@@ -614,6 +739,45 @@ def tilted_gaussian_box_log_mass(
     a_std = (l - tilde_mu) / sigma0
     b_std = (u - tilde_mu) / sigma0
     return c_tilt + jnp.sum(tilt_shift + log_std_normal_interval_prob(a_std, b_std))
+
+
+def tilted_gaussian_box_moments(
+    l: jax.Array,
+    u: jax.Array,
+    a_tilt: jax.Array,
+    mu0: jax.Array,
+    sigma0: jax.Array,
+) -> tuple[jax.Array, jax.Array]:
+    """
+    Exact O(d) coordinatewise mean E_{q_k}[x_j] and variance Var_{q_k}(x_j)
+    of the tilted truncated Gaussian N(mu0 + sigma0^2 * a_tilt, diag(sigma0^2)) |_[l, u].
+    Computed in log-space with narrow-interval and extreme-tail guards.
+    """
+    tilde_mu = mu0 + (sigma0**2) * a_tilt
+    a = (l - tilde_mu) / sigma0
+    b = (u - tilde_mu) / sigma0
+    w = jnp.maximum(b - a, 1e-15)
+
+    log_p = log_std_normal_interval_prob(a, b)
+    half_log_2pi = 0.5 * math.log(2.0 * math.pi)
+    log_phi_a = -0.5 * (a**2) - half_log_2pi
+    log_phi_b = -0.5 * (b**2) - half_log_2pi
+    r_a = jnp.exp(jnp.clip(log_phi_a - log_p, -700.0, 50.0))
+    r_b = jnp.exp(jnp.clip(log_phi_b - log_p, -700.0, 50.0))
+
+    ez_raw = r_a - r_b
+    varz_raw = 1.0 + a * r_a - b * r_b - ez_raw**2
+
+    # Uniform fallback for ultra-narrow intervals (b - a < 1e-4)
+    narrow = w < 1e-4
+    ez = jnp.where(narrow, 0.5 * (a + b), jnp.clip(ez_raw, a, b))
+    # Popoviciu + log-concavity cap: 0 <= Var(Z) <= min(1, w^2 / 4)
+    var_cap = jnp.minimum(1.0, 0.25 * (w**2))
+    varz = jnp.where(narrow, (w**2) / 12.0, jnp.clip(varz_raw, 0.0, var_cap))
+
+    mean = jnp.clip(tilde_mu + sigma0 * ez, l, u)
+    var = (sigma0**2) * varz
+    return mean, var
 
 
 def _sample_std_trunc_normal_1d(
@@ -759,6 +923,161 @@ class TiltedPartition:
     log_u_history: list[float] | None = None
     snapshots: dict[int, "TiltedPartition"] | None = None
     _bounder: Any = None
+    _alpha_bounder: Any = None
+    _n_alpha: int = 0
+    _eval_o_batch: Any = None
+    _lower_vmap: Any = None
+    _lower_opt_cache: dict[tuple[int, float], Any] | None = None
+
+
+def _optimize_alpha_boxes_batch(
+    alpha_bounder: Callable[
+        [jax.Array, jax.Array, jax.Array | None, float],
+        tuple[jax.Array, jax.Array, jax.Array],
+    ],
+    n_alpha: int,
+    ls_top: jax.Array,
+    us_top: jax.Array,
+    a_cur_top: jax.Array,
+    c_cur_top: jax.Array,
+    lm_cur_top: jax.Array,
+    mu0: jax.Array,
+    sigma0: jax.Array,
+    n_steps: int = 6,
+    lr: float = 0.6,
+    sign: float = 1.0,
+) -> tuple[jax.Array, jax.Array, jax.Array]:
+    """
+    Sound alpha-CROWN tangent-point optimization via projected Adam on a batch of boxes.
+    For sign=+1.0, minimizes upper tilted box log-mass; for sign=-1.0, maximizes lower
+    tilted box log-mass. Always returns the tighter of existing vs. optimized bounds.
+    """
+    if n_alpha <= 0 or n_steps <= 0 or ls_top.shape[0] == 0:
+        return a_cur_top, c_cur_top, lm_cur_top
+
+    def _opt_single(
+        l_b: jax.Array,
+        u_b: jax.Array,
+        a_init: jax.Array,
+        c_init: jax.Array,
+        lm_init: jax.Array,
+    ) -> tuple[jax.Array, jax.Array, jax.Array]:
+        def _obj(alpha_flat: jax.Array):
+            a_cr, c_cr, _ = alpha_bounder(l_b, u_b, alpha_flat, sign)
+            if sign > 0:
+                lm = tilted_gaussian_box_log_mass(l_b, u_b, a_cr, c_cr, mu0, sigma0)
+                return lm, (a_cr, c_cr, lm)
+            else:
+                lm = tilted_gaussian_box_log_mass(l_b, u_b, -a_cr, -c_cr, mu0, sigma0)
+                return -lm, (-a_cr, -c_cr, lm)
+
+        val_and_grad = jax.value_and_grad(_obj, has_aux=True)
+
+        alpha0 = jnp.zeros((n_alpha,), dtype=jnp.float64)
+        m0 = jnp.zeros((n_alpha,), dtype=jnp.float64)
+        v0 = jnp.zeros((n_alpha,), dtype=jnp.float64)
+
+        def _body(t: jax.Array, state):
+            alpha, m_adam, v_adam, best_a, best_c, best_lm = state
+            (_, (a_cur, c_cur, lm_cur)), grad = val_and_grad(alpha)
+            grad = jnp.where(jnp.isfinite(grad), grad, 0.0)
+            improved = jnp.isfinite(lm_cur) & (
+                (lm_cur < best_lm) if sign > 0 else (lm_cur > best_lm)
+            )
+            best_a = jnp.where(improved, a_cur, best_a)
+            best_c = jnp.where(improved, c_cur, best_c)
+            best_lm = jnp.where(improved, lm_cur, best_lm)
+
+            beta1, beta2, eps = 0.8, 0.99, 1e-8
+            m_adam = beta1 * m_adam + (1.0 - beta1) * grad
+            v_adam = beta2 * v_adam + (1.0 - beta2) * (grad**2)
+            t1 = t + 1.0
+            m_hat = m_adam / (1.0 - beta1**t1)
+            v_hat = v_adam / (1.0 - beta2**t1)
+            alpha_next = jnp.clip(
+                alpha - lr * m_hat / (jnp.sqrt(v_hat) + eps), -6.0, 6.0
+            )
+            return alpha_next, m_adam, v_adam, best_a, best_c, best_lm
+
+        alpha_f, _, _, best_a, best_c, best_lm = jax.lax.fori_loop(
+            0, n_steps, _body, (alpha0, m0, v0, a_init, c_init, lm_init)
+        )
+        # Evaluate final projected point too
+        _, (a_last, c_last, lm_last) = _obj(alpha_f)
+        improved = jnp.isfinite(lm_last) & (
+            (lm_last < best_lm) if sign > 0 else (lm_last > best_lm)
+        )
+        best_a = jnp.where(improved, a_last, best_a)
+        best_c = jnp.where(improved, c_last, best_c)
+        best_lm = jnp.where(improved, lm_last, best_lm)
+        return best_a, best_c, best_lm
+
+    return jax.vmap(_opt_single)(ls_top, us_top, a_cur_top, c_cur_top, lm_cur_top)
+
+
+def optimize_alpha_crown_partition(
+    part: TiltedPartition,
+    o_fn: Callable[[jax.Array], jax.Array],
+    top_m: int = 24,
+    n_steps: int = 6,
+    lr: float = 0.6,
+) -> TiltedPartition:
+    """
+    Tighten the top-M highest-mass boxes in an existing TiltedPartition using
+    sound alpha-CROWN tangent-point optimization. Guaranteed monotonic: every
+    box keeps the tighter of its existing bound vs. the alpha-optimized bound.
+    """
+    K = int(part.ls.shape[0])
+    m = min(K, int(top_m))
+    if m <= 0 or n_steps <= 0:
+        return part
+
+    dim = int(part.mu0.shape[0])
+    if part._alpha_bounder is not None and part._n_alpha > 0:
+        alpha_bounder, n_alpha = part._alpha_bounder, part._n_alpha
+    else:
+        alpha_bounder, n_alpha = _make_alpha_crown_with_ibp_bounder(o_fn, dim)
+
+    if n_alpha <= 0:
+        return part
+
+    lm_np = np.asarray(part.log_masses, dtype=np.float64)
+    top_idx = jnp.asarray(np.argsort(lm_np)[-m:], dtype=jnp.int32)
+
+    a_opt, c_opt, lm_opt = _optimize_alpha_boxes_batch(
+        alpha_bounder,
+        n_alpha,
+        part.ls[top_idx],
+        part.us[top_idx],
+        part.a_tilts[top_idx],
+        part.c_tilts[top_idx],
+        part.log_masses[top_idx],
+        part.mu0,
+        part.sigma0,
+        n_steps=n_steps,
+        lr=lr,
+        sign=1.0,
+    )
+
+    return TiltedPartition(
+        ls=part.ls,
+        us=part.us,
+        a_tilts=part.a_tilts.at[top_idx].set(a_opt),
+        c_tilts=part.c_tilts.at[top_idx].set(c_opt),
+        log_masses=part.log_masses.at[top_idx].set(lm_opt),
+        log_mass_tail=part.log_mass_tail,
+        L0=part.L0,
+        U0=part.U0,
+        mu0=part.mu0,
+        sigma0=part.sigma0,
+        m_global=part.m_global,
+        log_u_history=part.log_u_history,
+        snapshots=part.snapshots,
+        _bounder=part._bounder,
+        _alpha_bounder=alpha_bounder,
+        _n_alpha=n_alpha,
+        _eval_o_batch=part._eval_o_batch,
+    )
 
 
 def build_refined_crown_partition(
@@ -773,10 +1092,22 @@ def build_refined_crown_partition(
     L0_override: jax.Array | None = None,
     U0_override: jax.Array | None = None,
     snapshot_ks: tuple[int, ...] | None = None,
+    split_rule: str = "gradient_gap",
+    split_point: str = "midpoint",
+    alpha_top_m: int = 0,
+    alpha_steps: int = 6,
+    alpha_lr: float = 0.6,
 ) -> TiltedPartition:
     """
-    Iteratively split the highest-mass box along the max gradient-gap axis,
-    enforcing strict monotonic shrinkage via child-vs-inherited bound selection.
+    Iteratively split the highest-mass box, enforcing strict monotonic shrinkage
+    via child-vs-inherited bound selection.
+
+    Args:
+        split_rule: "gradient_gap" (width * |a_k - grad o|) or
+                    "variance" (Var_{q_k}(x_j) * |a_k - grad o(E_{q_k}[x])|).
+        split_point: "midpoint" or "tilted_mean" (clamped to [0.2, 0.8] of box width).
+        alpha_top_m: If > 0 (and not use_ibp_only), run sound alpha-CROWN tangent
+                     optimization on the top-M highest-mass boxes.
     """
     mu0 = jnp.asarray(mu0, dtype=jnp.float64)
     sigma0 = jnp.asarray(sigma0, dtype=jnp.float64)
@@ -792,9 +1123,39 @@ def build_refined_crown_partition(
         else mu0 + box_radius_sigma * sigma0
     )
 
-    full_bounder = None if use_ibp_only else _make_crown_with_ibp_bounder(o_fn, dim)
-    ibp_bounder = make_ibp_bounder(o_fn, dim) if use_ibp_only else None
+    if use_ibp_only:
+        alpha_bounder, n_alpha = None, 0
+        full_bounder = None
+        ibp_bounder = make_ibp_bounder(o_fn, dim)
+        lower_vmap = jax.jit(
+            jax.vmap(
+                lambda l_b, u_b: (
+                    lambda a_neg, c_neg: tilted_gaussian_box_log_mass(
+                        l_b, u_b, -a_neg, -c_neg, mu0, sigma0
+                    )
+                )(*ibp_bounder(l_b, u_b, -1.0))
+            )
+        )
+    else:
+        alpha_bounder, n_alpha = _make_alpha_crown_with_ibp_bounder(o_fn, dim)
+        full_bounder = lambda l_b, u_b, s=1.0: alpha_bounder(l_b, u_b, None, s)
+        ibp_bounder = None
+
+        def _lower_single(l_b: jax.Array, u_b: jax.Array):
+            a_neg, c_neg, c_ibp_neg = alpha_bounder(l_b, u_b, None, -1.0)
+            lm_cr = tilted_gaussian_box_log_mass(l_b, u_b, -a_neg, -c_neg, mu0, sigma0)
+            lm_ibp = tilted_gaussian_box_log_mass(l_b, u_b, zeros_d, -c_ibp_neg, mu0, sigma0)
+            use_cr = lm_cr >= lm_ibp
+            return (
+                jnp.where(use_cr, -a_neg, zeros_d),
+                jnp.where(use_cr, -c_neg, -c_ibp_neg),
+                jnp.where(use_cr, lm_cr, lm_ibp),
+            )
+
+        lower_vmap = jax.jit(jax.vmap(_lower_single))
+
     grad_o = jax.jit(jax.grad(o_fn))
+    eval_o_batch = jax.jit(jax.vmap(o_fn))
     zeros_d = jnp.zeros((dim,), dtype=jnp.float64)
 
     # Exterior slab log mass
@@ -818,17 +1179,32 @@ def build_refined_crown_partition(
             jnp.where(use_cr, lm_cr, lm_ibp),
         )
 
+    use_variance_split = split_rule == "variance"
+    use_tilted_mean_cut = split_point == "tilted_mean"
+    use_adaptive_cut = split_point == "adaptive"
+
     @jax.jit
     def _eval_split(
         l_k: jax.Array, u_k: jax.Array, a_k: jax.Array, c_k: jax.Array
     ):
-        x_probe = jnp.clip(mu0 + (sigma0**2) * a_k, l_k, u_k)
-        gap_grad = jnp.abs(a_k - grad_o(x_probe))
         width = u_k - l_k
-        j_star = jnp.argmax(width * gap_grad + 1e-3 * width / sigma0)
-        mid = 0.5 * (l_k[j_star] + u_k[j_star])
-        l_pair = jnp.stack([l_k, l_k.at[j_star].set(mid)], axis=0)
-        u_pair = jnp.stack([u_k.at[j_star].set(mid), u_k], axis=0)
+        if use_variance_split:
+            x_mean, x_var = tilted_gaussian_box_moments(l_k, u_k, a_k, mu0, sigma0)
+            std = jnp.sqrt(jnp.maximum(x_var, 1e-12))
+            x_plus = jnp.clip(x_mean + 0.5 * std, l_k, u_k)
+            x_minus = jnp.clip(x_mean - 0.5 * std, l_k, u_k)
+            gap_grad = 0.5 * (
+                jnp.abs(a_k - grad_o(x_plus)) + jnp.abs(a_k - grad_o(x_minus))
+            )
+            wt = jnp.sqrt(jnp.maximum(x_var, 1e-12) * width)
+            j_star = jnp.argmax(wt * gap_grad + 1e-3 * wt / sigma0)
+        else:
+            x_probe = jnp.clip(mu0 + (sigma0**2) * a_k, l_k, u_k)
+            gap_grad = jnp.abs(a_k - grad_o(x_probe))
+            j_star = jnp.argmax(width * gap_grad + 1e-3 * width / sigma0)
+            x_mean = None
+
+        cut_mid = 0.5 * (l_k[j_star] + u_k[j_star])
 
         def _best_child(l_c: jax.Array, u_c: jax.Array):
             a_new, c_new, lm_new = _fresh_box_bound(l_c, u_c)
@@ -839,10 +1215,108 @@ def build_refined_crown_partition(
             lm_out = jnp.where(use_new, lm_new, lm_inh)
             return l_c, u_c, a_out, c_out, lm_out
 
+        if use_adaptive_cut:
+            if x_mean is None:
+                x_mean, _ = tilted_gaussian_box_moments(l_k, u_k, a_k, mu0, sigma0)
+            cut_tm = jnp.clip(
+                x_mean[j_star],
+                l_k[j_star] + 0.25 * width[j_star],
+                u_k[j_star] - 0.25 * width[j_star],
+            )
+            l_quad = jnp.stack(
+                [l_k, l_k.at[j_star].set(cut_mid), l_k, l_k.at[j_star].set(cut_tm)],
+                axis=0,
+            )
+            u_quad = jnp.stack(
+                [u_k.at[j_star].set(cut_mid), u_k, u_k.at[j_star].set(cut_tm), u_k],
+                axis=0,
+            )
+            l_q, u_q, a_q, c_q, lm_q = jax.vmap(_best_child)(l_quad, u_quad)
+            tot_mid = jnp.logaddexp(lm_q[0], lm_q[1])
+            tot_tm = jnp.logaddexp(lm_q[2], lm_q[3])
+            # Prefer tilted-mean cut when it strictly reduces child log-mass by > 0.15 nats
+            use_tm = tot_tm < (tot_mid - 0.15)
+            return (
+                jnp.where(use_tm, l_q[2:4], l_q[0:2]),
+                jnp.where(use_tm, u_q[2:4], u_q[0:2]),
+                jnp.where(use_tm, a_q[2:4], a_q[0:2]),
+                jnp.where(use_tm, c_q[2:4], c_q[0:2]),
+                jnp.where(use_tm, lm_q[2:4], lm_q[0:2]),
+            )
+
+        if use_tilted_mean_cut:
+            if x_mean is None:
+                x_mean, _ = tilted_gaussian_box_moments(l_k, u_k, a_k, mu0, sigma0)
+            cut = jnp.clip(
+                x_mean[j_star],
+                l_k[j_star] + 0.2 * width[j_star],
+                u_k[j_star] - 0.2 * width[j_star],
+            )
+        else:
+            cut = cut_mid
+
+        l_pair = jnp.stack([l_k, l_k.at[j_star].set(cut)], axis=0)
+        u_pair = jnp.stack([u_k.at[j_star].set(cut), u_k], axis=0)
         return jax.vmap(_best_child)(l_pair, u_pair)
 
-    # Initialize single root box Omega_0 (no extra JIT wrapper needed)
-    a0, c0, lm0 = _fresh_box_bound(L0, U0)
+    # Pre-compile alpha optimizer once if enabled
+    opt_batch_jit = None
+    if not use_ibp_only and alpha_top_m > 0 and n_alpha > 0 and alpha_steps > 0:
+        opt_batch_jit = jax.jit(
+            lambda ls_t, us_t, a_t, c_t, lm_t: _optimize_alpha_boxes_batch(
+                alpha_bounder,
+                n_alpha,
+                ls_t,
+                us_t,
+                a_t,
+                c_t,
+                lm_t,
+                mu0,
+                sigma0,
+                n_steps=alpha_steps,
+                lr=alpha_lr,
+                sign=1.0,
+            )
+        )
+
+    def _apply_alpha_if_enabled(part: TiltedPartition) -> TiltedPartition:
+        if opt_batch_jit is None:
+            return part
+        K_cur = int(part.ls.shape[0])
+        m = min(K_cur, int(alpha_top_m))
+        lm_np = np.asarray(part.log_masses, dtype=np.float64)
+        top_idx = jnp.asarray(np.argsort(lm_np)[-m:], dtype=jnp.int32)
+        a_opt, c_opt, lm_opt = opt_batch_jit(
+            part.ls[top_idx],
+            part.us[top_idx],
+            part.a_tilts[top_idx],
+            part.c_tilts[top_idx],
+            part.log_masses[top_idx],
+        )
+        return TiltedPartition(
+            ls=part.ls,
+            us=part.us,
+            a_tilts=part.a_tilts.at[top_idx].set(a_opt),
+            c_tilts=part.c_tilts.at[top_idx].set(c_opt),
+            log_masses=part.log_masses.at[top_idx].set(lm_opt),
+            log_mass_tail=part.log_mass_tail,
+            L0=part.L0,
+            U0=part.U0,
+            mu0=part.mu0,
+            sigma0=part.sigma0,
+            m_global=part.m_global,
+            log_u_history=part.log_u_history,
+            snapshots=part.snapshots,
+            _bounder=part._bounder,
+            _alpha_bounder=part._alpha_bounder,
+            _n_alpha=part._n_alpha,
+            _eval_o_batch=part._eval_o_batch,
+            _lower_vmap=part._lower_vmap,
+            _lower_opt_cache=part._lower_opt_cache,
+        )
+
+    # Initialize single root box Omega_0
+    a0, c0, lm0 = jax.jit(_fresh_box_bound)(L0, U0)
     ls_list = [L0]
     us_list = [U0]
     a_list = [a0]
@@ -855,9 +1329,10 @@ def build_refined_crown_partition(
     snap_set = set(snapshot_ks) if snapshot_ks is not None else set()
     snaps: dict[int, TiltedPartition] | None = {} if snap_set else None
     cached_b = ibp_bounder if use_ibp_only else full_bounder
+    lower_opt_cache: dict[tuple[int, float], Any] = {}
 
-    def _make_part() -> TiltedPartition:
-        return TiltedPartition(
+    def _make_part(apply_alpha: bool = False) -> TiltedPartition:
+        p = TiltedPartition(
             ls=jnp.stack(ls_list),
             us=jnp.stack(us_list),
             a_tilts=jnp.stack(a_list),
@@ -870,10 +1345,42 @@ def build_refined_crown_partition(
             sigma0=sigma0,
             m_global=m_global,
             _bounder=cached_b,
+            _alpha_bounder=alpha_bounder,
+            _n_alpha=n_alpha,
+            _eval_o_batch=eval_o_batch,
+            _lower_vmap=lower_vmap,
+            _lower_opt_cache=lower_opt_cache,
         )
+        return _apply_alpha_if_enabled(p) if apply_alpha else p
 
     if snaps is not None and 1 in snap_set:
-        snaps[1] = _make_part()
+        snaps[1] = _make_part(apply_alpha=(alpha_top_m > 0))
+
+    # Dyadic checkpoints >= alpha_top_m for mid-refinement alpha-CROWN refresh
+    # (constant batch size = alpha_top_m avoids extra XLA recompilation)
+    refresh_ks: set[int] = set()
+    if opt_batch_jit is not None:
+        rk = max(16, int(alpha_top_m))
+        while rk <= max_boxes:
+            refresh_ks.add(rk)
+            rk *= 2
+
+    def _refresh_in_place(cur_k: int) -> None:
+        if opt_batch_jit is None:
+            return
+        m = min(cur_k, int(alpha_top_m))
+        top_i = sorted(range(cur_k), key=lm_list.__getitem__)[-m:]
+        ao, co, lmo = opt_batch_jit(
+            jnp.stack([ls_list[i] for i in top_i]),
+            jnp.stack([us_list[i] for i in top_i]),
+            jnp.stack([a_list[i] for i in top_i]),
+            jnp.stack([c_list[i] for i in top_i]),
+            jnp.asarray([lm_list[i] for i in top_i], dtype=jnp.float64),
+        )
+        for pos, bi in enumerate(top_i):
+            a_list[bi] = ao[pos]
+            c_list[bi] = co[pos]
+            lm_list[bi] = float(lmo[pos])
 
     for step_idx in range(max_boxes - 1):
         k_star = max(range(len(lm_list)), key=lm_list.__getitem__)
@@ -893,71 +1400,133 @@ def build_refined_crown_partition(
         c_list.append(c_p[1])
         lm_list.append(float(lm_p[1]))
         cur_k = step_idx + 2
+        if cur_k in refresh_ks:
+            _refresh_in_place(cur_k)
         if snaps is not None and cur_k in snap_set:
-            snaps[cur_k] = _make_part()
+            snaps[cur_k] = _make_part(
+                apply_alpha=(
+                    alpha_top_m > 0
+                    and cur_k >= alpha_top_m
+                    and cur_k not in refresh_ks
+                )
+            )
         if history is not None:
             all_lm = jnp.concatenate(
                 [jnp.asarray(lm_list, dtype=jnp.float64), jnp.array([log_mass_tail])]
             )
             history.append(float(jax.scipy.special.logsumexp(all_lm)))
 
-    return TiltedPartition(
-        ls=jnp.stack(ls_list),
-        us=jnp.stack(us_list),
-        a_tilts=jnp.stack(a_list),
-        c_tilts=jnp.stack(c_list),
-        log_masses=jnp.asarray(lm_list, dtype=jnp.float64),
-        log_mass_tail=log_mass_tail,
-        L0=L0,
-        U0=U0,
-        mu0=mu0,
-        sigma0=sigma0,
-        m_global=m_global,
-        log_u_history=history,
-        snapshots=snaps,
-        _bounder=cached_b,
-    )
+    if opt_batch_jit is not None and max_boxes not in refresh_ks:
+        _refresh_in_place(max_boxes)
+    final_part = _make_part(apply_alpha=False)
+    final_part.log_u_history = history
+    final_part.snapshots = snaps
+    return final_part
 
 
 def compute_certified_evidence_bounds(
     o_fn: Callable[[jax.Array], jax.Array],
     part: TiltedPartition,
     use_ibp_only: bool = False,
+    alpha_top_m: int = 0,
+    alpha_steps: int = 6,
+    alpha_lr: float = 0.6,
 ) -> dict[str, float]:
     """
     Compute certified deterministic [log L_tot, log U_tot] enclosure of log Z
     by running sign=-1.0 bound propagation across all interior boxes.
+    Optionally tightens the lower bound on the top-M highest-mass boxes via
+    sound alpha-CROWN tangent-point optimization.
     """
     dim = int(part.mu0.shape[0])
     zeros_d = jnp.zeros((dim,), dtype=jnp.float64)
 
     if use_ibp_only:
-        bounder = part._bounder if part._bounder is not None else make_ibp_bounder(o_fn, dim)
+        if part._lower_vmap is not None:
+            lower_lms = part._lower_vmap(part.ls, part.us)
+        else:
+            bounder = part._bounder if part._bounder is not None else make_ibp_bounder(o_fn, dim)
 
-        @jax.jit
-        def _lower_box_log_mass(l_b: jax.Array, u_b: jax.Array) -> jax.Array:
-            a_neg, c_neg = bounder(l_b, u_b, -1.0)
-            return tilted_gaussian_box_log_mass(
-                l_b, u_b, -a_neg, -c_neg, part.mu0, part.sigma0
-            )
+            @jax.jit
+            def _lower_box_log_mass(l_b: jax.Array, u_b: jax.Array) -> jax.Array:
+                a_neg, c_neg = bounder(l_b, u_b, -1.0)
+                return tilted_gaussian_box_log_mass(
+                    l_b, u_b, -a_neg, -c_neg, part.mu0, part.sigma0
+                )
+
+            lower_lms = jax.vmap(_lower_box_log_mass)(part.ls, part.us)
     else:
-        full_bounder = (
-            part._bounder if part._bounder is not None else _make_crown_with_ibp_bounder(o_fn, dim)
-        )
-
-        @jax.jit
-        def _lower_box_log_mass(l_b: jax.Array, u_b: jax.Array) -> jax.Array:
-            a_neg, c_neg, c_ibp_neg = full_bounder(l_b, u_b, -1.0)
-            # -o(x) <= a_neg^T x + c_neg  <=>  o(x) >= (-a_neg)^T x + (-c_neg)
-            lm_cr = tilted_gaussian_box_log_mass(
-                l_b, u_b, -a_neg, -c_neg, part.mu0, part.sigma0
+        if part._lower_vmap is not None:
+            lower_a, lower_c, lower_lms = part._lower_vmap(part.ls, part.us)
+        else:
+            full_bounder = (
+                part._bounder if part._bounder is not None else _make_crown_with_ibp_bounder(o_fn, dim)
             )
-            lm_ibp = tilted_gaussian_box_log_mass(
-                l_b, u_b, zeros_d, -c_ibp_neg, part.mu0, part.sigma0
-            )
-            return jnp.maximum(lm_cr, lm_ibp)
 
-    lower_lms = jax.vmap(_lower_box_log_mass)(part.ls, part.us)
+            @jax.jit
+            def _lower_box_log_mass(
+                l_b: jax.Array, u_b: jax.Array
+            ) -> tuple[jax.Array, jax.Array, jax.Array]:
+                a_neg, c_neg, c_ibp_neg = full_bounder(l_b, u_b, -1.0)
+                # -o(x) <= a_neg^T x + c_neg  <=>  o(x) >= (-a_neg)^T x + (-c_neg)
+                lm_cr = tilted_gaussian_box_log_mass(
+                    l_b, u_b, -a_neg, -c_neg, part.mu0, part.sigma0
+                )
+                lm_ibp = tilted_gaussian_box_log_mass(
+                    l_b, u_b, zeros_d, -c_ibp_neg, part.mu0, part.sigma0
+                )
+                use_cr = lm_cr >= lm_ibp
+                return (
+                    jnp.where(use_cr, -a_neg, zeros_d),
+                    jnp.where(use_cr, -c_neg, -c_ibp_neg),
+                    jnp.where(use_cr, lm_cr, lm_ibp),
+                )
+
+            lower_a, lower_c, lower_lms = jax.vmap(_lower_box_log_mass)(part.ls, part.us)
+
+        if alpha_top_m > 0 and alpha_steps > 0:
+            if part._alpha_bounder is not None and part._n_alpha > 0:
+                alpha_b, n_alpha = part._alpha_bounder, part._n_alpha
+            else:
+                alpha_b, n_alpha = _make_alpha_crown_with_ibp_bounder(o_fn, dim)
+            if n_alpha > 0:
+                m = min(int(part.ls.shape[0]), int(alpha_top_m))
+                # Optimize lower bound on the top-M boxes by upper-envelope mass
+                top_idx = jnp.asarray(
+                    np.argsort(np.asarray(part.log_masses, dtype=np.float64))[-m:],
+                    dtype=jnp.int32,
+                )
+                cache_key = (int(alpha_steps), float(alpha_lr))
+                if part._lower_opt_cache is not None and cache_key in part._lower_opt_cache:
+                    lower_opt_jit = part._lower_opt_cache[cache_key]
+                else:
+                    lower_opt_jit = jax.jit(
+                        lambda ls_t, us_t, a_t, c_t, lm_t: _optimize_alpha_boxes_batch(
+                            alpha_b,
+                            n_alpha,
+                            ls_t,
+                            us_t,
+                            a_t,
+                            c_t,
+                            lm_t,
+                            part.mu0,
+                            part.sigma0,
+                            n_steps=alpha_steps,
+                            lr=alpha_lr,
+                            sign=-1.0,
+                        )
+                    )
+                    if part._lower_opt_cache is not None:
+                        part._lower_opt_cache[cache_key] = lower_opt_jit
+                _, _, lm_opt = lower_opt_jit(
+                    part.ls[top_idx],
+                    part.us[top_idx],
+                    lower_a[top_idx],
+                    lower_c[top_idx],
+                    lower_lms[top_idx],
+                )
+                lower_lms = lower_lms.at[top_idx].set(lm_opt)
+
     log_z_lower = float(jax.scipy.special.logsumexp(lower_lms))
     all_upper = jnp.concatenate(
         [part.log_masses, jnp.array([part.log_mass_tail], dtype=jnp.float64)]
@@ -1152,7 +1721,8 @@ def sample_exact_os_star(
         part.m_global,
         rng_key,
     )
-    log_true_o = jax.jit(jax.vmap(o_fn))(xs)
+    eval_fn = part._eval_o_batch if part._eval_o_batch is not None else jax.jit(jax.vmap(o_fn))
+    log_true_o = eval_fn(xs)
     viol_mask = log_true_o > log_env_o + 1e-9
     accepted_mask = jnp.log(u_acc) <= (log_true_o - log_env_o)
 

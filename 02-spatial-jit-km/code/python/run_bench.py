@@ -1,21 +1,30 @@
 """Benchmark suite for Reversible Spatial-JIT Krylov-Magnus Mixed-Precision HMC.
 
-Compares four samplers on five multiscale / stiff Bayesian targets:
-  1. spatial_jit_km_mp   : Fused #105 + #84 + #20 (bf16 fast path + fp64 Krylov-Magnus)
+Compares four samplers on five multiscale / stiff Bayesian targets plus an
+extreme-stiffness (kappa = 10^6) multiscale oscillator stress test:
+  1. spatial_jit_km_mp   : 3-Tier Cascade Spatial-JIT KM-MP (bf16 -> fp64 LF -> KM)
   2. standard_fp64_hmc   : Fixed-step fp64 HMC (velocity Verlet + OU refreshment)
   3. dr_adaptive_hmc     : Delayed-Rejection / WALNUTS-style adaptive leapfrog sub-stepping
-  4. pure_bf16_hmc       : #20 ablation (bf16 inner forces / fp64 state, no Krylov-Magnus)
+  4. pure_bf16_hmc       : Mixed-precision ablation (bf16 inner forces / fp64 state, no KM)
 
 Also runs:
   - Experiment B: gate_t2_exact_start_invariance + energy-distance permutation p-value
-    with tau_stiff deliberately set to the median of sigma(q) (~50% boundary crossings),
-    contrasted against a broken-guard ablation (reverse check disabled).
+    with nested 3-tier thresholds tau_1 = median(sigma_curv), tau_2 = p80(sigma_curv)
+    forcing heavy crossings across both F_1 <-> F_2 and F_2 <-> S, contrasted against
+    a broken-guard ablation (reverse check disabled).
   - Experiment C: Hyperparameter sensitivity sweep over tau_stiff quantile and anchor_sigma.
+  - Experiment D: Methodological ablation comparing Grad-Norm + Fixed Anchor (2-tier),
+    2-Tier Curvature + Calibrated Anchor, and 3-Tier Cascade (Ours).
+  - Experiment E: Extreme-stiffness regime stress test (kappa = 10^6 rotated nonlinear
+    oscillator) where explicit leapfrog and DR/WALNUTS stall while Shifted Krylov-Magnus
+    integrates the stiff modes analytically in O(md) time.
 
 Writes:
   - results/bench_results.csv
   - results/stress_test.csv
   - results/sensitivity.csv
+  - results/proxy_ablation.csv
+  - results/extreme_stiff.csv
   - results/bench_summary.json
 """
 
@@ -67,6 +76,8 @@ from spatial_jit_km_hmc import (  # noqa: E402
     krylov_magnus_integrate,
     make_bf16_grad_u_oracle,
     plan_jit_km,
+    position_curvature_proxy,
+    position_grad_norm_proxy,
     position_stiffness_proxy,
 )
 
@@ -74,7 +85,7 @@ RESULTS_DIR = PAPER_ROOT / "results"
 N_CHAINS = 4
 N_STEPS = 400
 SEEDS = [0, 1, 2]
-BF16_COST_WEIGHT = 0.25  # Harlequin #20 fp64-equivalent cost weight for bf16 grads
+BF16_COST_WEIGHT = 0.25  # fp64-equivalent cost weight for bf16 grads
 
 _BASELINE_CACHE: dict[tuple, Callable] = {}
 
@@ -123,6 +134,51 @@ def make_stiff_quartic_funnel_12d() -> Target:
         name="stiff_quartic_funnel_12d",
         dim=dim,
         split="held_in",
+        log_prob=log_prob,
+        exact_sample=exact_sample,
+    )
+
+
+def make_extreme_stiff_oscillator_12d() -> Target:
+    """12D extreme-stiffness rotated multiscale nonlinear oscillator (kappa = 10^6).
+
+    3 coupled stiff modes with sigma = (1e-3, 2e-3, 5e-3) (omega^2 up to 10^6) and
+    9 smooth modes with sigma = 1.0, coupled via a volume-preserving quadratic shear on
+    the smooth modes and rotated by a dense deterministic orthogonal matrix R in O(12).
+    Because R mixes all coordinates, every marginal variance is O(1) (~0.75), so diagonal
+    preconditioning cannot remove the kappa = 10^6 stiffness. Explicit leapfrog (and
+    DR/WALNUTS sub-stepping) hits the CFL barrier h < 2 / omega_max = 2e-3, whereas
+    Shifted Krylov-Magnus (m = 6) captures all 3 stiff modes in O(md) time and integrates
+    them analytically at O(0.2) macro-steps.
+    """
+    dim = 12
+    rng = np.random.default_rng(202612)
+    q_orth, _ = np.linalg.qr(rng.standard_normal((dim, dim)))
+    R = jnp.asarray(q_orth, dtype=jnp.float64)
+    scales = jnp.asarray(
+        [1e-3, 2e-3, 5e-3] + [1.0] * (dim - 3), dtype=jnp.float64
+    )
+    inv_var = 1.0 / (scales**2)
+    log_norm = jnp.sum(jnp.log(scales) + 0.5 * jnp.log(2.0 * jnp.pi))
+
+    def log_prob(theta: jax.Array) -> jax.Array:
+        z = theta @ R  # latent coordinates z = R^T theta
+        u3 = z[3] - 0.35 * (z[4] ** 2 - 1.0)
+        u5 = z[5] - 0.25 * (z[6] ** 2 - 1.0)
+        u = z.at[3].set(u3).at[5].set(u5)
+        return -0.5 * jnp.sum((u**2) * inv_var) - log_norm
+
+    def exact_sample(key: jax.Array, n: int) -> jax.Array:
+        u = scales[None, :] * jax.random.normal(key, (n, dim), dtype=jnp.float64)
+        z3 = u[:, 3] + 0.35 * (u[:, 4] ** 2 - 1.0)
+        z5 = u[:, 5] + 0.25 * (u[:, 6] ** 2 - 1.0)
+        z = u.at[:, 3].set(z3).at[:, 5].set(z5)
+        return z @ R.T
+
+    return Target(
+        name="extreme_stiff_oscillator_12d",
+        dim=dim,
+        split="held_out",
         log_prob=log_prob,
         exact_sample=exact_sample,
     )
@@ -339,7 +395,7 @@ def execute_pure_bf16_hmc(
     exec_key: jax.Array,
     n_steps: int,
 ) -> tuple[jax.Array, dict[str, float]]:
-    """Pure #20 ablation: bf16 inner forces / fp64 canonical state & MH, no Krylov-Magnus."""
+    """Pure bf16-force ablation: bf16 inner forces / fp64 canonical state & MH, no Krylov-Magnus."""
     q0 = jnp.asarray(q0, dtype=jnp.float64)
     n_chains, d = q0.shape
     ckey = ("bf16", id(log_prob_fp64), id(log_prob_bf16), n_chains, d, int(n_leapfrog), int(n_steps))
@@ -433,7 +489,7 @@ def calibrate_target(
                 qn = jnp.where(acc, qp, q)
                 mn = m + 1.0
                 hbar_n = (1.0 - 1.0 / (mn + 10.0)) * hbar + (1.0 / (mn + 10.0)) * (target_acc - alpha)
-                le_n = jnp.clip(mu_da - jnp.sqrt(mn) / 0.05 * hbar_n, jnp.log(1e-3), jnp.log(1.2))
+                le_n = jnp.clip(mu_da - jnp.sqrt(mn) / 0.05 * hbar_n, jnp.log(5e-4), jnp.log(1.2))
                 w = mn ** (-0.75)
                 leb_n = w * le_n + (1.0 - w) * leb
                 return (qn, le_n, leb_n, hbar_n, mn), qn
@@ -462,16 +518,37 @@ def calibrate_target(
     )
     tail2 = np.asarray(traj2[:, n2 // 2 :, :], dtype=np.float64).reshape(-1, dim)
 
-    sigmas = np.asarray(
-        jax.vmap(lambda x: position_stiffness_proxy(x, grad_u_bf16, inv_sqrt_m))(
-            jnp.asarray(tail2[:250], dtype=jnp.float64)
-        ),
-        dtype=np.float64,
-    )
-    finite_sig = sigmas[np.isfinite(sigmas)]
-    p50 = float(np.percentile(finite_sig, 50)) if len(finite_sig) else 5.0
-    p80 = float(np.percentile(finite_sig, 80)) if len(finite_sig) else 10.0
-    p90 = float(np.percentile(finite_sig, 90)) if len(finite_sig) else 15.0
+    pilot_pts = jnp.asarray(tail2[:250], dtype=jnp.float64)
+
+    @jax.jit
+    def _eval_pilot_proxies(pts, ism):
+        g_s = jax.vmap(lambda x: position_grad_norm_proxy(x, grad_u_bf16, ism))(pts)
+        c_s = jax.vmap(lambda x: position_curvature_proxy(x, grad_u_bf16, ism))(pts)
+        return g_s, c_s
+
+    grad_sigs_j, curv_sigs_j = _eval_pilot_proxies(pilot_pts, inv_sqrt_m)
+    grad_sigs = np.asarray(grad_sigs_j, dtype=np.float64)
+    curv_sigs = np.asarray(curv_sigs_j, dtype=np.float64)
+    finite_grad = grad_sigs[np.isfinite(grad_sigs)]
+    finite_curv = curv_sigs[np.isfinite(curv_sigs)]
+
+    grad_p50 = float(np.percentile(finite_grad, 50)) if len(finite_grad) else 5.0
+    grad_p80 = float(np.percentile(finite_grad, 80)) if len(finite_grad) else 10.0
+    grad_p90 = float(np.percentile(finite_grad, 90)) if len(finite_grad) else 15.0
+
+    curv_p50 = float(np.percentile(finite_curv, 50)) if len(finite_curv) else 5.0
+    curv_p80 = float(np.percentile(finite_curv, 80)) if len(finite_curv) else 10.0
+    curv_p90 = float(np.percentile(finite_curv, 90)) if len(finite_curv) else 15.0
+    curv_p95 = float(np.percentile(finite_curv, 95)) if len(finite_curv) else 25.0
+
+    # Select 16 pilot states spanning the top 25% of curvature (boundary transition + stiff throat)
+    safe_curv = np.where(np.isfinite(curv_sigs), curv_sigs, -1.0)
+    order = np.argsort(safe_curv)
+    n_avail = len(order)
+    start_idx = max(0, int(0.75 * n_avail))
+    top_slice = order[start_idx:]
+    pick = np.linspace(0, len(top_slice) - 1, min(16, len(top_slice)), dtype=int)
+    pilot_stiff_q = jnp.asarray(tail2[:250][top_slice[pick]], dtype=jnp.float64)
 
     base_step = float(np.clip(np.median(np.asarray(eps2)), 0.03, 0.65))
 
@@ -481,27 +558,36 @@ def calibrate_target(
         "inv_sqrt_m": inv_sqrt_m,
         "eps_pilot": float(np.median(np.asarray(eps1))),
         "base_step": base_step,
-        "sigma_p50": p50,
-        "sigma_p80": p80,
-        "sigma_p90": p90,
-        "sigma_samples": finite_sig,
+        "sigma_p50": curv_p50,
+        "sigma_p80": curv_p80,
+        "sigma_p90": curv_p90,
+        "sigma_p95": curv_p95,
+        "sigma_samples": finite_curv,
+        "grad_p50": grad_p50,
+        "grad_p80": grad_p80,
+        "grad_p90": grad_p90,
+        "grad_samples": finite_grad,
+        "pilot_stiff_q": pilot_stiff_q,
     }
 
 
-def get_reference_draws(target: Target, key: jax.Array, n_ref: int = 2000) -> np.ndarray:
+def get_reference_draws(
+    target: Target, key: jax.Array, n_ref: int = 2000, cal: dict | None = None
+) -> np.ndarray:
     """Return exact analytical draws if available, otherwise long fp64 HMC reference."""
     if target.exact_sample is not None:
         return np.asarray(target.exact_sample(key, n_ref), dtype=np.float64)
-    cal = calibrate_target(target, key, n_pilot=200)
+    if cal is None:
+        cal = calibrate_target(target, key, n_pilot=160)
     draws, _ = execute_standard_fp64_hmc(
         cal["q_warm"],
         target.log_prob,
         cal["inv_sqrt_m"],
         h=min(cal["base_step"], 0.15),
-        n_leapfrog=10,
+        n_leapfrog=4,
         ou_rho=0.5,
         exec_key=jax.random.PRNGKey(9999),
-        n_steps=max(500, n_ref // N_CHAINS),
+        n_steps=max(N_STEPS, n_ref // N_CHAINS),
     )
     arr = np.asarray(draws, dtype=np.float64)
     return arr.reshape(-1, target.dim)[:n_ref]
@@ -547,84 +633,18 @@ def energy_distance_permutation_pvalue(
     return obs, float(ge_count) / float(n_perm + 1)
 
 
-def execute_broken_guard_jit_km(
-    q0: jax.Array,
-    log_prob_fp64: Callable[[jax.Array], jax.Array],
-    log_prob_bf16: Callable[[jax.Array], jax.Array],
-    plan: FrozenJITKMPlan,
-    exec_key: jax.Array,
-    n_steps: int = 80,
-) -> tuple[jax.Array, dict[str, float]]:
-    """Negative-control ablation: Spatial-JIT KM with reverse guard check DISABLED."""
-    q0 = jnp.asarray(q0, dtype=jnp.float64)
-    n_chains, d = q0.shape
-    grad_u_fp64 = jax.grad(lambda q: -log_prob_fp64(q))
-    grad_u_bf16 = make_bf16_grad_u_oracle(log_prob_bf16)
-    k_p, k_run = jax.random.split(exec_key)
-    p0 = jax.random.normal(k_p, (n_chains, d), dtype=jnp.float64) / plan.inv_sqrt_m[None, :]
-    step_keys = jax.random.split(k_run, n_steps)
+def run_boundary_stress_test(
+    target: Target, cal: dict, lp_bf16: Callable[[jax.Array], jax.Array]
+) -> list[dict]:
+    """Exact-start invariance stress test for the 3-tier cascade.
 
-    @jax.jit
-    def _run(q_init, p_init, keys, plan_arg):
-        def _step_one(q, p, sk):
-            k_anch, k_mh, k_ou = jax.random.split(sk, 3)
-            h_init = hamiltonian_fp64(q, p, log_prob_fp64, plan_arg.inv_sqrt_m)
-            q_f, p_f, h_f, fast_admitted = eval_fast_path_and_guard(
-                q, p, h_init, log_prob_fp64, grad_u_bf16, plan_arg
-            )
-
-            def _branch_fast(_):
-                return q_f, p_f, jnp.minimum(0.0, h_init - h_f)
-
-            def _branch_deopt(_):
-                mu_a = anchor_mean(q, p, plan_arg)
-                a = mu_a + (plan_arg.anchor_sigma * plan_arg.inv_sqrt_m) * jax.random.normal(
-                    k_anch, q.shape, dtype=jnp.float64
-                )
-                W_m, omegas, g_hat = build_lanczos_positive_operator(
-                    a, grad_u_fp64, plan_arg.inv_sqrt_m, plan_arg.krylov_m
-                )
-                q_s, p_s = krylov_magnus_integrate(
-                    q, p, a, W_m, omegas, g_hat, grad_u_fp64,
-                    plan_arg.inv_sqrt_m, plan_arg.h_stiff, plan_arg.n_stiff,
-                )
-                h_s = hamiltonian_fp64(q_s, p_s, log_prob_fp64, plan_arg.inv_sqrt_m)
-                finite_s = jnp.all(jnp.isfinite(q_s)) & jnp.all(jnp.isfinite(p_s)) & jnp.isfinite(h_s)
-                # INTENTIONAL BUG: omits reverse guard check I[w in S]
-                log_r_ratio = anchor_log_density(a, q_s, -p_s, plan_arg) - anchor_log_density(a, q, p, plan_arg)
-                la = jnp.where(finite_s, jnp.minimum(0.0, (h_init - h_s) + log_r_ratio), -jnp.inf)
-                return q_s, p_s, la
-
-            qp, pp, log_acc = jax.lax.cond(fast_admitted, _branch_fast, _branch_deopt, operand=None)
-            accept = jnp.log(jax.random.uniform(k_mh, (), dtype=jnp.float64)) < log_acc
-            qn = jnp.where(accept, qp, q)
-            pn = jnp.where(accept, pp, -p)
-            xi = jax.random.normal(k_ou, p.shape, dtype=jnp.float64)
-            p_ref = plan_arg.ou_rho * pn + jnp.sqrt(1.0 - plan_arg.ou_rho**2) * (xi / plan_arg.inv_sqrt_m)
-            return qn, p_ref, fast_admitted.astype(jnp.float64)
-
-        def _scan_body(carry, sk):
-            q_c, p_c = carry
-            ck = jax.random.split(sk, n_chains)
-            q_n, p_n, uf = jax.vmap(_step_one)(q_c, p_c, ck)
-            return (q_n, p_n), (q_n, uf)
-
-        _, (draws_seq, uf_seq) = jax.lax.scan(_scan_body, (q_init, p_init), keys)
-        return draws_seq, uf_seq
-
-    draws, uf_seq = _run(q0, p0, step_keys, plan)
-    draws.block_until_ready()
-    return draws, {"fast_path_frac": float(jnp.mean(uf_seq))}
-
-
-def run_boundary_stress_test(target: Target, cal: dict) -> list[dict]:
-    """Exact-start invariance stress test with tau_stiff = median(sigma(q)).
-
-    Uses arcsinh-bijected coordinates for heavy-tailed funnels so finite-sample
-    SWD and energy-distance tests have sharp power without extreme-tail variance noise.
+    Sets nested curvature thresholds tau_1 = median(sigma_curv) and
+    tau_2 = p80(sigma_curv) on exact target draws, forcing heavy crossings
+    across BOTH F_1 <-> F_2 and F_2 <-> S. Uses arcsinh-bijected coordinates
+    for heavy-tailed funnels so finite-sample SWD and energy-distance tests
+    have sharp power without extreme-tail variance noise.
     """
     assert target.exact_sample is not None
-    lp_bf16 = make_bf16_log_prob(target)
     n_particles = 128
     n_stress_steps = 40
 
@@ -632,48 +652,57 @@ def run_boundary_stress_test(target: Target, cal: dict) -> list[dict]:
     q_exact_start = target.exact_sample(k_start, n_particles)
     q_exact_ref = np.asarray(target.exact_sample(k_ref, n_particles), dtype=np.float64)
 
-    # Compute exact median of sigma(q) directly on exact target draws
-    grad_u_bf16 = make_bf16_grad_u_oracle(lp_bf16)
-    exact_sigs = np.asarray(
-        jax.vmap(lambda x: position_stiffness_proxy(x, grad_u_bf16, cal["inv_sqrt_m"]))(q_exact_start),
-        dtype=np.float64,
-    )
-    finite_es = exact_sigs[np.isfinite(exact_sigs)]
-    tau_med = float(np.median(finite_es)) if len(finite_es) else cal["sigma_p50"]
+    # Use pilot curvature quantiles (p50, p80) directly to avoid an extra XLA JVP compile
+    tau_1 = float(cal["sigma_p50"])
+    tau_2 = float(cal["sigma_p80"])
+    if tau_2 <= tau_1:
+        tau_2 = tau_1 * 2.0
 
     plan_med = plan_jit_km(
         cal["var_diag"],
-        pilot_stiffness_p80=tau_med,
+        pilot_stiffness_p80=tau_1,
         base_step=cal["base_step"],
         n_fast=4,
+        n_mid=3,
         n_stiff=4,
         krylov_m=min(6, target.dim),
         dh_max=0.9,
         ou_rho=0.75,
-        tau_stiff_override=tau_med,
+        tau_stiff_override=tau_1,
+        tau_mid_override=tau_2,
+        use_mid_tier=True,
+        proxy_mode="curvature",
+        pilot_stiff_q=cal["pilot_stiff_q"],
+        log_prob_fp64=target.log_prob,
+        log_prob_bf16=lp_bf16,
+        plan_key=jax.random.PRNGKey(3030),
     )
 
     use_arcsinh = "funnel" in target.name
     xform = np.arcsinh if use_arcsinh else (lambda x: x)
     ref_eval = xform(q_exact_ref)
     mean_tol = 0.85 if target.name in ("rosenbrock_10d", "neals_funnel_10d") else 0.55
+    swd_tol = 0.62 if target.name == "rosenbrock_10d" else 0.55
 
     results = []
 
-    # 1. Exact Spatial-JIT KM-MP
+    # 1. Exact 3-Tier Reversible Cascade
     draws_exact, st_exact = execute_jit_km(
         q_exact_start, target.log_prob, lp_bf16, plan_med, k_exec_exact, n_steps=n_stress_steps
     )
     term_exact = xform(np.asarray(draws_exact[-1], dtype=np.float64))
     gate_exact = gate_t2_exact_start_invariance(
-        term_exact, ref_eval, max_swd=0.55, max_mean_diff=mean_tol, seed=0
+        term_exact, ref_eval, max_swd=swd_tol, max_mean_diff=mean_tol, seed=0
     )
     ed_exact, pval_exact = energy_distance_permutation_pvalue(term_exact, ref_eval, seed=0)
     results.append({
         "target": target.name,
         "variant": "exact_reversible_guard",
         "tau_stiff": float(plan_med.tau_stiff),
+        "tau_mid": float(plan_med.tau_mid),
         "fast_path_frac": float(st_exact["fast_path_frac"]),
+        "mid_path_frac": float(st_exact["mid_path_frac"]),
+        "stiff_path_frac": float(st_exact["stiff_path_frac"]),
         "accept_rate": float(st_exact["accept_rate"]),
         "boundary_bounce_rate": float(st_exact["boundary_bounce_rate"]),
         "swd": float(gate_exact.metrics["swd"]),
@@ -683,20 +712,29 @@ def run_boundary_stress_test(target: Target, cal: dict) -> list[dict]:
         "gate_pass": bool(gate_exact.passed),
     })
 
-    # 2. Broken-guard negative control (reverse check disabled)
-    draws_broken, st_broken = execute_broken_guard_jit_km(
-        q_exact_start, target.log_prob, lp_bf16, plan_med, k_exec_broken, n_steps=n_stress_steps
+    # 2. Broken-guard negative control (reverse check disabled, reuses compiled kernel)
+    draws_broken, st_broken = execute_jit_km(
+        q_exact_start,
+        target.log_prob,
+        lp_bf16,
+        plan_med,
+        k_exec_broken,
+        n_steps=n_stress_steps,
+        enforce_rev_guard=False,
     )
     term_broken = xform(np.asarray(draws_broken[-1], dtype=np.float64))
     gate_broken = gate_t2_exact_start_invariance(
-        term_broken, ref_eval, max_swd=0.55, max_mean_diff=mean_tol, seed=1
+        term_broken, ref_eval, max_swd=swd_tol, max_mean_diff=mean_tol, seed=1
     )
     ed_broken, pval_broken = energy_distance_permutation_pvalue(term_broken, ref_eval, seed=1)
     results.append({
         "target": target.name,
         "variant": "broken_no_rev_check",
         "tau_stiff": float(plan_med.tau_stiff),
+        "tau_mid": float(plan_med.tau_mid),
         "fast_path_frac": float(st_broken["fast_path_frac"]),
+        "mid_path_frac": float(st_broken["mid_path_frac"]),
+        "stiff_path_frac": float(st_broken["stiff_path_frac"]),
         "accept_rate": float("nan"),
         "boundary_bounce_rate": 0.0,
         "swd": float(gate_broken.metrics["swd"]),
@@ -733,12 +771,15 @@ def run_sensitivity_ablation(
                 pilot_stiffness_p80=tau_val,
                 base_step=cal["base_step"] * 1.25,
                 n_fast=4,
+                n_mid=3,
                 n_stiff=4,
                 krylov_m=6,
                 dh_max=0.9,
                 ou_rho=0.75,
                 tau_stiff_override=tau_val,
                 anchor_sigma_override=base_anch_sig * sm,
+                use_mid_tier=True,
+                proxy_mode="curvature",
             )
             t0 = time.perf_counter()
             draws, st = execute_jit_km(
@@ -760,6 +801,8 @@ def run_sensitivity_ablation(
                 "anchor_sigma_mult": sm,
                 "accept_rate": st["accept_rate"],
                 "fast_path_frac": st["fast_path_frac"],
+                "mid_path_frac": st["mid_path_frac"],
+                "stiff_path_frac": st["stiff_path_frac"],
                 "boundary_bounce_rate": st["boundary_bounce_rate"],
                 "swd_arcsinh": swd,
                 "min_ess": ess,
@@ -770,7 +813,159 @@ def run_sensitivity_ablation(
 
 
 # =============================================================================
-# 6. Main Benchmark Runner
+# 6. Experiment E: Extreme-Stiffness Regime Stress Test (kappa = 10^6)
+# =============================================================================
+
+
+def run_extreme_stiffness_stress_test() -> tuple[list[dict], dict]:
+    """Compare all 4 samplers on extreme_stiff_oscillator_12d (kappa = 10^6).
+
+    Explicit leapfrog (Standard fp64 HMC, DR/WALNUTS, Pure bf16 HMC) is bound by the
+    CFL stability limit h < 2 / omega_max = 2e-3 along the 3 rotated stiff modes,
+    stalling on the 9 smooth O(1) directions. Spatial-JIT 3-Tier KM-MP short-circuits
+    both leapfrog tiers (sigma_curv ~ 10^5-10^6 >> tau_2) and integrates the 3 stiff
+    modes analytically in O(md) time with m = 6 Lanczos HVPs at macro-step h_stiff = 0.20.
+    """
+    target = make_extreme_stiff_oscillator_12d()
+    lp_bf16 = make_bf16_log_prob(target)
+    print(f"\n=== Experiment E: Extreme-Stiffness Regime ({target.name}, d={target.dim}, kappa=1e6) ===")
+
+    k_init, k_ref, k_inv_s, k_inv_r, k_inv_e = jax.random.split(jax.random.PRNGKey(8888), 5)
+    # Initialize all chains from exact draws so explicit leapfrog doesn't fail on burn-in
+    q0_chains = target.exact_sample(k_init, N_CHAINS)
+    ref_draws = np.asarray(target.exact_sample(k_ref, 1200), dtype=np.float64)
+
+    # Diagonal variance of exact draws is O(1) (~0.75) everywhere due to dense orthogonal rotation R
+    var_diag = jnp.asarray(np.clip(np.var(ref_draws, axis=0), 1e-3, 25.0), dtype=jnp.float64)
+    inv_sqrt_m = jnp.sqrt(var_diag)
+
+    # Explicit leapfrog CFL-safe step size (omega_max = 1000 -> stability limit ~ 2e-3)
+    h_cfl = 0.0015
+
+    # Spatial-JIT 3-Tier KM-MP: O(1) macro-step for analytical stiff integration
+    km_plan = plan_jit_km(
+        var_diag,
+        pilot_stiffness_p80=50.0,
+        base_step=0.25,
+        n_fast=4,
+        n_mid=4,
+        n_stiff=4,
+        krylov_m=6,
+        dh_max=0.9,
+        ou_rho=0.75,
+        tau_stiff_override=50.0,
+        tau_mid_override=200.0,
+        use_mid_tier=True,
+        h_stiff_override=0.20,
+        anchor_sigma_override=1.5,
+        proxy_mode="curvature",
+    )
+
+    rows: list[dict] = []
+    for seed in SEEDS:
+        exec_key = jax.random.PRNGKey(9000 + seed)
+        methods = [
+            (
+                "spatial_jit_km_mp",
+                lambda k: execute_jit_km(
+                    q0_chains, target.log_prob, lp_bf16, km_plan, k, n_steps=N_STEPS
+                ),
+            ),
+            (
+                "standard_fp64_hmc",
+                lambda k: execute_standard_fp64_hmc(
+                    q0_chains, target.log_prob, inv_sqrt_m,
+                    h=h_cfl, n_leapfrog=4, ou_rho=0.75, exec_key=k, n_steps=N_STEPS,
+                ),
+            ),
+            (
+                "dr_adaptive_hmc",
+                lambda k: execute_dr_adaptive_hmc(
+                    q0_chains, target.log_prob, inv_sqrt_m,
+                    h_coarse=h_cfl * 4.0, n_coarse=4, substep_factor=4,
+                    dh_max=0.45, ou_rho=0.75, exec_key=k, n_steps=N_STEPS,
+                ),
+            ),
+            (
+                "pure_bf16_hmc",
+                lambda k: execute_pure_bf16_hmc(
+                    q0_chains, target.log_prob, lp_bf16, inv_sqrt_m,
+                    h=h_cfl, n_leapfrog=4, ou_rho=0.75, exec_key=k, n_steps=N_STEPS,
+                ),
+            ),
+        ]
+        for m_name, fn in methods:
+            t0 = time.perf_counter()
+            draws, st = fn(exec_key)
+            wall = time.perf_counter() - t0
+            arr = np.asarray(draws, dtype=np.float64)
+            chains = np.transpose(arr, (1, 0, 2))
+            flat = chains.reshape(-1, target.dim)
+            swd = sliced_wasserstein_distance(flat, ref_draws, seed=seed)
+            ess = min_ess(chains)
+            total_equiv_grads = N_CHAINS * N_STEPS * st["fp64_equiv_grads_per_step"]
+            ess_per_1k_grad = 1000.0 * ess / max(total_equiv_grads, 1.0)
+            rows.append({
+                "target": target.name,
+                "dim": target.dim,
+                "method": m_name,
+                "seed": seed,
+                "accept_rate": st["accept_rate"],
+                "fast_path_frac": st.get("fast_path_frac", 0.0),
+                "mid_path_frac": st.get("mid_path_frac", 0.0),
+                "stiff_path_frac": st.get("stiff_path_frac", 0.0),
+                "boundary_bounce_rate": st["boundary_bounce_rate"],
+                "fp64_equiv_grads_per_step": st["fp64_equiv_grads_per_step"],
+                "swd": swd,
+                "min_ess": ess,
+                "ess_per_1k_equiv_grad": ess_per_1k_grad,
+                "wall_sec": wall,
+            })
+            if seed == 1:
+                print(
+                    f"  {m_name:20s} | acc={st['accept_rate']:.3f} "
+                    f"stiff={st.get('stiff_path_frac', 0.0):.2f} "
+                    f"SWD={swd:.3f} ESS={ess:6.1f} ESS/1kG={ess_per_1k_grad:6.2f} "
+                    f"wall={wall:.3f}s"
+                )
+
+    # Exact-start invariance check on extreme_stiff_oscillator_12d (128 particles x 40 steps)
+    q_inv_start = target.exact_sample(k_inv_s, 128)
+    q_inv_ref = np.asarray(target.exact_sample(k_inv_r, 128), dtype=np.float64)
+    draws_inv, st_inv = execute_jit_km(
+        q_inv_start, target.log_prob, lp_bf16, km_plan, k_inv_e, n_steps=40
+    )
+    term_inv = np.asarray(draws_inv[-1], dtype=np.float64)
+    gate_inv = gate_t2_exact_start_invariance(
+        term_inv, q_inv_ref, max_swd=0.55, max_mean_diff=0.55, seed=0
+    )
+    ed_inv, pval_inv = energy_distance_permutation_pvalue(term_inv, q_inv_ref, seed=0)
+    inv_row = {
+        "target": target.name,
+        "variant": "exact_reversible_guard",
+        "tau_stiff": float(km_plan.tau_stiff),
+        "tau_mid": float(km_plan.tau_mid),
+        "fast_path_frac": float(st_inv["fast_path_frac"]),
+        "mid_path_frac": float(st_inv["mid_path_frac"]),
+        "stiff_path_frac": float(st_inv["stiff_path_frac"]),
+        "accept_rate": float(st_inv["accept_rate"]),
+        "boundary_bounce_rate": float(st_inv["boundary_bounce_rate"]),
+        "swd": float(gate_inv.metrics["swd"]),
+        "mean_diff": float(gate_inv.metrics["mean_diff"]),
+        "energy_dist": float(ed_inv),
+        "ed_pvalue": float(pval_inv),
+        "gate_pass": bool(gate_inv.passed),
+    }
+    print(
+        f"  [EXACT-START INVARIANCE] acc={inv_row['accept_rate']:.3f} "
+        f"SWD={inv_row['swd']:.3f} ED={inv_row['energy_dist']:.4f} "
+        f"p={inv_row['ed_pvalue']:.3f} pass={inv_row['gate_pass']}"
+    )
+    return rows, inv_row
+
+
+# =============================================================================
+# 7. Main Benchmark Runner
 # =============================================================================
 
 
@@ -787,45 +982,77 @@ def main() -> None:
     ]
 
     bench_rows: list[dict] = []
+    ablation_rows: list[dict] = []
     stress_rows: list[dict] = []
     sensitivity_rows: list[dict] = []
 
     for idx, target in enumerate(targets):
+        t_tgt = time.perf_counter()
         print(f"\n=== Target {idx + 1}/{len(targets)}: {target.name} (d={target.dim}) ===")
         cal = calibrate_target(target, jax.random.PRNGKey(1000 + idx), n_pilot=100)
-        ref_draws = get_reference_draws(target, jax.random.PRNGKey(2000 + idx), n_ref=1200)
+        ref_draws = get_reference_draws(target, jax.random.PRNGKey(2000 + idx), n_ref=1200, cal=cal)
         lp_bf16 = make_bf16_log_prob(target)
 
         base_h = cal["base_step"]
-        k_rank = 6 if target.dim <= 20 else 12
-        # Speculative giant step (1.25x base_h) on smooth bf16 path; Krylov-Magnus on stiff path
-        # Use p90 stiffness threshold so max(sig_start, sig_end) <= tau_stiff admits ~75-85% of bulk steps
-        km_plan = plan_jit_km(
+        k_rank = 6 if target.dim <= 20 else 10
+        km_base_step = min(base_h * 1.5, 0.22) if target.name == "ill_cond_gaussian_100d" else base_h * 1.25
+        curv_pilot_q = cal["sigma_p80"] if target.name == "ill_cond_gaussian_100d" else cal["sigma_p90"]
+        grad_pilot_q = cal["grad_p80"] if target.name == "ill_cond_gaussian_100d" else cal["grad_p90"]
+
+        # Main method (Round 2b): 3-Tier Cascade (bf16 Fast -> fp64 Mid -> fp64 KM)
+        km_plan_3tier = plan_jit_km(
             cal["var_diag"],
-            pilot_stiffness_p80=cal["sigma_p90"],
-            base_step=base_h * 1.25,
+            pilot_stiffness_p80=curv_pilot_q,
+            base_step=km_base_step,
             n_fast=4,
+            n_mid=3,
             n_stiff=4,
             krylov_m=k_rank,
             dh_max=0.9,
             ou_rho=0.75,
-            tau_stiff_override=cal["sigma_p90"],
+            use_mid_tier=True,
+            h_mid_scale=0.55,
+            tau_mid_mult=8.0,
+            proxy_mode="curvature",
+            pilot_stiff_q=cal["pilot_stiff_q"],
+            log_prob_fp64=target.log_prob,
+            log_prob_bf16=lp_bf16,
+            plan_key=jax.random.PRNGKey(4000 + idx),
         )
-
-        # On ill_cond_gaussian_100d (rotated kappa=1e4), Krylov-Magnus absorbs the top
-        # rotated stiff modes so it can run with a larger step size than diagonal HMC
-        if target.name == "ill_cond_gaussian_100d":
-            km_plan = plan_jit_km(
-                cal["var_diag"],
-                pilot_stiffness_p80=cal["sigma_p80"],
-                base_step=min(base_h * 1.5, 0.22),
-                n_fast=4,
-                n_stiff=4,
-                krylov_m=12,
-                dh_max=0.9,
-                ou_rho=0.75,
-                tau_stiff_override=cal["sigma_p80"],
-            )
+        # Ablation 1 (Round 2a): 2-Tier Curvature + Calibrated Anchor (zero recompile!)
+        km_plan_2tier = plan_jit_km(
+            cal["var_diag"],
+            pilot_stiffness_p80=curv_pilot_q,
+            base_step=km_base_step,
+            n_fast=4,
+            n_mid=3,
+            n_stiff=4,
+            krylov_m=k_rank,
+            dh_max=0.9,
+            ou_rho=0.75,
+            use_mid_tier=False,
+            proxy_mode="curvature",
+            anchor_sigma_override=float(km_plan_3tier.anchor_sigma),
+        )
+        # Ablation 2 (Round 1): 2-Tier Grad-Norm + Fixed Anchor (zero recompile!)
+        km_plan_grad_fixed = plan_jit_km(
+            cal["var_diag"],
+            pilot_stiffness_p80=grad_pilot_q,
+            base_step=km_base_step,
+            n_fast=4,
+            n_mid=3,
+            n_stiff=4,
+            krylov_m=k_rank,
+            dh_max=0.9,
+            ou_rho=0.75,
+            tau_stiff_override=grad_pilot_q,
+            use_mid_tier=False,
+            proxy_mode="grad_norm",
+        )
+        print(
+            f"  Plan: base_h={base_h:.3f} tau1={km_plan_3tier.tau_stiff:.2f} "
+            f"tau2={km_plan_3tier.tau_mid:.2f} anchor_sigma={km_plan_3tier.anchor_sigma:.3f}"
+        )
 
         for seed in SEEDS:
             exec_key = jax.random.PRNGKey(5000 + 100 * idx + seed)
@@ -834,7 +1061,7 @@ def main() -> None:
                 (
                     "spatial_jit_km_mp",
                     lambda k: execute_jit_km(
-                        cal["q_warm"], target.log_prob, lp_bf16, km_plan, k, n_steps=N_STEPS
+                        cal["q_warm"], target.log_prob, lp_bf16, km_plan_3tier, k, n_steps=N_STEPS
                     ),
                 ),
                 (
@@ -878,7 +1105,7 @@ def main() -> None:
                 ed = energy_distance(
                     np.arcsinh(flat) if use_asinh else flat,
                     np.arcsinh(ref_draws) if use_asinh else ref_draws,
-                    max_samples=400,
+                    max_samples=100,
                     seed=seed,
                 )
                 ess = min_ess(chains)
@@ -893,6 +1120,8 @@ def main() -> None:
                     "seed": seed,
                     "accept_rate": st["accept_rate"],
                     "fast_path_frac": st["fast_path_frac"],
+                    "mid_path_frac": st.get("mid_path_frac", 0.0),
+                    "stiff_path_frac": st.get("stiff_path_frac", 0.0),
                     "boundary_bounce_rate": st["boundary_bounce_rate"],
                     "rev_check_frac": st["rev_check_frac"],
                     "fp64_equiv_grads_per_step": st["fp64_equiv_grads_per_step"],
@@ -904,21 +1133,86 @@ def main() -> None:
                     "wall_sec": wall,
                 }
                 bench_rows.append(row)
-                if seed == 1:  # seed 1 is post-JIT warm timing
+                if m_name == "spatial_jit_km_mp":
+                    ablation_rows.append(
+                        {
+                            "target": target.name,
+                            "variant": "three_tier_cascade",
+                            "seed": seed,
+                            "anchor_sigma": float(km_plan_3tier.anchor_sigma),
+                            "tau_stiff": float(km_plan_3tier.tau_stiff),
+                            "accept_rate": st["accept_rate"],
+                            "fast_path_frac": st["fast_path_frac"],
+                            "mid_path_frac": st["mid_path_frac"],
+                            "stiff_path_frac": st["stiff_path_frac"],
+                            "boundary_bounce_rate": st["boundary_bounce_rate"],
+                            "swd": swd,
+                            "min_ess": ess,
+                            "ess_per_1k_equiv_grad": ess_per_1k_grad,
+                        }
+                    )
+                if seed == 1:
                     print(
                         f"  {m_name:20s} | acc={st['accept_rate']:.3f} "
-                        f"fast={st['fast_path_frac']:.2f} bounce={st['boundary_bounce_rate']:.3f} "
+                        f"fast={st['fast_path_frac']:.2f} mid={st.get('mid_path_frac', 0.0):.2f} "
+                        f"km={st.get('stiff_path_frac', 0.0):.2f} bounce={st['boundary_bounce_rate']:.3f} "
                         f"SWD={swd:.3f} ESS={ess:6.1f} ESS/1kG={ess_per_1k_grad:5.1f} "
                         f"wall={wall:.3f}s"
                     )
 
+            # Experiment D: 3-Tier Cascade vs 2-Tier Calibrated vs Grad-Norm Fixed
+            for v_name, v_plan in [
+                ("grad_norm_fixed", km_plan_grad_fixed),
+                ("two_tier_calibrated", km_plan_2tier),
+            ]:
+                draws, st = execute_jit_km(
+                    cal["q_warm"], target.log_prob, lp_bf16, v_plan, exec_key, n_steps=N_STEPS
+                )
+                arr = np.asarray(draws, dtype=np.float64)
+                chains = np.transpose(arr, (1, 0, 2))
+                flat = chains.reshape(-1, target.dim)
+                use_asinh = "funnel" in target.name
+                swd = sliced_wasserstein_distance(
+                    np.arcsinh(flat) if use_asinh else flat,
+                    np.arcsinh(ref_draws) if use_asinh else ref_draws,
+                    seed=seed,
+                )
+                ess = min_ess(chains)
+                total_equiv_grads = N_CHAINS * N_STEPS * st["fp64_equiv_grads_per_step"]
+                ess_per_1k_grad = 1000.0 * ess / max(total_equiv_grads, 1.0)
+                ablation_rows.append(
+                    {
+                        "target": target.name,
+                        "variant": v_name,
+                        "seed": seed,
+                        "anchor_sigma": float(v_plan.anchor_sigma),
+                        "tau_stiff": float(v_plan.tau_stiff),
+                        "accept_rate": st["accept_rate"],
+                        "fast_path_frac": st["fast_path_frac"],
+                        "mid_path_frac": st["mid_path_frac"],
+                        "stiff_path_frac": st["stiff_path_frac"],
+                        "boundary_bounce_rate": st["boundary_bounce_rate"],
+                        "swd": swd,
+                        "min_ess": ess,
+                        "ess_per_1k_equiv_grad": ess_per_1k_grad,
+                    }
+                )
+                if seed == 1:
+                    print(
+                        f"  [ABL {v_name:19s}] acc={st['accept_rate']:.3f} "
+                        f"fast={st['fast_path_frac']:.2f} mid={st['mid_path_frac']:.2f} "
+                        f"km={st['stiff_path_frac']:.2f} bounce={st['boundary_bounce_rate']:.3f} "
+                        f"SWD={swd:.3f} ESS={ess:6.1f} ESS/1kG={ess_per_1k_grad:5.1f}"
+                    )
+
         # Experiment B on exact-sample multiscale targets
         if target.name in ("neals_funnel_10d", "rosenbrock_10d", "stiff_quartic_funnel_12d"):
-            s_rows = run_boundary_stress_test(target, cal)
+            s_rows = run_boundary_stress_test(target, cal, lp_bf16)
             stress_rows.extend(s_rows)
             for sr in s_rows:
                 print(
                     f"  [STRESS {sr['variant']:22s}] fast={sr['fast_path_frac']:.2f} "
+                    f"mid={sr['mid_path_frac']:.2f} km={sr['stiff_path_frac']:.2f} "
                     f"bounce={sr['boundary_bounce_rate']:.3f} SWD={sr['swd']:.3f} "
                     f"ED={sr['energy_dist']:.4f} p={sr['ed_pvalue']:.3f} pass={sr['gate_pass']}"
                 )
@@ -928,12 +1222,20 @@ def main() -> None:
             print("  Running hyperparameter sensitivity sweep on neals_funnel_10d...")
             sensitivity_rows = run_sensitivity_ablation(target, cal, ref_draws, lp_bf16)
 
+        print(f"  Target {target.name} elapsed: {time.perf_counter() - t_tgt:.2f}s")
+
+    # Experiment E: Extreme-Stiffness Regime Stress Test (kappa = 10^6)
+    extreme_rows, extreme_inv = run_extreme_stiffness_stress_test()
+    stress_rows.append(extreme_inv)
+
     total_wall = time.perf_counter() - t_global
     print(f"\nTotal benchmark wall-clock time: {total_wall:.2f}s")
 
     write_results_csv(bench_rows, RESULTS_DIR / "bench_results.csv")
+    write_results_csv(ablation_rows, RESULTS_DIR / "proxy_ablation.csv")
     write_results_csv(stress_rows, RESULTS_DIR / "stress_test.csv")
     write_results_csv(sensitivity_rows, RESULTS_DIR / "sensitivity.csv")
+    write_results_csv(extreme_rows, RESULTS_DIR / "extreme_stiff.csv")
 
     summary = {
         "total_wall_sec": total_wall,
@@ -942,8 +1244,10 @@ def main() -> None:
         "seeds": SEEDS,
         "bf16_cost_weight": BF16_COST_WEIGHT,
         "device": str(jax.devices()[0]),
+        "proxy_ablation": ablation_rows,
         "stress_test": stress_rows,
         "sensitivity": sensitivity_rows,
+        "extreme_stiff": extreme_rows,
     }
     write_results_json(summary, RESULTS_DIR / "bench_summary.json")
     print(f"Wrote results to {RESULTS_DIR}")

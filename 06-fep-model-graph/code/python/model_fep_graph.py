@@ -1,15 +1,17 @@
-"""FEP-Style Cycle-Closure Perturbation Graphs for Multi-Model Bayes (Project #110).
+"""FEP-Style Cycle-Closure Perturbation Graphs for Multi-Model Bayesian Inference.
 
 Implements exact conditional Student-t dimension-lifting bridges, sparse
 2-edge-connected perturbation graphs, an adaptive 3-tier edge estimator router
-(Direct IS/PSIS, Meng-Wong BAR bridge, Replicated Model-Tempering SMC),
-weighted Graph Laplacian GLS reconciliation with exact Sherman-Morrison
-leave-one-edge-out blame localization, and strict two-phase (plan_key / exec_key)
-holonomy refinement.
+(Direct IS/PSIS, Meng-Wong BAR bridge, Bidirectional Replicated Model-Tempering
+SMC with forward-reverse discrepancy alarms), Generalized DiffNet GLS
+reconciliation with exact empirical influence-function edge covariance, exact
+generalized Sherman-Morrison leave-one-edge-out blame localization, and strict
+two-phase (plan_key / exec_key) holonomy refinement.
 """
 
 from __future__ import annotations
 
+import time
 from dataclasses import dataclass, replace
 from functools import partial
 from typing import Callable
@@ -21,6 +23,7 @@ jax.config.update("jax_enable_x64", True)
 import jax.numpy as jnp
 import numpy as np
 from jax.scipy.special import gammaln, logsumexp
+from scipy import stats
 
 assert jax.config.jax_enable_x64, (
     "model_fep_graph.py requires jax_enable_x64=True for stable bridge and Laplacian solves."
@@ -39,6 +42,7 @@ class ModelSpec:
     name: str
     param_names: tuple[str, ...]
     log_prob: Callable[[jax.Array], jax.Array]
+    log_prob_batch: Callable[[jax.Array], jax.Array] | None = None
 
     @property
     def dim(self) -> int:
@@ -213,30 +217,271 @@ def fit_conditional_pseudo_prior(
     )
 
 
+@dataclass(frozen=True)
+class ConditionalMixStudentT:
+    """Strictly normalized C-component conditional Mixture of Multivariate Student-t(df).
+
+    q_mix(theta_P | theta_S) = sum_{c=1}^C pi_c t_df(theta_P | mu_{P,c} + A_c (theta_S - mu_{S,c}), L_c L_c^T).
+    Because sum_c pi_c = 1 and each component integrates identically to 1 over theta_P for
+    every theta_S, integral q_mix(theta_P | theta_S) d(theta_P) == 1 identically, preserving
+    exact evidence invariance of lifted densities via Fubini's theorem.
+    """
+
+    d_priv: int
+    d_shared: int
+    log_weights: jax.Array                         # (C,) normalized so logsumexp == 0
+    components: tuple[ConditionalPseudoPrior, ...]
+    df: float = 5.0
+
+    @property
+    def n_components(self) -> int:
+        return len(self.components)
+
+    def log_prob(self, theta_p: jax.Array, theta_s: jax.Array) -> jax.Array:
+        if self.d_priv == 0:
+            return jnp.asarray(0.0, dtype=jnp.float64)
+        comp_lps = jnp.stack(
+            [
+                self.log_weights[c] + comp.log_prob(theta_p, theta_s)
+                for c, comp in enumerate(self.components)
+            ],
+            axis=-1,
+        )
+        return logsumexp(comp_lps, axis=-1)
+
+    def sample(self, key: jax.Array, theta_s: jax.Array) -> jax.Array:
+        """Exact sampling via categorical component selection and conditional Student-t draw."""
+        batch_shape = theta_s.shape[:-1]
+        if self.d_priv == 0:
+            return jnp.zeros(batch_shape + (0,), dtype=jnp.float64)
+        n_c = len(self.components)
+        keys = jax.random.split(key, n_c + 1)
+        k_cat, comp_keys = keys[0], keys[1:]
+        comp_idx = jax.random.categorical(k_cat, self.log_weights, shape=batch_shape)
+        all_samples = jnp.stack(
+            [comp.sample(kc, theta_s) for comp, kc in zip(self.components, comp_keys)],
+            axis=-2,
+        )
+        return jnp.take_along_axis(all_samples, comp_idx[..., None, None], axis=-2)[..., 0, :]
+
+
+PseudoPrior = ConditionalPseudoPrior | ConditionalMixStudentT
+
+
+def fit_conditional_mix_pseudo_prior(
+    pilot_draws: jax.Array,
+    shared_idx: tuple[int, ...],
+    priv_idx: tuple[int, ...],
+    n_components: int = 2,
+    df: float = 5.0,
+    ridge: float = 1e-3,
+    scale_inflate: float = 1.15,
+    n_em_iters: int = 25,
+    min_weight: float = 0.05,
+) -> ConditionalMixStudentT:
+    """Fit a C-component conditional Mixture of Multivariate Student-t(df) via deterministic EM."""
+    d_s, d_p = len(shared_idx), len(priv_idx)
+    if d_p == 0 or n_components <= 1 or pilot_draws.shape[0] < 2 * n_components:
+        base = fit_conditional_pseudo_prior(
+            pilot_draws, shared_idx, priv_idx, df=df, ridge=ridge, scale_inflate=scale_inflate
+        )
+        return ConditionalMixStudentT(
+            d_priv=d_p,
+            d_shared=d_s,
+            log_weights=jnp.zeros((1,), dtype=jnp.float64),
+            components=(base,),
+            df=df,
+        )
+
+    draws_np = np.asarray(pilot_draws, dtype=np.float64)
+    p_draws = draws_np[:, list(priv_idx)]
+    n = draws_np.shape[0]
+    if d_s > 0:
+        s_draws = draws_np[:, list(shared_idx)]
+        mu_s0 = np.mean(s_draws, axis=0)
+        ds0 = s_draws - mu_s0[None, :]
+        mu_p0 = np.mean(p_draws, axis=0)
+        dp0 = p_draws - mu_p0[None, :]
+        cov_ss0 = (ds0.T @ ds0) / max(n - 1, 1) + ridge * np.eye(d_s, dtype=np.float64)
+        cov_ps0 = (dp0.T @ ds0) / max(n - 1, 1)
+        A0 = np.linalg.solve(cov_ss0, cov_ps0.T).T
+        resid0 = dp0 - ds0 @ A0.T
+    else:
+        s_draws = np.zeros((n, 0), dtype=np.float64)
+        resid0 = p_draws - np.mean(p_draws, axis=0, keepdims=True)
+
+    # Deterministic 1st-PC quantile initialization on conditional residuals
+    _, _, vt = np.linalg.svd(resid0, full_matrices=False)
+    proj = resid0 @ vt[0]
+    quantiles = np.quantile(proj, np.linspace(0.0, 1.0, n_components + 1))
+    gamma = np.full((n, n_components), 0.1 / max(n_components - 1, 1), dtype=np.float64)
+    for c in range(n_components):
+        if c < n_components - 1:
+            mask = (proj >= quantiles[c]) & (proj < quantiles[c + 1])
+        else:
+            mask = proj >= quantiles[c]
+        gamma[mask, :] = 0.1 / max(n_components - 1, 1)
+        gamma[mask, c] = 0.9
+    gamma /= np.sum(gamma, axis=1, keepdims=True)
+
+    u_weights = np.ones((n, n_components), dtype=np.float64)
+    const_t = float(
+        gammaln(0.5 * (df + d_p)) - gammaln(0.5 * df) - 0.5 * d_p * np.log(df * np.pi)
+    )
+    eye_s = np.eye(d_s, dtype=np.float64)
+    eye_p = np.eye(d_p, dtype=np.float64)
+
+    mu_s_list: list[np.ndarray] = []
+    mu_p_list: list[np.ndarray] = []
+    A_list: list[np.ndarray] = []
+    cov_list: list[np.ndarray] = []
+    log_pi = np.full(n_components, -np.log(n_components), dtype=np.float64)
+
+    for _ in range(n_em_iters):
+        # M-step
+        mu_s_list, mu_p_list, A_list, cov_list = [], [], [], []
+        L_inv_list, log_det_list = [], []
+        n_k = np.sum(gamma, axis=0)
+        pi = np.maximum(n_k / float(n), min_weight)
+        pi /= np.sum(pi)
+        log_pi = np.log(pi)
+
+        for c in range(n_components):
+            w_c = gamma[:, c] * u_weights[:, c]
+            w_sum = max(float(np.sum(w_c)), 1e-12)
+            mu_p_c = (w_c @ p_draws) / w_sum
+            dp = p_draws - mu_p_c[None, :]
+            if d_s > 0:
+                mu_s_c = (w_c @ s_draws) / w_sum
+                ds = s_draws - mu_s_c[None, :]
+                cov_ss = ((ds.T * w_c[None, :]) @ ds) / w_sum + ridge * eye_s
+                cov_ps = ((dp.T * w_c[None, :]) @ ds) / w_sum
+                A_c = np.linalg.solve(cov_ss, cov_ps.T).T
+                resid_c = dp - ds @ A_c.T
+            else:
+                mu_s_c = np.zeros((0,), dtype=np.float64)
+                A_c = np.zeros((d_p, 0), dtype=np.float64)
+                resid_c = dp
+
+            cov_c = ((resid_c.T * w_c[None, :]) @ resid_c) / max(float(n_k[c]), 1.0)
+            cov_c = 0.5 * (cov_c + cov_c.T) + 1e-4 * eye_p
+            L_c = np.linalg.cholesky(cov_c)
+            L_inv_c = np.linalg.inv(L_c)
+            log_det_c = float(np.sum(np.log(np.diag(L_c))))
+
+            mu_s_list.append(mu_s_c)
+            mu_p_list.append(mu_p_c)
+            A_list.append(A_c)
+            cov_list.append(cov_c)
+            L_inv_list.append(L_inv_c)
+            log_det_list.append(log_det_c)
+
+        # E-step
+        log_joint = np.empty((n, n_components), dtype=np.float64)
+        for c in range(n_components):
+            mean_p = (
+                mu_p_list[c][None, :]
+                if d_s == 0
+                else mu_p_list[c][None, :] + (s_draws - mu_s_list[c][None, :]) @ A_list[c].T
+            )
+            z = (p_draws - mean_p) @ L_inv_list[c].T
+            quad = np.sum(z**2, axis=-1)
+            log_joint[:, c] = log_pi[c] + const_t - log_det_list[c] - 0.5 * (df + d_p) * np.log1p(quad / df)
+            u_weights[:, c] = (df + d_p) / (df + quad)
+
+        lse = np.max(log_joint, axis=1, keepdims=True)
+        lse = lse + np.log(np.sum(np.exp(log_joint - lse), axis=1, keepdims=True))
+        gamma = np.exp(log_joint - lse)
+
+    # Finalize components with scale inflation for tail dominance
+    components: list[ConditionalPseudoPrior] = []
+    for c in range(n_components):
+        cov_inf = 0.5 * (cov_list[c] + cov_list[c].T) * (scale_inflate**2) + 1e-4 * eye_p
+        L_c = np.linalg.cholesky(cov_inf)
+        L_inv_c = np.linalg.inv(L_c)
+        log_det_c = float(np.sum(np.log(np.diag(L_c))))
+        components.append(
+            ConditionalPseudoPrior(
+                d_priv=d_p,
+                d_shared=d_s,
+                mu_s=jnp.asarray(mu_s_list[c], dtype=jnp.float64),
+                mu_p=jnp.asarray(mu_p_list[c], dtype=jnp.float64),
+                A=jnp.asarray(A_list[c], dtype=jnp.float64),
+                L=jnp.asarray(L_c, dtype=jnp.float64),
+                L_inv=jnp.asarray(L_inv_c, dtype=jnp.float64),
+                log_det_L=jnp.asarray(log_det_c, dtype=jnp.float64),
+                df=df,
+            )
+        )
+
+    lw_norm = log_pi - float(np.log(np.sum(np.exp(log_pi))))
+    return ConditionalMixStudentT(
+        d_priv=d_p,
+        d_shared=d_s,
+        log_weights=jnp.asarray(lw_norm, dtype=jnp.float64),
+        components=tuple(components),
+        df=df,
+    )
+
+
+_BATCH_LOG_PROB_CACHE: dict[int, Callable[[jax.Array], jax.Array]] = {}
+
+
+def _get_batched_log_prob(model: ModelSpec) -> Callable[[jax.Array], jax.Array]:
+    if model.log_prob_batch is not None:
+        return model.log_prob_batch
+    key = id(model.log_prob)
+    fn = _BATCH_LOG_PROB_CACHE.get(key)
+    if fn is None:
+        fn = jax.vmap(model.log_prob)
+        _BATCH_LOG_PROB_CACHE[key] = fn
+    return fn
+
+
+def _eval_batched(fn: Callable[[jax.Array], jax.Array], xs: jax.Array) -> jax.Array:
+    if getattr(fn, "_supports_batch", False):
+        return fn(xs)
+    return jax.vmap(fn)(xs)
+
+
 def make_lifted_pair(
     m_i: ModelSpec,
     m_j: ModelSpec,
     schema: EdgeSchema,
-    q_priv_j: ConditionalPseudoPrior,
-    q_priv_i: ConditionalPseudoPrior,
+    q_priv_j: PseudoPrior,
+    q_priv_i: PseudoPrior,
 ) -> tuple[Callable[[jax.Array], jax.Array], Callable[[jax.Array], jax.Array]]:
     """Construct lifted unnormalized log-densities (log_P_i, log_P_j) on R^{d_lifted}."""
     idx_i = jnp.asarray(schema.reconstruct_src_idx)
     idx_j = jnp.asarray(schema.reconstruct_dst_idx)
     ds, dpi = schema.d_shared, schema.d_priv_src
+    m_i_batch = _get_batched_log_prob(m_i)
+    m_j_batch = _get_batched_log_prob(m_j)
 
     def log_P_i(theta_ij: jax.Array) -> jax.Array:
-        th_s = theta_ij[:ds]
-        th_pj = theta_ij[ds + dpi :]
-        th_i = theta_ij[idx_i]
-        return m_i.log_prob(th_i) + q_priv_j.log_prob(th_pj, th_s)
+        if theta_ij.ndim == 1:
+            th_s = theta_ij[:ds]
+            th_pj = theta_ij[ds + dpi :]
+            th_i = theta_ij[idx_i]
+            return m_i.log_prob(th_i) + q_priv_j.log_prob(th_pj, th_s)
+        th_s = theta_ij[:, :ds]
+        th_pj = theta_ij[:, ds + dpi :]
+        th_i = theta_ij[:, idx_i]
+        return m_i_batch(th_i) + q_priv_j.log_prob(th_pj, th_s)
 
     def log_P_j(theta_ij: jax.Array) -> jax.Array:
-        th_s = theta_ij[:ds]
-        th_pi = theta_ij[ds : ds + dpi]
-        th_j = theta_ij[idx_j]
-        return m_j.log_prob(th_j) + q_priv_i.log_prob(th_pi, th_s)
+        if theta_ij.ndim == 1:
+            th_s = theta_ij[:ds]
+            th_pi = theta_ij[ds : ds + dpi]
+            th_j = theta_ij[idx_j]
+            return m_j.log_prob(th_j) + q_priv_i.log_prob(th_pi, th_s)
+        th_s = theta_ij[:, :ds]
+        th_pi = theta_ij[:, ds : ds + dpi]
+        th_j = theta_ij[:, idx_j]
+        return m_j_batch(th_j) + q_priv_i.log_prob(th_pi, th_s)
 
+    log_P_i._supports_batch = True  # type: ignore[attr-defined]
+    log_P_j._supports_batch = True  # type: ignore[attr-defined]
     return log_P_i, log_P_j
 
 
@@ -244,7 +489,7 @@ def lift_node_draws(
     key: jax.Array,
     draws_node: jax.Array,
     schema: EdgeSchema,
-    q_other_priv: ConditionalPseudoPrior,
+    q_other_priv: PseudoPrior,
     is_src: bool,
 ) -> jax.Array:
     """Lift endpoint draws (N, d_node) into unified edge coordinates (N, d_lifted)."""
@@ -415,7 +660,15 @@ def build_2connected_perturbation_graph(
 
 @dataclass(frozen=True)
 class EdgeEstimate:
-    """Result of estimating a single directed edge delta = log(Z_j / Z_i)."""
+    """Result of estimating a single directed edge delta = log(Z_j / Z_i).
+
+    For Tier A/B estimators that reuse endpoint posterior draws, `psi_src` and
+    `psi_dst` store the centered per-sample empirical influence functions such
+    that:
+      delta_hat - delta = (1/N_i) sum_n psi_src[n] + (1/N_j) sum_n psi_dst[n] + o_p(N^{-1/2}).
+    For Bidirectional Tier C SMC bridges, `bi_discrepancy_z` records the exact
+    forward-reverse discrepancy z-score |delta_fwd + delta_rev| / sqrt(v_fwd + v_rev).
+    """
 
     delta: float
     var: float
@@ -423,6 +676,13 @@ class EdgeEstimate:
     tier_used: str
     n_evals: int = 0
     khat: float = float("nan")
+    psi_src: np.ndarray | None = None
+    psi_dst: np.ndarray | None = None
+    delta_fwd: float = float("nan")
+    delta_rev: float = float("nan")
+    var_fwd: float = float("nan")
+    var_rev: float = float("nan")
+    bi_discrepancy_z: float = float("nan")
 
 
 def _pareto_khat(log_weights: np.ndarray) -> float:
@@ -466,13 +726,17 @@ def estimate_edge_direct_is(
     log_P_j: Callable[[jax.Array], jax.Array],
     draws_i_lifted: jax.Array,
 ) -> EdgeEstimate:
-    """Tier A: Fast 1-way importance sampling from lifted M_i -> M_j."""
-    diff = jax.vmap(log_P_j)(draws_i_lifted) - jax.vmap(log_P_i)(draws_i_lifted)
+    """Tier A: Fast 1-way importance sampling from lifted M_i -> M_j with exact IF."""
+    diff = _eval_batched(log_P_j, draws_i_lifted) - _eval_batched(log_P_i, draws_i_lifted)
     n = diff.shape[0]
     delta = float(logsumexp(diff) - jnp.log(n))
     w_norm = jax.nn.softmax(diff)
     ess = float(1.0 / jnp.sum(w_norm**2))
-    var = max(float(1.0 / max(ess, 1.5) - 1.0 / n), 1e-6)
+    # Exact delta-method empirical influence function on source draws:
+    # psi_i[n] = (w_n - w_bar) / w_bar = N * w_norm[n] - 1
+    psi_src = np.asarray(n * w_norm - 1.0, dtype=np.float64)
+    var_if = float(np.sum(psi_src**2) / (n * max(n - 1, 1)))
+    var = max(var_if, float(1.0 / max(ess, 1.5) - 1.0 / n), 1e-6)
     khat = _pareto_khat(np.asarray(diff, dtype=np.float64))
     return EdgeEstimate(
         delta=delta,
@@ -481,6 +745,8 @@ def estimate_edge_direct_is(
         tier_used="tier_a_is",
         n_evals=2 * n,
         khat=khat,
+        psi_src=psi_src,
+        psi_dst=None,
     )
 
 
@@ -501,7 +767,7 @@ def _meng_wong_solve(l1: jax.Array, l2: jax.Array, n_iters: int = 35):
     r_hat = jax.lax.fori_loop(0, n_iters, _step, r0)
     f1 = jnp.exp(-jnp.logaddexp(log_s1 + r_hat - l1, log_s2))
     f2 = jnp.exp(-jnp.logaddexp(log_s1, log_s2 + l2 - r_hat))
-    return r_hat, jnp.mean(f1), jnp.mean(f2), jnp.var(f1), jnp.var(f2)
+    return r_hat, f1, f2, jnp.mean(f1), jnp.mean(f2), jnp.var(f1, ddof=1), jnp.var(f2, ddof=1)
 
 
 def estimate_edge_meng_wong(
@@ -513,18 +779,26 @@ def estimate_edge_meng_wong(
     ess_ratio_i: float = 1.0,
     ess_ratio_j: float = 1.0,
 ) -> EdgeEstimate:
-    """Tier B: Log-space Meng-Wong (BAR) optimal bridge sampling + exact asymptotic variance."""
-    l1 = jax.vmap(log_P_j)(draws_i_lifted) - jax.vmap(log_P_i)(draws_i_lifted)
-    l2 = jax.vmap(log_P_j)(draws_j_lifted) - jax.vmap(log_P_i)(draws_j_lifted)
+    """Tier B: Log-space Meng-Wong (BAR) optimal bridge sampling + exact IF & variance."""
+    l1 = _eval_batched(log_P_j, draws_i_lifted) - _eval_batched(log_P_i, draws_i_lifted)
+    l2 = _eval_batched(log_P_j, draws_j_lifted) - _eval_batched(log_P_i, draws_j_lifted)
     n1, n2 = l1.shape[0], l2.shape[0]
-    r_hat, mean_f1, mean_f2, var_f1, var_f2 = _meng_wong_solve(l1, l2, n_iters=n_iters)
+    r_hat, f1, f2, mean_f1, mean_f2, var_f1, var_f2 = _meng_wong_solve(l1, l2, n_iters=n_iters)
     overlap = float(0.5 * (mean_f1 + mean_f2))
+
+    # Exact M-estimation empirical influence functions:
+    # -g'(r) = E_1[f_1] = E_2[f_2] = mu_f at exactness, so
+    # psi_src = +(f1 - mean_f1) / mean_f1,  psi_dst = -(f2 - mean_f2) / mean_f2
+    mf1 = float(mean_f1)
+    mf2 = float(mean_f2)
+    psi_src = np.asarray((f1 - mean_f1) / max(mf1, 1e-15), dtype=np.float64)
+    psi_dst = np.asarray(-(f2 - mean_f2) / max(mf2, 1e-15), dtype=np.float64)
 
     n1_eff = max(n1 * ess_ratio_i, 2.0)
     n2_eff = max(n2 * ess_ratio_j, 2.0)
     var_hat = float(
-        var_f1 / (n1_eff * (mean_f1**2 + 1e-24))
-        + var_f2 / (n2_eff * (mean_f2**2 + 1e-24))
+        var_f1 / (n1_eff * (mf1**2 + 1e-24))
+        + var_f2 / (n2_eff * (mf2**2 + 1e-24))
     )
     return EdgeEstimate(
         delta=float(r_hat),
@@ -532,7 +806,12 @@ def estimate_edge_meng_wong(
         overlap=overlap,
         tier_used="tier_b_bridge",
         n_evals=2 * (n1 + n2),
+        psi_src=psi_src,
+        psi_dst=psi_dst,
     )
+
+
+_SMC_RUNNER_CACHE: dict[tuple[int, int, int, int], Callable] = {}
 
 
 def estimate_edge_smc_bridge(
@@ -554,60 +833,67 @@ def estimate_edge_smc_bridge(
     step_std = jnp.maximum(
         jnp.std(init_draws_i.reshape(-1, d), axis=0), 1e-3
     ) * (rw_scale / jnp.sqrt(max(d, 1)))
-    vg_i = jax.vmap(log_P_i)
-    vg_j = jax.vmap(log_P_j)
 
-    def _run_one_rep(x0: jax.Array, rep_key: jax.Array) -> tuple[jax.Array, jax.Array]:
-        lp_i0 = vg_i(x0)
-        lp_j0 = vg_j(x0)
-        step_keys = jax.random.split(rep_key, n_betas)
+    cache_key = (id(log_P_i), id(log_P_j), n_betas, n_rejuv)
+    runner = _SMC_RUNNER_CACHE.get(cache_key)
+    if runner is None:
+        vg_i = jax.vmap(log_P_i)
+        vg_j = jax.vmap(log_P_j)
 
-        def _smc_step(carry, inp):
-            x, lpi, lpj, log_z = carry
-            b_prev, b_next, sk = inp
-            db = b_next - b_prev
-            # 1. Exact Feynman-Kac incremental weight & unbiased log_Z accumulation
-            log_w = db * (lpj - lpi)
-            log_z = log_z + (logsumexp(log_w) - jnp.log(n_sub))
-            w_norm = jax.nn.softmax(log_w)
-            ess_frac = 1.0 / (n_sub * jnp.sum(w_norm**2))
+        def _run_one_rep(
+            x0: jax.Array, rep_key: jax.Array, s_std: jax.Array, b_grid: jax.Array
+        ) -> tuple[jax.Array, jax.Array]:
+            n_p = x0.shape[0]
+            lp_i0 = vg_i(x0)
+            lp_j0 = vg_j(x0)
+            step_keys = jax.random.split(rep_key, n_betas)
 
-            # 2. Frozen-schedule systematic resampling (strictly unbiased for Z_j / Z_i)
-            k_res, k_mh = jax.random.split(sk)
-            cdf = jnp.cumsum(w_norm)
-            u = (jax.random.uniform(k_res, dtype=jnp.float64) + jnp.arange(n_sub)) / n_sub
-            anc = jnp.clip(jnp.searchsorted(cdf, u), 0, n_sub - 1)
-            x, lpi, lpj = x[anc], lpi[anc], lpj[anc]
+            def _smc_step(carry, inp):
+                x, lpi, lpj, log_z = carry
+                b_prev, b_next, sk = inp
+                db = b_next - b_prev
+                log_w = db * (lpj - lpi)
+                log_z = log_z + (logsumexp(log_w) - jnp.log(n_p))
+                w_norm = jax.nn.softmax(log_w)
+                ess_frac = 1.0 / (n_p * jnp.sum(w_norm**2))
 
-            # 3. Exact RWMH rejuvenation targeting (1 - b_next)*log_P_i + b_next*log_P_j
-            def _rejuv(rcarry, rk):
-                xr, lpi_r, lpj_r = rcarry
-                k_prop, k_u = jax.random.split(rk)
-                x_prop = xr + jax.random.normal(k_prop, xr.shape, dtype=jnp.float64) * step_std[None, :]
-                lpi_p, lpj_p = vg_i(x_prop), vg_j(x_prop)
-                cur_t = (1.0 - b_next) * lpi_r + b_next * lpj_r
-                prop_t = (1.0 - b_next) * lpi_p + b_next * lpj_p
-                acc = jnp.log(jax.random.uniform(k_u, (n_sub,), dtype=jnp.float64)) < (prop_t - cur_t)
-                return (
-                    jnp.where(acc[:, None], x_prop, xr),
-                    jnp.where(acc, lpi_p, lpi_r),
-                    jnp.where(acc, lpj_p, lpj_r),
-                ), None
+                k_res, k_mh = jax.random.split(sk)
+                cdf = jnp.cumsum(w_norm)
+                u = (jax.random.uniform(k_res, dtype=jnp.float64) + jnp.arange(n_p)) / n_p
+                anc = jnp.clip(jnp.searchsorted(cdf, u), 0, n_p - 1)
+                x, lpi, lpj = x[anc], lpi[anc], lpj[anc]
 
-            (x, lpi, lpj), _ = jax.lax.scan(
-                _rejuv, (x, lpi, lpj), jax.random.split(k_mh, n_rejuv)
+                def _rejuv(rcarry, rk):
+                    xr, lpi_r, lpj_r = rcarry
+                    k_prop, k_u = jax.random.split(rk)
+                    x_prop = xr + jax.random.normal(k_prop, xr.shape, dtype=jnp.float64) * s_std[None, :]
+                    lpi_p, lpj_p = vg_i(x_prop), vg_j(x_prop)
+                    cur_t = (1.0 - b_next) * lpi_r + b_next * lpj_r
+                    prop_t = (1.0 - b_next) * lpi_p + b_next * lpj_p
+                    acc = jnp.log(jax.random.uniform(k_u, (n_p,), dtype=jnp.float64)) < (prop_t - cur_t)
+                    return (
+                        jnp.where(acc[:, None], x_prop, xr),
+                        jnp.where(acc, lpi_p, lpi_r),
+                        jnp.where(acc, lpj_p, lpj_r),
+                    ), None
+
+                (x, lpi, lpj), _ = jax.lax.scan(
+                    _rejuv, (x, lpi, lpj), jax.random.split(k_mh, n_rejuv)
+                )
+                return (x, lpi, lpj, log_z), ess_frac
+
+            (_, _, _, log_z_final), ess_hist = jax.lax.scan(
+                _smc_step,
+                (x0, lp_i0, lp_j0, jnp.asarray(0.0, dtype=jnp.float64)),
+                (b_grid[:-1], b_grid[1:], step_keys),
             )
-            return (x, lpi, lpj, log_z), ess_frac
+            return log_z_final, jnp.min(ess_hist)
 
-        (_, _, _, log_z_final), ess_hist = jax.lax.scan(
-            _smc_step,
-            (x0, lp_i0, lp_j0, jnp.asarray(0.0, dtype=jnp.float64)),
-            (betas[:-1], betas[1:], step_keys),
-        )
-        return log_z_final, jnp.min(ess_hist)
+        runner = jax.jit(jax.vmap(_run_one_rep, in_axes=(0, 0, None, None)))
+        _SMC_RUNNER_CACHE[cache_key] = runner
 
     rep_keys = jax.random.split(rng_key, n_reps)
-    log_zs, min_esses = jax.jit(jax.vmap(_run_one_rep))(init_draws_i, rep_keys)
+    log_zs, min_esses = runner(init_draws_i, rep_keys, step_std, betas)
     delta_pool = float(logsumexp(log_zs) - jnp.log(n_reps))
     var_rep = float(jnp.var(log_zs, ddof=1) / n_reps) if n_reps > 1 else 1e-2
     n_evals = 2 * n_reps * n_sub * (1 + n_betas * n_rejuv)
@@ -620,9 +906,136 @@ def estimate_edge_smc_bridge(
     )
 
 
+def estimate_edge_smc_bridge_bidirectional(
+    log_P_i: Callable[[jax.Array], jax.Array],
+    log_P_j: Callable[[jax.Array], jax.Array],
+    draws_i_lifted: jax.Array,
+    draws_j_lifted: jax.Array,
+    rng_key: jax.Array,
+    n_reps: int = 4,
+    n_betas: int = 16,
+    n_rejuv: int = 3,
+    rw_scale: float = 0.35,
+) -> EdgeEstimate:
+    """Tier C (Bidirectional): 50/50 matched-budget forward (i->j) & reverse (j->i) SMC.
+
+    Splits the particle budget 50/50 between forward and reverse replicated SMC
+    bridges so total log-density evaluations match unidirectional Tier C SMC.
+    Combines forward (delta_fwd) and reverse (delta_rev estimating -delta) via
+    exact inverse-variance pooling and emits the orthogonal forward-reverse
+    discrepancy z-score:
+      z_bi = |delta_fwd + delta_rev| / sqrt(var_fwd + var_rev).
+    """
+    n_avail = min(draws_i_lifted.shape[0], draws_j_lifted.shape[0])
+    n_sub_dir = max(2, n_avail // (2 * n_reps))
+    k_fwd, k_rev = jax.random.split(rng_key)
+
+    init_fwd = draws_i_lifted[: n_reps * n_sub_dir].reshape(n_reps, n_sub_dir, -1)
+    init_rev = draws_j_lifted[: n_reps * n_sub_dir].reshape(n_reps, n_sub_dir, -1)
+
+    est_fwd = estimate_edge_smc_bridge(
+        log_P_i, log_P_j, init_fwd, k_fwd, n_betas=n_betas, n_rejuv=n_rejuv, rw_scale=rw_scale
+    )
+    est_rev = estimate_edge_smc_bridge(
+        log_P_j, log_P_i, init_rev, k_rev, n_betas=n_betas, n_rejuv=n_rejuv, rw_scale=rw_scale
+    )
+
+    v_fwd = max(est_fwd.var, 1e-6)
+    v_rev = max(est_rev.var, 1e-6)
+    w_fwd = 1.0 / v_fwd
+    w_rev = 1.0 / v_rev
+    delta_pool = float((w_fwd * est_fwd.delta + w_rev * (-est_rev.delta)) / (w_fwd + w_rev))
+    var_pool = float(1.0 / (w_fwd + w_rev))
+    bi_z = float(abs(est_fwd.delta + est_rev.delta) / np.sqrt(v_fwd + v_rev))
+
+    return EdgeEstimate(
+        delta=delta_pool,
+        var=max(var_pool, 1e-6),
+        overlap=min(est_fwd.overlap, est_rev.overlap),
+        tier_used="tier_c_smc_bi",
+        n_evals=est_fwd.n_evals + est_rev.n_evals,
+        delta_fwd=est_fwd.delta,
+        delta_rev=est_rev.delta,
+        var_fwd=v_fwd,
+        var_rev=v_rev,
+        bi_discrepancy_z=bi_z,
+    )
+
+
 # =============================================================================
-# 4. Weighted Graph Laplacian MLE & Exact GLS Cycle-Closure Diagnostics
+# 4. Generalized DiffNet GLS, Influence-Function Covariance & Blame Localization
 # =============================================================================
+
+
+def assemble_edge_covariance(
+    n_models: int,
+    edges: list[tuple[int, int]],
+    estimates: list[EdgeEstimate],
+    shrinkage: float = 0.08,
+    jitter: float = 1e-8,
+) -> np.ndarray:
+    """Assemble the exact empirical influence-function edge covariance Sigma_Delta.
+
+    Whenever two edges e1, e2 share a model node m and reuse its posterior draws,
+    their first-order asymptotic covariance is:
+      Cov(delta_hat[e1], delta_hat[e2]) = sum_{m in V(e1) cap V(e2)}
+          (1 / (N_m * (N_m - 1))) * sum_n psi_{e1, m, n} * psi_{e2, m, n}.
+
+    Accumulating per-node Gram matrices (Psi_m Psi_m^T) / (N_m (N_m - 1)) guarantees
+    positive semi-definiteness; correlation-preserving ridge shrinkage toward the
+    diagonal ensures strict positive definiteness for Generalized GLS inversion.
+    """
+    n_edges = len(edges)
+    sigma = np.zeros((n_edges, n_edges), dtype=np.float64)
+
+    # Group edge influence functions by shared node and draw count N_m
+    node_contribs: dict[tuple[int, int], list[tuple[int, np.ndarray]]] = {}
+    for e_idx, ((i, j), est) in enumerate(zip(edges, estimates)):
+        if est.psi_src is not None and est.psi_src.size >= 2:
+            psi = np.asarray(est.psi_src, dtype=np.float64).ravel()
+            node_contribs.setdefault((i, psi.size), []).append((e_idx, psi))
+        if est.psi_dst is not None and est.psi_dst.size >= 2:
+            psi = np.asarray(est.psi_dst, dtype=np.float64).ravel()
+            node_contribs.setdefault((j, psi.size), []).append((e_idx, psi))
+
+    for (_, n_m), items in node_contribs.items():
+        e_idxs = [it[0] for it in items]
+        psi_mat = np.stack([it[1] for it in items], axis=0)  # (k, N_m)
+        gram = (psi_mat @ psi_mat.T) / float(n_m * max(n_m - 1, 1))
+        sigma[np.ix_(e_idxs, e_idxs)] += gram
+
+    # Ensure every edge diagonal is at least est.var (covers Tier C SMC & variance floors)
+    for e_idx, est in enumerate(estimates):
+        v_target = max(float(est.var), 1e-8)
+        if sigma[e_idx, e_idx] < v_target:
+            sigma[e_idx, e_idx] = v_target
+
+    sigma = 0.5 * (sigma + sigma.T)
+    diag_vals = np.maximum(np.diag(sigma), 1e-8)
+    sigma = (1.0 - shrinkage) * sigma + shrinkage * np.diag(diag_vals)
+    sigma = 0.5 * (sigma + sigma.T) + jitter * np.eye(n_edges, dtype=np.float64)
+    return sigma
+
+
+def _combine_loeo_and_bi_z(loeo_z: np.ndarray, bi_z: np.ndarray) -> np.ndarray:
+    """Combine independent LOEO blame t_e and forward-reverse z_e^{bi} on |N(0,1)| scale.
+
+    Under H_0, t_e^2 + (z_e^{bi})^2 ~ chi^2_2, whose survival function is exp(-S/2).
+    Mapping p_e = exp(-S/2) back through the two-sided normal quantile Phi^{-1}(1 - p_e/2)
+    places bidirectional and unidirectional edges on the exact same null |N(0,1)| scale.
+    """
+    out = np.array(loeo_z, dtype=np.float64, copy=True)
+    has_bi = np.isfinite(bi_z)
+    if np.any(has_bi):
+        s = loeo_z[has_bi] ** 2 + bi_z[has_bi] ** 2
+        # For S <= 700, 0.5 * exp(-0.5 * S) is exact in float64; for larger S use Mill's ratio
+        z_exact = np.where(
+            s <= 700.0,
+            stats.norm.isf(np.clip(0.5 * np.exp(-0.5 * np.minimum(s, 700.0)), 1e-300, 0.5)),
+            np.sqrt(np.maximum(s - np.log(np.maximum(0.5 * np.pi * s, 1.0)), 0.0)),
+        )
+        out[has_bi] = z_exact
+    return out
 
 
 @dataclass(frozen=True)
@@ -632,10 +1045,15 @@ class CycleClosureSolution:
     log_z_hat: jax.Array         # (M,) globally consistent log-evidences
     cov_log_z: jax.Array         # (M, M) analytical covariance matrix
     edge_residuals: jax.Array    # (E,) r = delta_hat - B @ z_rel
-    edge_blame_z: jax.Array      # (E,) exact leave-one-edge-out t_e^blame
+    edge_blame_z: jax.Array      # (E,) combined blame score (LOEO + bidirectional when present)
     cycle_holonomy_z: jax.Array  # (C,) per-fundamental-cycle h_C
-    global_chi2: float           # r^T W_E r
+    global_chi2: float           # r^T Omega r
     cycle_df: int                # E - M + 1
+    edge_loeo_blame_z: jax.Array | None = None  # (E,) pure generalized LOEO t_e^blame
+    edge_bi_z: jax.Array | None = None          # (E,) per-edge z_e^{bi} (NaN if absent)
+    edge_cov: np.ndarray | None = None          # (E, E) edge covariance Sigma_Delta
+    max_abs_edge_corr: float = 0.0              # max off-diagonal |Corr(delta_e1, delta_e2)|
+    used_full_covariance: bool = False
 
 
 def solve_cycle_closure_laplacian(
@@ -644,52 +1062,91 @@ def solve_cycle_closure_laplacian(
     estimates: list[EdgeEstimate],
     cycles: list[list[tuple[int, int]]],
     unary_anchors: dict[int, tuple[float, float]] | None = None,
+    use_full_covariance: bool = True,
+    cov_shrinkage: float = 0.08,
+    use_bidirectional_blame: bool = True,
 ) -> CycleClosureSolution:
-    """Solve the weighted Graph Laplacian for globally consistent log Z_m.
+    """Solve Generalized DiffNet GLS (or Diagonal-GLS) for globally consistent log Z_m.
 
-    Computes exact GLS leave-one-edge-out blame z-scores t_e^blame via the
-    Sherman-Morrison identity and fundamental-cycle holonomy z-scores h_C.
+    When `use_full_covariance=True`, assembles the empirical influence-function
+    edge covariance Sigma_Delta, forms Omega = Sigma_Delta^{-1}, solves
+      z_rel = (B^T Omega B)^+ B^T Omega delta_hat,
+    and computes exact generalized Sherman-Morrison leave-one-edge-out blame:
+      t_e^blame = |(Omega r)_e| / sqrt((M_Omega)_{ee}),
+      M_Omega = Omega - Omega B L_Omega^+ B^T Omega.
+    When `use_full_covariance=False`, reduces identically to Diagonal-GLS with
+    Omega = diag(1 / v_e).
     """
     n_edges = len(edges)
     B = np.zeros((n_edges, n_models), dtype=np.float64)
     deltas = np.array([est.delta for est in estimates], dtype=np.float64)
     variances = np.array([max(est.var, 1e-8) for est in estimates], dtype=np.float64)
-    weights = 1.0 / variances
+    bi_z_arr = np.array([est.bi_discrepancy_z for est in estimates], dtype=np.float64)
 
     for e_idx, (i, j) in enumerate(edges):
         B[e_idx, i] = -1.0
         B[e_idx, j] = +1.0
 
-    B_j = jnp.asarray(B, dtype=jnp.float64)
-    W_j = jnp.asarray(weights, dtype=jnp.float64)
-    d_j = jnp.asarray(deltas, dtype=jnp.float64)
-    v_j = jnp.asarray(variances, dtype=jnp.float64)
+    has_any_if = any(
+        (est.psi_src is not None) or (est.psi_dst is not None) for est in estimates
+    )
+    use_full = bool(use_full_covariance and has_any_if and n_edges > 0)
 
-    # 1. Pure-edge Graph Laplacian L = B^T W_E B and spectral pseudoinverse L^+
-    L = (B_j.T * W_j[None, :]) @ B_j
-    eigvals, eigvecs = jnp.linalg.eigh(L)
-    inv_eigs = jnp.where(eigvals > 1e-10, 1.0 / jnp.maximum(eigvals, 1e-10), 0.0)
+    if use_full:
+        sigma = assemble_edge_covariance(
+            n_models, edges, estimates, shrinkage=cov_shrinkage
+        )
+        omega = np.linalg.solve(sigma, np.eye(n_edges, dtype=np.float64))
+        omega = 0.5 * (omega + omega.T)
+        std_diag = np.sqrt(np.maximum(np.diag(sigma), 1e-15))
+        corr_mat = sigma / np.outer(std_diag, std_diag)
+        off_mask = ~np.eye(n_edges, dtype=bool)
+        max_abs_corr = float(np.max(np.abs(corr_mat[off_mask]))) if n_edges > 1 else 0.0
+    else:
+        sigma = np.diag(variances)
+        omega = np.diag(1.0 / variances)
+        max_abs_corr = 0.0
+
+    # 1. Generalized Graph Laplacian L_Omega = B^T Omega B and spectral pseudoinverse L_Omega^+
+    L = B.T @ omega @ B
+    L = 0.5 * (L + L.T)
+    eigvals, eigvecs = np.linalg.eigh(L)
+    eig_tol = max(1e-10, 1e-9 * float(np.max(eigvals)))
+    inv_eigs = np.where(eigvals > eig_tol, 1.0 / np.maximum(eigvals, eig_tol), 0.0)
     L_pinv = (eigvecs * inv_eigs[None, :]) @ eigvecs.T
+    L_pinv = 0.5 * (L_pinv + L_pinv.T)
 
-    # Pure-edge relative MLE & residuals (uncontaminated by unary anchor noise)
-    z_rel = L_pinv @ (B_j.T @ (W_j * d_j))
-    r = d_j - B_j @ z_rel
-    global_chi2 = float(jnp.sum(W_j * (r**2)))
+    # Pure-edge Generalized GLS MLE & residuals
+    Bt_omega = B.T @ omega
+    z_rel = L_pinv @ (Bt_omega @ deltas)
+    r = deltas - B @ z_rel
+    u = omega @ r  # Precision-weighted residual M_Omega @ deltas
+    global_chi2 = float(r @ u)
 
-    # Exact Hat-matrix diagonal H_ee = w_e * (B L^+ B^T)_ee = w_e * R_eff(e)
-    BLpB_diag = jnp.sum((B_j @ L_pinv) * B_j, axis=-1)
-    H_diag = jnp.clip(W_j * BLpB_diag, 0.0, 1.0)
-    blame_z = jnp.where(
-        H_diag < 1.0 - 1e-7,
-        jnp.abs(r) / jnp.sqrt(v_j * jnp.maximum(1.0 - H_diag, 1e-12)),
+    # Exact Generalized Sherman-Morrison LOEO blame:
+    # M_Omega = Omega - Omega B L_Omega^+ B^T Omega;  t_e^blame = |u_e| / sqrt((M_Omega)_{ee})
+    M_omega = omega - (Bt_omega.T @ L_pinv @ Bt_omega)
+    M_diag = np.maximum(np.diag(M_omega), 0.0)
+    omega_diag = np.maximum(np.diag(omega), 1e-12)
+    loeo_blame = np.where(
+        M_diag > 1e-7 * omega_diag,
+        np.abs(u) / np.sqrt(np.maximum(M_diag, 1e-15)),
         0.0,
     )
 
-    # Fundamental cycle holonomy h_C
+    if use_bidirectional_blame:
+        combined_blame = _combine_loeo_and_bi_z(loeo_blame, bi_z_arr)
+    else:
+        combined_blame = loeo_blame
+
+    # Fundamental cycle holonomy h_C = |c_C^T delta| / sqrt(c_C^T Sigma_Delta c_C)
     hol_list = []
     for cyc in cycles:
-        signed_sum = sum(sgn * deltas[e_idx] for e_idx, sgn in cyc)
-        cyc_var = sum(variances[e_idx] for e_idx, _ in cyc)
+        c_vec = np.zeros(n_edges, dtype=np.float64)
+        for e_idx, sgn in cyc:
+            c_vec[e_idx] += float(sgn)
+        signed_sum = float(c_vec @ deltas)
+        cyc_var = float(c_vec @ sigma @ c_vec)
         hol_list.append(abs(signed_sum) / np.sqrt(max(cyc_var, 1e-12)))
     cycle_hol = jnp.asarray(hol_list, dtype=jnp.float64)
 
@@ -700,24 +1157,26 @@ def solve_cycle_closure_laplacian(
         for m_idx, (zm, vm) in unary_anchors.items():
             D_u[m_idx] = 1.0 / max(vm, 1e-8)
             z_u[m_idx] = zm
-        A_sys = L + jnp.diag(jnp.asarray(D_u, dtype=jnp.float64))
-        cov_z = jnp.linalg.inv(A_sys)
-        log_z_hat = cov_z @ (
-            jnp.asarray(D_u, dtype=jnp.float64) * jnp.asarray(z_u, dtype=jnp.float64)
-            + B_j.T @ (W_j * d_j)
-        )
+        A_sys = L + np.diag(D_u)
+        cov_z = np.linalg.inv(A_sys)
+        log_z_hat = cov_z @ (D_u * z_u + Bt_omega @ deltas)
     else:
         log_z_hat = z_rel - z_rel[0]
         cov_z = L_pinv
 
     return CycleClosureSolution(
-        log_z_hat=log_z_hat,
-        cov_log_z=cov_z,
-        edge_residuals=r,
-        edge_blame_z=blame_z,
+        log_z_hat=jnp.asarray(log_z_hat, dtype=jnp.float64),
+        cov_log_z=jnp.asarray(cov_z, dtype=jnp.float64),
+        edge_residuals=jnp.asarray(r, dtype=jnp.float64),
+        edge_blame_z=jnp.asarray(combined_blame, dtype=jnp.float64),
         cycle_holonomy_z=cycle_hol,
         global_chi2=global_chi2,
         cycle_df=max(0, n_edges - n_models + 1),
+        edge_loeo_blame_z=jnp.asarray(loeo_blame, dtype=jnp.float64),
+        edge_bi_z=jnp.asarray(bi_z_arr, dtype=jnp.float64),
+        edge_cov=sigma,
+        max_abs_edge_corr=max_abs_corr,
+        used_full_covariance=use_full,
     )
 
 
@@ -731,8 +1190,8 @@ class FrozenEdgePlan:
     """Immutable Phase 1 plan for a single directed edge."""
 
     schema: EdgeSchema
-    q_priv_j: ConditionalPseudoPrior
-    q_priv_i: ConditionalPseudoPrior
+    q_priv_j: PseudoPrior
+    q_priv_i: PseudoPrior
     tier: str
     smc_betas: int
 
@@ -756,6 +1215,7 @@ def _run_edge_with_plan(
     draws_j: jax.Array,
     edge_key: jax.Array,
     n_smc_reps: int = 4,
+    use_bidirectional_tier_c: bool = True,
 ) -> EdgeEstimate:
     m_i, m_j = models[ep.schema.src], models[ep.schema.dst]
     log_P_i, log_P_j = make_lifted_pair(m_i, m_j, ep.schema, ep.q_priv_j, ep.q_priv_i)
@@ -767,6 +1227,18 @@ def _run_edge_with_plan(
     if ep.tier == "tier_b_bridge":
         lifted_j = lift_node_draws(k_lj, draws_j, ep.schema, ep.q_priv_i, is_src=False)
         return estimate_edge_meng_wong(log_P_i, log_P_j, lifted_i, lifted_j)
+
+    if use_bidirectional_tier_c:
+        lifted_j = lift_node_draws(k_lj, draws_j, ep.schema, ep.q_priv_i, is_src=False)
+        return estimate_edge_smc_bridge_bidirectional(
+            log_P_i,
+            log_P_j,
+            lifted_i,
+            lifted_j,
+            k_smc,
+            n_reps=n_smc_reps,
+            n_betas=ep.smc_betas,
+        )
 
     n_sub = max(1, lifted_i.shape[0] // n_smc_reps)
     init_pools = lifted_i[: n_smc_reps * n_sub].reshape(n_smc_reps, n_sub, -1)
@@ -783,6 +1255,8 @@ def plan_and_refine_fep_graph(
     max_refine_rounds: int = 3,
     extra_chords_ratio: float = 0.6,
     spanning_tree_only: bool = False,
+    use_full_covariance: bool = True,
+    use_bidirectional_tier_c: bool = True,
 ) -> FrozenFEPGraphPlan:
     """Phase 1 (uses plan_key ONLY): plan graph, fit pseudo-priors, and refine via holonomy."""
     edges, _, cycles = build_2connected_perturbation_graph(
@@ -807,28 +1281,42 @@ def plan_and_refine_fep_graph(
         k_run, ke = jax.random.split(k_run)
         init_tier = "tier_a_is" if sch.d_priv_dst == 0 else "tier_b_bridge"
         ep = FrozenEdgePlan(sch, q_pj, q_pi, tier=init_tier, smc_betas=16)
-        est = _run_edge_with_plan(models, ep, pilot_draws[i], pilot_draws[j], ke)
+        est = _run_edge_with_plan(
+            models, ep, pilot_draws[i], pilot_draws[j], ke,
+            use_bidirectional_tier_c=use_bidirectional_tier_c,
+        )
         plan_evals += est.n_evals
 
         if ep.tier == "tier_a_is" and (est.overlap < 0.25 or est.khat > 0.5):
             ep = replace(ep, tier="tier_b_bridge")
             k_run, ke = jax.random.split(k_run)
-            est = _run_edge_with_plan(models, ep, pilot_draws[i], pilot_draws[j], ke)
+            est = _run_edge_with_plan(
+                models, ep, pilot_draws[i], pilot_draws[j], ke,
+                use_bidirectional_tier_c=use_bidirectional_tier_c,
+            )
             plan_evals += est.n_evals
         if est.overlap < 0.05:
             ep = replace(ep, tier="tier_c_smc", smc_betas=16)
             k_run, ke = jax.random.split(k_run)
-            est = _run_edge_with_plan(models, ep, pilot_draws[i], pilot_draws[j], ke)
+            est = _run_edge_with_plan(
+                models, ep, pilot_draws[i], pilot_draws[j], ke,
+                use_bidirectional_tier_c=use_bidirectional_tier_c,
+            )
             plan_evals += est.n_evals
 
         edge_plans.append(ep)
         pilot_ests.append(est)
 
-    sol = solve_cycle_closure_laplacian(len(models), edges, pilot_ests, cycles)
+    sol = solve_cycle_closure_laplacian(
+        len(models), edges, pilot_ests, cycles,
+        use_full_covariance=use_full_covariance,
+        use_bidirectional_blame=use_bidirectional_tier_c,
+    )
     rounds_used = 0
     for _ in range(max_refine_rounds):
         max_hol = float(jnp.max(sol.cycle_holonomy_z)) if cycles else 0.0
-        if max_hol <= holonomy_thresh:
+        max_bi = float(np.nanmax(np.asarray(sol.edge_bi_z))) if np.any(np.isfinite(np.asarray(sol.edge_bi_z))) else 0.0
+        if max_hol <= holonomy_thresh and max_bi <= holonomy_thresh:
             break
         rounds_used += 1
         e_star = int(jnp.argmax(sol.edge_blame_z))
@@ -842,10 +1330,17 @@ def plan_and_refine_fep_graph(
         edge_plans[e_star] = ep_new
         i, j = edges[e_star]
         k_run, ke = jax.random.split(k_run)
-        est_new = _run_edge_with_plan(models, ep_new, pilot_draws[i], pilot_draws[j], ke)
+        est_new = _run_edge_with_plan(
+            models, ep_new, pilot_draws[i], pilot_draws[j], ke,
+            use_bidirectional_tier_c=use_bidirectional_tier_c,
+        )
         plan_evals += est_new.n_evals
         pilot_ests[e_star] = est_new
-        sol = solve_cycle_closure_laplacian(len(models), edges, pilot_ests, cycles)
+        sol = solve_cycle_closure_laplacian(
+            len(models), edges, pilot_ests, cycles,
+            use_full_covariance=use_full_covariance,
+            use_bidirectional_blame=use_bidirectional_tier_c,
+        )
 
     final_hol = float(jnp.max(sol.cycle_holonomy_z)) if cycles else 0.0
     return FrozenFEPGraphPlan(
@@ -864,19 +1359,283 @@ def execute_frozen_fep_graph(
     plan: FrozenFEPGraphPlan,
     exec_key: jax.Array,
     unary_anchors: dict[int, tuple[float, float]] | None = None,
+    use_full_covariance: bool = True,
+    use_bidirectional_tier_c: bool = True,
 ) -> tuple[CycleClosureSolution, list[EdgeEstimate]]:
     """Phase 2 (uses exec_key ONLY): execute the frozen plan once with zero adaptive re-routing."""
     edge_keys = jax.random.split(exec_key, len(plan.edges))
     estimates = [
         _run_edge_with_plan(
-            models, ep, exec_draws[ep.schema.src], exec_draws[ep.schema.dst], ek
+            models, ep, exec_draws[ep.schema.src], exec_draws[ep.schema.dst], ek,
+            use_bidirectional_tier_c=use_bidirectional_tier_c,
         )
         for ep, ek in zip(plan.edge_plans, edge_keys)
     ]
     sol = solve_cycle_closure_laplacian(
-        len(models), plan.edges, estimates, plan.cycles, unary_anchors=unary_anchors
+        len(models),
+        plan.edges,
+        estimates,
+        plan.cycles,
+        unary_anchors=unary_anchors,
+        use_full_covariance=use_full_covariance,
+        use_bidirectional_blame=use_bidirectional_tier_c,
     )
     return sol, estimates
+
+
+# =============================================================================
+# 6. Incremental Online Model Attachment (M -> M+1 Hot-Reload)
+# =============================================================================
+
+
+@dataclass(frozen=True)
+class FEPGraphState:
+    """Cached state of an executed M-model FEP graph for O(1) online attachment."""
+
+    models: list[ModelSpec]
+    pilot_draws: list[jax.Array]
+    exec_draws: list[jax.Array]
+    plan: FrozenFEPGraphPlan
+    estimates: list[EdgeEstimate]
+    solution: CycleClosureSolution
+
+
+@dataclass(frozen=True)
+class AttachmentResult:
+    """Diagnostics for a single M -> M+1 incremental online model attachment."""
+
+    new_model_idx: int
+    neighbor_indices: tuple[int, ...]
+    new_edges: tuple[tuple[int, int], ...]
+    new_cycles_added: int
+    plan_evals: int
+    exec_evals: int
+    total_evals: int
+    wall_time_s: float
+    max_new_cycle_holonomy: float
+
+
+def _graph_shortest_path_edges(
+    edges: list[tuple[int, int]], u: int, v: int
+) -> list[tuple[int, int]]:
+    """BFS shortest path in an undirected graph returning [(edge_idx, sign)] from u to v."""
+    adj: dict[int, list[tuple[int, int, int]]] = {}
+    for e_idx, (i, j) in enumerate(edges):
+        adj.setdefault(i, []).append((j, e_idx, +1))
+        adj.setdefault(j, []).append((i, e_idx, -1))
+    return _tree_path_edges(adj, u, v)
+
+
+def attach_model_to_fep_graph(
+    state: FEPGraphState,
+    new_model: ModelSpec,
+    new_pilot_draws: jax.Array,
+    new_exec_draws: jax.Array,
+    plan_key: jax.Array,
+    exec_key: jax.Array,
+    k_neighbors: int = 3,
+    lift_penalty: float = 0.35,
+    holonomy_thresh: float = 3.0,
+    max_refine_rounds: int = 2,
+    use_full_covariance: bool = True,
+    use_bidirectional_tier_c: bool = True,
+    n_mix_components: int = 1,
+) -> tuple[FEPGraphState, AttachmentResult]:
+    """Attach a new candidate model M_{M+1} to a cached M-model FEP graph at O(1) cost.
+
+    Selects the k_neighbors (default 3, >= 2) closest Bhattacharyya neighbors in the cached
+    graph, preserving 2-edge-connectivity and creating (k - 1) >= 1 new diagnostic cycles.
+    Plans and executes ONLY the k new edges under strict two-phase separation (plan_key vs.
+    exec_key), reuses all cached EdgeEstimates (including empirical influence functions
+    psi_src / psi_dst for exact cross-covariance with incident cached edges), and runs
+    Generalized GLS reconciliation to update all (M+1 choose 2) pairwise log-Bayes factors.
+    """
+    t0 = time.perf_counter()
+    m_old = len(state.models)
+    m_new = m_old
+    k = min(max(2, k_neighbors), m_old)
+
+    # 1. Score Bhattacharyya + dimension-lift cost from each cached model to new_model
+    new_mu = np.asarray(jnp.mean(new_pilot_draws, axis=0), dtype=np.float64)
+    new_cov = np.atleast_2d(np.cov(np.asarray(new_pilot_draws, dtype=np.float64).T))
+    cand_neighbors: list[tuple[float, int]] = []
+    for i in range(m_old):
+        sch = build_edge_schema(state.models[i], new_model, i, m_new)
+        if sch.d_shared > 0:
+            si = list(sch.shared_src_idx)
+            sj = list(sch.shared_dst_idx)
+            mu_i = np.asarray(jnp.mean(state.pilot_draws[i], axis=0), dtype=np.float64)
+            cov_i = np.atleast_2d(np.cov(np.asarray(state.pilot_draws[i], dtype=np.float64).T))
+            db = _bhattacharyya_gaussian(
+                mu_i[si], cov_i[np.ix_(si, si)], new_mu[sj], new_cov[np.ix_(sj, sj)]
+            )
+        else:
+            db = 5.0
+        cost = db + lift_penalty * (sch.d_priv_src + sch.d_priv_dst)
+        cand_neighbors.append((cost, i))
+    cand_neighbors.sort(key=lambda t: t[0])
+    neighbors = tuple(idx for _, idx in cand_neighbors[:k])
+
+    # 2. Form k new edges and (k - 1) new fundamental diagnostic cycles
+    e_base = len(state.plan.edges)
+    new_edges = tuple((u, m_new) for u in neighbors)
+    new_cycles: list[list[tuple[int, int]]] = []
+    for r in range(1, k):
+        path = _graph_shortest_path_edges(state.plan.edges, neighbors[0], neighbors[r])
+        if path:
+            new_cycles.append(path + [(e_base + r, +1), (e_base, -1)])
+
+    all_models = list(state.models) + [new_model]
+    all_pilot = list(state.pilot_draws) + [new_pilot_draws]
+    all_exec = list(state.exec_draws) + [new_exec_draws]
+    all_edges = list(state.plan.edges) + list(new_edges)
+    all_cycles = list(state.plan.cycles) + new_cycles
+
+    # 3. Phase 1 (plan_key ONLY): fit pseudo-priors and route ONLY the k new edges
+    k_run = plan_key
+    new_edge_plans: list[FrozenEdgePlan] = []
+    new_pilot_ests: list[EdgeEstimate] = []
+    attach_plan_evals = 0
+
+    for u, v in new_edges:
+        sch = build_edge_schema(all_models[u], all_models[v], u, v)
+        if n_mix_components > 1:
+            q_pj: PseudoPrior = fit_conditional_mix_pseudo_prior(
+                all_pilot[v], sch.shared_dst_idx, sch.priv_dst_idx, n_components=n_mix_components
+            )
+            q_pi: PseudoPrior = fit_conditional_mix_pseudo_prior(
+                all_pilot[u], sch.shared_src_idx, sch.priv_src_idx, n_components=n_mix_components
+            )
+        else:
+            q_pj = fit_conditional_pseudo_prior(all_pilot[v], sch.shared_dst_idx, sch.priv_dst_idx)
+            q_pi = fit_conditional_pseudo_prior(all_pilot[u], sch.shared_src_idx, sch.priv_src_idx)
+
+        k_run, ke = jax.random.split(k_run)
+        init_tier = "tier_a_is" if sch.d_priv_dst == 0 else "tier_b_bridge"
+        ep = FrozenEdgePlan(sch, q_pj, q_pi, tier=init_tier, smc_betas=16)
+        est = _run_edge_with_plan(
+            all_models, ep, all_pilot[u], all_pilot[v], ke,
+            use_bidirectional_tier_c=use_bidirectional_tier_c,
+        )
+        attach_plan_evals += est.n_evals
+
+        if ep.tier == "tier_a_is" and (est.overlap < 0.25 or est.khat > 0.5):
+            ep = replace(ep, tier="tier_b_bridge")
+            k_run, ke = jax.random.split(k_run)
+            est = _run_edge_with_plan(
+                all_models, ep, all_pilot[u], all_pilot[v], ke,
+                use_bidirectional_tier_c=use_bidirectional_tier_c,
+            )
+            attach_plan_evals += est.n_evals
+        if est.overlap < 0.05:
+            ep = replace(ep, tier="tier_c_smc", smc_betas=16)
+            k_run, ke = jax.random.split(k_run)
+            est = _run_edge_with_plan(
+                all_models, ep, all_pilot[u], all_pilot[v], ke,
+                use_bidirectional_tier_c=use_bidirectional_tier_c,
+            )
+            attach_plan_evals += est.n_evals
+
+        new_edge_plans.append(ep)
+        new_pilot_ests.append(est)
+
+    # Check holonomy on newly formed cycles (refining ONLY new edges, strictly on plan_key)
+    for _ in range(max_refine_rounds):
+        if not new_cycles:
+            break
+        pilot_combined_ests = list(state.estimates) + new_pilot_ests
+        sol_pilot = solve_cycle_closure_laplacian(
+            len(all_models),
+            all_edges,
+            pilot_combined_ests,
+            all_cycles,
+            use_full_covariance=use_full_covariance,
+            use_bidirectional_blame=use_bidirectional_tier_c,
+        )
+        new_hols = np.asarray(sol_pilot.cycle_holonomy_z[-len(new_cycles) :], dtype=np.float64)
+        new_bi = np.asarray(sol_pilot.edge_bi_z[e_base:], dtype=np.float64)
+        max_new_hol = float(np.max(new_hols)) if new_hols.size > 0 else 0.0
+        max_new_bi = float(np.nanmax(new_bi)) if np.any(np.isfinite(new_bi)) else 0.0
+        if max_new_hol <= holonomy_thresh and max_new_bi <= holonomy_thresh:
+            break
+
+        new_blames = np.asarray(sol_pilot.edge_blame_z[e_base:], dtype=np.float64)
+        local_idx = int(np.argmax(new_blames))
+        ep_old = new_edge_plans[local_idx]
+        if ep_old.tier == "tier_a_is":
+            ep_new = replace(ep_old, tier="tier_b_bridge")
+        elif ep_old.tier == "tier_b_bridge":
+            ep_new = replace(ep_old, tier="tier_c_smc", smc_betas=20)
+        else:
+            ep_new = replace(ep_old, smc_betas=min(ep_old.smc_betas * 2, 128))
+        new_edge_plans[local_idx] = ep_new
+        u, v = new_edges[local_idx]
+        k_run, ke = jax.random.split(k_run)
+        est_new = _run_edge_with_plan(
+            all_models, ep_new, all_pilot[u], all_pilot[v], ke,
+            use_bidirectional_tier_c=use_bidirectional_tier_c,
+        )
+        attach_plan_evals += est_new.n_evals
+        new_pilot_ests[local_idx] = est_new
+
+    # 4. Phase 2 (exec_key ONLY): execute ONLY the k new edges once and reconcile globally
+    exec_edge_keys = jax.random.split(exec_key, len(new_edge_plans))
+    new_exec_ests = [
+        _run_edge_with_plan(
+            all_models, ep, all_exec[ep.schema.src], all_exec[ep.schema.dst], ek,
+            use_bidirectional_tier_c=use_bidirectional_tier_c,
+        )
+        for ep, ek in zip(new_edge_plans, exec_edge_keys)
+    ]
+    attach_exec_evals = sum(e.n_evals for e in new_exec_ests)
+
+    all_edge_plans = list(state.plan.edge_plans) + new_edge_plans
+    all_estimates = list(state.estimates) + new_exec_ests
+
+    sol_new = solve_cycle_closure_laplacian(
+        len(all_models),
+        all_edges,
+        all_estimates,
+        all_cycles,
+        use_full_covariance=use_full_covariance,
+        use_bidirectional_blame=use_bidirectional_tier_c,
+    )
+    max_hol_all = float(jnp.max(sol_new.cycle_holonomy_z)) if all_cycles else 0.0
+    max_hol_new = (
+        float(jnp.max(sol_new.cycle_holonomy_z[-len(new_cycles) :]))
+        if new_cycles
+        else 0.0
+    )
+
+    new_plan = FrozenFEPGraphPlan(
+        edges=all_edges,
+        cycles=all_cycles,
+        edge_plans=all_edge_plans,
+        plan_max_holonomy=max_hol_all,
+        plan_evals=state.plan.plan_evals + attach_plan_evals,
+        refine_rounds_used=state.plan.refine_rounds_used,
+    )
+    new_state = FEPGraphState(
+        models=all_models,
+        pilot_draws=all_pilot,
+        exec_draws=all_exec,
+        plan=new_plan,
+        estimates=all_estimates,
+        solution=sol_new,
+    )
+    dt = time.perf_counter() - t0
+    info = AttachmentResult(
+        new_model_idx=m_new,
+        neighbor_indices=neighbors,
+        new_edges=new_edges,
+        new_cycles_added=len(new_cycles),
+        plan_evals=attach_plan_evals,
+        exec_evals=attach_exec_evals,
+        total_evals=attach_plan_evals + attach_exec_evals,
+        wall_time_s=dt,
+        max_new_cycle_holonomy=max_hol_new,
+    )
+    return new_state, info
 
 
 __all__ = [
@@ -884,7 +1643,10 @@ __all__ = [
     "EdgeSchema",
     "build_edge_schema",
     "ConditionalPseudoPrior",
+    "ConditionalMixStudentT",
+    "PseudoPrior",
     "fit_conditional_pseudo_prior",
+    "fit_conditional_mix_pseudo_prior",
     "make_lifted_pair",
     "lift_node_draws",
     "build_2connected_perturbation_graph",
@@ -892,10 +1654,15 @@ __all__ = [
     "estimate_edge_direct_is",
     "estimate_edge_meng_wong",
     "estimate_edge_smc_bridge",
+    "estimate_edge_smc_bridge_bidirectional",
+    "assemble_edge_covariance",
     "CycleClosureSolution",
     "solve_cycle_closure_laplacian",
     "FrozenEdgePlan",
     "FrozenFEPGraphPlan",
     "plan_and_refine_fep_graph",
     "execute_frozen_fep_graph",
+    "FEPGraphState",
+    "AttachmentResult",
+    "attach_model_to_fep_graph",
 ]

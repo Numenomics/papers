@@ -1,13 +1,17 @@
-"""Focused HyperTransport: Lévy-Curl Transport with Unbiased Partial WFR Cloning.
+"""Lévy-Curl Transport: Heavy-Tailed Subordinated Bridges with Curl Gauges & Partial WFR.
 
 Unifies:
-- Heavy-Tailed Subordinated Lévy Bridges (Harlequin #98): Student-t base and
-  exact Chambers-Mallows-Stuck positive (alpha/2)-stable subordinators.
-- Low-Rank Skew-Symmetric Curl-Gauge Straightening (Harlequin #86):
-  w_curl(x, t_k) = J_k s_tilde_k(x), J_k = U_k V_k^T - V_k U_k^T = -J_k^T.
-- Strictly Unbiased Partial WFR Birth-Death Cloning (Harlequin #56):
+- Heavy-Tailed Subordinated Lévy Bridges: Student-t base and exact
+  Chambers-Mallows-Stuck positive (alpha_k/2)-stable subordinators with optional
+  pilot-adapted dynamic alpha_k annealing from aggressive early exploration to
+  exact Gaussian (or heavy-tail-preserving) late settling.
+- Adaptive Fisher-Rao / Thermodynamic-Length Annealing: re-spaces beta_{1:K-1}
+  in Phase 1 to equalize Delta beta_k * sqrt(Var_{gamma_k}(ell(x) - log p0(x))).
+- Low-Rank Skew-Symmetric Curl-Gauge Straightening:
+  w_curl(x, t_k) = J_tilde_k s_tilde_k(x), J_tilde_k = -J_tilde_k^T.
+- Strictly Unbiased Partial WFR Birth-Death Cloning:
   frozen schedule lambda_k in [0, 1] preserving E[Z_hat] = Z for every finite N.
-- Anisotropic Matrix-SL Covariance Control (Harlequin #80):
+- Anisotropic Matrix-SL Covariance Control:
   adapted bridge covariance controls C_k = L_k L_k^T with early eigen-boost.
 
 Strict two-phase split (`plan_hypertransport` on `plan_key` -> `execute_hypertransport`
@@ -27,7 +31,7 @@ from jax.scipy.special import gammaln, logsumexp
 
 
 # =============================================================================
-# 1. Data Structures, Base Distributions & CMS Lévy Subordinator (#98)
+# 1. Data Structures, Base Distributions & Dynamic CMS Lévy Subordinator
 # =============================================================================
 
 
@@ -38,8 +42,13 @@ from jax.scipy.special import gammaln, logsumexp
         "L0",
         "L0_inv",
         "log_det_L0",
+        "base_df",
+        "use_gaussian_base",
+        "tau_cap",
+        "use_antithetic",
         "betas",
         "dts",
+        "alphas",
         "Ls",
         "L_invs",
         "mus",
@@ -48,10 +57,6 @@ from jax.scipy.special import gammaln, logsumexp
         "ctrl_params",
     ],
     meta_fields=[
-        "base_df",
-        "use_gaussian_base",
-        "levy_alpha",
-        "tau_cap",
         "tame_kappa",
     ],
 )
@@ -63,13 +68,14 @@ class FrozenHyperTransport:
     L0: jax.Array  # (d, d) base Cholesky scale
     L0_inv: jax.Array  # (d, d) precomputed L0^{-1}
     log_det_L0: jax.Array  # () log |det L0|
-    base_df: float  # Student-t df (ignored if use_gaussian_base=True)
-    use_gaussian_base: bool  # True -> Gaussian N(mu0, L0 L0^T); False -> Student-t
-    levy_alpha: float  # alpha in (1.0, 2.0]; 2.0 recovers exact Brownian motion
-    tau_cap: float  # subordinator upper cap for float64 safety
+    base_df: jax.Array  # () Student-t df (ignored if use_gaussian_base=True)
+    use_gaussian_base: jax.Array  # scalar bool: True -> Gaussian; False -> Student-t
+    tau_cap: jax.Array  # () subordinator upper cap for float64 & tail safety
+    use_antithetic: jax.Array  # scalar bool: pair (eps, -eps) on shared subordinator
     tame_kappa: float  # score-taming strength
-    betas: jax.Array  # (K+1,) annealing schedule 0 -> 1
+    betas: jax.Array  # (K+1,) frozen annealing schedule 0 -> 1
     dts: jax.Array  # (K,) step sizes
+    alphas: jax.Array  # (K,) frozen per-step tail index schedule in (1.0, 2.0]
     Ls: jax.Array  # (K, d, d) anisotropic Cholesky controls L_k
     L_invs: jax.Array  # (K, d, d) precomputed L_k^{-1}
     mus: jax.Array  # (K, d) bridge centering anchors
@@ -83,7 +89,7 @@ def student_t_log_prob(
     mu0: jax.Array,
     L0_inv: jax.Array,
     log_det_L0: jax.Array,
-    df: float,
+    df: jax.Array | float,
 ) -> jax.Array:
     """Exact log-density of Multivariate Student-t(mu0, L0 L0^T, df)."""
     d = x.shape[-1]
@@ -116,13 +122,30 @@ def sample_student_t(
     n: int,
     mu0: jax.Array,
     L0: jax.Array,
-    df: float,
+    df: jax.Array | float,
+    use_antithetic: jax.Array | bool = False,
 ) -> jax.Array:
     """Draw n exact samples from Multivariate Student-t(mu0, L0 L0^T, df)."""
+    d = mu0.shape[0]
     k_g, k_c = jax.random.split(key)
-    g = jax.random.normal(k_g, (n, mu0.shape[0]), dtype=mu0.dtype)
-    chi2 = 2.0 * jax.random.gamma(k_c, 0.5 * df, shape=(n, 1), dtype=mu0.dtype)
-    z = g / jnp.sqrt(chi2 / df)
+
+    def _iid(_):
+        g = jax.random.normal(k_g, (n, d), dtype=mu0.dtype)
+        chi2 = 2.0 * jax.random.gamma(k_c, 0.5 * df, shape=(n, 1), dtype=mu0.dtype)
+        return g / jnp.sqrt(chi2 / df)
+
+    if n % 2 == 0:
+        half = n // 2
+
+        def _anti(_):
+            g_h = jax.random.normal(k_g, (half, d), dtype=mu0.dtype)
+            chi2_h = 2.0 * jax.random.gamma(k_c, 0.5 * df, shape=(half, 1), dtype=mu0.dtype)
+            z_h = g_h / jnp.sqrt(chi2_h / df)
+            return jnp.stack([z_h, -z_h], axis=1).reshape((n, d))
+
+        z = jax.lax.cond(jnp.asarray(use_antithetic, dtype=jnp.bool_), _anti, _iid, operand=None)
+    else:
+        z = _iid(None)
     return mu0[None, :] + z @ L0.T
 
 
@@ -131,36 +154,60 @@ def sample_gaussian(
     n: int,
     mu0: jax.Array,
     L0: jax.Array,
+    use_antithetic: jax.Array | bool = False,
 ) -> jax.Array:
     """Draw n exact samples from Multivariate Normal(mu0, L0 L0^T)."""
-    g = jax.random.normal(key, (n, mu0.shape[0]), dtype=mu0.dtype)
+    d = mu0.shape[0]
+
+    def _iid(_):
+        return jax.random.normal(key, (n, d), dtype=mu0.dtype)
+
+    if n % 2 == 0:
+        half = n // 2
+
+        def _anti(_):
+            g_h = jax.random.normal(key, (half, d), dtype=mu0.dtype)
+            return jnp.stack([g_h, -g_h], axis=1).reshape((n, d))
+
+        g = jax.lax.cond(jnp.asarray(use_antithetic, dtype=jnp.bool_), _anti, _iid, operand=None)
+    else:
+        g = _iid(None)
     return mu0[None, :] + g @ L0.T
 
 
 def sample_levy_subordinator(
     key: jax.Array,
     shape: tuple[int, ...],
-    alpha: float,
-    tau_cap: float,
+    alpha: jax.Array | float,
+    tau_cap: jax.Array | float,
     dtype: Any = jnp.float64,
 ) -> jax.Array:
     """Chambers-Mallows-Stuck positive (alpha/2)-stable subordinator.
 
-    At alpha >= 1.999, returns identically 1.0 (exact Gaussian Brownian motion).
+    Accepts a traced JAX scalar `alpha` in (1.0, 2.0]. At alpha >= 1.999,
+    returns identically 1.0 (exact Gaussian Brownian motion).
     """
-    if alpha >= 1.999:
+    alpha_arr = jnp.asarray(alpha, dtype=dtype)
+
+    def _gaussian(_):
         return jnp.ones(shape, dtype=dtype)
-    gamma = 0.5 * alpha
-    k_u, k_e = jax.random.split(key)
-    u = jax.random.uniform(k_u, shape, minval=1e-5, maxval=jnp.pi - 1e-5, dtype=dtype)
-    e = jax.random.exponential(k_e, shape, dtype=dtype) + 1e-12
-    term1 = jnp.sin(gamma * u) / (jnp.sin(u) ** (1.0 / gamma))
-    term2 = (jnp.sin((1.0 - gamma) * u) / e) ** ((1.0 - gamma) / gamma)
-    return jnp.clip(term1 * term2, 1e-4, tau_cap)
+
+    def _cms(_):
+        gamma = jnp.clip(0.5 * alpha_arr, 0.505, 0.9995)
+        k_u, k_e = jax.random.split(key)
+        u = jax.random.uniform(
+            k_u, shape, minval=1e-5, maxval=jnp.pi - 1e-5, dtype=dtype
+        )
+        e = jax.random.exponential(k_e, shape, dtype=dtype) + 1e-12
+        term1 = jnp.sin(gamma * u) / (jnp.sin(u) ** (1.0 / gamma))
+        term2 = (jnp.sin((1.0 - gamma) * u) / e) ** ((1.0 - gamma) / gamma)
+        return jnp.clip(term1 * term2, 1e-4, tau_cap)
+
+    return jax.lax.cond(alpha_arr >= 1.999, _gaussian, _cms, operand=None)
 
 
 # =============================================================================
-# 2. Compact Drift + Low-Rank Skew-Symmetric Curl-Gauge Field (#86)
+# 2. Compact Drift + Low-Rank Skew-Symmetric Curl-Gauge Field
 # =============================================================================
 
 
@@ -236,7 +283,7 @@ def _tame_score(
 
 
 # =============================================================================
-# 3. Unbiased Partial WFR Birth-Death Cloning (#56)
+# 3. Unbiased Partial WFR Birth-Death Cloning
 # =============================================================================
 
 
@@ -315,22 +362,27 @@ def _run_bridge_scan(
     k_init, k_scan = jax.random.split(rng_key)
     k_steps = plan.dts.shape[0]
 
-    if plan.use_gaussian_base:
-        base_vg = jax.vmap(
-            jax.value_and_grad(
-                lambda z: gaussian_log_prob(z, plan.mu0, plan.L0_inv, plan.log_det_L0)
-            )
+    def _base_lp(z: jax.Array) -> jax.Array:
+        return jax.lax.cond(
+            plan.use_gaussian_base,
+            lambda _: gaussian_log_prob(z, plan.mu0, plan.L0_inv, plan.log_det_L0),
+            lambda _: student_t_log_prob(
+                z, plan.mu0, plan.L0_inv, plan.log_det_L0, plan.base_df
+            ),
+            operand=None,
         )
-        x0 = sample_gaussian(k_init, n_particles, plan.mu0, plan.L0)
-    else:
-        base_vg = jax.vmap(
-            jax.value_and_grad(
-                lambda z: student_t_log_prob(
-                    z, plan.mu0, plan.L0_inv, plan.log_det_L0, plan.base_df
-                )
-            )
-        )
-        x0 = sample_student_t(k_init, n_particles, plan.mu0, plan.L0, plan.base_df)
+
+    base_vg = jax.vmap(jax.value_and_grad(_base_lp))
+    x0 = jax.lax.cond(
+        plan.use_gaussian_base,
+        lambda _: sample_gaussian(
+            k_init, n_particles, plan.mu0, plan.L0, plan.use_antithetic
+        ),
+        lambda _: sample_student_t(
+            k_init, n_particles, plan.mu0, plan.L0, plan.base_df, plan.use_antithetic
+        ),
+        operand=None,
+    )
 
     tgt_vg = jax.vmap(lambda z: _safe_target_vg(target_val_grad, z))
 
@@ -346,6 +398,7 @@ def _run_bridge_scan(
         plan.betas[:-1],
         plan.betas[1:],
         plan.dts,
+        plan.alphas,
         plan.Ls,
         plan.L_invs,
         plan.mus,
@@ -354,14 +407,44 @@ def _run_bridge_scan(
 
     def _step(carry, inp):
         x_prev, lpt_prev, gt_prev, lp0_prev, g0_prev, log_w, log_z_acc = carry
-        k_idx, sk, t_norm, b_prev, b_next, dt, L_k, L_k_inv, mu_k, lam_k = inp
+        k_idx, sk, t_norm, b_prev, b_next, dt, alpha_k, L_k, L_k_inv, mu_k, lam_k = inp
         k_tau, k_eps, k_wfr = jax.random.split(sk, 3)
 
-        # 1. Sample heavy-tailed subordinator tau_k and variance scale sigma_k^2
-        tau_k = sample_levy_subordinator(
-            k_tau, (n_particles,), plan.levy_alpha, plan.tau_cap, dtype=dtype
-        )
-        sigma2 = 2.0 * (dt ** (2.0 / plan.levy_alpha)) * tau_k  # (N,)
+        # 1. Sample per-step subordinator tau_k(alpha_k) and Gaussian increment eps
+        #    When use_antithetic=True and n_particles is even, adjacent pairs
+        #    (2m, 2m+1) share tau_m and use antithetic (eps_m, -eps_m), preserving
+        #    exact marginal transition kernels and exact finite-N unbiasedness.
+        d = x_prev.shape[-1]
+        if n_particles % 2 == 0:
+            half = n_particles // 2
+
+            def _draw_anti(_):
+                tau_h = sample_levy_subordinator(
+                    k_tau, (half,), alpha_k, plan.tau_cap, dtype=dtype
+                )
+                eps_h = jax.random.normal(k_eps, (half, d), dtype=dtype)
+                return (
+                    jnp.repeat(tau_h, 2, axis=0),
+                    jnp.stack([eps_h, -eps_h], axis=1).reshape((n_particles, d)),
+                )
+
+            def _draw_iid(_):
+                tau_f = sample_levy_subordinator(
+                    k_tau, (n_particles,), alpha_k, plan.tau_cap, dtype=dtype
+                )
+                eps_f = jax.random.normal(k_eps, (n_particles, d), dtype=dtype)
+                return tau_f, eps_f
+
+            tau_k, eps = jax.lax.cond(
+                plan.use_antithetic, _draw_anti, _draw_iid, operand=None
+            )
+        else:
+            tau_k = sample_levy_subordinator(
+                k_tau, (n_particles,), alpha_k, plan.tau_cap, dtype=dtype
+            )
+            eps = jax.random.normal(k_eps, x_prev.shape, dtype=dtype)
+
+        sigma2 = 2.0 * (dt ** (2.0 / alpha_k)) * tau_k  # (N,)
         eta = 0.5 * sigma2  # (N,)
 
         # 2. Forward controlled + curl-gauge transition M_k(x_next | x_prev, tau_k)
@@ -380,7 +463,6 @@ def _run_bridge_scan(
         )
         dmu_fwd = eta[:, None] * ((s_prev_t @ L_k) @ L_k.T) + dt * v_prev
 
-        eps = jax.random.normal(k_eps, x_prev.shape, dtype=dtype)
         noise = (jnp.sqrt(sigma2)[:, None] * eps) @ L_k.T
         x_next = x_prev + dmu_fwd + noise
 
@@ -437,7 +519,8 @@ def _run_bridge_scan(
             log_z_acc,
         )
         if record_trace:
-            # Detached trace for zero-BPTT Log-Variance + Curvature optimization
+            # Detached trace for zero-BPTT optimization, Fisher-Rao beta_k & dynamic alpha_k
+            dE_next = lpt_next - lp0_next
             trace = (
                 x_prev,
                 x_next,
@@ -448,6 +531,7 @@ def _run_bridge_scan(
                 tau_k,
                 ess_frac,
                 log_w_pre,
+                dE_next,
             )
         else:
             trace = ess_frac
@@ -470,6 +554,7 @@ def _run_bridge_scan(
         "draws": x_f,
         "log_w_norm": log_w_norm,
         "log_z_hat": log_z_hat,
+        "dE_0": lpt_0 - lp0_0,
         "aux": aux,
     }
 
@@ -487,15 +572,16 @@ def _detached_lv_curv_loss(
 ) -> jax.Array:
     """Zero-BPTT detached Log-Variance + whitened trajectory curvature loss."""
     dtype = plan_cur.mu0.dtype
-    x_prevs, x_nexts, s_prevs, s_nexts, lg_prevs, lg_nexts, taus, _, _ = trace
+    x_prevs, x_nexts, s_prevs, s_nexts, lg_prevs, lg_nexts, taus, _, _, _ = trace
     ts_norm = jnp.linspace(1.0 / k_steps, 1.0, k_steps, dtype=dtype)
 
     def _eval_k(k_idx):
         dt = plan_cur.dts[k_idx]
+        alpha_k = plan_cur.alphas[k_idx]
         L_k = plan_cur.Ls[k_idx]
         L_k_inv = plan_cur.L_invs[k_idx]
         mu_k = plan_cur.mus[k_idx]
-        sigma2 = 2.0 * (dt ** (2.0 / plan_cur.levy_alpha)) * taus[k_idx]
+        sigma2 = 2.0 * (dt ** (2.0 / alpha_k)) * taus[k_idx]
         eta = 0.5 * sigma2
         sp_t = _tame_score(s_prevs[k_idx], L_k, eta, dt, plan_cur.tame_kappa)
         sn_t = _tame_score(s_nexts[k_idx], L_k, eta, dt, plan_cur.tame_kappa)
@@ -590,6 +676,162 @@ def _adapt_all_covs(
     return jax.vmap(_one_step)(x_nexts, log_w_pres, boosts, old_mus, old_Ls)
 
 
+@jax.jit
+def _adapt_fisher_rao_betas(
+    betas_old: jax.Array,  # (K+1,)
+    dE_0: jax.Array,  # (N,)
+    dE_nexts: jax.Array,  # (K, N)
+    log_w_pres: jax.Array,  # (K, N)
+    ema: float = 0.4,
+    min_step_frac: float = 0.35,
+) -> jax.Array:
+    """Re-space betas_{1:K-1} to equalize Fisher-Rao / thermodynamic step length:
+        Delta beta_k * sqrt(Var_{gamma_k}(ell(x) - log p0(x))) ≈ const.
+    """
+    dtype = betas_old.dtype
+    k_steps = dE_nexts.shape[0]
+    del dE_0  # exclude raw beta=0 prior draws to avoid quartic outlier spikes
+
+    def _robust_std(dE, lw):
+        w = jax.nn.softmax(lw)
+        order = jnp.argsort(dE)
+        dE_s = dE[order]
+        w_s = w[order]
+        cdf = jnp.cumsum(w_s)
+        cdf = cdf / jnp.maximum(cdf[-1], 1e-30)
+        q10 = jnp.interp(0.10, cdf, dE_s)
+        q90 = jnp.interp(0.90, cdf, dE_s)
+        dE_c = jnp.clip(dE, q10, q90)
+        mu = jnp.sum(w * dE_c)
+        var = jnp.sum(w * (dE_c - mu) ** 2)
+        return jnp.sqrt(jnp.maximum(var, 1e-4))
+
+    sk = jax.vmap(_robust_std)(dE_nexts, log_w_pres)  # (K,)
+    s_all = jnp.concatenate([sk[0:1], sk], axis=0)  # (K+1,)
+
+    # Clamp dynamic range of sqrt(V(beta)) so early spikes cannot starve late steps
+    s_med = jnp.median(s_all)
+    s_all = jnp.clip(s_all, 0.4 * s_med + 1e-3, 2.5 * s_med + 1e-3)
+
+    # Cumulative thermodynamic length via trapezoidal rule
+    db_old = jnp.diff(betas_old)
+    d_len = 0.5 * (s_all[:-1] + s_all[1:]) * db_old
+    cum_len = jnp.concatenate([jnp.zeros((1,), dtype=dtype), jnp.cumsum(d_len)])
+    total_len = jnp.maximum(cum_len[-1], 1e-12)
+
+    # Invert cum_len(beta) at uniform thermodynamic-length grid
+    u_grid = jnp.linspace(0.0, total_len, k_steps + 1, dtype=dtype)
+    betas_target = jnp.interp(u_grid, cum_len, betas_old)
+
+    # EMA smoothing + strict monotone clamping with minimum step size
+    betas_mix = (1.0 - ema) * betas_old + ema * betas_target
+    db = jnp.maximum(jnp.diff(betas_mix), min_step_frac / float(k_steps))
+    db = db / jnp.sum(db)
+    betas_new = jnp.concatenate([jnp.zeros((1,), dtype=dtype), jnp.cumsum(db)])
+    return betas_new.at[-1].set(1.0)
+
+
+def _build_alpha_schedule(
+    k_steps: int,
+    alpha_start: float | jax.Array,
+    alpha_end: float | jax.Array,
+    dtype: Any = jnp.float64,
+) -> jax.Array:
+    """Smooth cosine ramp from alpha_start (early exploration) to alpha_end (late settling).
+
+    Reaches alpha_end by 85% of the bridge so the final steps settle cleanly at
+    exact Gaussian (alpha_k = 2.0) on light-tailed targets or at alpha_end ~ 1.65
+    on heavy-tailed targets.
+    """
+    s = jnp.linspace(0.0, 1.0, k_steps, dtype=dtype)
+    u = jnp.clip(s / 0.85, 0.0, 1.0)
+    ramp = 0.5 * (1.0 - jnp.cos(jnp.pi * u))
+    alphas = alpha_start + (alpha_end - alpha_start) * ramp
+    return jnp.where(alphas >= 1.995, 2.0, alphas)
+
+
+@jax.jit
+def _estimate_pilot_alpha_end(
+    x_term: jax.Array,  # (N, d)
+    lw_term: jax.Array,  # (N,)
+    mu_term: jax.Array,  # (d,)
+    L_inv_term: jax.Array,  # (d, d)
+    alpha_end_light: float = 2.0,
+    alpha_end_heavy: float = 1.65,
+) -> tuple[jax.Array, jax.Array]:
+    """Pilot radial tail diagnostic mapping heavy-tailedness -> terminal alpha_K.
+
+    Computes the weighted 95th-to-50th percentile ratio of whitened radii
+    normalized by the exact d-dimensional Gaussian reference ratio (Wilson-Hilferty).
+    Light-tailed targets yield tau_tail <= 1.25 (alpha_K -> 2.0); heavy-tailed
+    Student-t / funnel targets yield tau_tail >= 1.85 (alpha_K -> 1.65).
+    """
+    d = float(x_term.shape[-1])
+    w = jax.nn.softmax(lw_term)
+    r = jnp.linalg.norm((x_term - mu_term[None, :]) @ L_inv_term.T, axis=-1)
+    order = jnp.argsort(r)
+    r_s = r[order]
+    w_s = w[order]
+    cdf = jnp.cumsum(w_s)
+    cdf = cdf / jnp.maximum(cdf[-1], 1e-30)
+    q50 = jnp.interp(0.50, cdf, r_s)
+    q95 = jnp.interp(0.95, cdf, r_s)
+
+    c_d = 1.0 - 2.0 / (9.0 * d)
+    s_d = jnp.sqrt(2.0 / (9.0 * d))
+    rho_gauss = ((c_d + 1.6448536 * s_d) / c_d) ** 1.5
+    tau_tail = (q95 / jnp.maximum(q50, 1e-6)) / rho_gauss
+
+    heavy_frac = jnp.clip((tau_tail - 1.25) / 0.60, 0.0, 1.0)
+    alpha_end = (1.0 - heavy_frac) * alpha_end_light + heavy_frac * alpha_end_heavy
+    return alpha_end, tau_tail
+
+
+@jax.jit
+def _adapt_base_distribution(
+    x_term: jax.Array,  # (N, d)
+    lw_term: jax.Array,  # (N,)
+    old_mu0: jax.Array,  # (d,)
+    old_L0: jax.Array,  # (d, d)
+    inflate: float = 1.25,
+    ema: float = 0.5,
+) -> tuple[jax.Array, jax.Array, jax.Array, jax.Array]:
+    """Adapt and inflate the Student-t base (mu0, L0) from the pilot cloud.
+
+    Tempering pilot log-weights by max(1, std(lw)/2) prevents early weight
+    collapse from shrinking p0 onto a single mode, while inflating the
+    Cholesky scale by `inflate` (1.25x) guarantees tail dominance over the
+    target core and modes.
+    """
+    dtype = x_term.dtype
+    d = x_term.shape[-1]
+    eye = jnp.eye(d, dtype=dtype)
+
+    lw_centered = lw_term - jnp.max(lw_term)
+    temp = jnp.maximum(1.0, jnp.std(lw_centered) / 2.0)
+    w = jax.nn.softmax(lw_centered / temp)
+
+    mu = jnp.sum(w[:, None] * x_term, axis=0)
+    diff = x_term - mu[None, :]
+    dist = jnp.linalg.norm(diff, axis=-1, keepdims=True)
+    huber = jnp.minimum(1.0, 16.0 / jnp.maximum(dist, 1e-6))
+    diff_r = diff * huber
+    cov = jnp.einsum("n,ni,nj->ij", w, diff_r, diff_r)
+    cov = 0.5 * (cov + cov.T) + 0.1 * eye
+
+    eigvals, eigvecs = jnp.linalg.eigh(cov)
+    eigvals_infl = jnp.clip(eigvals * (inflate**2), 0.25, 36.0)
+    C0 = (eigvecs * eigvals_infl[None, :]) @ eigvecs.T
+    C0 = 0.5 * (C0 + C0.T) + 1e-5 * eye
+    L0_new = jnp.linalg.cholesky(C0)
+
+    mu0_next = (1.0 - ema) * old_mu0 + ema * mu
+    L0_next = (1.0 - ema) * old_L0 + ema * L0_new
+    L0_inv_next = jnp.linalg.inv(L0_next)
+    log_det_L0_next = jnp.sum(jnp.log(jnp.maximum(jnp.diag(L0_next), 1e-12)))
+    return mu0_next, L0_next, L0_inv_next, log_det_L0_next
+
+
 def plan_hypertransport(
     target_log_prob: Callable[[jax.Array], jax.Array],
     dim: int,
@@ -600,7 +842,16 @@ def plan_hypertransport(
     base_df: float = 2.5,
     base_scale: float = 1.8,
     use_gaussian_base: bool = False,
+    use_adaptive_base: bool = False,
+    base_inflate: float = 1.25,
     levy_alpha: float = 1.75,
+    use_dynamic_alpha: bool = False,
+    alpha_start: float = 1.45,
+    alpha_end_light: float = 2.0,
+    alpha_end_heavy: float = 1.65,
+    use_adaptive_beta: bool = False,
+    use_antithetic: bool = False,
+    use_proportional_wfr: bool = False,
     tau_cap: float = 15.0,
     tame_kappa: float = 0.35,
     use_curl: bool = True,
@@ -608,6 +859,7 @@ def plan_hypertransport(
     use_matrix_sl: bool = True,
     wfr_ess_thresh: float = 0.65,
     wfr_strength: float = 0.55,
+    wfr_max_strength: float = 0.75,
     curl_rank: int = 6,
     hidden: int = 24,
     lr: float = 2e-2,
@@ -615,15 +867,29 @@ def plan_hypertransport(
 ) -> FrozenHyperTransport:
     """Phase 1 (uses plan_key ONLY): adapt controls and freeze the transport plan.
 
-    Jointly adapts anisotropic Matrix SL controls C_k, trains drift + curl-gauge
-    fields via detached zero-BPTT Log-Variance + Curvature loss with Adam, and
-    freezes the partial WFR birth-death cloning schedule.
+    Jointly adapts:
+    - Optional tail-dominant Student-t base calibration (mu0, L0, base_df, tau_cap)
+    - Optional Fisher-Rao / thermodynamic-length annealing schedule beta_{0:K}
+    - Optional pilot-tail-adapted dynamic Levy-to-Gaussian schedule alpha_{1:K}
+    - Anisotropic Matrix-SL covariance controls C_k = L_k L_k^T
+    - Drift + low-rank skew-symmetric curl-gauge fields via detached zero-BPTT
+      Log-Variance + Curvature loss with Adam
+    - Frozen partial WFR birth-death cloning schedule lambda_{1:K} (binary or
+      proportional to pilot ESS deficit)
     """
     dtype = jnp.float64 if jax.config.jax_enable_x64 else jnp.float32
     k_p, k_loop = jax.random.split(plan_key)
     target_vg = _get_target_vg(target_log_prob)
     betas = jnp.linspace(0.0, 1.0, k_steps + 1, dtype=dtype) ** 1.5
     dts = jnp.full((k_steps,), 1.0 / k_steps, dtype=dtype)
+    if use_dynamic_alpha:
+        alpha_end_cur = jnp.asarray(alpha_end_light, dtype=dtype)
+        alphas = _build_alpha_schedule(k_steps, alpha_start, alpha_end_cur, dtype=dtype)
+    else:
+        alpha_end_cur = jnp.asarray(levy_alpha, dtype=dtype)
+        alphas = jnp.full((k_steps,), levy_alpha, dtype=dtype)
+    base_df_cur = jnp.asarray(base_df, dtype=dtype)
+    tau_cap_cur = jnp.asarray(tau_cap, dtype=dtype)
     eye = jnp.eye(dim, dtype=dtype)
 
     params = init_ctrl_params(
@@ -638,13 +904,14 @@ def plan_hypertransport(
         L0=eye * base_scale,
         L0_inv=eye * (1.0 / base_scale),
         log_det_L0=jnp.asarray(dim * jnp.log(base_scale), dtype=dtype),
-        base_df=base_df,
-        use_gaussian_base=use_gaussian_base,
-        levy_alpha=levy_alpha,
-        tau_cap=tau_cap,
+        base_df=base_df_cur,
+        use_gaussian_base=jnp.asarray(use_gaussian_base, dtype=jnp.bool_),
+        tau_cap=tau_cap_cur,
+        use_antithetic=jnp.asarray(use_antithetic, dtype=jnp.bool_),
         tame_kappa=tame_kappa,
         betas=betas,
         dts=dts,
+        alphas=alphas,
         Ls=jnp.broadcast_to(eye * base_scale, (k_steps, dim, dim)),
         L_invs=jnp.broadcast_to(eye * (1.0 / base_scale), (k_steps, dim, dim)),
         mus=jnp.zeros((k_steps, dim), dtype=dtype),
@@ -655,11 +922,13 @@ def plan_hypertransport(
 
     boosts = jnp.linspace(1.12, 1.0, k_steps, dtype=dtype)
     iter_keys = jax.random.split(k_loop, n_plan_iters)
+    sched_freeze_iter = max(1, n_plan_iters // 2)
 
     for it in range(n_plan_iters):
         out = _run_bridge_scan_jit(target_vg, plan, iter_keys[it], n_plan_particles, True)
         trace = jax.lax.stop_gradient(out["aux"])
-        x_nexts, ess_fracs, log_w_pres = trace[1], trace[7], trace[8]
+        dE_0 = jax.lax.stop_gradient(out["dE_0"])
+        x_nexts, ess_fracs, log_w_pres, dE_nexts = trace[1], trace[7], trace[8], trace[9]
 
         # 1. Update anisotropic Matrix SL controls C_k along the bridge
         if use_matrix_sl:
@@ -669,18 +938,91 @@ def plan_hypertransport(
         else:
             mus_next, Ls_next, Linvs_next = plan.mus, plan.Ls, plan.L_invs
 
-        # 2. Freeze partial WFR cloning wherever pilot ESS drops below threshold (never on last step)
-        if use_wfr:
-            wfr_lams = (
-                jnp.where(ess_fracs < wfr_ess_thresh, wfr_strength, 0.0)
-                .astype(dtype)
-                .at[-1]
-                .set(0.0)
+        # 2. Adapt base (mu0, L0, base_df, tau_cap), Fisher-Rao beta_k, and dynamic
+        #    alpha_k during first half of planning, then freeze them so drift/curl/
+        #    Matrix-SL/WFR converge on the exact final base & grid.
+        if use_adaptive_base and (not use_gaussian_base) and it < sched_freeze_iter:
+            mu0_next, L0_next, L0_inv_next, log_det_L0_next = _adapt_base_distribution(
+                x_nexts[-1],
+                log_w_pres[-1],
+                plan.mu0,
+                plan.L0,
+                inflate=base_inflate,
             )
+        else:
+            mu0_next, L0_next, L0_inv_next, log_det_L0_next = (
+                plan.mu0,
+                plan.L0,
+                plan.L0_inv,
+                plan.log_det_L0,
+            )
+
+        if use_adaptive_beta and it < sched_freeze_iter:
+            betas_next = _adapt_fisher_rao_betas(
+                plan.betas, dE_0, dE_nexts, log_w_pres
+            )
+        else:
+            betas_next = plan.betas
+
+        if (use_dynamic_alpha or use_adaptive_base) and it < sched_freeze_iter:
+            alpha_end_est, tau_tail = _estimate_pilot_alpha_end(
+                x_nexts[-1],
+                log_w_pres[-1],
+                mus_next[-1],
+                Linvs_next[-1],
+                alpha_end_light=alpha_end_light,
+                alpha_end_heavy=alpha_end_heavy,
+            )
+            heavy_frac = jnp.clip((tau_tail - 1.25) / 0.60, 0.0, 1.0)
+            if use_dynamic_alpha:
+                alpha_end_cur = 0.4 * alpha_end_cur + 0.6 * alpha_end_est
+                alphas_next = _build_alpha_schedule(
+                    k_steps, alpha_start, alpha_end_cur, dtype=dtype
+                )
+            else:
+                alphas_next = plan.alphas
+
+            if use_adaptive_base and (not use_gaussian_base):
+                # Tail-dominant finite-variance Student-t base df (2.2 on heavy-tailed,
+                # 3.5 on light-tailed) and tail-safe subordinator tempering (3.5 to 6.0)
+                df_target = 3.5 - 1.3 * heavy_frac
+                cap_target = 6.0 - 2.5 * heavy_frac
+                base_df_cur = 0.4 * base_df_cur + 0.6 * df_target
+                tau_cap_cur = 0.4 * tau_cap_cur + 0.6 * cap_target
+        else:
+            alphas_next = plan.alphas
+
+        # 3. Freeze partial WFR cloning schedule (never on last step)
+        if use_wfr:
+            if use_proportional_wfr:
+                deficit = jnp.clip(
+                    (wfr_ess_thresh - ess_fracs) / jnp.maximum(wfr_ess_thresh, 1e-6),
+                    0.0,
+                    1.0,
+                )
+                lam_raw = wfr_max_strength * (deficit**0.75)
+                lam_raw = jnp.where(lam_raw < 0.05, 0.0, lam_raw).at[-1].set(0.0)
+                if it >= sched_freeze_iter:
+                    wfr_lams = 0.5 * plan.wfr_lambdas + 0.5 * lam_raw
+                else:
+                    wfr_lams = lam_raw
+                wfr_lams = (
+                    jnp.where(wfr_lams < 0.05, 0.0, wfr_lams)
+                    .astype(dtype)
+                    .at[-1]
+                    .set(0.0)
+                )
+            else:
+                wfr_lams = (
+                    jnp.where(ess_fracs < wfr_ess_thresh, wfr_strength, 0.0)
+                    .astype(dtype)
+                    .at[-1]
+                    .set(0.0)
+                )
         else:
             wfr_lams = jnp.zeros((k_steps,), dtype=dtype)
 
-        # 3. 4 cheap zero-BPTT Adam updates on drift + curl-gauge parameters
+        # 4. 4 cheap zero-BPTT Adam updates on drift + curl-gauge parameters
         params = plan.ctrl_params
         for _ in range(4):
             adam_step += 1
@@ -703,17 +1045,18 @@ def plan_hypertransport(
             )
 
         plan = FrozenHyperTransport(
-            mu0=plan.mu0,
-            L0=plan.L0,
-            L0_inv=plan.L0_inv,
-            log_det_L0=plan.log_det_L0,
-            base_df=plan.base_df,
+            mu0=mu0_next,
+            L0=L0_next,
+            L0_inv=L0_inv_next,
+            log_det_L0=log_det_L0_next,
+            base_df=base_df_cur,
             use_gaussian_base=plan.use_gaussian_base,
-            levy_alpha=plan.levy_alpha,
-            tau_cap=plan.tau_cap,
+            tau_cap=tau_cap_cur,
+            use_antithetic=plan.use_antithetic,
             tame_kappa=plan.tame_kappa,
-            betas=plan.betas,
+            betas=betas_next,
             dts=plan.dts,
+            alphas=alphas_next,
             Ls=Ls_next,
             L_invs=Linvs_next,
             mus=mus_next,
@@ -748,5 +1091,10 @@ def execute_hypertransport(
             "ess_ratio": ess / float(n_particles),
             "min_step_ess_ratio": float(jnp.min(out["aux"])),
             "n_wfr_clones": float(jnp.sum(plan.wfr_lambdas > 0.0)),
+            "alpha_start": float(plan.alphas[0]),
+            "alpha_end": float(plan.alphas[-1]),
+            "beta_mid": float(plan.betas[plan.betas.shape[0] // 2]),
+            "base_df": float(plan.base_df),
+            "tau_cap": float(plan.tau_cap),
         },
     )

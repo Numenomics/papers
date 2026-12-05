@@ -1,11 +1,12 @@
 """Benchmark suite for Paper 1: Jet-Sheaf Atlas.
 
-Compares four exact-IS methods across six Harlequin benchmark targets
+Compares five exact-IS methods across six analytical benchmark targets
 (all with exact log Z = 0 and analytical reference samplers) over 5 seeds:
-  1. jet_sheaf_pou:          Jet-Sheaf Atlas (O(N) extended-space PoU)
-  2. jet_sheaf_mis:          Jet-Sheaf Atlas (O(NM) Rao-Blackwell balance heuristic)
-  3. flat_multipath_laplace: Multi-Path Pathfinder-style 1/M Laplace Gaussian IS
-  4. single_origin_jet:      Single-Origin Radial Jet IS (#77 ablation, M=1)
+  1. jet_sheaf_pou:          Jet-Sheaf Atlas (ACG + holonomy splitting + O(N) PoU)
+  2. jet_sheaf_mis:          Jet-Sheaf Atlas (ACG + holonomy splitting + O(NM) MIS)
+  3. jet_sheaf_iso_pou:      Ablation: Isotropic PoU (no ACG tilting, no holonomy split)
+  4. flat_multipath_laplace: Multi-Path Pathfinder-style 1/M Laplace Gaussian IS
+  5. single_origin_jet:      Single-Origin Radial Jet IS (M=1 ablation)
 
 Outputs:
   - results/bench_results.csv
@@ -143,16 +144,30 @@ def _evaluate_metrics(
 
 
 def _warmup_target(target: Target) -> None:
-    """Trigger one-time XLA compilation for a target before steady-state timing."""
+    """Trigger one-time XLA compilation for a target at exact benchmark shapes."""
     k0, k1, k2 = jax.random.split(jax.random.PRNGKey(999), 3)
     mus = jnp.zeros((2, target.dim), dtype=jnp.float64)
     Ls = jnp.broadcast_to(jnp.eye(target.dim, dtype=jnp.float64), (2, target.dim, target.dim))
-    atlas = jsa.plan_atlas(target.log_prob, mus, Ls, k1, n_pilot_rays=2, n_radial_pairs=N_RADIAL_PAIRS)
-    _ = jsa.execute_frozen_atlas(
-        target.log_prob, atlas, k2, total_rays=4, n_radial_pairs=N_RADIAL_PAIRS, use_balance_heuristic=False
+    atlas = jsa.plan_atlas(
+        target.log_prob,
+        mus,
+        Ls,
+        k1,
+        n_pilot_rays=N_PILOT_RAYS,
+        n_radial_pairs=N_RADIAL_PAIRS,
+        use_acg=False,
+        holonomy_split=False,
+        ridge_spawn=False,
+        use_rqmc=False,
     )
     _ = jsa.execute_frozen_atlas(
-        target.log_prob, atlas, k2, total_rays=4, n_radial_pairs=N_RADIAL_PAIRS, use_balance_heuristic=True
+        target.log_prob,
+        atlas,
+        k2,
+        total_rays=TOTAL_RAYS,
+        n_radial_pairs=N_RADIAL_PAIRS,
+        use_balance_heuristic=False,
+        use_rqmc=False,
     )
 
 
@@ -182,7 +197,7 @@ def main() -> None:
             mus, Ls = jsa.discover_charts(target.log_prob, target.dim, k_disc, n_starts=32)
             t_disc = time.perf_counter() - t_disc0
 
-            # Stage 1: Jet-Sheaf Atlas planning & Cech-nerve synchronization
+            # Stage 1 (Full): Ridge-chain spawning + Holonomy splitting + ACG tilting + RQMC + Cech sync
             t_plan0 = time.perf_counter()
             atlas = jsa.plan_atlas(
                 target.log_prob,
@@ -191,10 +206,14 @@ def main() -> None:
                 k_plan,
                 n_pilot_rays=N_PILOT_RAYS,
                 n_radial_pairs=N_RADIAL_PAIRS,
+                use_acg=True,
+                holonomy_split=True,
+                ridge_spawn=True,
+                use_rqmc=True,
             )
             t_plan = time.perf_counter() - t_plan0
 
-            # 1. Jet-Sheaf Atlas (O(N) extended-space PoU)
+            # 1. Jet-Sheaf Atlas (Full: Ridge-Chain + ACG + holonomy split + RQMC + O(N) PoU)
             t_e0 = time.perf_counter()
             draws_pou, lw_pou, lz_pou, diag_pou = jsa.execute_frozen_atlas(
                 target.log_prob,
@@ -203,6 +222,7 @@ def main() -> None:
                 total_rays=TOTAL_RAYS,
                 n_radial_pairs=N_RADIAL_PAIRS,
                 use_balance_heuristic=False,
+                use_rqmc=True,
             )
             jax.block_until_ready(draws_pou)
             t_exec_pou = time.perf_counter() - t_e0
@@ -215,6 +235,8 @@ def main() -> None:
                 "method": "jet_sheaf_pou",
                 "seed": seed,
                 "n_charts": int(diag_pou["n_charts"]),
+                "n_holonomy_splits": int(diag_pou["n_holonomy_splits"]),
+                "n_ridge_spawns": int(diag_pou["n_ridge_spawns"]),
                 "n_nerve_edges": int(diag_pou["n_nerve_edges"]),
                 "n_nerve_triangles": int(diag_pou["n_nerve_triangles"]),
                 "nerve_holonomy": float(diag_pou["nerve_holonomy"]),
@@ -224,7 +246,7 @@ def main() -> None:
                 **m_pou,
             })
 
-            # 2. Jet-Sheaf Atlas (O(NM) Rao-Blackwell Balance Heuristic / MIS)
+            # 2. Jet-Sheaf Atlas (Full: Ridge-Chain + ACG + holonomy split + RQMC + O(NM) Rao-Blackwell MIS)
             t_e0 = time.perf_counter()
             draws_mis, lw_mis, lz_mis, diag_mis = jsa.execute_frozen_atlas(
                 target.log_prob,
@@ -233,6 +255,7 @@ def main() -> None:
                 total_rays=TOTAL_RAYS,
                 n_radial_pairs=N_RADIAL_PAIRS,
                 use_balance_heuristic=True,
+                use_rqmc=True,
             )
             jax.block_until_ready(draws_mis)
             t_exec_mis = time.perf_counter() - t_e0
@@ -245,6 +268,8 @@ def main() -> None:
                 "method": "jet_sheaf_mis",
                 "seed": seed,
                 "n_charts": int(diag_mis["n_charts"]),
+                "n_holonomy_splits": int(diag_mis["n_holonomy_splits"]),
+                "n_ridge_spawns": int(diag_mis["n_ridge_spawns"]),
                 "n_nerve_edges": int(diag_mis["n_nerve_edges"]),
                 "n_nerve_triangles": int(diag_mis["n_nerve_triangles"]),
                 "nerve_holonomy": float(diag_mis["nerve_holonomy"]),
@@ -254,7 +279,54 @@ def main() -> None:
                 **m_mis,
             })
 
-            # 3. Flat Multi-Path Laplace/Gaussian IS (1/M Pathfinder-style baseline)
+            # 3. Ablation: Isotropic PoU (no ridge spawn, no ACG, no holonomy split, no RQMC)
+            t_iso0 = time.perf_counter()
+            atlas_iso = jsa.plan_atlas(
+                target.log_prob,
+                mus,
+                Ls,
+                k_plan,
+                n_pilot_rays=N_PILOT_RAYS,
+                n_radial_pairs=N_RADIAL_PAIRS,
+                use_acg=False,
+                holonomy_split=False,
+                ridge_spawn=False,
+                use_rqmc=False,
+            )
+            t_plan_iso = time.perf_counter() - t_iso0
+            t_e0 = time.perf_counter()
+            draws_iso, lw_iso, lz_iso, diag_iso = jsa.execute_frozen_atlas(
+                target.log_prob,
+                atlas_iso,
+                k_exec,
+                total_rays=TOTAL_RAYS,
+                n_radial_pairs=N_RADIAL_PAIRS,
+                use_balance_heuristic=False,
+                use_rqmc=False,
+            )
+            jax.block_until_ready(draws_iso)
+            t_exec_iso = time.perf_counter() - t_e0
+            m_iso = _evaluate_metrics(
+                target, np.asarray(draws_iso), np.asarray(lw_iso), lz_iso, ref_samples, seed
+            )
+            rows.append({
+                "target": tname,
+                "dim": target.dim,
+                "method": "jet_sheaf_iso_pou",
+                "seed": seed,
+                "n_charts": int(diag_iso["n_charts"]),
+                "n_holonomy_splits": 0,
+                "n_ridge_spawns": 0,
+                "n_nerve_edges": int(diag_iso["n_nerve_edges"]),
+                "n_nerve_triangles": int(diag_iso["n_nerve_triangles"]),
+                "nerve_holonomy": float(diag_iso["nerve_holonomy"]),
+                "n_draws": int(diag_iso["n_draws"]),
+                "wall_time_sec": float(t_disc + t_plan_iso + t_exec_iso),
+                "exec_time_sec": float(t_exec_iso),
+                **m_iso,
+            })
+
+            # 4. Flat Multi-Path Laplace/Gaussian IS (1/M Pathfinder-style baseline)
             n_draws_matched = int(diag_pou["n_draws"])
             t_e0 = time.perf_counter()
             draws_mp, lw_mp, lz_mp = _run_flat_multipath_laplace(
@@ -268,6 +340,8 @@ def main() -> None:
                 "method": "flat_multipath_laplace",
                 "seed": seed,
                 "n_charts": int(mus.shape[0]),
+                "n_holonomy_splits": 0,
+                "n_ridge_spawns": 0,
                 "n_nerve_edges": 0,
                 "n_nerve_triangles": 0,
                 "nerve_holonomy": float("nan"),
@@ -277,7 +351,7 @@ def main() -> None:
                 **m_mp,
             })
 
-            # 4. Single-Origin Radial Jet IS (#77 ablation without sheaf PoU)
+            # 5. Single-Origin Radial Jet IS (M=1 ablation without sheaf PoU)
             t_s0 = time.perf_counter()
             atlas_1 = jsa.plan_atlas(
                 target.log_prob,
@@ -286,6 +360,10 @@ def main() -> None:
                 k_plan,
                 n_pilot_rays=N_PILOT_RAYS,
                 n_radial_pairs=N_RADIAL_PAIRS,
+                use_acg=False,
+                holonomy_split=False,
+                ridge_spawn=False,
+                use_rqmc=False,
             )
             draws_s1, lw_s1, lz_s1, diag_s1 = jsa.execute_frozen_atlas(
                 target.log_prob,
@@ -294,6 +372,7 @@ def main() -> None:
                 total_rays=TOTAL_RAYS,
                 n_radial_pairs=N_RADIAL_PAIRS,
                 use_balance_heuristic=False,
+                use_rqmc=False,
             )
             jax.block_until_ready(draws_s1)
             t_s1 = time.perf_counter() - t_s0
@@ -306,6 +385,8 @@ def main() -> None:
                 "method": "single_origin_jet",
                 "seed": seed,
                 "n_charts": 1,
+                "n_holonomy_splits": 0,
+                "n_ridge_spawns": 0,
                 "n_nerve_edges": 0,
                 "n_nerve_triangles": 0,
                 "nerve_holonomy": 0.0,
@@ -315,7 +396,7 @@ def main() -> None:
                 **m_s1,
             })
 
-            for r in rows[-4:]:
+            for r in rows[-5:]:
                 tvd_s = f"{r['mode_tvd']:.3f}" if np.isfinite(r["mode_tvd"]) else "   -- "
                 hol_s = f"{r['nerve_holonomy']:.2f}" if np.isfinite(r["nerve_holonomy"]) else "  -- "
                 print(
@@ -342,9 +423,16 @@ def main() -> None:
         "aggregates": {},
     }
 
+    methods_list = [
+        "jet_sheaf_pou",
+        "jet_sheaf_mis",
+        "jet_sheaf_iso_pou",
+        "flat_multipath_laplace",
+        "single_origin_jet",
+    ]
     for tname in TARGET_NAMES:
         summary["aggregates"][tname] = {}
-        for method in ["jet_sheaf_pou", "jet_sheaf_mis", "flat_multipath_laplace", "single_origin_jet"]:
+        for method in methods_list:
             sub = [r for r in rows if r["target"] == tname and r["method"] == method]
             def _mean_sd(key: str) -> dict[str, float | None]:
                 vals = [r[key] for r in sub if np.isfinite(r[key])]
@@ -357,6 +445,8 @@ def main() -> None:
 
             summary["aggregates"][tname][method] = {
                 "n_charts": _mean_sd("n_charts"),
+                "n_holonomy_splits": _mean_sd("n_holonomy_splits"),
+                "n_ridge_spawns": _mean_sd("n_ridge_spawns"),
                 "ess_ratio": _mean_sd("ess_ratio"),
                 "log_z_abs_err": _mean_sd("log_z_abs_err"),
                 "swd": _mean_sd("swd"),

@@ -1,6 +1,7 @@
-# Compiled PDFs are built in CI and hosted via GitHub Pages / Actions artifacts
+# Compiled PDFs and CI site are built in CI and hosted via Cloudflare Workers / Actions artifacts
 **/manuscript/*.pdf
 **/results/figures/*.pdf
+site/
 
 # Build artifacts
 *.aux

@@ -57,21 +57,24 @@ target_labels <- c(
 method_levels <- c(
   "jet_sheaf_pou",
   "jet_sheaf_mis",
+  "jet_sheaf_iso_pou",
   "flat_multipath_laplace",
   "single_origin_jet"
 )
 method_labels <- c(
   "Jet-Sheaf (PoU)",
   "Jet-Sheaf (MIS)",
+  "Jet-Sheaf (Iso PoU)",
   "Flat Multi-Path Laplace",
-  "Single-Origin Jet (#77)"
+  "Single-Origin Jet (M=1)"
 )
 
 method_colors <- c(
   "Jet-Sheaf (PoU)"         = unname(numenomics_palette["primary"]),
   "Jet-Sheaf (MIS)"         = unname(numenomics_palette["teal"]),
+  "Jet-Sheaf (Iso PoU)"     = unname(numenomics_palette["gold"]),
   "Flat Multi-Path Laplace" = unname(numenomics_palette["accent"]),
-  "Single-Origin Jet (#77)" = unname(numenomics_palette["purple"])
+  "Single-Origin Jet (M=1)" = unname(numenomics_palette["purple"])
 )
 
 df <- df %>%
@@ -87,6 +90,8 @@ agg <- df %>%
   summarise(
     n_seeds     = n(),
     m_mean      = mean(n_charts, na.rm = TRUE),
+    spawns_mean = mean(n_ridge_spawns, na.rm = TRUE),
+    splits_mean = mean(n_holonomy_splits, na.rm = TRUE),
     edges_mean  = mean(n_nerve_edges, na.rm = TRUE),
     tri_mean    = mean(n_nerve_triangles, na.rm = TRUE),
     ess_mean    = mean(ess_pct, na.rm = TRUE),
@@ -137,18 +142,23 @@ fig1_ess <- ggplot(agg, aes(x = target_f, y = ess_mean, fill = method_f)) +
     linewidth = 0.35,
     color = "#222222"
   ) +
-  scale_fill_manual(values = method_colors, name = "Method") +
+  scale_fill_manual(values = method_colors, name = NULL) +
+  guides(fill = guide_legend(nrow = 2, byrow = TRUE)) +
   scale_y_continuous(limits = c(0, 105), breaks = seq(0, 100, 25)) +
   labs(
     title = "Importance Sampling Efficiency Across Benchmark Geometries",
-    subtitle = "Mean ESS ratio (%) +/- 1 SD across 5 seeds (N = 1,024 frozen Phase 2 draws)",
+    subtitle = "Mean ESS ratio (%) \u00B1 1 SD across 5 seeds (N = 1,024 frozen Phase 2 draws)",
     x = NULL,
     y = "ESS Ratio (%)"
   ) +
   theme_numenomics(base_size = 9.5) +
-  theme(axis.text.x = element_text(angle = 18, hjust = 1))
+  theme(
+    axis.text.x = element_text(angle = 18, hjust = 1),
+    legend.position = "bottom",
+    legend.text = element_text(size = 8.5)
+  )
 
-save_fig(fig1_ess, file.path(paper_dir, "results", "figures", "fig1_ess_comparison"), width = 6.5, height = 3.5)
+save_fig(fig1_ess, file.path(paper_dir, "results", "figures", "fig1_ess_comparison"), width = 6.5, height = 3.8)
 
 # =============================================================================
 # Figure 2: Evidence Accuracy (|log Z_hat|) on Log Scale
@@ -166,22 +176,30 @@ fig2_logz <- ggplot(agg, aes(x = target_f, y = pmax(logz_mean, 1e-4), color = me
     linewidth = 0.45
   ) +
   geom_hline(yintercept = 0.05, linetype = "dashed", color = "#666666", linewidth = 0.4) +
-  scale_color_manual(values = method_colors, name = "Method") +
-  scale_shape_manual(values = c(16, 17, 15, 18), name = "Method") +
+  scale_color_manual(values = method_colors, name = NULL) +
+  scale_shape_manual(values = c(16, 17, 1, 15, 18), name = NULL) +
+  guides(
+    color = guide_legend(nrow = 2, byrow = TRUE),
+    shape = guide_legend(nrow = 2, byrow = TRUE)
+  ) +
   scale_y_log10(
     breaks = c(1e-3, 1e-2, 1e-1, 1, 10),
     labels = c("0.001", "0.01", "0.1", "1.0", "10")
   ) +
   labs(
     title = "Normalizing Constant Accuracy Across Targets (Exact log Z = 0)",
-    subtitle = "Mean |log Z_hat| +/- 1 SD (log scale; dashed line = 0.05 accuracy reference)",
+    subtitle = "Mean |log Z_hat| \u00B1 1 SD (log scale; dashed line = 0.05 accuracy reference)",
     x = NULL,
     y = "|log Z_hat - log Z|"
   ) +
   theme_numenomics(base_size = 9.5) +
-  theme(axis.text.x = element_text(angle = 18, hjust = 1))
+  theme(
+    axis.text.x = element_text(angle = 18, hjust = 1),
+    legend.position = "bottom",
+    legend.text = element_text(size = 8.5)
+  )
 
-save_fig(fig2_logz, file.path(paper_dir, "results", "figures", "fig2_logz_error"), width = 6.5, height = 3.5)
+save_fig(fig2_logz, file.path(paper_dir, "results", "figures", "fig2_logz_error"), width = 6.5, height = 3.8)
 
 # =============================================================================
 # Figure 3: Diagnostic Reliability (Pareto k-hat & Cech-Nerve Holonomy)
@@ -201,41 +219,86 @@ fig3_khat <- ggplot(
     size = 1.9,
     alpha = 0.85
   ) +
-  annotate("text", x = 0.55, y = 0.54, label = "k = 0.5", size = 2.6, color = "#1b9e77", hjust = 0) +
-  annotate("text", x = 0.55, y = 0.76, label = "k = 0.7", size = 2.6, color = "#d95f02", hjust = 0) +
-  scale_color_manual(values = method_colors, name = "Method") +
-  scale_shape_manual(values = c(16, 17, 15, 18), name = "Method") +
+  annotate("text", x = 0.52, y = 0.36, label = "k = 0.5", size = 2.6, color = "#1b9e77", hjust = 0) +
+  annotate("text", x = 0.52, y = 0.86, label = "k = 0.7", size = 2.6, color = "#d95f02", hjust = 0) +
+  scale_color_manual(values = method_colors, name = NULL) +
+  scale_shape_manual(values = c(16, 17, 1, 15, 18), name = NULL) +
+  guides(
+    color = guide_legend(nrow = 2, byrow = TRUE),
+    shape = guide_legend(nrow = 2, byrow = TRUE)
+  ) +
   labs(
     title = "PSIS Pareto k-hat Diagnostic Across All Seeds (Capped at 2.5)",
-    subtitle = "Values <= 0.5 indicate finite IS variance; > 0.7 flags unreliable curved-ridge proposals",
+    subtitle = "Values \u2264 0.5 indicate finite IS variance; > 0.7 flags unreliable curved-ridge proposals",
     x = NULL,
     y = "Pareto k-hat"
   ) +
   theme_numenomics(base_size = 9.5) +
-  theme(axis.text.x = element_text(angle = 18, hjust = 1))
+  theme(
+    axis.text.x = element_text(angle = 18, hjust = 1),
+    legend.position = "bottom",
+    legend.text = element_text(size = 8.5)
+  )
 
-save_fig(fig3_khat, file.path(paper_dir, "results", "figures", "fig3_pareto_khat"), width = 6.5, height = 3.5)
+save_fig(fig3_khat, file.path(paper_dir, "results", "figures", "fig3_pareto_khat"), width = 6.5, height = 3.8)
 
 # =============================================================================
-# Typst Tables
+# Typst Tables (compact Unicode +/- and clean column spacing)
 # =============================================================================
+
+fmt_pm_u <- function(mean_val, sd_val, digits = 2) {
+  sprintf(paste0("%.", digits, "f\u00A0\u00B1\u00A0%.", digits, "f"), mean_val, sd_val)
+}
+
+write_compact_typst_table <- function(df, out_path, align, inset_x = "4pt", inset_y = "3pt") {
+  dir.create(dirname(out_path), recursive = TRUE, showWarnings = FALSE)
+  ncols <- ncol(df)
+  align_str <- paste0("(", paste(align, collapse = ", "), ")")
+  header_cells <- paste0("[*", escape_typst(names(df)), "*]", collapse = ", ")
+  row_lines <- vapply(seq_len(nrow(df)), function(i) {
+    vals <- vapply(seq_len(ncols), function(j) {
+      val <- df[[j]][i]
+      if (is.na(val)) return("[--]")
+      paste0("[", escape_typst(val), "]")
+    }, character(1))
+    paste0("  ", paste(vals, collapse = ", "), ",")
+  }, character(1))
+  lines <- c(
+    "// Auto-generated by R; do not edit manually.",
+    "#table(",
+    paste0("  columns: ", ncols, ","),
+    paste0("  align: ", align_str, ","),
+    "  stroke: none,",
+    paste0("  inset: (x: ", inset_x, ", y: ", inset_y, "),"),
+    "  table.hline(stroke: 1.0pt),",
+    paste0("  table.header(", header_cells, "),"),
+    "  table.hline(stroke: 0.6pt),",
+    row_lines,
+    "  table.hline(stroke: 1.0pt),",
+    ")"
+  )
+  writeLines(lines, out_path)
+  invisible(out_path)
+}
 
 tab1 <- agg %>%
   arrange(target_f, method_f) %>%
   transmute(
     Target = as.character(target_f),
     Method = as.character(method_f),
-    `ESS (%)` = fmt_pm(ess_mean, ess_sd, 1),
-    `|log Z err|` = fmt_pm(logz_mean, logz_sd, 3),
-    SWD = fmt_pm(swd_mean, swd_sd, 2),
-    `Pareto k` = fmt_pm(khat_mean, khat_sd, 2),
-    `Exec (s)` = fmt_pm(exec_mean, exec_sd, 2)
+    `ESS (%)` = fmt_pm_u(ess_mean, ess_sd, 1),
+    `|log Z err|` = fmt_pm_u(logz_mean, logz_sd, 3),
+    SWD = fmt_pm_u(swd_mean, swd_sd, 2),
+    `Pareto k` = fmt_pm_u(khat_mean, khat_sd, 2),
+    `Exec (s)` = fmt_pm_u(exec_mean, exec_sd, 2)
   )
 
-write_typst_table(
+write_compact_typst_table(
   tab1,
   file.path(paper_dir, "results", "tables", "tab1_main_benchmark.typ"),
-  align = c("left", "left", "right", "right", "right", "right", "right")
+  align = c("left", "left", "right", "right", "right", "right", "right"),
+  inset_x = "4pt",
+  inset_y = "2.6pt"
 )
 
 # Table 2: Multimodal Mode-Weight TVD & Cech-Nerve Holonomy Summary
@@ -246,15 +309,17 @@ tab2_mm <- agg %>%
     Target = as.character(target_f),
     Method = as.character(method_f),
     Charts = sprintf("%.1f", m_mean),
-    `Mode TVD` = fmt_pm(tvd_mean, tvd_sd, 3),
-    `|log Z err|` = fmt_pm(logz_mean, logz_sd, 3),
-    `ESS (%)` = fmt_pm(ess_mean, ess_sd, 1)
+    `Mode TVD` = fmt_pm_u(tvd_mean, tvd_sd, 3),
+    `|log Z err|` = fmt_pm_u(logz_mean, logz_sd, 3),
+    `ESS (%)` = fmt_pm_u(ess_mean, ess_sd, 1)
   )
 
-write_typst_table(
+write_compact_typst_table(
   tab2_mm,
   file.path(paper_dir, "results", "tables", "tab2_multimodal.typ"),
-  align = c("left", "left", "right", "right", "right", "right")
+  align = c("left", "left", "right", "right", "right", "right"),
+  inset_x = "5pt",
+  inset_y = "3.5pt"
 )
 
 tab3_nerve <- agg %>%
@@ -263,18 +328,22 @@ tab3_nerve <- agg %>%
   transmute(
     Target = as.character(target_f),
     `Dim` = as.character(dim),
-    `Charts (M)` = sprintf("%.1f", m_mean),
-    `Nerve Edges` = sprintf("%.1f", edges_mean),
-    `Triangles` = sprintf("%.1f", tri_mean),
-    `Holonomy` = ifelse(is.na(hol_mean), "--", fmt_pm(hol_mean, hol_sd, 2)),
-    `Pareto k` = fmt_pm(khat_mean, khat_sd, 2),
-    `|log Z err|` = fmt_pm(logz_mean, logz_sd, 3)
+    `M` = sprintf("%.1f", m_mean),
+    `Spawns` = sprintf("%.1f", spawns_mean),
+    `Splits` = sprintf("%.1f", splits_mean),
+    `Edges` = sprintf("%.1f", edges_mean),
+    `Tri.` = sprintf("%.1f", tri_mean),
+    `Holonomy` = ifelse(is.na(hol_mean), "--", fmt_pm_u(hol_mean, hol_sd, 2)),
+    `Pareto k` = fmt_pm_u(khat_mean, khat_sd, 2),
+    `|log Z err|` = fmt_pm_u(logz_mean, logz_sd, 3)
   )
 
-write_typst_table(
+write_compact_typst_table(
   tab3_nerve,
   file.path(paper_dir, "results", "tables", "tab3_cech_nerve.typ"),
-  align = c("left", "right", "right", "right", "right", "right", "right", "right")
+  align = c("left", "right", "right", "right", "right", "right", "right", "right", "right", "right"),
+  inset_x = "3.2pt",
+  inset_y = "3.5pt"
 )
 
 cat("Generated 3 figures and 3 Typst tables cleanly.\n")
