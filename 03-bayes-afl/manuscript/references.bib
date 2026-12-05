@@ -1,0 +1,465 @@
+@inproceedings{dutta2018probfuzz,
+  author    = {Dutta, Saikat and Legunsen, Owolabi and Huang, Zixin and Misailovic, Sasa},
+  title     = {Testing Probabilistic Programming Systems},
+  booktitle = {Proceedings of the 2018 26th ACM Joint Meeting on European Software Engineering Conference and Symposium on the Foundations of Software Engineering (ESEC/FSE '18)},
+  year      = {2018},
+  pages     = {574--586},
+  publisher = {ACM},
+  doi       = {10.1145/3236024.3236057}
+}
+
+@inproceedings{dutta2019storm,
+  author    = {Dutta, Saikat and Zhang, Wenxian and Huang, Zixin and Misailovic, Sasa},
+  title     = {Storm: Program Reduction for Testing and Debugging Probabilistic Programming Systems},
+  booktitle = {Proceedings of the 2019 27th ACM Joint Meeting on European Software Engineering Conference and Symposium on the Foundations of Software Engineering (ESEC/FSE '19)},
+  year      = {2019},
+  publisher = {ACM},
+  doi       = {10.1145/3338906.3338972}
+}
+
+@inproceedings{dutta2022sixthsense,
+  author    = {Dutta, Saikat and Huang, Zixin and Misailovic, Sasa},
+  title     = {{SixthSense}: Debugging Convergence Problems in Probabilistic Programs via Program Representation Learning},
+  booktitle = {Fundamental Approaches to Software Engineering (FASE 2022)},
+  series    = {Lecture Notes in Computer Science},
+  volume    = {13241},
+  year      = {2022},
+  publisher = {Springer},
+  doi       = {10.1007/978-3-030-99429-7_7}
+}
+
+@inproceedings{huang2023astra,
+  author    = {Huang, Zixin and Dutta, Saikat and Misailovic, Sasa},
+  title     = {{ASTRA}: Understanding the Practical Impact of Robustness for Probabilistic Programs},
+  booktitle = {Proceedings of the 39th Conference on Uncertainty in Artificial Intelligence (UAI 2023)},
+  series    = {Proceedings of Machine Learning Research},
+  volume    = {216},
+  year      = {2023},
+  publisher = {PMLR}
+}
+
+@article{tassarotti2023probcompcert,
+  author    = {Tassarotti, Joseph and Tristan, Jean-Baptiste},
+  title     = {Verified Density Compilation for a Probabilistic Programming Language},
+  journal   = {Proceedings of the ACM on Programming Languages},
+  volume    = {7},
+  number    = {PLDI},
+  year      = {2023},
+  publisher = {ACM},
+  doi       = {10.1145/3591245}
+}
+
+@inproceedings{christensen2025probtest,
+  author    = {Christensen, Katrine and Varshosaz, Mahsa and Pardo, Ra{\'u}l},
+  title     = {{ProbTest}: Unit Testing for Probabilistic Programs},
+  booktitle = {Software Engineering and Formal Methods (SEFM 2025)},
+  year      = {2025},
+  eprint    = {2509.02012},
+  archivePrefix = {arXiv},
+  primaryClass  = {cs.SE}
+}
+
+@misc{jarma2026bayesianworkflow,
+  author        = {Jarma, Oleg and Dall, Maja and Pardo, Ra{\'u}l and Varshosaz, Mahsa and W{\k{a}}sowski, Andrzej},
+  title         = {Software Testing Meets Bayesian Workflow: A Literature-Driven Artifact Study of Probabilistic Programs},
+  year          = {2026},
+  eprint        = {2610.16594},
+  archivePrefix = {arXiv},
+  primaryClass  = {cs.SE}
+}
+
+% ==============================================================================
+% 2. Simulation-Based Calibration (SBC) & Joint-Distribution Tests
+% ==============================================================================
+
+@article{geweke2004getting,
+  author    = {Geweke, John},
+  title     = {Getting It Right: Joint Distribution Tests of Posterior Simulators},
+  journal   = {Journal of the American Statistical Association},
+  volume    = {99},
+  number    = {467},
+  pages     = {799--804},
+  year      = {2004},
+  doi       = {10.1198/016214504000001132}
+}
+
+@article{cook2006validation,
+  author    = {Cook, Samantha R. and Gelman, Andrew and Rubin, Donald B.},
+  title     = {Validation of Software for Bayesian Models Using Posterior Quantiles},
+  journal   = {Journal of Computational and Graphical Statistics},
+  volume    = {15},
+  number    = {3},
+  pages     = {675--692},
+  year      = {2006}
+}
+
+@misc{talts2018sbc,
+  author        = {Talts, Sean and Betancourt, Michael and Simpson, Daniel and Vehtari, Aki and Gelman, Andrew},
+  title         = {Validating Bayesian Inference Algorithms with Simulation-Based Calibration},
+  year          = {2018},
+  eprint        = {1804.06788},
+  archivePrefix = {arXiv},
+  primaryClass  = {stat.ME}
+}
+
+@article{modrak2025sbc,
+  author        = {Modr{\'a}k, Martin and Moon, Angie H. and Kim, Shinyoung and B{\"u}rkner, Paul-Christian and Huurre, Niko and Faltejskov{\'a}, Kate{\v{r}}ina and Gelman, Andrew and Vehtari, Aki},
+  title         = {Simulation-Based Calibration Checking for Bayesian Computation: The Choice of Test Quantities Shapes Sensitivity},
+  journal       = {Bayesian Analysis},
+  volume        = {20},
+  number        = {2},
+  pages         = {461--488},
+  year          = {2025},
+  doi           = {10.1214/23-BA1404},
+  eprint        = {2211.02383},
+  archivePrefix = {arXiv},
+  primaryClass  = {stat.ME}
+}
+
+% ==============================================================================
+% 3. Static Bayesian Benchmark Suites & Model Bridges
+% ==============================================================================
+
+@inproceedings{magnusson2025posteriordb,
+  author        = {Magnusson, M{\aa}ns and Torgander, Jakob and B{\"u}rkner, Paul-Christian and Zhang, Lu and Carpenter, Bob and Vehtari, Aki},
+  title         = {posteriordb: Testing, Benchmarking and Developing Bayesian Inference Algorithms},
+  booktitle     = {Proceedings of the 28th International Conference on Artificial Intelligence and Statistics (AISTATS 2025)},
+  series        = {Proceedings of Machine Learning Research},
+  volume        = {258},
+  pages         = {1198--1206},
+  year          = {2025},
+  publisher     = {PMLR},
+  eprint        = {2407.04967},
+  archivePrefix = {arXiv},
+  primaryClass  = {stat.CO}
+}
+
+@software{sountsov2020inferencegym,
+  author  = {Sountsov, Pavel and Radul, Alexey and {contributors}},
+  title   = {Inference Gym},
+  year    = {2020},
+  url     = {https://pypi.org/project/inference_gym}
+}
+
+@article{roualdes2023bridgestan,
+  author  = {Roualdes, Edward A. and Ward, Brian and Carpenter, Bob and Seyboldt, Adrian and Axen, Seth D.},
+  title   = {{BridgeStan}: Efficient in-memory access to the methods of a {Stan} model},
+  journal = {Journal of Open Source Software},
+  volume  = {8},
+  number  = {87},
+  pages   = {5236},
+  year    = {2023},
+  doi     = {10.21105/joss.05236}
+}
+
+% ==============================================================================
+% 4. Convergence Diagnostics & Known Silent Failure Modes
+% ==============================================================================
+
+@article{vehtari2021rhat,
+  author        = {Vehtari, Aki and Gelman, Andrew and Simpson, Daniel and Carpenter, Bob and B{\"u}rkner, Paul-Christian},
+  title         = {Rank-Normalization, Folding, and Localization: An Improved $\widehat{R}$ for Assessing Convergence of {MCMC} (with Discussion)},
+  journal       = {Bayesian Analysis},
+  volume        = {16},
+  number        = {2},
+  pages         = {667--718},
+  year          = {2021},
+  doi           = {10.1214/20-BA1221},
+  eprint        = {1903.08008},
+  archivePrefix = {arXiv},
+  primaryClass  = {stat.CO}
+}
+
+@article{vehtari2024psis,
+  author  = {Vehtari, Aki and Simpson, Daniel and Gelman, Andrew and Yao, Yuling and Gabry, Jonah},
+  title   = {Pareto Smoothed Importance Sampling},
+  journal = {Journal of Machine Learning Research},
+  volume  = {25},
+  number  = {72},
+  pages   = {1--58},
+  year    = {2024}
+}
+
+@article{margossian2024nestedrhat,
+  author  = {Margossian, Charles C. and Hoffman, Matthew D. and Sountsov, Pavel and Riou-Durand, Lionel and Vehtari, Aki and Gelman, Andrew},
+  title   = {Nested $\widehat{R}$: Assessing the Convergence of {Markov} Chain {Monte Carlo} When Running Many Short Chains},
+  journal = {Bayesian Analysis},
+  year    = {2024},
+  doi     = {10.1214/24-BA1453}
+}
+
+% ==============================================================================
+% 5. Inverse Direction: Bayesian-Guided Software Fuzzing
+% ==============================================================================
+
+@article{zhang2026bayesianfuzzing,
+  author    = {Zhang, Yifan and Zhang, Xin},
+  title     = {Fuzzing Guided by Bayesian Program Analysis},
+  journal   = {Proceedings of the ACM on Programming Languages},
+  volume    = {10},
+  number    = {POPL},
+  year      = {2026},
+  publisher = {ACM},
+  doi       = {10.1145/3776659}
+}
+
+@misc{zalewski2014afl,
+  author       = {Zalewski, Micha{\l}},
+  title        = {American Fuzzy Lop ({AFL}) Technical ``Whitepaper''},
+  year         = {2014},
+  howpublished = {\url{https://lcamtuf.coredump.cx/afl/technical_details.txt}},
+  note         = {Technical details of coverage-guided greybox fuzzing}
+}
+
+@inproceedings{fioraldi2020aflpp,
+  author    = {Fioraldi, Andrea and Maier, Dominik and Ei{\ss}feldt, Heiko and Heuse, Marc},
+  title     = {{AFL++}: Combining Incremental Steps of Fuzzing Research},
+  booktitle = {14th USENIX Workshop on Offensive Technologies (WOOT 20)},
+  year      = {2020},
+  publisher = {USENIX Association}
+}
+
+@article{zeller2002simplifying,
+  author  = {Zeller, Andreas and Hildebrandt, Ralf},
+  title   = {Simplifying and Isolating Failure-Inducing Input},
+  journal = {IEEE Transactions on Software Engineering},
+  year    = {2002},
+  volume  = {28},
+  number  = {2},
+  pages   = {183--200},
+  doi     = {10.1109/32.988653}
+}
+
+@inproceedings{claessen2000quickcheck,
+  author    = {Claessen, Koen and Hughes, John},
+  title     = {{QuickCheck}: A Lightweight Tool for Random Testing of {Haskell} Programs},
+  booktitle = {Proceedings of the Fifth ACM SIGPLAN International Conference on Functional Programming (ICFP)},
+  year      = {2000},
+  pages     = {268--279},
+  publisher = {ACM}
+}
+
+@article{maciver2019hypothesis,
+  author  = {MacIver, David R. and Hatfield-Dodds, Zac},
+  title   = {Hypothesis: A new approach to property-based testing},
+  journal = {Journal of Open Source Software},
+  year    = {2019},
+  volume  = {4},
+  number  = {43},
+  pages   = {1891},
+  doi     = {10.21105/joss.01891}
+}
+
+@inproceedings{rezende2015variational,
+  author    = {Rezende, Danilo Jimenez and Mohamed, Shakir},
+  title     = {Variational Inference with Normalizing Flows},
+  booktitle = {Proceedings of the 32nd International Conference on Machine Learning (ICML)},
+  series    = {Proceedings of Machine Learning Research},
+  volume    = {37},
+  pages     = {1530--1538},
+  year      = {2015},
+  publisher = {PMLR}
+}
+
+@inproceedings{dinh2017density,
+  author    = {Dinh, Laurent and Sohl-Dickstein, Jascha and Bengio, Samy},
+  title     = {Density estimation using {Real NVP}},
+  booktitle = {International Conference on Learning Representations (ICLR)},
+  year      = {2017}
+}
+
+@article{papamakarios2021normalizing,
+  author  = {Papamakarios, George and Nalisnick, Eric and Rezende, Danilo Jimenez and Mohamed, Shakir and Lakshminarayanan, Balaji},
+  title   = {Normalizing Flows for Probabilistic Modeling and Inference},
+  journal = {Journal of Machine Learning Research},
+  year    = {2021},
+  volume  = {22},
+  number  = {57},
+  pages   = {1--64}
+}
+
+@incollection{marzouk2016sampling,
+  author    = {Marzouk, Youssef and Moselhy, Tarek and Parno, Matthew and Spantini, Alessio},
+  title     = {Sampling via Measure Transport: An Introduction},
+  booktitle = {Handbook of Uncertainty Quantification},
+  publisher = {Springer},
+  year      = {2017},
+  note      = {Preprint arXiv:1602.05023 (2016)}
+}
+
+@incollection{rice1976algorithm,
+  author    = {Rice, John R.},
+  title     = {The Algorithm Selection Problem},
+  booktitle = {Advances in Computers},
+  volume    = {15},
+  pages     = {65--118},
+  year      = {1976},
+  publisher = {Elsevier}
+}
+
+@article{smithmiles2009cross,
+  author  = {Smith-Miles, Kate A.},
+  title   = {Cross-disciplinary perspectives on meta-learning for algorithm selection},
+  journal = {ACM Computing Surveys},
+  year    = {2009},
+  volume  = {41},
+  number  = {1},
+  articleno = {6},
+  doi     = {10.1145/1456650.1456656}
+}
+
+@article{bischl2016aslib,
+  author  = {Bischl, Bernd and Kerschke, Pascal and Kotthoff, Lars and Lindauer, Marius and Malitsky, Yuri and Fr{\'e}chette, Alexandre and Hoos, Holger H. and Hutter, Frank and Leyton-Brown, Kevin and Tierney, Kevin and Vanschoren, Joaquin},
+  title   = {{ASlib}: A benchmark library for algorithm selection},
+  journal = {Artificial Intelligence},
+  year    = {2016},
+  volume  = {237},
+  pages   = {41--58},
+  doi     = {10.1016/j.artint.2016.04.003}
+}
+
+@article{smithmiles2023instance,
+  author    = {Smith-Miles, Kate and Mu{\~n}oz, Mario Andr{\'e}s},
+  title     = {Instance Space Analysis for Algorithm Testing: Methodology and Software Tools},
+  journal   = {ACM Computing Surveys},
+  year      = {2023},
+  volume    = {55},
+  number    = {12},
+  articleno = {255},
+  doi       = {10.1145/3572895}
+}
+
+@article{hoffman2014nouturn,
+  author  = {Hoffman, Matthew D. and Gelman, Andrew},
+  title   = {The {No-U-Turn Sampler}: Adaptively Setting Path Lengths in {Hamiltonian Monte Carlo}},
+  journal = {Journal of Machine Learning Research},
+  year    = {2014},
+  volume  = {15},
+  number  = {47},
+  pages   = {1593--1623}
+}
+
+@article{zhang2022pathfinder,
+  author  = {Zhang, Lu and Carpenter, Bob and Gelman, Andrew and Vehtari, Aki},
+  title   = {Pathfinder: Parallel quasi-{Newton} variational inference},
+  journal = {Journal of Machine Learning Research},
+  year    = {2022},
+  volume  = {23},
+  number  = {306},
+  pages   = {1--49}
+}
+
+@article{delmoral2006sequential,
+  author  = {Del Moral, Pierre and Doucet, Arnaud and Jasra, Ajay},
+  title   = {Sequential {Monte Carlo} samplers},
+  journal = {Journal of the Royal Statistical Society: Series B (Statistical Methodology)},
+  year    = {2006},
+  volume  = {68},
+  number  = {3},
+  pages   = {411--436}
+}
+
+@article{neal2003slice,
+  author  = {Neal, Radford M.},
+  title   = {Slice sampling},
+  journal = {The Annals of Statistics},
+  year    = {2003},
+  volume  = {31},
+  number  = {3},
+  pages   = {705--767}
+}
+
+@incollection{betancourt2015hamiltonian,
+  author    = {Betancourt, Michael and Girolami, Mark},
+  title     = {Hamiltonian {Monte Carlo} for Hierarchical Models},
+  booktitle = {Current Trends in Bayesian Methodology with Applications},
+  pages     = {79--101},
+  year      = {2015},
+  publisher = {CRC Press}
+}
+
+@article{betancourt2017conceptual,
+  author  = {Betancourt, Michael},
+  title   = {A Conceptual Introduction to {Hamiltonian Monte Carlo}},
+  journal = {arXiv preprint arXiv:1701.02434},
+  year    = {2017}
+}
+
+@article{livingstone2019geometric,
+  author  = {Livingstone, Samuel and Betancourt, Michael and Byrne, Simon and Girolami, Mark},
+  title   = {On the geometric ergodicity of {Hamiltonian Monte Carlo}},
+  journal = {Bernoulli},
+  year    = {2019},
+  volume  = {25},
+  number  = {4A},
+  pages   = {3109--3138},
+  doi     = {10.3150/18-BEJ1083}
+}
+
+@article{pagani2022n,
+  author  = {Pagani, Filippo and Wiegand, Martin and Nadarajah, Saralees},
+  title   = {An $n$-dimensional {Rosenbrock} distribution for {Markov} chain {Monte Carlo} testing},
+  journal = {Scandinavian Journal of Statistics},
+  year    = {2022},
+  volume  = {49},
+  number  = {2},
+  pages   = {657--680},
+  doi     = {10.1111/sjos.12532}
+}
+
+@article{pompe2020framework,
+  author  = {Pompe, Emilia and Holmes, Chris and {\L}atuszy{\'n}ski, Krzysztof},
+  title   = {A framework for adaptive {MCMC} targeting multimodal distributions},
+  journal = {The Annals of Statistics},
+  year    = {2020},
+  volume  = {48},
+  number  = {5},
+  pages   = {2930--2952},
+  doi     = {10.1214/19-AOS1916}
+}
+
+@article{vehtari2021rank,
+  author  = {Vehtari, Aki and Gelman, Andrew and Simpson, Daniel and Carpenter, Bob and B{\"u}rkner, Paul-Christian},
+  title   = {Rank-Normalization, Folding, and Localization: An Improved $\widehat{R}$ for Assessing Convergence of {MCMC} (with Discussion)},
+  journal = {Bayesian Analysis},
+  year    = {2021},
+  volume  = {16},
+  number  = {2},
+  pages   = {667--718},
+  doi     = {10.1214/20-BA1221}
+}
+
+@inproceedings{yao2018yes,
+  author    = {Yao, Yuling and Vehtari, Aki and Simpson, Daniel and Gelman, Andrew},
+  title     = {Yes, but Did It Work?: Evaluating Variational Inference},
+  booktitle = {Proceedings of the 35th International Conference on Machine Learning (ICML)},
+  series    = {Proceedings of Machine Learning Research},
+  volume    = {80},
+  pages     = {5581--5590},
+  year      = {2018},
+  publisher = {PMLR}
+}
+
+@inproceedings{dutta2018testing,
+  author    = {Dutta, Saikat and Legunsen, Owolabi and Huang, Zixin and Misailovic, Sasa},
+  title     = {Testing Probabilistic Programming Systems},
+  booktitle = {Proceedings of the 26th ACM Joint Meeting on European Software Engineering Conference and Symposium on the Foundations of Software Engineering (ESEC/FSE)},
+  pages     = {574--586},
+  year      = {2018},
+  publisher = {ACM},
+  doi       = {10.1145/3236024.3236057}
+}
+
+@article{talts2018validating,
+  author  = {Talts, Sean and Betancourt, Michael and Simpson, Daniel and Vehtari, Aki and Gelman, Andrew},
+  title   = {Validating {Bayesian} Inference Algorithms with Simulation-Based Calibration},
+  journal = {arXiv preprint arXiv:1804.06788},
+  year    = {2018}
+}
+
+@article{magnusson2024posteriordb,
+  author  = {Magnusson, M{\aa}ns and Torgander, Jakob and B{\"u}rkner, Paul-Christian and Zhang, Lu and Carpenter, Bob and Vehtari, Aki},
+  title   = {{posteriordb}: Testing, Benchmarking and Developing {Bayesian} Inference Algorithms},
+  journal = {arXiv preprint arXiv:2407.04967},
+  year    = {2024}
+}
