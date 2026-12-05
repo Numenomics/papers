@@ -10,6 +10,8 @@ Private working repository for manuscripts, reproducible benchmarks, literature 
 | `02-spatial-jit-km/` | `#105` + `#84` + `#20` | Reversible Spatial-JIT Krylov–Magnus Mixed-Precision HMC | NeurIPS / ICML / SIAM SISC |
 | `03-bayes-afl/` | `#108` (+ `#102`) | Bayes-AFL: Coverage-Guided Adversarial Fuzzing for Bayesian Inference | NeurIPS / ICML / Bayesian Analysis |
 | `04-levy-curl-transport/` | `#98` + `#86` (+ `#56`, `#80`) | Heavy-Tailed Subordinated Lévy Bridges with Divergence-Free Curl Gauges | ICML / ICLR / NeurIPS |
+| `05-crown-os-star/` | `#109` | CROWN-Accelerated Piecewise-Tilted OS\* Exact Sampling | NeurIPS / ICML / JMLR |
+| `06-fep-model-graph/` | `#110` (+ `#104`) | FEP-Style Cycle-Closure Perturbation Graphs for Multi-Model Bayes | NeurIPS / ICML / Bayesian Analysis |
 
 ## Architecture
 

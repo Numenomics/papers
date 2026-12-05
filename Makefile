@@ -1,4 +1,4 @@
-PAPERS := 01-jet-sheaf-atlas 02-spatial-jit-km 03-bayes-afl 04-levy-curl-transport
+PAPERS := 01-jet-sheaf-atlas 02-spatial-jit-km 03-bayes-afl 04-levy-curl-transport 05-crown-os-star 06-fep-model-graph
 
 .PHONY: all pdf analyze bench clean $(PAPERS)
 
