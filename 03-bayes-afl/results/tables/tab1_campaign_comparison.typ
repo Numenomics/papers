@@ -7,8 +7,8 @@
   table.hline(stroke: 1.0pt),
   table.header([*Method*], [*Solvable Silent*], [*Oracle Pass (Silent)*], [*Hygiene Pass*], [*Unique Silent Sigs*], [*Bitmap States (SD)*]),
   table.hline(stroke: 0.6pt),
-  [Bayes-AFL (ours)], [18.8% (6.00 ± 4.36)], [94.7% (18/19)], [100.0%], [5.00 ± 2.65], [21.7 ± 3.2],
-  [Random AST (ablation)], [6.2% (2.00 ± 1.00)], [50.0% (6/12)], [100.0%], [2.00 ± 1.00], [25.7 ± 2.1],
-  [Static Suite (4 targets, 10D)], [25.0% (1/4 Gen-1)], [n/a (curated)], [100.0%], [1 (fixed)], [n/a (4 targets)],
+  [Bayes-AFL (ours)], [18.8% (6.00 ± 4.36)], [94.7% (18/19)], [100.0%], [5.00 ± 2.65], [20.7 ± 3.1],
+  [Random AST (ablation)], [6.2% (2.00 ± 1.00)], [50.0% (6/12)], [100.0%], [2.00 ± 1.00], [26.7 ± 2.1],
+  [Static Suite (4 targets, 10D)], [n/a (no oracle gate)], [n/a (curated)], [n/a (static)], [1 raw (Gen-1)], [n/a (4 targets)],
   table.hline(stroke: 1.0pt),
 )

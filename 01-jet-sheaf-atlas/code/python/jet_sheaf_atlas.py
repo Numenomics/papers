@@ -53,6 +53,7 @@ class FrozenAtlas:
     n_nerve_triangles: int    # number of triangles (2-simplices) in the Cech nerve
     n_holonomy_splits: int = 0 # bridge charts inserted by holonomy-driven splitting
     n_ridge_spawns: int = 0    # tangent charts spawned by pilot-residual ridge-chain spawning
+    n_acg_tilted: int = 0      # charts with non-identity frozen ACG shape factor
 
 
 def log_sphere_area(d: int) -> jax.Array:
@@ -104,7 +105,10 @@ def log_pou_weights(
     if shift is None:
         masked_logits = jnp.where(chart_mask > 0.5, logits, -jnp.inf)
         return logits - logsumexp(masked_logits)
-    lse = shift + jnp.log(jnp.sum(chart_mask * jnp.exp(logits - shift)))
+    # Mask padded slots BEFORE exponentiation so inactive logits cannot produce 0 * inf = NaN
+    safe_diff = jnp.where(chart_mask > 0.5, logits - shift, 0.0)
+    exp_terms = jnp.where(chart_mask > 0.5, jnp.exp(safe_diff), 0.0)
+    lse = shift + jnp.log(jnp.sum(exp_terms))
     return logits - lse
 
 
@@ -214,17 +218,21 @@ def _generate_rqmc_normals_np(
     dim: int,
     key: jax.Array,
 ) -> jax.Array:
-    """Generate randomized Sobol spherical normal vectors per chart (exact N(0, I_d) marginals).
+    """Generate randomized Sobol spherical prevectors per chart with exact uniform directions.
 
     For each chart k with R_k rays:
-      1. Draws R_k Owen-scrambled Sobol points v_{k,r} in (0, 1)^d.
-      2. Maps via inverse-normal CDF z'_{k,r} = Phi^{-1}(v_{k,r}).
+      1. Draws R_k scrambled Sobol points v_{k,r} in [0, 1)^d (SciPy default
+         30-bit linear matrix scramble plus digital shift) and clips to
+         [1e-12, 1 - 1e-12].
+      2. Maps via inverse-normal CDF z'_{k,r} = Phi^{-1}(v_{k,r}), replacing any
+         exact zero prevector (e.g., v = 0.5 in 1D) with e_1.
       3. Applies an independent Haar-uniform random orthogonal rotation Q_k in O(d):
          z_{k,r} = Q_k z'_{k,r}.
 
-    Every individual z_{k,r} has exact marginal N(0, I_d), so projecting through
-    any frozen ACG factor A_k yields exact marginal ACG(A_k A_k^T) on S^{d-1}
-    while reducing angular Monte Carlo variance from O(R^{-1/2}) toward O(R^{-1}).
+    Conditional on any fixed nonzero prevector z'_{k,r}, the independent Haar
+    rotation makes z_{k,r} / ||z_{k,r}||_2 exactly uniform on S^{d-1} (regardless
+    of coordinate clipping or non-power-of-2 R_k), so projecting through any
+    frozen ACG factor A_k yields exact marginal ACG(A_k A_k^T) on S^{d-1}.
     """
     seed = int(jax.random.randint(key, (), 0, 2**31 - 1))
     master_rng = np.random.default_rng(seed)
@@ -241,6 +249,10 @@ def _generate_rqmc_normals_np(
             u_qmc = sampler.random(n=r_k)
         u_qmc = np.clip(u_qmc, 1e-12, 1.0 - 1e-12)
         z_sobol = ndtri(u_qmc)
+        # Guard against exact zero prevector (e.g. 1D grid hitting 0.5 -> ndtri(0.5) = 0)
+        zero_rows = np.linalg.norm(z_sobol, axis=1) == 0.0
+        if np.any(zero_rows):
+            z_sobol[zero_rows, 0] = 1.0
 
         # Exact Haar-uniform random orthogonal matrix Q_k in O(d) via QR
         G = rng_k.standard_normal((dim, dim))
@@ -258,10 +270,11 @@ def _estimate_pareto_khat_np(log_weights: np.ndarray) -> float:
     lw = np.asarray(log_weights, dtype=np.float64).ravel()
     if lw.size < 20 or not np.all(np.isfinite(lw)):
         return float("inf")
-    if np.allclose(lw, lw[0], atol=1e-12):
+    lw_c = lw - np.max(lw)
+    if np.allclose(lw_c, lw_c[0], atol=1e-12):
         return 0.0
 
-    w = np.exp(lw - np.max(lw))
+    w = np.exp(lw_c)
     w_sorted = np.sort(w)
     s = len(w_sorted)
     m_tail = max(5, min(int(np.ceil(3.0 * np.sqrt(s))), s // 5))
@@ -314,7 +327,14 @@ def sample_and_logq_ray(
     k_g, k_chi = jax.random.split(ray_key, 2)
 
     raw_u = acg_As[k_idx] @ raw_z
-    u = raw_u / jnp.maximum(jnp.linalg.norm(raw_u), 1e-15)
+    max_abs_u = jnp.max(jnp.abs(raw_u))
+    is_zero_u = max_abs_u == 0.0
+    safe_scale_u = jnp.where(is_zero_u, 1.0, max_abs_u)
+    u_scaled = raw_u / safe_scale_u
+    u_norm = jnp.linalg.norm(u_scaled)
+    safe_u_norm = jnp.where(is_zero_u, 1.0, u_norm)
+    e0 = jnp.zeros_like(raw_u).at[0].set(1.0)
+    u = jnp.where(is_zero_u, e0, u_scaled / safe_u_norm)
     log_q_ang = acg_log_density(u, acg_A_invs[k_idx], log_det_acg_As[k_idx])
 
     s_loc, tau, eps, delta = fit_ray_sas_t(
@@ -360,12 +380,22 @@ def eval_chart_log_q(
     atlas: FrozenAtlas,
     chart_mask: jax.Array | None = None,
 ) -> jax.Array:
-    """Exact pointwise log q_k(theta) at arbitrary theta (used for Rao-Blackwell MIS)."""
+    """Exact pointwise log q_k(theta) at arbitrary theta (used for Rao-Blackwell MIS).
+
+    Uses a scaled norm for every representable nonzero whitened displacement z != 0
+    (no positive-radius floor), and returns +inf at the measure-zero exact center z == 0
+    (matching lim_{r->0} q_k(theta) = +inf, which sets w_MIS(mu_k) = 0).
+    """
     d = theta.shape[0]
     z = atlas.L_invs[k_idx] @ (theta - atlas.mus[k_idx])
-    r = jnp.maximum(jnp.linalg.norm(z), 1e-12)
-    s = jnp.log(r)
-    u = z / r
+    max_abs = jnp.max(jnp.abs(z))
+    is_zero = max_abs == 0.0
+    safe_scale = jnp.where(is_zero, 1.0, max_abs)
+    z_scaled = z / safe_scale
+    r_scaled = jnp.linalg.norm(z_scaled)
+    s = jnp.where(is_zero, -700.0, jnp.log(safe_scale) + jnp.log(r_scaled))
+    e0 = jnp.zeros_like(z).at[0].set(1.0)
+    u = jnp.where(is_zero, e0, z_scaled / r_scaled)
 
     s_loc, tau, eps, delta = fit_ray_sas_t(
         log_prob_fn,
@@ -390,7 +420,8 @@ def eval_chart_log_q(
         - 0.5 * jnp.log1p(y**2)
     )
     log_q_ang = acg_log_density(u, atlas.acg_A_invs[k_idx], atlas.log_det_acg_As[k_idx])
-    return log_q_rad + log_q_ang - atlas.log_det_Ls[k_idx] - d * s
+    log_q = log_q_rad + log_q_ang - atlas.log_det_Ls[k_idx] - d * s
+    return jnp.where(is_zero, jnp.inf, log_q)
 
 
 # =============================================================================
@@ -426,12 +457,12 @@ def synchronize_cech_nerve(
 
     if M == 1:
         if return_details:
-            return log_z_unary, 0.0, 0, 0, {
+            return log_z_unary, float("nan"), 0, 0, {
                 "worst_pair": None,
                 "max_edge_disc": 0.0,
                 "log_rhos_np": np.zeros((1, N0, 1), dtype=np.float64),
             }
-        return log_z_unary, 0.0, 0, 0
+        return log_z_unary, float("nan"), 0, 0
 
     # Precompute all log_rho_j(theta_{i, n}) -> shape (M, N0, M), ZERO target calls
     log_rhos = jax.vmap(
@@ -535,14 +566,15 @@ def synchronize_cech_nerve(
         tri_edges = [(a, b), (b, c), (a, c)]
         worst_pair = max(tri_edges, key=lambda e: (edge_disc_mat[e[0], e[1]], var_mat[e[0], e[1]]))
 
+    hol_out = float(max_hol) if n_triangles > 0 else float("nan")
     z_sync = jnp.asarray(z_sync_np, dtype=jnp.float64)
     if return_details:
-        return z_sync, max_hol, n_edges, n_triangles, {
+        return z_sync, hol_out, n_edges, n_triangles, {
             "worst_pair": worst_pair,
             "max_edge_disc": max_edge_disc,
             "log_rhos_np": log_rhos_np,
         }
-    return z_sync, max_hol, n_edges, n_triangles
+    return z_sync, hol_out, n_edges, n_triangles
 
 
 def _identity_acg(M: int, d: int) -> tuple[jax.Array, jax.Array, jax.Array]:
@@ -561,7 +593,7 @@ def fit_acg_shapes(
     n_tyler_steps: int = 3,
     eig_min: float = 0.25,
     eig_max: float = 4.0,
-) -> tuple[jax.Array, jax.Array, jax.Array, bool]:
+) -> tuple[jax.Array, jax.Array, jax.Array, int]:
     """Fit shrinkage-regularized ACG shape matrices Lambda_k = A_k A_k^T in Phase 1.
 
     For each chart k, aligns Lambda_k to the weighted pilot whitened unit directions
@@ -579,7 +611,7 @@ def fit_acg_shapes(
     As = np.empty((M, d, d), dtype=np.float64)
     A_invs = np.empty((M, d, d), dtype=np.float64)
     log_det_As = np.zeros((M,), dtype=np.float64)
-    any_tilted = False
+    n_tilted = 0
     eye_d = np.eye(d, dtype=np.float64)
 
     for k in range(M):
@@ -651,13 +683,13 @@ def fit_acg_shapes(
         As[k] = A_k
         A_invs[k] = A_k_inv
         log_det_As[k] = float(np.sum(np.log(np.diag(A_k))))
-        any_tilted = True
+        n_tilted += 1
 
     return (
         jnp.asarray(As, dtype=jnp.float64),
         jnp.asarray(A_invs, dtype=jnp.float64),
         jnp.asarray(log_det_As, dtype=jnp.float64),
-        any_tilted,
+        n_tilted,
     )
 
 
@@ -680,7 +712,18 @@ def _safe_cholesky_np(cov: np.ndarray, reg: float = 1e-4) -> np.ndarray:
     return np.linalg.cholesky((vecs * vals) @ vecs.T)
 
 
-def _laplace_cholesky(hess_fn, mu: np.ndarray, min_eig: float = 1e-3, max_eig: float = 1e9) -> np.ndarray:
+DEFAULT_HESS_MIN_EIG = 1e-3
+DEFAULT_HESS_MAX_EIG = 1e9
+DEFAULT_COV_JITTER = 1e-12
+
+
+def _laplace_cholesky(
+    hess_fn,
+    mu: np.ndarray,
+    min_eig: float = DEFAULT_HESS_MIN_EIG,
+    max_eig: float = DEFAULT_HESS_MAX_EIG,
+    cov_jitter: float = DEFAULT_COV_JITTER,
+) -> np.ndarray:
     """Compute regularized inverse-neg-Hessian Cholesky factor at mu."""
     H = np.asarray(hess_fn(jnp.asarray(mu, dtype=jnp.float64)), dtype=np.float64)
     H = 0.5 * (H + H.T)
@@ -689,7 +732,7 @@ def _laplace_cholesky(hess_fn, mu: np.ndarray, min_eig: float = 1e-3, max_eig: f
     vals, vecs = np.linalg.eigh(-H)
     vals = np.clip(vals, min_eig, max_eig)
     cov = (vecs * (1.0 / vals)) @ vecs.T
-    return _safe_cholesky_np(cov, reg=1e-12)
+    return _safe_cholesky_np(cov, reg=cov_jitter)
 
 
 _DISCOVER_CACHE: dict[int, tuple[Callable, Callable, Callable]] = {}
@@ -1151,7 +1194,9 @@ def _allocate_exact_ray_counts(pis: jax.Array, total_rays: int) -> list[int]:
     """Stratified exact-sum integer ray allocation (every chart >= 1, sum == total_rays)."""
     pis_np = np.asarray(pis, dtype=np.float64)
     M = len(pis_np)
-    if total_rays <= M:
+    if total_rays < M:
+        raise ValueError(f"total_rays ({total_rays}) must be >= number of charts M ({M})")
+    if total_rays == M:
         return [1] * M
     rem_budget = total_rays - M
     raw = pis_np * rem_budget
@@ -1372,8 +1417,10 @@ def plan_atlas(
             ) = _run_pilot(cand_mus, cand_Ls, c_acg_As, c_acg_A_invs, c_ld_acg, split_keys[s_idx])
 
             # Accept bridge chart if it reduces holonomy or overlap discrepancy
-            improved = (c_max_hol < max_hol) or (
-                c_max_hol <= max_hol + 0.5 and c_details["max_edge_disc"] < details["max_edge_disc"]
+            cur_hol_cmp = max_hol if np.isfinite(max_hol) else 0.0
+            cand_hol_cmp = c_max_hol if np.isfinite(c_max_hol) else 0.0
+            improved = (cand_hol_cmp < cur_hol_cmp) or (
+                cand_hol_cmp <= cur_hol_cmp + 0.5 and c_details["max_edge_disc"] < details["max_edge_disc"]
             )
             if improved:
                 cur_mus, cur_Ls = cand_mus, cand_Ls
@@ -1386,11 +1433,12 @@ def plan_atlas(
                 break
 
     # Frozen ACG directional tilting aligned to each chart's weighted pilot tangent covariance
+    n_acg_tilted = 0
     if use_acg:
-        acg_As, acg_A_invs, log_det_acg_As, any_tilted = fit_acg_shapes(
+        acg_As, acg_A_invs, log_det_acg_As, n_acg_tilted = fit_acg_shapes(
             pilot_thetas, pilot_lw, cur_mus, L_invs
         )
-        if any_tilted:
+        if n_acg_tilted > 0:
             L_invs, log_det_Ls, pilot_thetas, pilot_lw, z_sync, max_hol, n_edges, n_tri, details = _run_pilot(
                 cur_mus, cur_Ls, acg_As, acg_A_invs, log_det_acg_As, k_acg
             )
@@ -1417,6 +1465,7 @@ def plan_atlas(
         n_nerve_triangles=n_tri,
         n_holonomy_splits=n_splits,
         n_ridge_spawns=n_ridge_spawns,
+        n_acg_tilted=n_acg_tilted,
     )
 
 
@@ -1478,6 +1527,8 @@ def _get_mis_evaluator(log_prob_fn: Callable[[jax.Array], jax.Array]) -> Callabl
         @jax.jit
         def _mis_log_w_batch(
             thetas_batch,
+            k_gen_batch,
+            lq_gen_batch,
             tilde_pis_p,
             mus_p,
             Ls_p,
@@ -1513,15 +1564,19 @@ def _get_mis_evaluator(log_prob_fn: Callable[[jax.Array], jax.Array]) -> Callabl
             log_pis = jnp.log(jnp.maximum(tilde_pis_p, 1e-300))
             k_arr = jnp.arange(m_pad, dtype=jnp.int32)
 
-            def _one(th: jax.Array) -> jax.Array:
-                lqs = jax.vmap(
+            def _one(th: jax.Array, k_gen: jax.Array, lq_gen: jax.Array) -> tuple[jax.Array, jax.Array]:
+                lqs_inv = jax.vmap(
                     lambda j: eval_chart_log_q(th, j, log_prob_fn, atlas_proxy, chart_mask=chart_mask)
                 )(k_arr)
+                # Retain the generating chart's exact forward density directly
+                lqs = jnp.where(k_arr == k_gen, lq_gen, lqs_inv)
+                cross_center_inf = jnp.any((chart_mask > 0.5) & (k_arr != k_gen) & jnp.isposinf(lqs_inv))
                 terms = jnp.where(chart_mask > 0.5, log_pis + lqs, -jnp.inf)
                 log_q_mix = logsumexp(terms)
-                return log_prob_fn(th) - log_q_mix
+                return log_prob_fn(th) - log_q_mix, cross_center_inf
 
-            return jax.vmap(_one)(thetas_batch)
+            log_w, cross_center_infs = jax.vmap(_one)(thetas_batch, k_gen_batch, lq_gen_batch)
+            return log_w, cross_center_infs
 
         _MIS_EVAL_CACHE[key] = _mis_log_w_batch
     return _MIS_EVAL_CACHE[key]
@@ -1541,6 +1596,8 @@ def execute_frozen_atlas(
     Returns (draws[N, d], normalized_log_w[N], log_Z_hat, diagnostics).
     """
     M, d = atlas.mus.shape
+    if n_radial_pairs < 1:
+        raise ValueError(f"n_radial_pairs ({n_radial_pairs}) must be >= 1")
 
     # Exact-sum stratified ray allocation (strictly >= 1 ray per chart, sum == total_rays)
     counts = _allocate_exact_ray_counts(atlas.pis, total_rays)
@@ -1593,11 +1650,22 @@ def execute_frozen_atlas(
     # Extended-space exact weight: log(rho_k * p / (tilde_pi_k * q_k))
     log_w_raw = (lp_pou_all - lq_all - log_tilde_pis).reshape(-1)  # (N,)
 
-    # Optional Rao-Blackwellized balance heuristic (strictly lower variance, O(NM) jet cost)
+    # Direct coordinate-equality center-hit diagnostics across all active charts (PoU and MIS)
+    g_per_ray = 2 * n_radial_pairs
+    k_gen_draws = jnp.repeat(k_indices, g_per_ray)
+    eq_centers = jnp.all(draws[:, None, :] == atlas.mus[None, :, :], axis=-1)  # (N, M)
+    gen_mask = jax.nn.one_hot(k_gen_draws, M, dtype=jnp.bool_)  # (N, M)
+    is_gen_center_hit = jnp.any(eq_centers & gen_mask, axis=-1)  # (N,)
+    is_cross_center_hit = jnp.any(eq_centers & (~gen_mask), axis=-1)  # (N,)
+
+    # Optional Rao-Blackwellized balance heuristic (no greater single-draw variance, O(NM) jet cost)
     if use_balance_heuristic and M > 1:
+        lq_gen_draws = lq_all.reshape(-1)
         mis_fn = _get_mis_evaluator(log_prob_fn)
-        log_w_raw = mis_fn(
+        log_w_raw, mis_cross_infs = mis_fn(
             draws,
+            k_gen_draws,
+            lq_gen_draws,
             pis_p,
             mus_p,
             Ls_p,
@@ -1611,8 +1679,15 @@ def execute_frozen_atlas(
             atlas.t_df,
             atlas.infl,
         )
+        is_cross_center_hit = is_cross_center_hit | mis_cross_infs
+
+    n_gen_center_hits = int(jnp.sum(is_gen_center_hit))
+    n_cross_center_hits = int(jnp.sum(is_cross_center_hit))
+    n_center_hits = int(jnp.sum(is_gen_center_hit | is_cross_center_hit))
+    n_nonfinite_draws = int(jnp.sum(~jnp.all(jnp.isfinite(draws), axis=-1)))
 
     n_draws = draws.shape[0]
+    n_nonfinite_weights = int(jnp.sum(~jnp.isfinite(log_w_raw)))
     log_z_hat = float(logsumexp(log_w_raw) - jnp.log(n_draws))
     log_w_norm = log_w_raw - logsumexp(log_w_raw)
     ess = float(1.0 / jnp.sum(jnp.exp(2.0 * log_w_norm)))
@@ -1626,5 +1701,11 @@ def execute_frozen_atlas(
         "n_nerve_triangles": float(atlas.n_nerve_triangles),
         "n_holonomy_splits": float(atlas.n_holonomy_splits),
         "n_ridge_spawns": float(atlas.n_ridge_spawns),
+        "n_acg_tilted": float(atlas.n_acg_tilted),
+        "n_center_hits": float(n_center_hits),
+        "n_generating_center_hits": float(n_gen_center_hits),
+        "n_cross_chart_center_hits": float(n_cross_center_hits),
+        "n_nonfinite_draws": float(n_nonfinite_draws),
+        "n_nonfinite_weights": float(n_nonfinite_weights),
         "n_draws": float(n_draws),
     }

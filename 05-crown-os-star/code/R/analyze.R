@@ -33,6 +33,25 @@ save_fig_safe <- function(plot, path_no_ext, width = 6.2, height = 3.6) {
   invisible(paste0(path_no_ext, ".svg"))
 }
 
+# Outward rounding helpers for displayed real-arithmetic enclosures in float64
+floor_dec <- function(x, digits = 2) {
+  s <- 10^digits
+  v <- floor(x * s) / s
+  ifelse(v == 0, 0, v)
+}
+
+ceil_dec <- function(x, digits = 2) {
+  s <- 10^digits
+  v <- ceiling(x * s) / s
+  ifelse(v == 0, 0, v)
+}
+
+fmt_interval_out <- function(lo, hi, digits_lo = 2, digits_hi = 2) {
+  lo_r <- floor_dec(lo, digits_lo)
+  hi_r <- ceil_dec(hi, digits_hi)
+  sprintf(paste0("[%.", digits_lo, "f, %.", digits_hi, "f]"), lo_r, hi_r)
+}
+
 bench_df <- read_csv("results/bench_results.csv", show_col_types = FALSE)
 conv_df  <- read_csv("results/convergence_results.csv", show_col_types = FALSE)
 
@@ -94,12 +113,12 @@ scaling_long <- bind_rows(
   scaling_summary |>
     transmute(
       dim, method,
-      panel = "Certified Enclosure Width (nats)",
+      panel = "Float64 Enclosure Width (nats)",
       value = width_mean
     )
 ) |>
   mutate(
-    panel = factor(panel, levels = c("Exact Acceptance Rate (%)", "Certified Enclosure Width (nats)"))
+    panel = factor(panel, levels = c("Exact Acceptance Rate (%)", "Float64 Enclosure Width (nats)"))
   )
 
 p1 <- ggplot(scaling_long, aes(x = dim, y = value, color = method, shape = method)) +
@@ -148,8 +167,8 @@ p2 <- ggplot(conv_plot_df, aes(x = max_boxes, y = enclosure_width, color = metho
   scale_color_manual(values = method_colors, name = "Method") +
   scale_linetype_manual(values = c("solid", "dotdash", "dashed"), name = "Method") +
   labs(
-    title = "Certified Evidence Enclosure Convergence Across Partition Refinement",
-    subtitle = "Deterministic width (log U_tot - log L_tot, nats) vs. number of interior boxes K",
+    title = "Evidence Enclosure Convergence Across Partition Refinement (float64)",
+    subtitle = "Float64 width estimate (log U_tot - log L_tot, nats) vs. number of interior boxes K",
     x = "Number of Partition Boxes (K, log2 scale)",
     y = "Enclosure Width (nats, log10)"
   ) +
@@ -222,7 +241,7 @@ t1 <- bind_rows(
     Dim = dim_str,
     Method = as.character(method),
     `Accept (%)` = sprintf("%.2f", 100 * acc_mean),
-    `[log L, log U]` = sprintf("[%.2f, %.2f]", log_l_mean, log_u_mean),
+    `[log L, log U]` = fmt_interval_out(log_l_mean, log_u_mean, 2, 2),
     `Width` = sprintf("%.2f", width_mean),
     `Draws/s` = sprintf("%.1f", dps_mean),
     `Viol.` = as.character(viol_sum)
@@ -257,8 +276,7 @@ t2 <- bench_df |>
   mutate(
     target_order = match(target, names(bench_target_labels)),
     k_group = ifelse(max_boxes == 1, ifelse(dim == 7, 256, 128), max_boxes),
-    method = factor(method, levels = c("alpha-CROWN-OS*", "CROWN-OS*", "Unrefined CROWN-OS*", "IBP-OS*")),
-    log_u_clean = ifelse(abs(log_u_mean) < 0.005, 0, log_u_mean)
+    method = factor(method, levels = c("alpha-CROWN-OS*", "CROWN-OS*", "Unrefined CROWN-OS*", "IBP-OS*"))
   ) |>
   arrange(target_order, k_group, method) |>
   transmute(
@@ -266,7 +284,7 @@ t2 <- bench_df |>
     Method = as.character(method),
     K = as.character(max_boxes),
     `Accept (%)` = sprintf("%.2f", 100 * acc_mean),
-    `[log L, log U]` = sprintf("[%.1f, %.2f]", log_l_mean, log_u_clean),
+    `[log L, log U]` = fmt_interval_out(log_l_mean, log_u_mean, 1, 2),
     `Width` = sprintf("%.1f", width_mean),
     `Viol.` = as.character(viol_sum)
   )
@@ -284,7 +302,7 @@ t3 <- pw_summary |>
     Dim = paste0(dim, "D"),
     Method = as.character(method),
     `Accept (%)` = sprintf("%.2f", acc_mean),
-    `log U_tot` = sprintf("%.2f", log_u),
+    `log U_tot` = sprintf("%.2f", ceil_dec(log_u, 2)),
     `Width` = sprintf("%.2f", width_mean),
     `Draws/s` = sprintf("%.1f", dps_mean),
     `Viol.` = as.character(viol_sum)
@@ -319,31 +337,28 @@ if (file.exists("results/sota_posteriordb.csv")) {
       is_nuts = grepl("^BlackJAX NUTS", method),
       is_smc  = grepl("^BlackJAX SMC", method),
       guarantee = case_when(
-        method == "alpha-CROWN-OS*" ~ "Exact i.i.d.",
+        method == "alpha-CROWN-OS*" ~ "Exact (fp64)",
         is_nuts                     ~ "Asymp. MCMC",
         TRUE                        ~ "Asymp. SMC"
       ),
       ess_str = case_when(
-        is_smc ~ sprintf("%.0f (P)", n_draws_or_ess),
+        is_smc ~ sprintf("%.0f/%.0f", smc_weight_ess, n_draws_or_ess),
         TRUE   ~ sprintf("%.0f", n_draws_or_ess)
       ),
-      # Outward rounding for displayed certified intervals: floor lower, ceiling upper
-      log_l_out = ifelse(!is.na(log_z_lower), floor(log_z_lower * 100) / 100, NA_real_),
-      log_u_out = ifelse(!is.na(log_z_upper), ceiling(log_z_upper * 100) / 100, NA_real_),
-      log_u_clean = ifelse(!is.na(log_u_out) & abs(log_u_out) < 0.005, 0, log_u_out),
       ev_str = case_when(
-        method == "alpha-CROWN-OS*" ~ sprintf("[%.2f, %.2f]", log_l_out, log_u_clean),
+        method == "alpha-CROWN-OS*" ~ fmt_interval_out(log_z_lower, log_z_upper, 2, 2),
         is_nuts                     ~ "--",
         TRUE                        ~ sprintf("%.2f (est.)", log_z_hat)
       ),
+      viol_int = ifelse(!is.na(soundness_violations), as.integer(soundness_violations), 0L),
       diag_str = case_when(
-        target == "posteriordb_blr" & method == "alpha-CROWN-OS*" ~ sprintf("z=%.2f, 0 viol.", max_mean_z),
+        target == "posteriordb_blr" & method == "alpha-CROWN-OS*" ~ sprintf("z=%.2f, %d viol.", max_mean_z, viol_int),
         target == "posteriordb_blr" & is_nuts                     ~ sprintf("z=%.2f, Rhat=%.2f", max_mean_z, max_rhat),
         target == "posteriordb_blr" & is_smc                      ~ sprintf("z=%.2f", max_mean_z),
-        target == "gmm_4d_2mode" & method == "alpha-CROWN-OS*"    ~ sprintf("m1=%.2f, 0 viol.", mode1_frac),
+        target == "gmm_4d_2mode" & method == "alpha-CROWN-OS*"    ~ sprintf("m1=%.2f, %d viol.", mode1_frac, viol_int),
         target == "gmm_4d_2mode" & is_nuts                        ~ sprintf("m1=%.2f, Rhat=%.2f", mode1_frac, max_rhat),
         target == "gmm_4d_2mode" & is_smc                         ~ sprintf("m1=%.2f", mode1_frac),
-        method == "alpha-CROWN-OS*"                               ~ sprintf("%.1f%%, 0 viol.", 100 * accept_rate),
+        method == "alpha-CROWN-OS*"                               ~ sprintf("%.1f%%, %d viol.", 100 * accept_rate, viol_int),
         is_nuts                                                   ~ sprintf("Rhat=%.2f", max_rhat),
         TRUE                                                      ~ "stoch. only"
       ),

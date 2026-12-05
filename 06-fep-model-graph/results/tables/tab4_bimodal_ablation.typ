@@ -3,7 +3,7 @@
   columns: 7,
   align: (left, right, right, right, right, right, right),
   stroke: none,
-  inset: (x: 4.5pt, y: 3.2pt),
+  inset: (x: 4.2pt, y: 3.0pt),
   table.hline(stroke: 1.0pt),
   table.header([*Mode Separation*], [*Uni. Overlap*], [*Mix. Overlap*], [*Overlap Gain*], [*Uni. RMSE*], [*Mix. RMSE*], [*RMSE Reduction*]),
   table.hline(stroke: 0.6pt),

@@ -59,6 +59,8 @@ method_levels <- c(
   "jet_sheaf_mis",
   "jet_sheaf_iso_pou",
   "flat_multipath_laplace",
+  "gaussian_balance_mis",
+  "student_t_balance_mis",
   "single_origin_jet"
 )
 method_labels <- c(
@@ -66,16 +68,21 @@ method_labels <- c(
   "Jet-Sheaf (MIS)",
   "Jet-Sheaf (Iso PoU)",
   "Flat Multi-Path Laplace",
+  "Gaussian Balance (MIS)",
+  "Student-t (df=5) Balance",
   "Single-Origin Jet (M=1)"
 )
 
 method_colors <- c(
-  "Jet-Sheaf (PoU)"         = unname(numenomics_palette["primary"]),
-  "Jet-Sheaf (MIS)"         = unname(numenomics_palette["teal"]),
-  "Jet-Sheaf (Iso PoU)"     = unname(numenomics_palette["gold"]),
-  "Flat Multi-Path Laplace" = unname(numenomics_palette["accent"]),
-  "Single-Origin Jet (M=1)" = unname(numenomics_palette["purple"])
+  "Jet-Sheaf (PoU)"          = unname(numenomics_palette["primary"]),
+  "Jet-Sheaf (MIS)"          = unname(numenomics_palette["teal"]),
+  "Jet-Sheaf (Iso PoU)"      = unname(numenomics_palette["gold"]),
+  "Flat Multi-Path Laplace"  = unname(numenomics_palette["accent"]),
+  "Gaussian Balance (MIS)"   = unname(numenomics_palette["magenta"]),
+  "Student-t (df=5) Balance" = unname(numenomics_palette["slate"]),
+  "Single-Origin Jet (M=1)"  = unname(numenomics_palette["purple"])
 )
+method_shapes <- c(16, 17, 1, 15, 3, 4, 18)
 
 df <- df %>%
   mutate(
@@ -92,6 +99,7 @@ agg <- df %>%
     m_mean      = mean(n_charts, na.rm = TRUE),
     spawns_mean = mean(n_ridge_spawns, na.rm = TRUE),
     splits_mean = mean(n_holonomy_splits, na.rm = TRUE),
+    acg_mean    = if ("n_acg_tilted" %in% names(df)) mean(n_acg_tilted, na.rm = TRUE) else NA_real_,
     edges_mean  = mean(n_nerve_edges, na.rm = TRUE),
     tri_mean    = mean(n_nerve_triangles, na.rm = TRUE),
     ess_mean    = mean(ess_pct, na.rm = TRUE),
@@ -102,10 +110,19 @@ agg <- df %>%
     swd_sd      = sd(swd, na.rm = TRUE),
     tvd_mean    = ifelse(all(is.na(mode_tvd)), NA_real_, mean(mode_tvd, na.rm = TRUE)),
     tvd_sd      = ifelse(all(is.na(mode_tvd)), NA_real_, sd(mode_tvd, na.rm = TRUE)),
-    khat_mean   = mean(pareto_khat, na.rm = TRUE),
-    khat_sd     = sd(pareto_khat, na.rm = TRUE),
-    hol_mean    = ifelse(all(is.na(nerve_holonomy)), NA_real_, mean(nerve_holonomy, na.rm = TRUE)),
-    hol_sd      = ifelse(all(is.na(nerve_holonomy)), NA_real_, sd(nerve_holonomy, na.rm = TRUE)),
+    khat_mean   = ifelse(all(is.na(pareto_khat)), NA_real_, mean(pareto_khat, na.rm = TRUE)),
+    khat_sd     = ifelse(sum(!is.na(pareto_khat)) <= 1, NA_real_, sd(pareto_khat, na.rm = TRUE)),
+    hol_n       = sum(n_nerve_triangles > 0 & !is.na(nerve_holonomy)),
+    hol_mean    = ifelse(
+      sum(n_nerve_triangles > 0 & !is.na(nerve_holonomy)) == 0,
+      NA_real_,
+      mean(nerve_holonomy[n_nerve_triangles > 0], na.rm = TRUE)
+    ),
+    hol_sd      = ifelse(
+      sum(n_nerve_triangles > 0 & !is.na(nerve_holonomy)) <= 1,
+      NA_real_,
+      sd(nerve_holonomy[n_nerve_triangles > 0], na.rm = TRUE)
+    ),
     wall_mean   = mean(wall_time_sec, na.rm = TRUE),
     wall_sd     = sd(wall_time_sec, na.rm = TRUE),
     exec_mean   = mean(exec_time_sec, na.rm = TRUE),
@@ -143,7 +160,7 @@ fig1_ess <- ggplot(agg, aes(x = target_f, y = ess_mean, fill = method_f)) +
     color = "#222222"
   ) +
   scale_fill_manual(values = method_colors, name = NULL) +
-  guides(fill = guide_legend(nrow = 2, byrow = TRUE)) +
+  guides(fill = guide_legend(nrow = 3, byrow = TRUE)) +
   scale_y_continuous(limits = c(0, 105), breaks = seq(0, 100, 25)) +
   labs(
     title = "Importance Sampling Efficiency Across Benchmark Geometries",
@@ -177,18 +194,18 @@ fig2_logz <- ggplot(agg, aes(x = target_f, y = pmax(logz_mean, 1e-4), color = me
   ) +
   geom_hline(yintercept = 0.05, linetype = "dashed", color = "#666666", linewidth = 0.4) +
   scale_color_manual(values = method_colors, name = NULL) +
-  scale_shape_manual(values = c(16, 17, 1, 15, 18), name = NULL) +
+  scale_shape_manual(values = method_shapes, name = NULL) +
   guides(
-    color = guide_legend(nrow = 2, byrow = TRUE),
-    shape = guide_legend(nrow = 2, byrow = TRUE)
+    color = guide_legend(nrow = 3, byrow = TRUE),
+    shape = guide_legend(nrow = 3, byrow = TRUE)
   ) +
   scale_y_log10(
-    breaks = c(1e-3, 1e-2, 1e-1, 1, 10),
-    labels = c("0.001", "0.01", "0.1", "1.0", "10")
+    breaks = c(1e-4, 1e-3, 1e-2, 1e-1, 1, 10),
+    labels = c("1e-4", "0.001", "0.01", "0.1", "1.0", "10")
   ) +
   labs(
     title = "Normalizing Constant Accuracy Across Targets (Exact log Z = 0)",
-    subtitle = "Mean |log Z_hat| \u00B1 1 SD (log scale; dashed line = 0.05 accuracy reference)",
+    subtitle = "Mean |log Z_hat| \u00B1 1 SD (log scale; values floored at 1e-4; dashed line = 0.05)",
     x = NULL,
     y = "|log Z_hat - log Z|"
   ) +
@@ -209,7 +226,7 @@ diag_df <- df %>%
   filter(method == "jet_sheaf_pou", n_nerve_triangles > 0)
 
 fig3_khat <- ggplot(
-  df %>% mutate(khat_plot = pmin(pareto_khat, 2.5)),
+  df %>% filter(!is.na(pareto_khat)) %>% mutate(khat_plot = pmin(pareto_khat, 2.5)),
   aes(x = target_f, y = khat_plot, color = method_f, shape = method_f)
 ) +
   geom_hline(yintercept = 0.5, linetype = "dotted", color = "#1b9e77", linewidth = 0.5) +
@@ -222,13 +239,13 @@ fig3_khat <- ggplot(
   annotate("text", x = 0.52, y = 0.36, label = "k = 0.5", size = 2.6, color = "#1b9e77", hjust = 0) +
   annotate("text", x = 0.52, y = 0.86, label = "k = 0.7", size = 2.6, color = "#d95f02", hjust = 0) +
   scale_color_manual(values = method_colors, name = NULL) +
-  scale_shape_manual(values = c(16, 17, 1, 15, 18), name = NULL) +
+  scale_shape_manual(values = method_shapes, name = NULL) +
   guides(
-    color = guide_legend(nrow = 2, byrow = TRUE),
-    shape = guide_legend(nrow = 2, byrow = TRUE)
+    color = guide_legend(nrow = 3, byrow = TRUE),
+    shape = guide_legend(nrow = 3, byrow = TRUE)
   ) +
   labs(
-    title = "PSIS Pareto k-hat Diagnostic Across All Seeds (Capped at 2.5)",
+    title = "Zhang-Stephens Pareto k-hat Diagnostic Across All Seeds (Capped at 2.5)",
     subtitle = "Diagnostic guide: <= 0.5 good; > 0.7 flags unreliable curved-ridge proposals",
     x = NULL,
     y = "Pareto k-hat"
@@ -298,8 +315,8 @@ write_compact_typst_table(
   tab1,
   file.path(paper_dir, "results", "tables", "tab1_main_benchmark.typ"),
   align = c("left", "left", "right", "right", "right", "right", "right", "right"),
-  inset_x = "3.0pt",
-  inset_y = "2.5pt"
+  inset_x = "2.2pt",
+  inset_y = "2.1pt"
 )
 
 # Table 2: Multimodal Mode-Weight TVD & Cech-Nerve Holonomy Summary
@@ -332,9 +349,18 @@ tab3_nerve <- agg %>%
     `M` = sprintf("%.1f", m_mean),
     `Spawns` = sprintf("%.1f", spawns_mean),
     `Splits` = sprintf("%.1f", splits_mean),
+    `ACG` = ifelse(is.na(acg_mean), "--", sprintf("%.1f", acg_mean)),
     `Edges` = sprintf("%.1f", edges_mean),
     `Tri.` = sprintf("%.1f", tri_mean),
-    `Holonomy` = ifelse(is.na(hol_mean) | tri_mean == 0, "--", fmt_pm_u(hol_mean, hol_sd, 2)),
+    `Holonomy` = ifelse(
+      hol_n == 0 | is.na(hol_mean),
+      "--",
+      ifelse(
+        hol_n < n_seeds,
+        paste0(fmt_pm_u(hol_mean, hol_sd, 2), " (", hol_n, "/", n_seeds, ")"),
+        fmt_pm_u(hol_mean, hol_sd, 2)
+      )
+    ),
     `Pareto k` = fmt_pm_u(khat_mean, khat_sd, 2),
     `|log Z err|` = fmt_pm_u(logz_mean, logz_sd, 3)
   )
@@ -342,8 +368,8 @@ tab3_nerve <- agg %>%
 write_compact_typst_table(
   tab3_nerve,
   file.path(paper_dir, "results", "tables", "tab3_cech_nerve.typ"),
-  align = c("left", "right", "right", "right", "right", "right", "right", "right", "right", "right"),
-  inset_x = "3.2pt",
+  align = c("left", "right", "right", "right", "right", "right", "right", "right", "right", "right", "right"),
+  inset_x = "2.8pt",
   inset_y = "3.5pt"
 )
 
@@ -412,34 +438,45 @@ if (file.exists(sota_csv)) {
     ) %>%
     arrange(target_f, method_f)
 
-  tab4_sota <- sota_agg %>%
+  # Split Table 4 into two panels so every column has strictly one metric
+  tab4a_analytical <- sota_agg %>%
+    filter(suite == "analytical") %>%
     transmute(
       Target = as.character(target_f),
       Method = as.character(method_f),
       `ESS (%)` = fmt_pm_u(ess_mean, ess_sd, 1),
-      `SWD / RMS z` = ifelse(
-        suite == "analytical",
-        fmt_pm_u(swd_mean, swd_sd, 2),
-        fmt_pm_u(rmsz_mean, rmsz_sd, 3)
-      ),
-      `|log Z| / SD err` = ifelse(
-        suite == "analytical",
-        ifelse(is.na(logz_mean), "--", fmt_pm_u(logz_mean, logz_sd, 3)),
-        fmt_pm_u(sder_mean, sder_sd, 3)
-      ),
-      `k-hat / R-hat` = ifelse(
-        method == "blackjax_nuts",
-        fmt_pm_u(rhat_mean, rhat_sd, 2),
-        fmt_pm_u(khat_mean, khat_sd, 2)
-      )
+      `SWD` = fmt_pm_u(swd_mean, swd_sd, 2),
+      `|log Z err|` = ifelse(is.na(logz_mean), "--", fmt_pm_u(logz_mean, logz_sd, 3)),
+      `Pareto k` = ifelse(is.na(khat_mean), "--", fmt_pm_u(khat_mean, khat_sd, 2)),
+      `Max R-hat` = ifelse(is.na(rhat_mean), "--", fmt_pm_u(rhat_mean, rhat_sd, 2))
     )
 
   write_compact_typst_table(
-    tab4_sota,
-    file.path(paper_dir, "results", "tables", "tab4_sota_posteriordb.typ"),
-    align = c("left", "left", "right", "right", "right", "right"),
+    tab4a_analytical,
+    file.path(paper_dir, "results", "tables", "tab4a_sota_analytical.typ"),
+    align = c("left", "left", "right", "right", "right", "right", "right"),
     inset_x = "4pt",
     inset_y = "2.5pt"
   )
-  cat("Generated tab4_sota_posteriordb.typ cleanly.\n")
+
+  tab4b_posteriordb <- sota_agg %>%
+    filter(suite == "posteriordb") %>%
+    transmute(
+      Model = as.character(target_f),
+      Method = as.character(method_f),
+      `ESS (%)` = fmt_pm_u(ess_mean, ess_sd, 1),
+      `RMS z` = fmt_pm_u(rmsz_mean, rmsz_sd, 3),
+      `SD err` = fmt_pm_u(sder_mean, sder_sd, 3),
+      `Pareto k` = ifelse(is.na(khat_mean), "--", fmt_pm_u(khat_mean, khat_sd, 2)),
+      `Max R-hat` = ifelse(is.na(rhat_mean), "--", fmt_pm_u(rhat_mean, rhat_sd, 2))
+    )
+
+  write_compact_typst_table(
+    tab4b_posteriordb,
+    file.path(paper_dir, "results", "tables", "tab4b_sota_posteriordb.typ"),
+    align = c("left", "left", "right", "right", "right", "right", "right"),
+    inset_x = "4pt",
+    inset_y = "2.5pt"
+  )
+  cat("Generated tab4a_sota_analytical.typ and tab4b_sota_posteriordb.typ cleanly.\n")
 }

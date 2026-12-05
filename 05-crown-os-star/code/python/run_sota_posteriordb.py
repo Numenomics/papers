@@ -21,13 +21,16 @@ Writes:
 
 from __future__ import annotations
 
+import hashlib
 import json
 import math
+import subprocess
 import sys
 import time
 from pathlib import Path
 from typing import Any, Callable
 
+import blackjax
 import jax
 
 jax.config.update("jax_enable_x64", True)
@@ -40,10 +43,134 @@ SHARED_PY_DIR = PAPER_DIR.parent / "shared" / "python"
 sys.path.insert(0, str(PAPER_DIR / "code" / "python"))
 sys.path.insert(0, str(SHARED_PY_DIR))
 
-from bench_bridge import write_results_csv, write_results_json
+from bench_bridge import write_results_csv
 import crown_os_star as cos
 import run_bench as rb
 import sota_and_posteriordb as sp
+
+
+def _file_sha256(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def _git_revision() -> str:
+    try:
+        return (
+            subprocess.check_output(
+                ["git", "-C", str(PAPER_DIR), "rev-parse", "--short", "HEAD"],
+                stderr=subprocess.DEVNULL,
+            )
+            .decode("utf-8")
+            .strip()
+        )
+    except Exception:
+        return "unknown"
+
+
+def _sanitize_json(obj: Any) -> Any:
+    if isinstance(obj, float):
+        return obj if math.isfinite(obj) else None
+    if isinstance(obj, dict):
+        return {k: _sanitize_json(v) for k, v in obj.items()}
+    if isinstance(obj, (list, tuple)):
+        return [_sanitize_json(v) for v in obj]
+    return obj
+
+
+def _run_blackjax_adaptive_smc_weighted(
+    log_prob: Callable[[jax.Array], jax.Array],
+    dim: int,
+    key: jax.Array,
+    n_particles: int = 512,
+    n_mcmc_steps: int = 5,
+    prior_scale: float = 2.5,
+    max_steps: int = 200,
+) -> dict[str, Any]:
+    """
+    Run BlackJAX Adaptive Tempered SMC from an isotropic Gaussian base N(0, prior_scale^2 I),
+    retaining final particle weights, weight ESS, terminal temperature, and ancestor diversity.
+    """
+    t0 = time.perf_counter()
+    k_init, k_run = jax.random.split(key)
+
+    def log_prior(x: jax.Array) -> jax.Array:
+        return jnp.sum(
+            -0.5 * jnp.log(2.0 * jnp.pi)
+            - math.log(prior_scale)
+            - 0.5 * (x / prior_scale) ** 2
+        )
+
+    def log_lik(x: jax.Array) -> jax.Array:
+        return log_prob(x) - log_prior(x)
+
+    init_particles = jax.random.normal(k_init, (n_particles, dim)) * prior_scale
+    rmh_step = blackjax.rmh.build_kernel()
+    rmh_init = blackjax.rmh.init
+
+    def _rmh_proposal(rng_key, position):
+        return position + jax.random.normal(rng_key, position.shape) * (0.5 / jnp.sqrt(dim))
+
+    smc = blackjax.adaptive_tempered_smc(
+        logprior_fn=log_prior,
+        loglikelihood_fn=log_lik,
+        mcmc_step_fn=lambda rng, state, lpdf: rmh_step(rng, state, lpdf, _rmh_proposal),
+        mcmc_init_fn=rmh_init,
+        mcmc_parameters={},
+        resampling_fn=blackjax.smc.resampling.systematic,
+        target_ess=0.75,
+        num_mcmc_steps=n_mcmc_steps,
+    )
+
+    state = smc.init(init_particles)
+    step_jit = jax.jit(smc.step)
+    log_z_acc = 0.0
+    n_steps = 0
+    k_cur = k_run
+    while float(state.tempering_param) < 1.0 and n_steps < max_steps:
+        k_cur, k_step = jax.random.split(k_cur)
+        state, info = step_jit(k_step, state)
+        log_z_acc += float(info.log_likelihood_increment)
+        n_steps += 1
+
+    state.particles.block_until_ready()
+    wall_s = time.perf_counter() - t0
+    final_temp = float(state.tempering_param)
+    assert final_temp >= 1.0 - 1e-12, (
+        f"SMC failed to reach temperature 1.0 within {max_steps} steps (final_temp={final_temp})"
+    )
+
+    draws = np.asarray(state.particles, dtype=np.float64)
+    w = np.asarray(state.weights, dtype=np.float64)
+    w = w / np.sum(w)
+    weight_ess = float(1.0 / np.sum(w**2))
+    n_unique = int(np.unique(np.round(draws, 12), axis=0).shape[0])
+    return {
+        "draws": draws,
+        "weights": w,
+        "weight_ess": weight_ess,
+        "n_particles": int(n_particles),
+        "n_unique": n_unique,
+        "final_temp": final_temp,
+        "log_z_hat": float(log_z_acc),
+        "n_steps": int(n_steps),
+        "wall_s": float(wall_s),
+    }
+
+
+def _nuts_common_param_diagnostics(
+    chains_unconstrained: np.ndarray, model: sp.PosteriorDBModel
+) -> tuple[float, float]:
+    """Compute min ESS and max R-hat on the model's common constrained parameters."""
+    c_chains = model.to_constrained(jnp.asarray(chains_unconstrained, dtype=jnp.float64))
+    ess_vals = np.asarray(
+        blackjax.diagnostics.effective_sample_size(c_chains, chain_axis=0, sample_axis=1),
+        dtype=np.float64,
+    )
+    rhat_vals = np.asarray(
+        blackjax.diagnostics.potential_scale_reduction(c_chains, chain_axis=0, sample_axis=1),
+        dtype=np.float64,
+    )
+    return float(np.nanmin(ess_vals)), float(np.nanmax(rhat_vals))
 
 
 def _make_full_log_prob(tgt: dict[str, Any]) -> Callable[[jax.Array], jax.Array]:
@@ -63,8 +190,10 @@ def _make_full_log_prob(tgt: dict[str, Any]) -> Callable[[jax.Array], jax.Array]
     return log_prob
 
 
-def _gmm_mode1_fraction(draws: np.ndarray, dim: int = 4, seed: int = 0) -> float:
-    """Fraction of draws closer to mode c1 than mode c2 (true posterior weight = 0.40)."""
+def _gmm_mode1_fraction(
+    draws: np.ndarray, dim: int = 4, seed: int = 0, weights: np.ndarray | None = None
+) -> float:
+    """Fraction (or weighted fraction) of draws closer to mode c1 than mode c2."""
     if draws.shape[0] == 0:
         return float("nan")
     rng = np.random.default_rng(2000 + seed)
@@ -78,7 +207,12 @@ def _gmm_mode1_fraction(draws: np.ndarray, dim: int = 4, seed: int = 0) -> float
         c2[2:] = -delta
     d1 = np.sum((draws - c1[None, :]) ** 2, axis=-1)
     d2 = np.sum((draws - c2[None, :]) ** 2, axis=-1)
-    return float(np.mean(d1 < d2))
+    ind = (d1 < d2).astype(np.float64)
+    if weights is None:
+        return float(np.mean(ind))
+    w = np.asarray(weights, dtype=np.float64)
+    w = w / np.sum(w)
+    return float(np.sum(w * ind))
 
 
 def _run_alpha_crown_target(
@@ -89,8 +223,9 @@ def _run_alpha_crown_target(
     lower_alpha_top_m: int,
     n_proposals: int = 4096,
     seed: int = 0,
+    extra_preprocess_s: float = 0.0,
 ) -> tuple[np.ndarray, dict[str, Any]]:
-    """Run alpha-CROWN-OS* on a standard factorized-Gaussian target."""
+    """Run alpha-CROWN-OS* on a standard factorized-Gaussian target with separate clocks."""
     o_fn = tgt["o_fn"]
     mu0 = tgt["mu0"]
     sigma0 = tgt["sigma0"]
@@ -98,8 +233,10 @@ def _run_alpha_crown_target(
     radius = float(tgt["box_radius_sigma"])
 
     t0 = time.perf_counter()
+    t_pre0 = t0
     if use_prewhitening:
         Q, _ = cos.find_prewhitening_rotation(o_fn, mu0, sigma0, n_steps=25)
+        Q.block_until_ready()
         Q_const = jnp.asarray(Q, dtype=jnp.float64)
 
         def work_o_fn(z: jax.Array) -> jax.Array:
@@ -107,11 +244,13 @@ def _run_alpha_crown_target(
 
         work_mu0 = jnp.zeros_like(mu0)
         work_sigma0 = jnp.ones_like(sigma0)
+        t_preprocess = (time.perf_counter() - t_pre0) + extra_preprocess_s
     else:
         Q_const = None
         work_o_fn = o_fn
         work_mu0 = mu0
         work_sigma0 = sigma0
+        t_preprocess = extra_preprocess_s
 
     part = cos.build_refined_crown_partition(
         work_o_fn,
@@ -126,6 +265,9 @@ def _run_alpha_crown_target(
         alpha_steps=6,
         alpha_lr=0.8,
     )
+    t_build = float(part.build_time_s)
+
+    t_lb0 = time.perf_counter()
     enc = cos.compute_certified_evidence_bounds(
         work_o_fn,
         part,
@@ -133,34 +275,52 @@ def _run_alpha_crown_target(
         alpha_steps=6,
         alpha_lr=0.8,
     )
+    t_lower = time.perf_counter() - t_lb0
+
+    t_s0 = time.perf_counter()
     draws_work, stats = cos.sample_exact_os_star(
         work_o_fn, part, jax.random.PRNGKey(9000 + seed), n_proposals=n_proposals
     )
-    wall_s = time.perf_counter() - t0
+    draws_work.block_until_ready()
+    draws_np = np.asarray(draws_work, dtype=np.float64)
+    if Q_const is not None and draws_np.shape[0] > 0:
+        draws_np = np.asarray(mu0)[None, :] + np.asarray(sigma0)[None, :] * (
+            draws_np @ np.asarray(Q_const).T
+        )
+    if "to_unconstrained" in tgt and draws_np.shape[0] > 0:
+        draws_np = tgt["to_unconstrained"](draws_np)
+    t_sample = time.perf_counter() - t_s0
+    wall_s = (time.perf_counter() - t0) + extra_preprocess_s
 
     assert stats["soundness_violations"] == 0.0, (
         f"SOUNDNESS VIOLATION on {tgt['name']}: {stats['soundness_violations']}"
+    )
+    assert stats["lower_violations"] == 0.0, (
+        f"LOWER BOUND VIOLATION on {tgt['name']}: {stats['lower_violations']}"
     )
     if math.isfinite(tgt["log_z_true"]):
         tz = float(tgt["log_z_true"])
         assert enc["log_z_lower_certified"] <= tz + 1e-9
         assert enc["log_z_upper_certified"] >= tz - 1e-9
 
-    draws_np = np.asarray(draws_work, dtype=np.float64)
-    if Q_const is not None and draws_np.shape[0] > 0:
-        draws_np = np.asarray(mu0)[None, :] + np.asarray(sigma0)[None, :] * (
-            draws_np @ np.asarray(Q_const).T
-        )
-
     info = {
         "max_boxes": int(max_boxes),
         "accept_rate": float(stats["accept_rate"]),
         "n_exact_draws": int(stats["n_exact_draws"]),
         "soundness_violations": int(stats["soundness_violations"]),
+        "lower_violations": int(stats["lower_violations"]),
+        "n_above_zero": int(stats["n_above_zero"]),
+        "n_tail_draws": int(stats["n_tail_draws"]),
+        "max_upper_gap": float(stats["max_upper_gap"]),
+        "min_lower_gap": float(stats["min_lower_gap"]),
         "log_z_lower": float(enc["log_z_lower_certified"]),
         "log_z_upper": float(enc["log_z_upper_certified"]),
         "enclosure_width": float(enc["enclosure_width"]),
         "log_z_hat": float(stats["log_z_hat"]),
+        "preprocess_time_s": float(t_preprocess),
+        "build_time_s": float(t_build),
+        "lower_bound_time_s": float(t_lower),
+        "sample_time_s": float(t_sample),
         "wall_s": float(wall_s),
     }
     return draws_np, info
@@ -199,27 +359,26 @@ def _build_posteriordb_blr_crown_spec(pdb_model: sp.PosteriorDBModel) -> dict[st
         + 0.5 * math.log(2.0 * math.pi * sig_s**2)
     )
 
-    # Proven analytical global upper bound M_global >= sup_{s in R} g(s):
-    # g(s) = const_term - 0.5*exp(2s)/100 - (N-D-1)*s - 0.5*rss_min*exp(-2s)
-    #        + 0.5*((s - mu_s)/sig_s)^2.
-    # 1) Right tail s >= s_hi: since N-D-1 > 0 and -0.5*rss_min*exp(-2s) < 0,
-    #    g'(s) < -0.01*exp(2s) + (s - mu_s)/sig_s^2.
-    #    Verify g'(s_hi) < 0 and g''(s) < 0 for all s >= s_hi => sup_{s >= s_hi} g(s) = g(s_hi).
-    # 2) Left tail s <= s_lo: g'(s) > rss_min*exp(-2s) - (N-D-1) - (mu_s - s)/sig_s^2 - 0.01*exp(2s_lo).
-    #    Verify g'(s_lo) > 0 and d/ds[rss_min*exp(-2s) - (mu_s - s)/sig_s^2] < 0 for s <= s_lo
-    #    => sup_{s <= s_lo} g(s) = g(s_lo).
-    # 3) Compact interval [s_lo, s_hi]: rigorous monotone interval upper bound over
-    #    10,000 subintervals [a_i, b_i].
+    # Float64 implementation of the analytical global upper bound M_global >= sup_{s in R} g(s):
+    # g(s)   = const_term - 0.5*exp(2s)/100 - A*s - 0.5*r*exp(-2s) + 0.5*((s - mu_s)/sig_s)^2,
+    #          where A = N - D - 1 > 0 and r = rss_min > 0.
+    # g'(s)  = -0.01*exp(2s) - A + r*exp(-2s) + (s - mu_s)/sig_s^2.
+    # g''(s) = -0.02*exp(2s) - 2*r*exp(-2s) + 1/sig_s^2.
+    # 1) Right tail s >= s_hi: since g''(s) <= -0.02*exp(2*s_hi) + 1/sig_s^2 < 0 for all s >= s_hi,
+    #    g'(s) is strictly decreasing on [s_hi, inf); checking full g'(s_hi) < 0 proves sup_{s >= s_hi} g(s) = g(s_hi).
+    # 2) Left tail s <= s_lo: since g''(s) <= -2*r*exp(-2*s_lo) + 1/sig_s^2 < 0 for all s <= s_lo,
+    #    g'(s) is strictly decreasing on (-inf, s_lo]; checking full g'(s_lo) > 0 proves sup_{s <= s_lo} g(s) = g(s_lo).
+    # 3) Compact interval [s_lo, s_hi]: monotone interval upper bound over 10,000 subintervals.
+    A_deg = float(N - D - 1)
     s_lo, s_hi = -5.0, 5.0
-    assert N - D - 1 > 0 and s_hi > mu_s and s_lo < mu_s
-    # Right-tail monotonicity certificate:
-    assert 0.02 * math.exp(2.0 * s_hi) > 1.0 / (sig_s**2)
-    assert 0.01 * math.exp(2.0 * s_hi) > (s_hi - mu_s) / (sig_s**2)
-    # Left-tail monotonicity certificate:
-    assert 2.0 * rss_min * math.exp(-2.0 * s_lo) > 1.0 / (sig_s**2)
-    assert rss_min * math.exp(-2.0 * s_lo) > (
-        (N - D - 1.0) + (mu_s - s_lo) / (sig_s**2) + 0.01 * math.exp(2.0 * s_lo)
-    )
+    assert A_deg > 0.0 and rss_min > 0.0 and s_hi > mu_s and s_lo < mu_s
+    g_prime_hi = -0.01 * math.exp(2.0 * s_hi) - A_deg + rss_min * math.exp(-2.0 * s_hi) + (s_hi - mu_s) / (sig_s**2)
+    g_prime_lo = -0.01 * math.exp(2.0 * s_lo) - A_deg + rss_min * math.exp(-2.0 * s_lo) + (s_lo - mu_s) / (sig_s**2)
+    # Full endpoint derivative and exterior curvature certificates:
+    assert g_prime_hi < 0.0, f"Right-tail derivative not negative: g'(s_hi)={g_prime_hi}"
+    assert 0.02 * math.exp(2.0 * s_hi) > 1.0 / (sig_s**2), "Right-tail g''(s) < 0 failed"
+    assert g_prime_lo > 0.0, f"Left-tail derivative not positive: g'(s_lo)={g_prime_lo}"
+    assert 2.0 * rss_min * math.exp(-2.0 * s_lo) > 1.0 / (sig_s**2), "Left-tail g''(s) < 0 failed"
     edges = np.linspace(s_lo, s_hi, 10001)
     a_sub, b_sub = edges[:-1], edges[1:]
     quad_hi = 0.5 * np.maximum((a_sub - mu_s) ** 2, (b_sub - mu_s) ** 2) / (sig_s**2)
@@ -288,6 +447,10 @@ def _make_row(
     max_boxes: int | None = None,
     accept_rate: float = float("nan"),
     n_draws_or_ess: float = float("nan"),
+    smc_weight_ess: float = float("nan"),
+    smc_n_steps: int | None = None,
+    smc_final_temp: float = float("nan"),
+    smc_unique_particles: int | None = None,
     max_rhat: float = float("nan"),
     divergences: int | None = None,
     log_z_lower: float = float("nan"),
@@ -300,6 +463,14 @@ def _make_row(
     rms_mean_z: float = float("nan"),
     max_sd_rel_err: float = float("nan"),
     soundness_violations: int | None = None,
+    lower_violations: int | None = None,
+    n_above_zero: int | None = None,
+    n_tail_draws: int | None = None,
+    max_upper_gap: float = float("nan"),
+    preprocess_time_s: float = float("nan"),
+    build_time_s: float = float("nan"),
+    lower_bound_time_s: float = float("nan"),
+    sample_time_s: float = float("nan"),
     wall_s: float = float("nan"),
 ) -> dict[str, Any]:
     return {
@@ -312,6 +483,10 @@ def _make_row(
         "max_boxes": "" if max_boxes is None else int(max_boxes),
         "accept_rate": accept_rate,
         "n_draws_or_ess": n_draws_or_ess,
+        "smc_weight_ess": smc_weight_ess,
+        "smc_n_steps": "" if smc_n_steps is None else int(smc_n_steps),
+        "smc_final_temp": smc_final_temp,
+        "smc_unique_particles": "" if smc_unique_particles is None else int(smc_unique_particles),
         "max_rhat": max_rhat,
         "divergences": "" if divergences is None else int(divergences),
         "log_z_lower": log_z_lower,
@@ -324,6 +499,14 @@ def _make_row(
         "rms_mean_z": rms_mean_z,
         "max_sd_rel_err": max_sd_rel_err,
         "soundness_violations": "" if soundness_violations is None else int(soundness_violations),
+        "lower_violations": "" if lower_violations is None else int(lower_violations),
+        "n_above_zero": "" if n_above_zero is None else int(n_above_zero),
+        "n_tail_draws": "" if n_tail_draws is None else int(n_tail_draws),
+        "max_upper_gap": max_upper_gap,
+        "preprocess_time_s": preprocess_time_s,
+        "build_time_s": build_time_s,
+        "lower_bound_time_s": lower_bound_time_s,
+        "sample_time_s": sample_time_s,
         "wall_s": wall_s,
     }
 
@@ -405,7 +588,7 @@ def main() -> None:
                 dim=dim,
                 method="alpha-CROWN-OS*",
                 draw_type="Exact i.i.d.",
-                evidence_type="Certified [L, U]",
+                evidence_type="Float64 [L, U]",
                 max_boxes=k_boxes,
                 accept_rate=info_c["accept_rate"],
                 n_draws_or_ess=float(info_c["n_exact_draws"]),
@@ -416,6 +599,14 @@ def main() -> None:
                 log_z_true=float(tgt["log_z_true"]),
                 mode1_frac=m1_c,
                 soundness_violations=info_c["soundness_violations"],
+                lower_violations=info_c["lower_violations"],
+                n_above_zero=info_c["n_above_zero"],
+                n_tail_draws=info_c["n_tail_draws"],
+                max_upper_gap=info_c["max_upper_gap"],
+                preprocess_time_s=info_c["preprocess_time_s"],
+                build_time_s=info_c["build_time_s"],
+                lower_bound_time_s=info_c["lower_bound_time_s"],
+                sample_time_s=info_c["sample_time_s"],
                 wall_s=info_c["wall_s"],
             )
         )
@@ -442,11 +633,15 @@ def main() -> None:
             )
         )
 
-        # BlackJAX Adaptive Tempered SMC
-        smc = sp.run_blackjax_adaptive_smc(
+        # BlackJAX Adaptive Tempered SMC (retaining final particle weights)
+        smc = _run_blackjax_adaptive_smc_weighted(
             full_lp, dim, jax.random.PRNGKey(200 + idx), n_particles=512, n_mcmc_steps=5
         )
-        m1_s = _gmm_mode1_fraction(smc["draws"]) if is_gmm else float("nan")
+        m1_s = (
+            _gmm_mode1_fraction(smc["draws"], weights=smc["weights"])
+            if is_gmm
+            else float("nan")
+        )
         rows.append(
             _make_row(
                 target=tkey,
@@ -455,7 +650,11 @@ def main() -> None:
                 method="BlackJAX SMC",
                 draw_type="Asymptotic SMC",
                 evidence_type="Stochastic log Z",
-                n_draws_or_ess=float(len(smc["draws"])),
+                n_draws_or_ess=float(smc["n_particles"]),
+                smc_weight_ess=smc["weight_ess"],
+                smc_n_steps=smc["n_steps"],
+                smc_final_temp=smc["final_temp"],
+                smc_unique_particles=smc["n_unique"],
                 log_z_hat=smc["log_z_hat"],
                 log_z_true=float(tgt["log_z_true"]),
                 mode1_frac=m1_s,
@@ -466,9 +665,11 @@ def main() -> None:
     # 2. Domain-matched posteriordb validation: blr (sblrc-blr, 6D)
     print("[6/6] Running posteriordb blr (sblrc-blr, 6D)...", flush=True)
     pdb_blr = sp.load_posteriordb_model("blr")
+    t_qr0 = time.perf_counter()
     blr_spec = _build_posteriordb_blr_crown_spec(pdb_blr)
+    t_qr_setup = time.perf_counter() - t_qr0
 
-    draws_w, info_blr = _run_alpha_crown_target(
+    draws_z_blr, info_blr = _run_alpha_crown_target(
         blr_spec,
         max_boxes=64,
         use_prewhitening=False,
@@ -476,8 +677,8 @@ def main() -> None:
         lower_alpha_top_m=24,
         n_proposals=4096,
         seed=0,
+        extra_preprocess_s=t_qr_setup,
     )
-    draws_z_blr = blr_spec["to_unconstrained"](draws_w)
     sc_crown = sp.score_against_posteriordb(draws_z_blr, pdb_blr)
     rows.append(
         _make_row(
@@ -486,7 +687,7 @@ def main() -> None:
             dim=pdb_blr.dim,
             method="alpha-CROWN-OS*",
             draw_type="Exact i.i.d.",
-            evidence_type="Certified [L, U]",
+            evidence_type="Float64 [L, U]",
             max_boxes=64,
             accept_rate=info_blr["accept_rate"],
             n_draws_or_ess=float(info_blr["n_exact_draws"]),
@@ -498,6 +699,14 @@ def main() -> None:
             rms_mean_z=sc_crown["rms_mean_z"],
             max_sd_rel_err=sc_crown["max_sd_rel_err"],
             soundness_violations=info_blr["soundness_violations"],
+            lower_violations=info_blr["lower_violations"],
+            n_above_zero=info_blr["n_above_zero"],
+            n_tail_draws=info_blr["n_tail_draws"],
+            max_upper_gap=info_blr["max_upper_gap"],
+            preprocess_time_s=info_blr["preprocess_time_s"],
+            build_time_s=info_blr["build_time_s"],
+            lower_bound_time_s=info_blr["lower_bound_time_s"],
+            sample_time_s=info_blr["sample_time_s"],
             wall_s=info_blr["wall_s"],
         )
     )
@@ -510,6 +719,9 @@ def main() -> None:
         n_samples=500,
         n_chains=4,
     )
+    nuts_blr_ess, nuts_blr_rhat = _nuts_common_param_diagnostics(
+        nuts_blr["chains"], pdb_blr
+    )
     sc_nuts = sp.score_against_posteriordb(nuts_blr["draws"], pdb_blr)
     rows.append(
         _make_row(
@@ -519,8 +731,8 @@ def main() -> None:
             method="BlackJAX NUTS",
             draw_type="Asymptotic MCMC",
             evidence_type="None",
-            n_draws_or_ess=nuts_blr["min_ess"],
-            max_rhat=nuts_blr["max_rhat"],
+            n_draws_or_ess=nuts_blr_ess,
+            max_rhat=nuts_blr_rhat,
             divergences=nuts_blr["divergences"],
             max_mean_z=sc_nuts["max_mean_z"],
             rms_mean_z=sc_nuts["rms_mean_z"],
@@ -529,14 +741,16 @@ def main() -> None:
         )
     )
 
-    smc_blr = sp.run_blackjax_adaptive_smc(
+    smc_blr = _run_blackjax_adaptive_smc_weighted(
         pdb_blr.log_prob,
         pdb_blr.dim,
         jax.random.PRNGKey(400),
         n_particles=512,
         n_mcmc_steps=5,
     )
-    sc_smc = sp.score_against_posteriordb(smc_blr["draws"], pdb_blr)
+    sc_smc = sp.score_against_posteriordb(
+        smc_blr["draws"], pdb_blr, weights=smc_blr["weights"]
+    )
     rows.append(
         _make_row(
             target="posteriordb_blr",
@@ -545,7 +759,11 @@ def main() -> None:
             method="BlackJAX SMC",
             draw_type="Asymptotic SMC",
             evidence_type="Stochastic log Z",
-            n_draws_or_ess=float(len(smc_blr["draws"])),
+            n_draws_or_ess=float(smc_blr["n_particles"]),
+            smc_weight_ess=smc_blr["weight_ess"],
+            smc_n_steps=smc_blr["n_steps"],
+            smc_final_temp=smc_blr["final_temp"],
+            smc_unique_particles=smc_blr["n_unique"],
             log_z_hat=smc_blr["log_z_hat"],
             max_mean_z=sc_smc["max_mean_z"],
             rms_mean_z=sc_smc["rms_mean_z"],
@@ -565,6 +783,13 @@ def main() -> None:
         n_samples=500,
         n_chains=4,
     )
+    qr_chains_shape = nuts_blr_qr["chains"].shape
+    qr_chains_uncon = blr_spec["to_unconstrained"](
+        nuts_blr_qr["chains"].reshape(-1, pdb_blr.dim)
+    ).reshape(qr_chains_shape)
+    nuts_blr_qr_ess, nuts_blr_qr_rhat = _nuts_common_param_diagnostics(
+        qr_chains_uncon, pdb_blr
+    )
     sc_nuts_qr = sp.score_against_posteriordb(
         blr_spec["to_unconstrained"](nuts_blr_qr["draws"]), pdb_blr
     )
@@ -576,8 +801,8 @@ def main() -> None:
             method="BlackJAX NUTS (QR)",
             draw_type="Asymptotic MCMC",
             evidence_type="None",
-            n_draws_or_ess=nuts_blr_qr["min_ess"],
-            max_rhat=nuts_blr_qr["max_rhat"],
+            n_draws_or_ess=nuts_blr_qr_ess,
+            max_rhat=nuts_blr_qr_rhat,
             divergences=nuts_blr_qr["divergences"],
             max_mean_z=sc_nuts_qr["max_mean_z"],
             rms_mean_z=sc_nuts_qr["rms_mean_z"],
@@ -586,7 +811,7 @@ def main() -> None:
         )
     )
 
-    smc_blr_qr = sp.run_blackjax_adaptive_smc(
+    smc_blr_qr = _run_blackjax_adaptive_smc_weighted(
         blr_qr_lp,
         pdb_blr.dim,
         jax.random.PRNGKey(401),
@@ -594,7 +819,9 @@ def main() -> None:
         n_mcmc_steps=5,
     )
     sc_smc_qr = sp.score_against_posteriordb(
-        blr_spec["to_unconstrained"](smc_blr_qr["draws"]), pdb_blr
+        blr_spec["to_unconstrained"](smc_blr_qr["draws"]),
+        pdb_blr,
+        weights=smc_blr_qr["weights"],
     )
     rows.append(
         _make_row(
@@ -604,7 +831,11 @@ def main() -> None:
             method="BlackJAX SMC (QR)",
             draw_type="Asymptotic SMC",
             evidence_type="Stochastic log Z",
-            n_draws_or_ess=float(len(smc_blr_qr["draws"])),
+            n_draws_or_ess=float(smc_blr_qr["n_particles"]),
+            smc_weight_ess=smc_blr_qr["weight_ess"],
+            smc_n_steps=smc_blr_qr["n_steps"],
+            smc_final_temp=smc_blr_qr["final_temp"],
+            smc_unique_particles=smc_blr_qr["n_unique"],
             log_z_hat=smc_blr_qr["log_z_hat"],
             max_mean_z=sc_smc_qr["max_mean_z"],
             rms_mean_z=sc_smc_qr["rms_mean_z"],
@@ -619,22 +850,36 @@ def main() -> None:
         for r in rows
         if r["soundness_violations"] != ""
     )
+    total_lower_viol = sum(
+        int(r["lower_violations"])
+        for r in rows
+        if r["lower_violations"] != ""
+    )
 
     results_dir = PAPER_DIR / "results"
     write_results_csv(rows, results_dir / "sota_posteriordb.csv")
-    write_results_json(
+    payload = _sanitize_json(
         {
+            "code_revision": _git_revision(),
+            "source_sha256": {
+                "crown_os_star.py": _file_sha256(Path(__file__).resolve().parent / "crown_os_star.py"),
+                "run_sota_posteriordb.py": _file_sha256(Path(__file__).resolve()),
+            },
             "total_wall_s": round(total_wall, 3),
             "total_soundness_violations": total_viol,
+            "total_lower_violations": total_lower_viol,
             "posteriordb_model": pdb_blr.posteriordb_id,
             "rows": rows,
-        },
-        results_dir / "sota_posteriordb.json",
+        }
+    )
+    (results_dir / "sota_posteriordb.json").write_text(
+        json.dumps(payload, indent=2, allow_nan=False) + "\n",
+        encoding="utf-8",
     )
 
     print(
         f"\nDone in {total_wall:.2f}s | {len(rows)} rows | "
-        f"soundness_violations = {total_viol}"
+        f"upper_viol = {total_viol} | lower_viol = {total_lower_viol}"
     )
     for r in rows:
         print(

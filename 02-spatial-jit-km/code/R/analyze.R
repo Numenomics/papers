@@ -87,10 +87,7 @@ write_compact_typst_table <- function(df, out_path, align, inset_x = "3.6pt", in
   invisible(out_path)
 }
 
-bench_all <- bind_rows(
-  bench_df,
-  extreme_df %>% mutate(rev_check_frac = 0.0, energy_dist = 0.0, ess_per_sec = min_ess / pmax(wall_sec, 1e-6))
-)
+bench_all <- bind_rows(bench_df, extreme_df)
 
 bench_clean <- bench_all %>%
   mutate(
@@ -99,11 +96,11 @@ bench_clean <- bench_all %>%
   )
 
 # =============================================================================
-# Table 1: Main Benchmark Summary (Mean +/- SD across seeds)
+# Table 1: Main Benchmark Summary (Mean +/- SD across 3 seeds, with Max R-hat)
 # =============================================================================
 
 summary_df <- bench_clean %>%
-  group_by(target_label, method_label) %>%
+  group_by(target_label, method_label, target, method) %>%
   summarise(
     acc_m   = mean(accept_rate),
     acc_s   = sd(accept_rate),
@@ -112,21 +109,28 @@ summary_df <- bench_clean %>%
     bnc_m   = mean(boundary_bounce_rate) * 100,
     swd_m   = mean(swd),
     swd_s   = sd(swd),
+    rhat_m  = mean(max_rhat),
     ess_m   = mean(min_ess),
     ess_g_m = mean(ess_per_1k_equiv_grad),
     ess_g_s = sd(ess_per_1k_equiv_grad),
     wall_ms = mean(wall_sec[seed > 0]) * 1000,
     .groups = "drop"
-  )
+  ) %>%
+  arrange(target_label, method_label)
 
 table1_df <- summary_df %>%
   transmute(
     Target     = as.character(target_label),
     Sampler    = as.character(method_label),
     `Acc.`     = sprintf("%.2f", acc_m),
-    `Fast/Mid` = sprintf("%.0f%%/%.0f%%", fast_m, mid_m),
-    `Bounce`   = sprintf("%.1f%%", bnc_m),
+    `Tier %`   = case_when(
+      method == "spatial_jit_km_mp" ~ sprintf("%.0f/%.0f", fast_m, mid_m),
+      method == "dr_adaptive_hmc"   ~ sprintf("%.0f/--", fast_m),
+      TRUE                          ~ NA_character_
+    ),
+    `Bounce`   = ifelse(method %in% c("spatial_jit_km_mp", "dr_adaptive_hmc"), sprintf("%.1f%%", bnc_m), NA_character_),
     SWD        = fmt_pm_u(swd_m, swd_s, 3),
+    `R-hat`    = sprintf("%.2f", rhat_m),
     `Min-ESS`  = sprintf("%.1f", ess_m),
     `ESS/1kG`  = fmt_pm_u(ess_g_m, ess_g_s, 2),
     `Wall (ms)`= sprintf("%.1f", wall_ms)
@@ -135,13 +139,13 @@ table1_df <- summary_df %>%
 write_compact_typst_table(
   table1_df,
   "results/tables/table1_main_bench.typ",
-  align = c("left", "left", "right", "right", "right", "right", "right", "right", "right"),
-  inset_x = "3.4pt",
-  inset_y = "2.6pt"
+  align = c("left", "left", "right", "right", "right", "right", "right", "right", "right", "right"),
+  inset_x = "2.8pt",
+  inset_y = "2.5pt"
 )
 
 # =============================================================================
-# Table 2: Exact-Start Invariance Boundary Stress Test (Median tau_stiff)
+# Table 2: Exact-Start Stationarity Boundary Stress Test
 # =============================================================================
 
 variant_labels <- c(
@@ -157,58 +161,47 @@ table2_df <- stress_df %>%
   transmute(
     Target       = as.character(target_label),
     Variant      = as.character(variant_label),
-    `τ1/τ2`      = sprintf("%.1f/%.1f", tau_stiff, tau_mid),
+    `τ₁/τ₂`      = sprintf("%.1f/%.1f", tau_stiff, tau_mid),
     `F1/F2/S %`  = sprintf("%.0f/%.0f/%.0f", fast_path_frac * 100, mid_path_frac * 100, stiff_path_frac * 100),
+    `Trans.`     = sprintf("%.0f%%", tier_transition_rate * 100),
     `Bounce`     = sprintf("%.1f%%", boundary_bounce_rate * 100),
     SWD          = sprintf("%.3f", swd),
-    `Energy Dist`= sprintf("%.4f", energy_dist),
+    `Signed ED`  = sprintf("%+.4f", energy_dist_signed),
     `Perm. p`    = sprintf("%.3f", ed_pvalue),
-    `Inv. Test`  = ifelse(gate_pass & ed_pvalue >= 0.05, "PASS", "FAIL")
+    `Gate`       = ifelse(gate_pass & ed_pvalue >= 0.05, "PASS", "FAIL")
   )
 
 write_compact_typst_table(
   table2_df,
   "results/tables/table2_stress_test.typ",
-  align = c("left", "left", "right", "right", "right", "right", "right", "right", "center"),
-  inset_x = "3.4pt",
-  inset_y = "3.2pt"
+  align = c("left", "left", "right", "right", "right", "right", "right", "right", "right", "center"),
+  inset_x = "2.7pt",
+  inset_y = "3.0pt"
 )
 
 # =============================================================================
-# Figure 1: Efficiency (ESS / 1k fp64-equiv grads) & Accuracy (SWD)
+# Figure 1: Efficiency (Point + SD Interval on Log Scale — avoids bar baseline flip)
 # =============================================================================
-
-fig1_data <- summary_df %>%
-  select(target_label, method_label, ess_g_m, ess_g_s, swd_m, swd_s) %>%
-  pivot_longer(
-    cols = c(ess_g_m, swd_m),
-    names_to = "metric",
-    values_to = "val"
-  ) %>%
-  mutate(
-    se = ifelse(metric == "ess_g_m", ess_g_s / sqrt(3), swd_s / sqrt(3)),
-    metric_label = ifelse(
-      metric == "ess_g_m",
-      "ESS per 1k fp64-Equiv. Grads (higher is better)",
-      "Sliced Wasserstein Distance (lower is better)"
-    )
-  )
 
 p1 <- ggplot(
   summary_df,
-  aes(x = target_label, y = ess_g_m, fill = method_label)
+  aes(x = target_label, y = ess_g_m, color = method_label, shape = method_label)
 ) +
-  geom_col(position = position_dodge(width = 0.78), width = 0.72, alpha = 0.92) +
   geom_errorbar(
-    aes(ymin = pmax(ess_g_m - ess_g_s, 0.01), ymax = ess_g_m + ess_g_s),
-    position = position_dodge(width = 0.78),
-    width = 0.22,
-    linewidth = 0.35,
-    color = "#222222"
+    aes(ymin = pmax(ess_g_m - ess_g_s, 0.02), ymax = ess_g_m + ess_g_s),
+    position = position_dodge(width = 0.65),
+    width = 0.24,
+    linewidth = 0.45
+  ) +
+  geom_point(
+    position = position_dodge(width = 0.65),
+    size = 2.6,
+    stroke = 0.6
   ) +
   scale_y_log10(labels = label_number(accuracy = 0.1)) +
-  scale_fill_manual(values = method_colors, name = NULL) +
-  guides(fill = guide_legend(nrow = 2, byrow = TRUE)) +
+  scale_color_manual(values = method_colors, name = NULL) +
+  scale_shape_manual(values = c(16, 17, 15, 18), name = NULL) +
+  guides(color = guide_legend(nrow = 2, byrow = TRUE), shape = guide_legend(nrow = 2, byrow = TRUE)) +
   labs(
     title = "Sampling Efficiency Across Multiscale and Stiff Targets",
     subtitle = "Min-ESS per 1,000 modeled fp64-equiv. gradients (mean \u00B1 SD, 3 seeds; log scale)",
@@ -234,14 +227,14 @@ stress_plot_df <- stress_df %>%
     variant_label = factor(variant_labels[variant], levels = unname(variant_labels))
   ) %>%
   pivot_longer(
-    cols = c(energy_dist, ed_pvalue),
+    cols = c(energy_dist_signed, ed_pvalue),
     names_to = "metric",
     values_to = "value"
   ) %>%
   mutate(
     metric_label = factor(
-      ifelse(metric == "energy_dist", "Energy Distance (lower = closer to exact)", "Permutation Test p-value (alpha = 0.05)"),
-      levels = c("Energy Distance (lower = closer to exact)", "Permutation Test p-value (alpha = 0.05)")
+      ifelse(metric == "energy_dist_signed", "Signed Energy Distance U-Stat (near 0 = exact)", "Permutation Test p-value (alpha = 0.05)"),
+      levels = c("Signed Energy Distance U-Stat (near 0 = exact)", "Permutation Test p-value (alpha = 0.05)")
     )
   )
 
@@ -252,14 +245,18 @@ p2 <- ggplot(
   geom_col(position = position_dodge(width = 0.72), width = 0.65, alpha = 0.92) +
   geom_hline(
     data = data.frame(
-      metric_label = factor("Permutation Test p-value (alpha = 0.05)",
-                            levels = levels(stress_plot_df$metric_label)),
-      yint = 0.05
+      metric_label = factor(
+        c("Signed Energy Distance U-Stat (near 0 = exact)", "Permutation Test p-value (alpha = 0.05)"),
+        levels = levels(stress_plot_df$metric_label)
+      ),
+      yint = c(0.0, 0.05),
+      ltype = c("solid", "dashed"),
+      lcol = c("#444444", "#b2182b")
     ),
     aes(yintercept = yint),
-    linetype = "dashed",
-    color = "#b2182b",
-    linewidth = 0.55
+    linetype = c("solid", "dashed"),
+    color = c("#444444", "#b2182b"),
+    linewidth = 0.50
   ) +
   facet_wrap(~metric_label, scales = "free_y", ncol = 2) +
   scale_fill_manual(
@@ -270,8 +267,8 @@ p2 <- ggplot(
     name = "Boundary Guard"
   ) +
   labs(
-    title = "Exact-Start Invariance Stress Test at Nested Thresholds",
-    subtitle = "128 exact-start chains x 40 steps at (tau1, tau2) = (p50, p80) plus kappa = 10^6 oscillator",
+    title = "Exact-Start Stationarity Stress Test at Nested Thresholds",
+    subtitle = "128 exact-start chains x 40 steps at (tau1, tau2) = (p50, p80) plus kappa = 10^6 oscillator (50, 200)",
     x = NULL,
     y = NULL
   ) +
@@ -284,10 +281,17 @@ p2 <- ggplot(
 save_fig(p2, "results/figures/fig2_boundary_stress", width = 6.3, height = 3.4)
 
 # =============================================================================
-# Figure 3: Hyperparameter Sensitivity Plateau (tau_stiff & anchor_sigma)
+# Figure 3: Hyperparameter Sensitivity Grid (3-seed mean +/- SD)
 # =============================================================================
 
 sens_plot_df <- sens_df %>%
+  group_by(tau_quantile, anchor_sigma_mult) %>%
+  summarise(
+    ess_g_m = mean(ess_per_1k_equiv_grad),
+    ess_g_s = sd(ess_per_1k_equiv_grad),
+    fast_m  = mean(fast_path_frac) * 100,
+    .groups = "drop"
+  ) %>%
   mutate(
     tau_label = factor(paste0("p", tau_quantile), levels = c("p20", "p50", "p80", "p95")),
     sigma_label = factor(paste0(anchor_sigma_mult, "x"), levels = c("0.5x", "1x", "2x"))
@@ -295,10 +299,16 @@ sens_plot_df <- sens_df %>%
 
 p3 <- ggplot(
   sens_plot_df,
-  aes(x = tau_label, y = ess_per_1k_equiv_grad, color = sigma_label, group = sigma_label)
+  aes(x = tau_label, y = ess_g_m, color = sigma_label, group = sigma_label)
 ) +
-  geom_line(linewidth = 0.85) +
-  geom_point(aes(size = fast_path_frac * 100), alpha = 0.9) +
+  geom_line(linewidth = 0.85, position = position_dodge(width = 0.18)) +
+  geom_errorbar(
+    aes(ymin = pmax(ess_g_m - ess_g_s, 0.0), ymax = ess_g_m + ess_g_s),
+    width = 0.12,
+    linewidth = 0.4,
+    position = position_dodge(width = 0.18)
+  ) +
+  geom_point(aes(size = fast_m), alpha = 0.9, position = position_dodge(width = 0.18)) +
   scale_color_manual(
     values = c(
       "0.5x" = unname(numenomics_palette["teal"]),
@@ -310,13 +320,13 @@ p3 <- ggplot(
   scale_size_continuous(range = c(2.0, 5.0), name = "Fast Path (%)") +
   labs(
     title = "Hyperparameter Sensitivity Grid on Neal's Funnel (10D)",
-    subtitle = "Modeled ESS/1kG across pilot curvature quantiles and anchor widths (single seed per cell)",
+    subtitle = "Modeled ESS/1kG across pilot curvature quantiles and anchor widths (mean \u00B1 SD, 3 paired seeds)",
     x = "Pilot Curvature Quantile (tau_stiff)",
     y = "Min-ESS / 1k Modeled Grads"
   ) +
   theme_numenomics(base_size = 9.5)
 
-save_fig(p3, "results/figures/fig3_sensitivity_plateau", width = 6.0, height = 3.3)
+save_fig(p3, "results/figures/fig3_sensitivity_plateau", width = 6.0, height = 3.4)
 
 # =============================================================================
 # Table 3 & Figure 4: Methodological Ablation (Grad-Norm -> 2-Tier -> 3-Tier)
@@ -348,6 +358,7 @@ abl_summary <- ablat_df %>%
     bnc_m   = mean(boundary_bounce_rate) * 100,
     swd_m   = mean(swd),
     swd_s   = sd(swd),
+    rhat_m  = mean(max_rhat),
     ess_m   = mean(min_ess),
     ess_g_m = mean(ess_per_1k_equiv_grad),
     ess_g_s = sd(ess_per_1k_equiv_grad),
@@ -362,6 +373,7 @@ table3_df <- abl_summary %>%
     `F1/F2/S`  = sprintf("%.0f/%.0f/%.0f%%", fast_m, mid_m, km_m),
     `Bounce`   = sprintf("%.1f%%", bnc_m),
     SWD        = fmt_pm_u(swd_m, swd_s, 3),
+    `R-hat`    = sprintf("%.2f", rhat_m),
     `Min-ESS`  = sprintf("%.1f", ess_m),
     `ESS/1kG`  = fmt_pm_u(ess_g_m, ess_g_s, 2)
   )
@@ -369,18 +381,25 @@ table3_df <- abl_summary %>%
 write_compact_typst_table(
   table3_df,
   "results/tables/table3_proxy_ablation.typ",
-  align = c("left", "left", "right", "right", "right", "right", "right", "right"),
-  inset_x = "3.6pt",
-  inset_y = "3.0pt"
+  align = c("left", "left", "right", "right", "right", "right", "right", "right", "right"),
+  inset_x = "3.0pt",
+  inset_y = "2.8pt"
 )
 
 p4_base <- abl_summary %>%
   filter(variant_label == "2-Tier Curvature + Calibrated") %>%
   select(target_label, base_ess_g = ess_g_m)
 
-p4_data <- abl_summary %>%
+p4_ratios <- abl_summary %>%
   left_join(p4_base, by = "target_label") %>%
-  mutate(ess_ratio = ess_g_m / pmax(base_ess_g, 1e-6)) %>%
+  mutate(ess_ratio = ess_g_m / pmax(base_ess_g, 1e-6))
+
+max_3tier_ratio <- max(
+  p4_ratios$ess_ratio[p4_ratios$variant_label == "3-Tier Cascade (Ours)"],
+  na.rm = TRUE
+)
+
+p4_data <- p4_ratios %>%
   select(target_label, variant_label, km_m, ess_ratio) %>%
   pivot_longer(
     cols = c(km_m, ess_ratio),
@@ -423,7 +442,7 @@ p4 <- ggplot(
   scale_fill_manual(values = abl_colors, name = NULL) +
   labs(
     title = "Methodological Ablation: Recursive 3-Tier Cascade vs. 2-Tier Variants",
-    subtitle = "Tier-2 fp64 mid-leapfrog cuts unnecessary Krylov HVPs and lifts ESS/1kG up to 2.24x over 2-Tier",
+    subtitle = sprintf("Tier-2 fp64 mid-leapfrog cuts Krylov HVPs and lifts ESS/1kG up to %.2fx over 2-Tier", max_3tier_ratio),
     x = NULL,
     y = NULL
   ) +
@@ -453,40 +472,57 @@ if (file.exists(sota_path)) {
   )
 
   sota_method_labels <- c(
-    "spatial_jit_km_mp" = "3-Tier KM-MP",
-    "blackjax_nuts"     = "BlackJAX NUTS"
+    "spatial_jit_km_mp"   = "3-Tier KM-MP",
+    "blackjax_nuts"       = "NUTS (Diag.)",
+    "blackjax_nuts_dense" = "NUTS (Dense)"
   )
 
   fmt_opt <- function(x, digits = 3) {
     ifelse(is.na(x) | !is.finite(x), NA_character_, sprintf(paste0("%.", digits, "f"), x))
   }
 
-  table4_df <- sota_df %>%
+  sota_summary <- sota_df %>%
     mutate(
       target_label = factor(sota_target_labels[target], levels = unname(sota_target_labels)),
       method_label = factor(sota_method_labels[method], levels = unname(sota_method_labels))
     ) %>%
-    arrange(target_label, method_label) %>%
+    group_by(target_label, method, method_label) %>%
+    summarise(
+      swd_m      = if (all(is.na(swd))) NA_real_ else mean(swd, na.rm = TRUE),
+      max_z_m    = if (all(is.na(max_mean_z))) NA_real_ else mean(max_mean_z, na.rm = TRUE),
+      rms_z_m    = if (all(is.na(rms_mean_z))) NA_real_ else mean(rms_mean_z, na.rm = TRUE),
+      max_sd_m   = if (all(is.na(max_sd_rel_err))) NA_real_ else mean(max_sd_rel_err, na.rm = TRUE),
+      div_m      = if (all(is.na(divergences))) NA_real_ else mean(divergences, na.rm = TRUE),
+      rhat_m     = mean(max_rhat),
+      ess_m      = mean(min_ess),
+      ess_g_m    = mean(ess_per_1k_grad),
+      samp_s_m   = mean(sample_wall_s),
+      tot_s_m    = mean(wall_s),
+      .groups    = "drop"
+    ) %>%
+    arrange(target_label, method_label)
+
+  table4_df <- sota_summary %>%
     transmute(
       Target       = as.character(target_label),
       Sampler      = as.character(method_label),
-      SWD          = fmt_opt(swd, 3),
-      `Max z`      = fmt_opt(max_mean_z, 3),
-      `RMS z`      = fmt_opt(rms_mean_z, 3),
-      `Max SD Err` = fmt_opt(max_sd_rel_err, 3),
-      `Div.`       = ifelse(method == "spatial_jit_km_mp", NA_character_, sprintf("%d", as.integer(divergences))),
-      `Max R-hat`  = sprintf("%.3f", max_rhat),
-      `Min-ESS`    = sprintf("%.1f", min_ess),
-      `ESS/1kG`    = sprintf("%.2f", ess_per_1k_grad),
-      `Wall (s)`   = sprintf("%.2f", wall_s)
+      SWD          = fmt_opt(swd_m, 3),
+      `Max z`      = fmt_opt(max_z_m, 3),
+      `RMS z`      = fmt_opt(rms_z_m, 3),
+      `Max SD Err` = fmt_opt(max_sd_m, 3),
+      `Div.`       = ifelse(is.na(div_m), NA_character_, sprintf("%.1f", div_m)),
+      `R-hat`      = sprintf("%.2f", rhat_m),
+      `Min-ESS`    = sprintf("%.1f", ess_m),
+      `ESS/1kG`    = sprintf("%.2f", ess_g_m),
+      `Samp/Tot (s)` = sprintf("%.2f/%.2f", samp_s_m, tot_s_m)
     )
 
   write_compact_typst_table(
     table4_df,
     "results/tables/table4_sota_posteriordb.typ",
     align = c("left", "left", "right", "right", "right", "right", "right", "right", "right", "right", "right"),
-    inset_x = "2.5pt",
-    inset_y = "2.6pt"
+    inset_x = "2.2pt",
+    inset_y = "2.5pt"
   )
 }
 

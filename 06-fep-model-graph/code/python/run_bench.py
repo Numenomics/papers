@@ -53,9 +53,13 @@ sys.path.insert(0, str(SHARED_PY))
 from bench_bridge import write_results_csv, write_results_json
 from model_fep_graph import (
     FEPGraphState,
+    FrozenFEPGraphPlan,
     ModelSpec,
+    _fit_smc_step_std,
+    _run_edge_with_plan,
     attach_model_to_fep_graph,
     build_edge_schema,
+    compute_edge_equivalence_classes,
     estimate_edge_direct_is,
     estimate_edge_meng_wong,
     estimate_edge_smc_bridge,
@@ -66,7 +70,9 @@ from model_fep_graph import (
     lift_node_draws,
     make_lifted_pair,
     plan_and_refine_fep_graph,
+    rank_edges_with_ties,
     solve_cycle_closure_laplacian,
+    solve_meng_wong_np,
 )
 
 
@@ -332,19 +338,60 @@ def run_independent_bridge_sampling(
         l_prop = _model_log_prob_batch_np(m, prop_samples) - _log_q(prop_samples)
         l_post = _model_log_prob_batch_np(m, e_d) - _log_q(e_d)
 
-        n1, n2 = n_prop_draws, e_d.shape[0]
-        log_s1 = np.log(n1 / (n1 + n2))
-        log_s2 = np.log(n2 / (n1 + n2))
-        r = float(0.5 * (np.median(l_prop) + np.median(l_post)))
-        for _ in range(35):
-            log_f1 = -np.logaddexp(log_s1 + r - l_prop, log_s2)
-            log_f2 = -np.logaddexp(log_s1, log_s2 + l_post - r)
-            num = float(np_logsumexp(log_f1) - np.log(n1))
-            den = float(np_logsumexp(log_f2) - np.log(n2))
-            r = r + (num - den)
-
+        r, _, _, _, _, _, _, _, conv = solve_meng_wong_np(l_prop, l_post, max_iters=200, tol=1e-10)
+        assert conv, f"Independent bridge BAR failed to converge for {m.spec.name}"
         log_zs[idx] = r
         total_evals += e_d.shape[0] + n_prop_draws
+
+    return log_zs, total_evals
+
+
+def run_factored_independent_bridge_sampling(
+    family: list[ExactHybridModel],
+    pilot_draws: list[jax.Array],
+    exec_draws: list[jax.Array],
+    seed: int,
+    n_prop_draws: int,
+) -> tuple[np.ndarray, int]:
+    """Independent per-model Meng-Wong bridge sampling after analytically factoring out
+    the known normalized 10D Rosenbrock block u (integrating only beta)."""
+    rng = np.random.default_rng(seed)
+    log_zs = np.zeros(len(family), dtype=np.float64)
+    total_evals = 0
+
+    for idx, (m, p_d_j, e_d_j) in enumerate(zip(family, pilot_draws, exec_draws)):
+        p_b = np.asarray(p_d_j, dtype=np.float64)[:, SHARED_DIM:]
+        e_b = np.asarray(e_d_j, dtype=np.float64)[:, SHARED_DIM:]
+        d = p_b.shape[1]
+        mu = np.mean(p_b, axis=0)
+        centered = p_b - mu[None, :]
+        cov = (centered.T @ centered) / max(p_b.shape[0] - 1, 1)
+        cov = 0.5 * (cov + cov.T) * 1.15 + 1e-4 * np.eye(d, dtype=np.float64)
+        L = np.linalg.cholesky(cov)
+        L_inv = np.linalg.inv(L)
+        log_det_L = float(np.sum(np.log(np.diag(L))))
+        prop_const = -0.5 * d * np.log(2.0 * np.pi) - log_det_L
+
+        prop_samples = mu[None, :] + rng.normal(0.0, 1.0, size=(n_prop_draws, d)) @ L.T
+
+        def _log_q(bs: np.ndarray) -> np.ndarray:
+            z = (bs - mu[None, :]) @ L_inv.T
+            return prop_const - 0.5 * np.sum(z**2, axis=-1)
+
+        def _log_p_beta(bs: np.ndarray) -> np.ndarray:
+            lp_b = m.beta_prior_const - 0.5 * np.sum(
+                ((bs - m.beta_prior_mean[None, :]) ** 2) / m.beta_prior_var_np[None, :], axis=-1
+            )
+            resid = m.y_np[None, :] - bs @ m.X_np.T
+            ll = m.lik_const - 0.5 * m.inv_sig2 * np.sum(resid**2, axis=-1)
+            return lp_b + ll
+
+        l_prop = _log_p_beta(prop_samples) - _log_q(prop_samples)
+        l_post = _log_p_beta(e_b) - _log_q(e_b)
+        r, _, _, _, _, _, _, _, conv = solve_meng_wong_np(l_prop, l_post, max_iters=200, tol=1e-10)
+        assert conv, f"Factored bridge BAR failed to converge for {m.spec.name}"
+        log_zs[idx] = r
+        total_evals += e_b.shape[0] + n_prop_draws
 
     return log_zs, total_evals
 
@@ -457,14 +504,14 @@ def evaluate_log_evidences(
 def run_bidirectional_tier_c_benchmark(
     family: list[ExactHybridModel],
     n_draws: int = 512,
-    n_seeds: int = 6,
+    n_seeds: int = 12,
     n_betas: int = 16,
 ) -> tuple[list[dict[str, Any]], dict[str, Any]]:
     """Head-to-head matched-budget comparison of Unidirectional vs. Bidirectional Tier C SMC.
 
-    Evaluates on:
-      - hard_shifted: M15_wide_int (14) -> M16_shifted_prior (15) (Delta = -52.59 nats)
-      - clean_overlap: M03_x1_x2 (2) -> M06_x12_int (5) (null calibration check for z_bi)
+    Fits proposal scales (`step_std_fwd`, `step_std_rev`) strictly from Phase 1 pilot
+    draws (never execution particles) and benchmarks both prespecified equal weighting
+    `(delta_fwd - delta_rev)/2` and inverse-variance weighting (`ivw`).
     """
     models = [m.spec for m in family]
     true_lz = np.array([m.true_log_z for m in family], dtype=np.float64)
@@ -478,11 +525,17 @@ def run_bidirectional_tier_c_benchmark(
     for regime, i, j in edge_configs:
         true_delta = float(true_lz[j] - true_lz[i])
         sch = build_edge_schema(models[i], models[j], i, j)
-        k_p = jax.random.fold_in(base_key, 100 * i + j)
+        k_p, k_pli, k_plj = jax.random.split(jax.random.fold_in(base_key, 100 * i + j), 3)
         pilot_draws = sample_exact_posteriors(family, 256, k_p)
         q_pj = fit_conditional_pseudo_prior(pilot_draws[j], sch.shared_dst_idx, sch.priv_dst_idx)
         q_pi = fit_conditional_pseudo_prior(pilot_draws[i], sch.shared_src_idx, sch.priv_src_idx)
         log_P_i, log_P_j = make_lifted_pair(models[i], models[j], sch, q_pj, q_pi)
+
+        # Fit frozen SMC proposal scales strictly from Phase 1 pilot draws
+        pilot_li = lift_node_draws(k_pli, pilot_draws[i], sch, q_pj, is_src=True)
+        pilot_lj = lift_node_draws(k_plj, pilot_draws[j], sch, q_pi, is_src=False)
+        step_std_fwd = _fit_smc_step_std(pilot_li)
+        step_std_rev = _fit_smc_step_std(pilot_lj)
 
         for s in range(n_seeds):
             ks = jax.random.fold_in(base_key, 1000 * (i + 1) + 17 * s + j)
@@ -495,11 +548,29 @@ def run_bidirectional_tier_c_benchmark(
             n_sub_uni = n_draws // n_reps
             init_uni = li[: n_reps * n_sub_uni].reshape(n_reps, n_sub_uni, -1)
             est_uni = estimate_edge_smc_bridge(
-                log_P_i, log_P_j, init_uni, k_smc, n_betas=n_betas
+                log_P_i,
+                log_P_j,
+                init_uni,
+                k_smc,
+                n_betas=n_betas,
+                step_std=step_std_fwd,
             )
-            est_bi = estimate_edge_smc_bridge_bidirectional(
-                log_P_i, log_P_j, li, lj, k_smc, n_reps=n_reps, n_betas=n_betas
+            est_bi_eq = estimate_edge_smc_bridge_bidirectional(
+                log_P_i,
+                log_P_j,
+                li,
+                lj,
+                k_smc,
+                n_reps=n_reps,
+                n_betas=n_betas,
+                step_std_fwd=step_std_fwd,
+                step_std_rev=step_std_rev,
+                pooling="equal",
             )
+            # Compute IVW pooling from the exact same forward/reverse estimates
+            w_f = 1.0 / est_bi_eq.var_fwd
+            w_r = 1.0 / est_bi_eq.var_rev
+            bi_ivw_delta = float((w_f * est_bi_eq.delta_fwd + w_r * (-est_bi_eq.delta_rev)) / (w_f + w_r))
 
             rows.append(
                 {
@@ -508,37 +579,55 @@ def run_bidirectional_tier_c_benchmark(
                     "seed": s,
                     "true_delta": true_delta,
                     "uni_delta": est_uni.delta,
+                    "uni_err": est_uni.delta - true_delta,
                     "uni_abs_err": abs(est_uni.delta - true_delta),
                     "uni_var": est_uni.var,
                     "uni_evals": est_uni.n_evals,
-                    "bi_delta": est_bi.delta,
-                    "bi_abs_err": abs(est_bi.delta - true_delta),
-                    "bi_var": est_bi.var,
-                    "bi_evals": est_bi.n_evals,
-                    "bi_discrepancy_z": est_bi.bi_discrepancy_z,
-                    "delta_fwd": est_bi.delta_fwd,
-                    "delta_rev": est_bi.delta_rev,
+                    "bi_eq_delta": est_bi_eq.delta,
+                    "bi_eq_err": est_bi_eq.delta - true_delta,
+                    "bi_eq_abs_err": abs(est_bi_eq.delta - true_delta),
+                    "bi_ivw_delta": bi_ivw_delta,
+                    "bi_ivw_err": bi_ivw_delta - true_delta,
+                    "bi_ivw_abs_err": abs(bi_ivw_delta - true_delta),
+                    "bi_delta": est_bi_eq.delta,
+                    "bi_abs_err": abs(est_bi_eq.delta - true_delta),
+                    "bi_var": est_bi_eq.var,
+                    "bi_evals": est_bi_eq.n_evals,
+                    "bi_discrepancy_z": est_bi_eq.bi_discrepancy_z,
+                    "delta_fwd": est_bi_eq.delta_fwd,
+                    "delta_rev": est_bi_eq.delta_rev,
                 }
             )
+
+    def _agg_regime(sub: list[dict[str, Any]]) -> dict[str, Any]:
+        uni_e = np.array([r["uni_err"] for r in sub], dtype=np.float64)
+        eq_e = np.array([r["bi_eq_err"] for r in sub], dtype=np.float64)
+        ivw_e = np.array([r["bi_ivw_err"] for r in sub], dtype=np.float64)
+        z_bi = np.array([r["bi_discrepancy_z"] for r in sub], dtype=np.float64)
+        return {
+            "n_seeds": len(sub),
+            "matched_evals": int(sub[0]["bi_evals"]),
+            "uni_bias": float(np.mean(uni_e)),
+            "uni_sd": float(np.std(uni_e, ddof=1)),
+            "uni_rmse": float(np.sqrt(np.mean(uni_e**2))),
+            "uni_mae": float(np.mean(np.abs(uni_e))),
+            "bi_eq_bias": float(np.mean(eq_e)),
+            "bi_eq_sd": float(np.std(eq_e, ddof=1)),
+            "bi_eq_rmse": float(np.sqrt(np.mean(eq_e**2))),
+            "bi_eq_mae": float(np.mean(np.abs(eq_e))),
+            "bi_ivw_bias": float(np.mean(ivw_e)),
+            "bi_ivw_sd": float(np.std(ivw_e, ddof=1)),
+            "bi_ivw_rmse": float(np.sqrt(np.mean(ivw_e**2))),
+            "bi_ivw_mae": float(np.mean(np.abs(ivw_e))),
+            "bi_discrepancy_z_median": float(np.median(z_bi)),
+            "bi_alarm_rate_gt3": float(np.mean(z_bi > 3.0)),
+        }
 
     hard = [r for r in rows if r["regime"] == "hard_shifted"]
     clean = [r for r in rows if r["regime"] == "clean_overlap"]
     summary = {
-        "hard_shifted": {
-            "uni_rmse": float(np.sqrt(np.mean([r["uni_abs_err"] ** 2 for r in hard]))),
-            "bi_rmse": float(np.sqrt(np.mean([r["bi_abs_err"] ** 2 for r in hard]))),
-            "uni_mae": float(np.mean([r["uni_abs_err"] for r in hard])),
-            "bi_mae": float(np.mean([r["bi_abs_err"] for r in hard])),
-            "matched_evals": int(hard[0]["bi_evals"]),
-            "bi_discrepancy_z_median": float(np.median([r["bi_discrepancy_z"] for r in hard])),
-            "bi_alarm_rate_gt3": float(np.mean([r["bi_discrepancy_z"] > 3.0 for r in hard])),
-        },
-        "clean_overlap": {
-            "uni_rmse": float(np.sqrt(np.mean([r["uni_abs_err"] ** 2 for r in clean]))),
-            "bi_rmse": float(np.sqrt(np.mean([r["bi_abs_err"] ** 2 for r in clean]))),
-            "bi_discrepancy_z_median": float(np.median([r["bi_discrepancy_z"] for r in clean])),
-            "bi_false_alarm_rate_gt3": float(np.mean([r["bi_discrepancy_z"] > 3.0 for r in clean])),
-        },
+        "hard_shifted": _agg_regime(hard),
+        "clean_overlap": _agg_regime(clean),
     }
     return rows, summary
 
@@ -548,46 +637,123 @@ def run_bidirectional_tier_c_benchmark(
 # =============================================================================
 
 
-def _directional_fwd_rev_estimates(
+def _audit_single_edge_directional_is(
     models: list[ModelSpec],
-    plan_edges_plans: list[Any],
+    ep: Any,
     exec_draws: list[jax.Array],
     key: jax.Array,
-) -> list[tuple[float, float, float, float]]:
-    """Compute independent forward (i->j) and reverse (j->i) directional IS estimates per edge.
+) -> tuple[float, float, float, float, int]:
+    """On-demand forward (i->j) and reverse (j->i) Direct IS audit for a single edge."""
+    m_i, m_j = models[ep.schema.src], models[ep.schema.dst]
+    log_P_i, log_P_j = make_lifted_pair(m_i, m_j, ep.schema, ep.q_priv_j, ep.q_priv_i)
+    k_i, k_j = jax.random.split(key)
+    li = lift_node_draws(k_i, exec_draws[ep.schema.src], ep.schema, ep.q_priv_j, is_src=True)
+    lj = lift_node_draws(k_j, exec_draws[ep.schema.dst], ep.schema, ep.q_priv_i, is_src=False)
+    ef = estimate_edge_direct_is(log_P_i, log_P_j, li)
+    er = estimate_edge_direct_is(log_P_j, log_P_i, lj)
+    return ef.delta, max(ef.var, 1e-6), er.delta, max(er.var, 1e-6), ef.n_evals + er.n_evals
 
-    Used to produce exact empirical forward-reverse discrepancy z_e^{bi} on clean edges
-    and under one-way silent mode-drop corruption during targeted suspect auditing.
-    """
-    edge_keys = jax.random.split(key, len(plan_edges_plans))
-    out: list[tuple[float, float, float, float]] = []
-    for ep, ek in zip(plan_edges_plans, edge_keys):
-        m_i, m_j = models[ep.schema.src], models[ep.schema.dst]
-        log_P_i, log_P_j = make_lifted_pair(m_i, m_j, ep.schema, ep.q_priv_j, ep.q_priv_i)
-        k_i, k_j = jax.random.split(ek)
-        li = lift_node_draws(k_i, exec_draws[ep.schema.src], ep.schema, ep.q_priv_j, is_src=True)
-        lj = lift_node_draws(k_j, exec_draws[ep.schema.dst], ep.schema, ep.q_priv_i, is_src=False)
-        ef = estimate_edge_direct_is(log_P_i, log_P_j, li)
-        er = estimate_edge_direct_is(log_P_j, log_P_i, lj)
-        out.append((ef.delta, max(ef.var, 1e-6), er.delta, max(er.var, 1e-6)))
-    return out
+
+def run_blinded_single_edge_control(
+    family: list[ExactHybridModel],
+    plan_2c: FrozenFEPGraphPlan,
+    k_blind_base: jax.Array,
+    n_draws: int = 512,
+    holonomy_thresh: float = 3.0,
+    tie_tol: float = 1e-8,
+    n_blind_edge_trials: int = 12,
+) -> dict[str, Any]:
+    """Blinded upstream single-edge draw corruption strictly through the frozen edge executor."""
+    models = [m.spec for m in family]
+    n_edges = len(plan_2c.edges)
+    blind_edge_alarms = 0
+    blind_edge_detected_bi_unique = 0
+    blind_edge_uncond_bi_unique = 0
+    rng_blind = np.random.default_rng(9999)
+    for t in range(n_blind_edge_trials):
+        kd, ke, ka_base = jax.random.split(jax.random.fold_in(k_blind_base, 3000 + t), 3)
+        ed = sample_exact_posteriors(family, n_draws, kd)
+        c_edge = int(rng_blind.integers(0, n_edges))
+        edge_keys = jax.random.split(ke, n_edges)
+        ests_b = []
+        for idx_e, (ep_e, ek_e) in enumerate(zip(plan_2c.edge_plans, edge_keys)):
+            d_src = ed[ep_e.schema.src]
+            if idx_e == c_edge:
+                arr_s = np.asarray(d_src, dtype=np.float64).copy()
+                arr_s[:, SHARED_DIM] += 1.25  # shift intercept b0 by +1.25 on this edge's forward draw
+                d_src = jnp.asarray(arr_s, dtype=jnp.float64)
+            est_e = _run_edge_with_plan(
+                models,
+                ep_e,
+                d_src,
+                ed[ep_e.schema.dst],
+                ek_e,
+                use_bidirectional_tier_c=plan_2c.use_bidirectional_tier_c,
+                require_bar_convergence=True,
+            )
+            ests_b.append(est_e)
+
+        sol_bg = solve_cycle_closure_laplacian(
+            len(models), plan_2c.edges, ests_b, plan_2c.cycles,
+            use_full_covariance=True, use_bidirectional_blame=False,
+        )
+        alarm_b = float(jnp.max(sol_bg.cycle_holonomy_z)) > holonomy_thresh
+        if alarm_b:
+            blind_edge_alarms += 1
+            bg_scores = np.asarray(sol_bg.edge_loeo_blame_z, dtype=np.float64)
+            rk_bg = rank_edges_with_ties(bg_scores, c_edge, tie_tol=tie_tol, shortlist_k=3)
+            shortlist_b = rk_bg["shortlist_edges"]
+            aud_ks = jax.random.split(ka_base, max(len(shortlist_b), 1))
+            ests_b_aud = list(ests_b)
+            for e_idx, ka in zip(shortlist_b, aud_ks):
+                ep_e = plan_2c.edge_plans[e_idx]
+                m_i, m_j = models[ep_e.schema.src], models[ep_e.schema.dst]
+                lp_i, lp_j = make_lifted_pair(m_i, m_j, ep_e.schema, ep_e.q_priv_j, ep_e.q_priv_i)
+                k1, k2 = jax.random.split(ka)
+                d_src_use = ed[ep_e.schema.src]
+                if e_idx == c_edge:
+                    arr_s = np.asarray(d_src_use, dtype=np.float64).copy()
+                    arr_s[:, SHARED_DIM] += 1.25
+                    d_src_use = jnp.asarray(arr_s, dtype=jnp.float64)
+                li = lift_node_draws(k1, d_src_use, ep_e.schema, ep_e.q_priv_j, is_src=True)
+                lj = lift_node_draws(k2, ed[ep_e.schema.dst], ep_e.schema, ep_e.q_priv_i, is_src=False)
+                ef = estimate_edge_direct_is(lp_i, lp_j, li)
+                er = estimate_edge_direct_is(lp_j, lp_i, lj)
+                bi_z = float(abs(ef.delta + er.delta) / np.sqrt(max(ef.var, 1e-6) + max(er.var, 1e-6)))
+                ests_b_aud[e_idx] = replace(ests_b_aud[e_idx], bi_discrepancy_z=bi_z)
+            sol_ba = solve_cycle_closure_laplacian(
+                len(models), plan_2c.edges, ests_b_aud, plan_2c.cycles,
+                use_full_covariance=True, use_bidirectional_blame=True,
+            )
+            rk_ba = rank_edges_with_ties(
+                np.asarray(sol_ba.edge_blame_z, dtype=np.float64), c_edge, tie_tol=tie_tol, shortlist_k=3
+            )
+            if rk_ba["unique_top1"]:
+                blind_edge_detected_bi_unique += 1
+                blind_edge_uncond_bi_unique += 1
+
+    return {
+        "blind_edge_n": n_blind_edge_trials,
+        "blind_edge_alarms": blind_edge_alarms,
+        "blind_edge_alarm_rate": float(blind_edge_alarms / n_blind_edge_trials),
+        "blind_edge_detected_unique_top1": float(blind_edge_detected_bi_unique / max(blind_edge_alarms, 1)),
+        "blind_edge_uncond_unique_top1": float(blind_edge_uncond_bi_unique / n_blind_edge_trials),
+    }
 
 
 def run_fault_localization_stress_test(
     family: list[ExactHybridModel],
     n_draws: int = 512,
     holonomy_thresh: float = 3.0,
+    tie_tol: float = 1e-8,
 ) -> tuple[list[dict[str, Any]], dict[str, Any]]:
-    """Inject synthetic silent mode-drop bias on single edges and compare 3 localizers:
-
-    1. Diagonal-GLS LOEO (Round 1 baseline)
-    2. Generalized Full-Covariance GLS LOEO (Sigma_Delta^{-1})
-    3. Generalized GLS + Bidirectional Discrepancy Audit (top-3 LOEO suspects audited
-       with orthogonal forward-reverse z_e^{bi} to break triangle symmetries).
+    """Controlled single-edge injected-bias localization with explicit structural-tie accounting,
+    genuinely on-demand directional auditing, plus blinded upstream corruption and independent
+    clean-graph calibration controls.
     """
     models = [m.spec for m in family]
     base_key = jax.random.PRNGKey(9001)
-    k_pilot, k_plan, k_exec_base = jax.random.split(base_key, 3)
+    k_pilot, k_plan, k_exec_base, k_blind_base = jax.random.split(base_key, 4)
 
     pilot_draws = sample_exact_posteriors(family, n_draws // 2, k_pilot)
     plan_2c = plan_and_refine_fep_graph(
@@ -597,26 +763,29 @@ def run_fault_localization_stress_test(
         models, pilot_draws, k_plan, spanning_tree_only=True
     )
 
+    n_edges = len(plan_2c.edges)
+    equiv_classes, edge_class_ids = compute_edge_equivalence_classes(n_edges, plan_2c.cycles)
+    tied_classes = [cls for cls in equiv_classes if len(cls) > 1]
+    n_structurally_tied_edges = sum(len(cls) for cls in tied_classes)
+
     magnitudes = [0.0, 0.5, 1.0, 2.0, 4.0]
     trials_per_mag = 12
     rows: list[dict[str, Any]] = []
     rng = np.random.default_rng(777)
-    n_edges = len(plan_2c.edges)
 
     clean_runs = []
-    clean_dir_runs = []
+    clean_exec_draws = []
     for t in range(trials_per_mag):
-        k_draw, k_exec, k_dir = jax.random.split(jax.random.fold_in(k_exec_base, 100 + t), 3)
+        k_draw, k_exec = jax.random.split(jax.random.fold_in(k_exec_base, 100 + t), 2)
         exec_draws = sample_exact_posteriors(family, n_draws, k_draw)
         _, base_ests = execute_frozen_fep_graph(models, exec_draws, plan_2c, k_exec)
-        dir_ests = _directional_fwd_rev_estimates(models, plan_2c.edge_plans, exec_draws, k_dir)
         clean_runs.append(base_ests)
-        clean_dir_runs.append(dir_ests)
+        clean_exec_draws.append(exec_draws)
 
-    for mag in magnitudes:
+    for mag_idx, mag in enumerate(magnitudes):
         for t in range(trials_per_mag):
             base_ests = clean_runs[t]
-            dir_ests = clean_dir_runs[t]
+            exec_draws = clean_exec_draws[t]
             corrupted_edge = int(rng.integers(0, n_edges))
             sign = 1.0 if rng.random() < 0.5 else -1.0
             mod_ests = list(base_ests)
@@ -624,7 +793,7 @@ def run_fault_localization_stress_test(
                 orig = mod_ests[corrupted_edge]
                 mod_ests[corrupted_edge] = replace(orig, delta=orig.delta + sign * mag)
 
-            # 1. Diagonal-GLS LOEO (Round 1 baseline)
+            # 1. Diagonal-GLS LOEO
             sol_diag = solve_cycle_closure_laplacian(
                 len(models),
                 plan_2c.edges,
@@ -634,7 +803,7 @@ def run_fault_localization_stress_test(
                 use_bidirectional_blame=False,
             )
             blames_diag = np.asarray(sol_diag.edge_loeo_blame_z, dtype=np.float64)
-            order_diag = np.argsort(-blames_diag)
+            rk_diag = rank_edges_with_ties(blames_diag, corrupted_edge, tie_tol=tie_tol, shortlist_k=3)
 
             # 2. Full-Covariance Generalized GLS LOEO
             sol_gen = solve_cycle_closure_laplacian(
@@ -652,22 +821,29 @@ def run_fault_localization_stress_test(
             alarm_chi2 = chi2_pval < 0.01
 
             blames_gen = np.asarray(sol_gen.edge_loeo_blame_z, dtype=np.float64)
-            order_gen = np.argsort(-blames_gen)
+            rk_gen = rank_edges_with_ties(blames_gen, corrupted_edge, tie_tol=tie_tol, shortlist_k=3)
 
-            # 3. Generalized GLS + Targeted Bidirectional Discrepancy Audit on Top-3 LOEO suspects
-            #    (Only invoked when holonomy alarm fires; breaks triangle symmetry via z_e^{bi})
+            # 3. Genuinely On-Demand Directional Audit on the tie-expanded Top-3 LOEO shortlist
             mod_ests_bi = list(mod_ests)
+            audit_evals = 0
+            audit_edges_count = 0
             if alarm_hol:
-                top_suspects = order_gen[:3]
-                for e_idx in top_suspects:
-                    dfwd, vfwd, drev, vrev = dir_ests[int(e_idx)]
-                    # One-way silent mode drop biases forward direction while reverse is uncorrupted
-                    if mag > 0.0 and int(e_idx) == corrupted_edge:
+                shortlist = rk_gen["shortlist_edges"]
+                audit_edges_count = len(shortlist)
+                k_aud_base = jax.random.fold_in(k_exec_base, 10000 + 100 * mag_idx + t)
+                aud_keys = jax.random.split(k_aud_base, max(len(shortlist), 1))
+                for e_idx, ka in zip(shortlist, aud_keys):
+                    dfwd, vfwd, drev, vrev, ev_cnt = _audit_single_edge_directional_is(
+                        models, plan_2c.edge_plans[e_idx], exec_draws, ka
+                    )
+                    audit_evals += ev_cnt
+                    # Controlled one-way injection model: same shift enters forward measurement
+                    if mag > 0.0 and e_idx == corrupted_edge:
                         dfwd_eff = dfwd + sign * mag
                     else:
                         dfwd_eff = dfwd
                     bi_z = float(abs(dfwd_eff + drev) / np.sqrt(vfwd + vrev))
-                    mod_ests_bi[int(e_idx)] = replace(mod_ests_bi[int(e_idx)], bi_discrepancy_z=bi_z)
+                    mod_ests_bi[e_idx] = replace(mod_ests_bi[e_idx], bi_discrepancy_z=bi_z)
 
             sol_bi = solve_cycle_closure_laplacian(
                 len(models),
@@ -678,17 +854,22 @@ def run_fault_localization_stress_test(
                 use_bidirectional_blame=True,
             )
             blames_bi = np.asarray(sol_bi.edge_blame_z, dtype=np.float64)
-            order_bi = np.argsort(-blames_bi)
+            rk_bi = rank_edges_with_ties(blames_bi, corrupted_edge, tie_tol=tie_tol, shortlist_k=3)
 
             clean_mask = np.ones(n_edges, dtype=bool)
             if mag > 0.0:
                 clean_mask[corrupted_edge] = False
+
+            in_struct_tie_class = int(
+                len(equiv_classes[edge_class_ids[corrupted_edge]]) > 1
+            ) if mag > 0.0 else 0
 
             rows.append(
                 {
                     "magnitude_nats": mag,
                     "trial": t,
                     "corrupted_edge": corrupted_edge if mag > 0.0 else -1,
+                    "in_structural_tie_class": in_struct_tie_class,
                     "max_holonomy_z": max_hol,
                     "max_holonomy_z_diag": max_hol_diag,
                     "global_chi2": sol_gen.global_chi2,
@@ -696,12 +877,17 @@ def run_fault_localization_stress_test(
                     "chi2_pval": chi2_pval,
                     "alarm_holonomy": int(alarm_hol),
                     "alarm_chi2": int(alarm_chi2),
-                    "diag_top1_localized": int(order_diag[0] == corrupted_edge) if mag > 0.0 else 0,
-                    "diag_top2_localized": int(corrupted_edge in order_diag[:2]) if mag > 0.0 else 0,
-                    "gen_top1_localized": int(order_gen[0] == corrupted_edge) if mag > 0.0 else 0,
-                    "gen_top2_localized": int(corrupted_edge in order_gen[:2]) if mag > 0.0 else 0,
-                    "bi_top1_localized": int(order_bi[0] == corrupted_edge) if mag > 0.0 else 0,
-                    "bi_top2_localized": int(corrupted_edge in order_bi[:2]) if mag > 0.0 else 0,
+                    "diag_unique_top1": int(rk_diag["unique_top1"]) if mag > 0.0 else 0,
+                    "diag_tied_top1": int(rk_diag["tied_top1"]) if mag > 0.0 else 0,
+                    "diag_shortlist_hit": int(rk_diag["in_shortlist"]) if mag > 0.0 else 0,
+                    "gen_unique_top1": int(rk_gen["unique_top1"]) if mag > 0.0 else 0,
+                    "gen_tied_top1": int(rk_gen["tied_top1"]) if mag > 0.0 else 0,
+                    "gen_shortlist_hit": int(rk_gen["in_shortlist"]) if mag > 0.0 else 0,
+                    "bi_unique_top1": int(rk_bi["unique_top1"]) if mag > 0.0 else 0,
+                    "bi_tied_top1": int(rk_bi["tied_top1"]) if mag > 0.0 else 0,
+                    "bi_shortlist_hit": int(rk_bi["in_shortlist"]) if mag > 0.0 else 0,
+                    "audit_edges_count": audit_edges_count,
+                    "audit_evals": audit_evals,
                     "corrupted_edge_blame_z": float(blames_bi[corrupted_edge]) if mag > 0.0 else float("nan"),
                     "max_clean_edge_blame_z": float(np.max(blames_bi[clean_mask])),
                     "corrupted_edge_loeo_z": float(blames_gen[corrupted_edge]) if mag > 0.0 else float("nan"),
@@ -710,25 +896,81 @@ def run_fault_localization_stress_test(
                 }
             )
 
+    # 4. Blinded upstream corruption & independent clean-graph controls (fresh runs)
+    n_null_indep = 24
+    null_indep_alarms = 0
+    for t in range(n_null_indep):
+        kd, ke = jax.random.split(jax.random.fold_in(k_blind_base, 1000 + t), 2)
+        ed = sample_exact_posteriors(family, n_draws, kd)
+        sol_c, _ = execute_frozen_fep_graph(models, ed, plan_2c, ke)
+        if float(jnp.max(sol_c.cycle_holonomy_z)) > holonomy_thresh:
+            null_indep_alarms += 1
+
+    # Blinded upstream vertex corruption: shift posterior draws of a shared vertex (node 4, M05)
+    # on a subset of coordinates so incident edges respond coherently (near B*b) vs asymmetrically
+    n_vertex_trials = 12
+    vertex_alarms = 0
+    vertex_target = 4  # M05_all_lin
+    for t in range(n_vertex_trials):
+        kd, ke = jax.random.split(jax.random.fold_in(k_blind_base, 2000 + t), 2)
+        ed = sample_exact_posteriors(family, n_draws, kd)
+        # Simulate a severe missed-mode / truncated posterior at vertex 4 (shift b_x4 and b_x1)
+        ed_corrupt = list(ed)
+        arr = np.asarray(ed_corrupt[vertex_target], dtype=np.float64).copy()
+        arr[:, SHARED_DIM + 1] += 0.65  # shift shared slope b_x1 by ~8 posterior SDs
+        ed_corrupt[vertex_target] = jnp.asarray(arr, dtype=jnp.float64)
+        sol_v, _ = execute_frozen_fep_graph(models, ed_corrupt, plan_2c, ke)
+        if float(jnp.max(sol_v.cycle_holonomy_z)) > holonomy_thresh:
+            vertex_alarms += 1
+
+    # Blinded upstream single-edge draw corruption strictly through the frozen edge executor
+    blind_edge_res = run_blinded_single_edge_control(
+        family,
+        plan_2c,
+        k_blind_base,
+        n_draws=n_draws,
+        holonomy_thresh=holonomy_thresh,
+        tie_tol=tie_tol,
+        n_blind_edge_trials=12,
+    )
+
     corrupt_rows = [r for r in rows if r["magnitude_nats"] > 0.0]
     strong_rows = [r for r in rows if r["magnitude_nats"] >= 1.0]
     null_rows = [r for r in rows if r["magnitude_nats"] == 0.0]
 
     fault_summary = {
-        "n_edges_2connected": len(plan_2c.edges),
+        "n_edges_2connected": n_edges,
         "n_cycles_2connected": len(plan_2c.cycles),
         "n_edges_spanning_tree": len(plan_st.edges),
+        "tie_tol": tie_tol,
+        "n_structural_equiv_classes": len(equiv_classes),
+        "structural_tie_classes": tied_classes,
+        "n_structurally_tied_edges": n_structurally_tied_edges,
         "null_false_positive_rate_holonomy": float(np.mean([r["alarm_holonomy"] for r in null_rows])),
         "overall_alarm_recall_holonomy": float(np.mean([r["alarm_holonomy"] for r in corrupt_rows])),
         "strong_ge1nat_alarm_recall_holonomy": float(np.mean([r["alarm_holonomy"] for r in strong_rows])),
-        "diag_strong_ge1nat_top1": float(np.mean([r["diag_top1_localized"] for r in strong_rows])),
-        "diag_strong_ge1nat_top2": float(np.mean([r["diag_top2_localized"] for r in strong_rows])),
-        "gen_strong_ge1nat_top1": float(np.mean([r["gen_top1_localized"] for r in strong_rows])),
-        "gen_strong_ge1nat_top2": float(np.mean([r["gen_top2_localized"] for r in strong_rows])),
-        "bi_overall_top1": float(np.mean([r["bi_top1_localized"] for r in corrupt_rows])),
-        "bi_strong_ge1nat_top1": float(np.mean([r["bi_top1_localized"] for r in strong_rows])),
-        "bi_strong_ge1nat_top2": float(np.mean([r["bi_top2_localized"] for r in strong_rows])),
+        "diag_strong_ge1nat_unique_top1": float(np.mean([r["diag_unique_top1"] for r in strong_rows])),
+        "diag_strong_ge1nat_tied_top1": float(np.mean([r["diag_tied_top1"] for r in strong_rows])),
+        "diag_strong_ge1nat_shortlist": float(np.mean([r["diag_shortlist_hit"] for r in strong_rows])),
+        "gen_strong_ge1nat_unique_top1": float(np.mean([r["gen_unique_top1"] for r in strong_rows])),
+        "gen_strong_ge1nat_tied_top1": float(np.mean([r["gen_tied_top1"] for r in strong_rows])),
+        "gen_strong_ge1nat_shortlist": float(np.mean([r["gen_shortlist_hit"] for r in strong_rows])),
+        "bi_overall_unique_top1": float(np.mean([r["bi_unique_top1"] for r in corrupt_rows])),
+        "bi_strong_ge1nat_unique_top1": float(np.mean([r["bi_unique_top1"] for r in strong_rows])),
+        "bi_strong_ge1nat_shortlist": float(np.mean([r["bi_shortlist_hit"] for r in strong_rows])),
+        "mean_audit_edges_on_alarm": float(np.mean([r["audit_edges_count"] for r in corrupt_rows if r["alarm_holonomy"]])),
+        "mean_audit_evals_on_alarm": float(np.mean([r["audit_evals"] for r in corrupt_rows if r["alarm_holonomy"]])),
         "spanning_tree_alarm_recall": 0.0,
+        "blinded_controls": {
+            "indep_clean_n": n_null_indep,
+            "indep_clean_alarm_rate": float(null_indep_alarms / n_null_indep),
+            "vertex_corruption_n": n_vertex_trials,
+            "vertex_corruption_alarm_rate": float(vertex_alarms / n_vertex_trials),
+            "blind_edge_n": blind_edge_res["blind_edge_n"],
+            "blind_edge_alarm_rate": blind_edge_res["blind_edge_alarm_rate"],
+            "blind_edge_detected_unique_top1": blind_edge_res["blind_edge_detected_unique_top1"],
+            "blind_edge_uncond_unique_top1": blind_edge_res["blind_edge_uncond_unique_top1"],
+        },
     }
     return rows, fault_summary
 
@@ -860,6 +1102,86 @@ def run_bimodal_pseudo_prior_ablation(
                 }
             )
 
+    # Failure-mode control: single-mode pilot at s=3.0 (30.3 sigma) with complete bimodal execution draws
+    sep_fail = 3.0
+    shift_fail = np.array([sep_fail, sep_fail], dtype=np.float64)
+    shift_fail_j = jnp.asarray(shift_fail, dtype=jnp.float64)
+
+    def _lp_fail(theta: jax.Array) -> jax.Array:
+        th_a, eta = theta[:-2], theta[-2:]
+        lin = th_a[-2:] @ coupling_j.T
+        lp1 = log_norm_eta - 0.5 * inv_var_eta * jnp.sum((eta - (lin + shift_fail_j)) ** 2)
+        lp2 = log_norm_eta - 0.5 * inv_var_eta * jnp.sum((eta - (lin - shift_fail_j)) ** 2)
+        return base_model.spec.log_prob(th_a) + true_delta + jnp.logaddexp(lp1, lp2) - jnp.log(2.0)
+
+    def _lp_fail_batch(thetas: jax.Array) -> jax.Array:
+        xs = np.asarray(thetas, dtype=np.float64)
+        th_a, eta = xs[:, :-2], xs[:, -2:]
+        lin = th_a[:, -2:] @ coupling.T
+        lp1 = log_norm_eta - 0.5 * inv_var_eta * np.sum((eta - (lin + shift_fail[None, :])) ** 2, axis=-1)
+        lp2 = log_norm_eta - 0.5 * inv_var_eta * np.sum((eta - (lin - shift_fail[None, :])) ** 2, axis=-1)
+        return jnp.asarray(
+            _model_log_prob_batch_np(base_model, th_a) + true_delta + np.logaddexp(lp1, lp2) - np.log(2.0),
+            dtype=jnp.float64,
+        )
+
+    spec_fail = ModelSpec(
+        name="M_bimodal_single_mode_pilot",
+        param_names=base_model.spec.param_names + ("eta_1", "eta_2"),
+        log_prob=_lp_fail,
+        log_prob_batch=_lp_fail_batch,
+    )
+    sch_fail = build_edge_schema(base_model.spec, spec_fail, 0, 1)
+
+    def _sample_fail_pair(n_s: int, key_s: jax.Array, single_mode: bool) -> tuple[jax.Array, jax.Array]:
+        k_a, k_b_base, k_sign, k_noise = jax.random.split(key_s, 4)
+        draws_a = sample_exact_posteriors([base_model], n_s, k_a)[0]
+        draws_b_base = sample_exact_posteriors([base_model], n_s, k_b_base)[0]
+        b12_np = np.asarray(draws_b_base[:, -2:], dtype=np.float64)
+        if single_mode:
+            signs = np.ones((n_s,), dtype=np.float64)
+        else:
+            signs = np.where(np.asarray(jax.random.bernoulli(k_sign, 0.5, shape=(n_s,))), 1.0, -1.0)
+        eps = np.asarray(jax.random.normal(k_noise, (n_s, 2), dtype=np.float64)) * sigma_eta
+        eta = b12_np @ coupling.T + signs[:, None] * shift_fail[None, :] + eps
+        draws_b = jnp.concatenate([draws_b_base, jnp.asarray(eta, dtype=jnp.float64)], axis=-1)
+        return draws_a, draws_b
+
+    sm_errs_mix, sm_ovs_mix, sm_esc_mix = [], [], []
+    sm_errs_uni, sm_ovs_uni, sm_esc_uni = [], [], []
+    for s in range(n_seeds):
+        ks = jax.random.fold_in(base_key, 99000 + 31 * s)
+        k_p, k_e, k_u1, k_u2, k_m1, k_m2 = jax.random.split(ks, 6)
+        _, pilot_sm = _sample_fail_pair(max(256, n_draws // 2), k_p, single_mode=True)
+        exec_a, exec_b = _sample_fail_pair(n_draws, k_e, single_mode=False)
+        q_i_empty = fit_conditional_pseudo_prior(exec_a, sch_fail.shared_src_idx, sch_fail.priv_src_idx)
+
+        q_u_sm = fit_conditional_pseudo_prior(pilot_sm, sch_fail.shared_dst_idx, sch_fail.priv_dst_idx)
+        lp_i_u, lp_j_u = make_lifted_pair(base_model.spec, spec_fail, sch_fail, q_u_sm, q_i_empty)
+        est_u_sm = estimate_edge_meng_wong(
+            lp_i_u,
+            lp_j_u,
+            lift_node_draws(k_u1, exec_a, sch_fail, q_u_sm, is_src=True),
+            lift_node_draws(k_u2, exec_b, sch_fail, q_i_empty, is_src=False),
+        )
+        sm_errs_uni.append(est_u_sm.delta - true_delta)
+        sm_ovs_uni.append(est_u_sm.overlap)
+        sm_esc_uni.append(int(est_u_sm.overlap < 0.05))
+
+        q_m_sm = fit_conditional_mix_pseudo_prior(
+            pilot_sm, sch_fail.shared_dst_idx, sch_fail.priv_dst_idx, n_components=2
+        )
+        lp_i_m, lp_j_m = make_lifted_pair(base_model.spec, spec_fail, sch_fail, q_m_sm, q_i_empty)
+        est_m_sm = estimate_edge_meng_wong(
+            lp_i_m,
+            lp_j_m,
+            lift_node_draws(k_m1, exec_a, sch_fail, q_m_sm, is_src=True),
+            lift_node_draws(k_m2, exec_b, sch_fail, q_i_empty, is_src=False),
+        )
+        sm_errs_mix.append(est_m_sm.delta - true_delta)
+        sm_ovs_mix.append(est_m_sm.overlap)
+        sm_esc_mix.append(int(est_m_sm.overlap < 0.05))
+
     summary: dict[str, Any] = {}
     for sep in separations:
         sub = [r for r in rows if r["separation"] == sep]
@@ -879,6 +1201,17 @@ def run_bimodal_pseudo_prior_ablation(
             "unimodal_smc_trigger_rate": float(np.mean([r["unimodal_needs_smc"] for r in sub])),
             "mixture_smc_trigger_rate": float(np.mean([r["mixture_needs_smc"] for r in sub])),
         }
+    summary["single_mode_pilot_sep_3.0"] = {
+        "n_seeds": n_seeds,
+        "unimodal_overlap_mean": float(np.mean(sm_ovs_uni)),
+        "unimodal_rmse": float(np.sqrt(np.mean(np.square(sm_errs_uni)))),
+        "unimodal_bias": float(np.mean(sm_errs_uni)),
+        "unimodal_smc_trigger_rate": float(np.mean(sm_esc_uni)),
+        "mixture_overlap_mean": float(np.mean(sm_ovs_mix)),
+        "mixture_rmse": float(np.sqrt(np.mean(np.square(sm_errs_mix)))),
+        "mixture_bias": float(np.mean(sm_errs_mix)),
+        "mixture_smc_trigger_rate": float(np.mean(sm_esc_mix)),
+    }
     return rows, summary
 
 
@@ -1057,6 +1390,8 @@ def run_incremental_attachment_benchmark(
                         "step_evals": s_evals,
                         "cum_evals": c_evals,
                         "step_wall_time_s": dt_s,
+                        "bridge_time_s": info.bridge_time_s if mkey == "incremental_attach" else float("nan"),
+                        "reconcile_time_s": info.reconcile_time_s if mkey == "incremental_attach" else float("nan"),
                         "n_edges": n_e,
                         "n_cycles": n_c,
                         "new_cycles_added": info.new_cycles_added if mkey == "incremental_attach" else 0,
@@ -1064,6 +1399,40 @@ def run_incremental_attachment_benchmark(
                         **met,
                     }
                 )
+
+        # Matched-topology fresh execution at M=16 (same 31-edge plan & draws, freshly executed)
+        t_mt = time.perf_counter()
+        k_mt_exec = jax.random.fold_in(k_seq, 9999)
+        sol_mt, ests_mt = execute_frozen_fep_graph(
+            models[:m_total],
+            exec_draws[:m_total],
+            state.plan,
+            k_mt_exec,
+            use_full_covariance=True,
+            use_bidirectional_tier_c=True,
+        )
+        dt_mt = time.perf_counter() - t_mt
+        mt_evals = sum(e.n_evals for e in ests_mt)
+        mt_metrics = evaluate_log_evidences(np.asarray(sol_mt.log_z_hat), true_lz[:m_total])
+        rows.append(
+            {
+                "seed": seed,
+                "m_models": m_total,
+                "attached_model": "MATCHED_TOPO_M16",
+                "method": "Matched-Topology Fresh Replay",
+                "method_key": "matched_topo_fresh",
+                "step_evals": mt_evals,
+                "cum_evals": mt_evals,
+                "step_wall_time_s": dt_mt,
+                "bridge_time_s": float("nan"),
+                "reconcile_time_s": float("nan"),
+                "n_edges": len(state.plan.edges),
+                "n_cycles": len(state.plan.cycles),
+                "new_cycles_added": 0,
+                "max_new_cycle_holonomy": float("nan"),
+                **mt_metrics,
+            }
+        )
 
     summary: dict[str, Any] = {"by_step": {}, "cumulative_m12_to_m16": {}}
     for m_cur in range(m_start + 1, m_total + 1):
@@ -1074,11 +1443,16 @@ def run_incremental_attachment_benchmark(
                 "step_evals_mean": float(np.mean([r["step_evals"] for r in sub])),
                 "cum_evals_mean": float(np.mean([r["cum_evals"] for r in sub])),
                 "step_wall_time_s_mean": float(np.mean([r["step_wall_time_s"] for r in sub])),
+                "bridge_time_s_mean": float(np.nanmean([r["bridge_time_s"] for r in sub])) if mkey == "incremental_attach" else None,
+                "reconcile_time_s_mean": float(np.nanmean([r["reconcile_time_s"] for r in sub])) if mkey == "incremental_attach" else None,
                 "pairwise_bf_rmse_mean": float(np.mean([r["pairwise_bf_rmse"] for r in sub])),
                 "pairwise_bf_rmse_sd": float(np.std([r["pairwise_bf_rmse"] for r in sub], ddof=1)),
                 "posterior_tvd_mean": float(np.mean([r["posterior_tvd"] for r in sub])),
+                "n_edges_mean": float(np.mean([r["n_edges"] for r in sub])),
+                "n_cycles_mean": float(np.mean([r["n_cycles"] for r in sub])),
             }
 
+    mt_sub = [r for r in rows if r["method_key"] == "matched_topo_fresh"]
     final_inc = summary["by_step"][str(m_total)]["incremental_attach"]
     final_full = summary["by_step"][str(m_total)]["full_rebuild"]
     final_br = summary["by_step"][str(m_total)]["indep_bridge_inc"]
@@ -1088,12 +1462,304 @@ def run_incremental_attachment_benchmark(
         "eval_savings_factor": float(final_full["cum_evals_mean"] / max(final_inc["cum_evals_mean"], 1.0)),
         "inc_final_rmse": final_inc["pairwise_bf_rmse_mean"],
         "full_final_rmse": final_full["pairwise_bf_rmse_mean"],
+        "matched_topo_fresh_rmse": float(np.mean([r["pairwise_bf_rmse"] for r in mt_sub])),
+        "matched_topo_fresh_tvd": float(np.mean([r["posterior_tvd"] for r in mt_sub])),
+        "matched_topo_fresh_evals": float(np.mean([r["step_evals"] for r in mt_sub])),
         "bridge_final_rmse": final_br["pairwise_bf_rmse_mean"],
         "inc_final_tvd": final_inc["posterior_tvd_mean"],
         "full_final_tvd": final_full["posterior_tvd_mean"],
         "bridge_final_tvd": final_br["posterior_tvd_mean"],
+        "inc_final_edges": final_inc["n_edges_mean"],
+        "full_final_edges": final_full["n_edges_mean"],
     }
     return rows, summary
+
+
+# =============================================================================
+# 7b. Coupled-Nuisance Control Family (Non-Factorizable Rosenbrock Coupling)
+# =============================================================================
+
+
+def run_coupled_nuisance_control(
+    base_family: list[ExactHybridModel],
+    n_draws: int = 512,
+    n_seeds: int = 12,
+) -> dict[str, Any]:
+    """Control family where the 10D Rosenbrock block u is conditionally coupled to beta.
+
+    Each model has p_tilde(u, beta) = p_Rosen(u | beta) * p_tilde_reg(beta), where
+    the even Rosenbrock coordinates have conditional mean 1 + 0.35 * mean(beta).
+    Because int p_Rosen(u | beta) du = 1 for every beta, exact log Z_m = log Z_reg,m
+    (so the conditional block is analytically removable in evidence integrals), while
+    in the original joint coordinates p_Rosen(u | beta) depends on beta and varies across
+    models, benchmarking the FEP graph against full-dimensional Gaussian bridge sampling.
+    """
+    sub_indices = [1, 2, 3, 4, 5, 6]  # 6 models with varying covariates
+    sub_base = [base_family[idx] for idx in sub_indices]
+    true_lz = np.array([m.true_log_z for m in sub_base], dtype=np.float64)
+    coupling_w = 0.35
+
+    specs: list[ModelSpec] = []
+    for m in sub_base:
+        X_j = jnp.asarray(m.X_np, dtype=jnp.float64)
+        y_j = jnp.asarray(m.y_np, dtype=jnp.float64)
+        pm_j = jnp.asarray(m.beta_prior_mean, dtype=jnp.float64)
+        pv_j = jnp.asarray(m.beta_prior_var_np, dtype=jnp.float64)
+
+        def _make_lp(Xm=X_j, ym=y_j, pm=pm_j, pv=pv_j, pc=m.beta_prior_const, is2=m.inv_sig2, lc=m.lik_const):
+            def lp(theta: jax.Array) -> jax.Array:
+                u = theta[:SHARED_DIM]
+                beta = theta[SHARED_DIM:]
+                shift = coupling_w * jnp.mean(beta)
+                x_even = u[0::2]
+                x_odd = u[1::2]
+                lp_u = jnp.sum(
+                    -0.5 * (x_even - (1.0 + shift)) ** 2
+                    - 0.5 * ROSEN_B * (x_odd - x_even**2) ** 2
+                    + ROSEN_PAIR_LOG_NORM
+                )
+                lp_b = pc - 0.5 * jnp.sum(((beta - pm) ** 2) / pv)
+                ll = lc - 0.5 * is2 * jnp.sum((ym - Xm @ beta) ** 2)
+                return lp_u + lp_b + ll
+
+            return lp
+
+        def _make_lp_batch(m_ref=m):
+            def lp_batch(thetas: jax.Array) -> jax.Array:
+                xs = np.asarray(thetas, dtype=np.float64)
+                u = xs[:, :SHARED_DIM]
+                beta = xs[:, SHARED_DIM:]
+                shift = coupling_w * np.mean(beta, axis=-1, keepdims=True)
+                x_even = u[:, 0::2]
+                x_odd = u[:, 1::2]
+                lp_u = np.sum(
+                    -0.5 * (x_even - (1.0 + shift)) ** 2
+                    - 0.5 * ROSEN_B * (x_odd - x_even**2) ** 2
+                    + ROSEN_PAIR_LOG_NORM,
+                    axis=-1,
+                )
+                lp_b = m_ref.beta_prior_const - 0.5 * np.sum(
+                    ((beta - m_ref.beta_prior_mean[None, :]) ** 2) / m_ref.beta_prior_var_np[None, :], axis=-1
+                )
+                ll = m_ref.lik_const - 0.5 * m_ref.inv_sig2 * np.sum(
+                    (m_ref.y_np[None, :] - beta @ m_ref.X_np.T) ** 2, axis=-1
+                )
+                return jnp.asarray(lp_u + lp_b + ll, dtype=jnp.float64)
+
+            return lp_batch
+
+        specs.append(
+            ModelSpec(
+                name=f"Coupled_{m.spec.name}",
+                param_names=m.spec.param_names,
+                log_prob=_make_lp(),
+                log_prob_batch=_make_lp_batch(),
+            )
+        )
+
+    def _sample_coupled(n_s: int, key_s: jax.Array) -> list[jax.Array]:
+        ks = jax.random.split(key_s, len(sub_base))
+        out = []
+        pairs = SHARED_DIM // 2
+        for m_ref, k in zip(sub_base, ks):
+            kb, ku1, ku2 = jax.random.split(k, 3)
+            z = jax.random.normal(kb, (n_s, len(m_ref.beta_mean)), dtype=jnp.float64)
+            beta = jnp.asarray(m_ref.beta_mean)[None, :] + z @ jnp.asarray(m_ref.beta_chol).T
+            shift = coupling_w * jnp.mean(beta, axis=-1, keepdims=True)
+            x_even = 1.0 + shift + jax.random.normal(ku1, (n_s, pairs), dtype=jnp.float64)
+            x_odd = x_even**2 + (1.0 / ROSEN_SQRT_B) * jax.random.normal(ku2, (n_s, pairs), dtype=jnp.float64)
+            u = jnp.empty((n_s, SHARED_DIM), dtype=jnp.float64)
+            u = u.at[:, 0::2].set(x_even)
+            u = u.at[:, 1::2].set(x_odd)
+            out.append(jnp.concatenate([u, beta], axis=-1))
+        return out
+
+    fep_rmses, br_rmses, fep_tvds, br_tvds = [], [], [], []
+    fep_evals_list, br_evals_list = [], []
+    for s in range(n_seeds):
+        rk = jax.random.PRNGKey(33000 + 41 * s)
+        kp, ke, kpl, kex = jax.random.split(rk, 4)
+        p_draws = _sample_coupled(max(192, n_draws // 2), kp)
+        e_draws = _sample_coupled(n_draws, ke)
+        plan = plan_and_refine_fep_graph(specs, p_draws, kpl, extra_chords_ratio=0.6)
+        sol, ests = execute_frozen_fep_graph(specs, e_draws, plan, kex)
+        tot_ev = plan.plan_evals + sum(e.n_evals for e in ests)
+        m_fep = evaluate_log_evidences(np.asarray(sol.log_z_hat), true_lz)
+        fep_rmses.append(m_fep["pairwise_bf_rmse"])
+        fep_tvds.append(m_fep["posterior_tvd"])
+        fep_evals_list.append(tot_ev)
+
+        # Matched-budget independent bridge sampling on coupled models
+        rng = np.random.default_rng(44000 + s)
+        n_prop = max(n_draws, tot_ev // len(specs) - n_draws)
+        lz_br = np.zeros(len(specs), dtype=np.float64)
+        br_ev = 0
+        for idx_m, (sp, pd, ed) in enumerate(zip(specs, p_draws, e_draws)):
+            p_np, e_np = np.asarray(pd, dtype=np.float64), np.asarray(ed, dtype=np.float64)
+            d = p_np.shape[1]
+            mu = np.mean(p_np, axis=0)
+            c = p_np - mu[None, :]
+            cov = 0.5 * ((c.T @ c) / max(p_np.shape[0] - 1, 1))
+            cov = (cov + cov.T) * 1.15 + 1e-4 * np.eye(d)
+            L = np.linalg.cholesky(cov)
+            Li = np.linalg.inv(L)
+            pc = -0.5 * d * np.log(2.0 * np.pi) - float(np.sum(np.log(np.diag(L))))
+            ps = mu[None, :] + rng.normal(size=(n_prop, d)) @ L.T
+            lp_p = np.asarray(sp.log_prob_batch(jnp.asarray(ps)), dtype=np.float64) - (
+                pc - 0.5 * np.sum(((ps - mu[None, :]) @ Li.T) ** 2, axis=-1)
+            )
+            lp_e = np.asarray(sp.log_prob_batch(jnp.asarray(e_np)), dtype=np.float64) - (
+                pc - 0.5 * np.sum(((e_np - mu[None, :]) @ Li.T) ** 2, axis=-1)
+            )
+            r_hat, _, _, _, _, _, _, bar_res, conv = solve_meng_wong_np(lp_p, lp_e, max_iters=200, tol=1e-10)
+            if not conv:
+                raise RuntimeError(
+                    f"Coupled independent bridge BAR failed to converge for {sp.name} (residual={bar_res:.3e})."
+                )
+            lz_br[idx_m] = r_hat
+            br_ev += n_prop + e_np.shape[0]
+        m_br = evaluate_log_evidences(lz_br, true_lz)
+        br_rmses.append(m_br["pairwise_bf_rmse"])
+        br_tvds.append(m_br["posterior_tvd"])
+        br_evals_list.append(br_ev)
+
+    return {
+        "n_models": len(specs),
+        "n_seeds": n_seeds,
+        "n_draws": n_draws,
+        "fep_rmse_mean": float(np.mean(fep_rmses)),
+        "fep_rmse_sd": float(np.std(fep_rmses, ddof=1)),
+        "fep_tvd_mean": float(np.mean(fep_tvds)),
+        "fep_evals_mean": float(np.mean(fep_evals_list)),
+        "indep_bridge_rmse_mean": float(np.mean(br_rmses)),
+        "indep_bridge_rmse_sd": float(np.std(br_rmses, ddof=1)),
+        "indep_bridge_tvd_mean": float(np.mean(br_tvds)),
+        "indep_bridge_evals_mean": float(np.mean(br_evals_list)),
+        "rmse_gain_factor": float(np.mean(br_rmses) / max(np.mean(fep_rmses), 1e-12)),
+    }
+
+
+# =============================================================================
+# 7c. Uncertainty Calibration Study (i.i.d. vs. Autocorrelated Chains & HAC)
+# =============================================================================
+
+
+def run_calibration_and_hac_study(
+    base_family: list[ExactHybridModel],
+    n_draws: int = 512,
+    n_trials: int = 40,
+    ar_rho: float = 0.70,
+    n_chains: int = 4,
+) -> dict[str, Any]:
+    """Evaluate empirical 95% contrast coverage, mean Q/df, and alpha=0.05 cycle test
+    size across 40 independent graphs under (a) i.i.d. draws and (b) AR(1) autocorrelated
+    MCMC-like chains (comparing lag-0 IF vs. chain-aware Bartlett HAC covariance)."""
+    sub_family = base_family[:6]
+    models = [m.spec for m in sub_family]
+    true_lz = np.array([m.true_log_z for m in sub_family], dtype=np.float64)
+    n_m = len(models)
+
+    k_base = jax.random.PRNGKey(55123)
+    k_p0, k_pl0 = jax.random.split(k_base)
+    p0 = sample_exact_posteriors(sub_family, 256, k_p0)
+    plan = plan_and_refine_fep_graph(models, p0, k_pl0, extra_chords_ratio=0.6)
+    cycle_df = max(len(plan.edges) - n_m + 1, 1)
+    chi2_crit_05 = float(stats.chi2.ppf(0.95, df=cycle_df))
+
+    def _sample_ar1_chains(seed_int: int) -> tuple[list[jax.Array], list[np.ndarray]]:
+        rng = np.random.default_rng(seed_int)
+        chain_len = n_draws // n_chains
+        draws_out = []
+        cids_out = []
+        innov_sd = float(np.sqrt(1.0 - ar_rho**2))
+        pairs = SHARED_DIM // 2
+        for m in sub_family:
+            d_b = len(m.beta_mean)
+            blocks = []
+            cids = []
+            for c in range(n_chains):
+                # Stationary AR(1) in standard normal latent space -> exact marginals, correlated chain
+                z_b = np.empty((chain_len, d_b), dtype=np.float64)
+                z_u1 = np.empty((chain_len, pairs), dtype=np.float64)
+                z_u2 = np.empty((chain_len, pairs), dtype=np.float64)
+                z_b[0] = rng.normal(size=d_b)
+                z_u1[0] = rng.normal(size=pairs)
+                z_u2[0] = rng.normal(size=pairs)
+                for t in range(1, chain_len):
+                    z_b[t] = ar_rho * z_b[t - 1] + innov_sd * rng.normal(size=d_b)
+                    z_u1[t] = ar_rho * z_u1[t - 1] + innov_sd * rng.normal(size=pairs)
+                    z_u2[t] = ar_rho * z_u2[t - 1] + innov_sd * rng.normal(size=pairs)
+                beta = m.beta_mean[None, :] + z_b @ m.beta_chol.T
+                x_even = 1.0 + z_u1
+                x_odd = x_even**2 + (1.0 / ROSEN_SQRT_B) * z_u2
+                u = np.empty((chain_len, SHARED_DIM), dtype=np.float64)
+                u[:, 0::2] = x_even
+                u[:, 1::2] = x_odd
+                blocks.append(np.concatenate([u, beta], axis=-1))
+                cids.append(np.full(chain_len, c, dtype=int))
+            draws_out.append(jnp.asarray(np.concatenate(blocks, axis=0), dtype=jnp.float64))
+            cids_out.append(np.concatenate(cids, axis=0))
+        return draws_out, cids_out
+
+    def _eval_sol(sol) -> tuple[float, float, int]:
+        lz = np.asarray(sol.log_z_hat, dtype=np.float64)
+        cov = np.asarray(sol.cov_log_z, dtype=np.float64)
+        hits = 0
+        total = 0
+        for i in range(n_m):
+            for j in range(i + 1, n_m):
+                d_hat = lz[j] - lz[i]
+                d_true = true_lz[j] - true_lz[i]
+                v_ij = max(float(cov[i, i] + cov[j, j] - 2.0 * cov[i, j]), 1e-12)
+                if abs(d_hat - d_true) <= 1.959963984540054 * np.sqrt(v_ij):
+                    hits += 1
+                total += 1
+        return hits / total, float(sol.global_chi2 / cycle_df), int(sol.global_chi2 > chi2_crit_05)
+
+    res_iid = {"cov95": [], "q_df": [], "rej05": []}
+    res_ar_lag0 = {"cov95": [], "q_df": [], "rej05": []}
+    res_ar_hac = {"cov95": [], "q_df": [], "rej05": []}
+
+    for t in range(n_trials):
+        kd, ke1, ke2 = jax.random.split(jax.random.fold_in(k_base, 7000 + t), 3)
+        # (a) i.i.d. draws
+        ed_iid = sample_exact_posteriors(sub_family, n_draws, kd)
+        sol_iid, _ = execute_frozen_fep_graph(models, ed_iid, plan, ke1)
+        c95, qdf, r05 = _eval_sol(sol_iid)
+        res_iid["cov95"].append(c95)
+        res_iid["q_df"].append(qdf)
+        res_iid["rej05"].append(r05)
+
+        # (b) AR(1) chains: lag-0 vs. chain-aware Bartlett HAC
+        ed_ar, cids_ar = _sample_ar1_chains(88000 + t)
+        sol_lag0, ests_ar = execute_frozen_fep_graph(models, ed_ar, plan, ke2, exec_chain_ids=None)
+        sol_hac = solve_cycle_closure_laplacian(
+            n_m, plan.edges, ests_ar, plan.cycles, use_full_covariance=True, chain_ids=cids_ar
+        )
+        for sol_x, bucket in [(sol_lag0, res_ar_lag0), (sol_hac, res_ar_hac)]:
+            c95, qdf, r05 = _eval_sol(sol_x)
+            bucket["cov95"].append(c95)
+            bucket["q_df"].append(qdf)
+            bucket["rej05"].append(r05)
+
+    def _pack(b: dict[str, list[float]]) -> dict[str, float]:
+        return {
+            "contrast_95_coverage": float(np.mean(b["cov95"])),
+            "mean_q_per_df": float(np.mean(b["q_df"])),
+            "sd_q_per_df": float(np.std(b["q_df"], ddof=1)),
+            "cycle_test_size_alpha05": float(np.mean(b["rej05"])),
+        }
+
+    return {
+        "n_models": n_m,
+        "cycle_df": cycle_df,
+        "n_trials": n_trials,
+        "ar_rho": ar_rho,
+        "n_chains": n_chains,
+        "iid_lag0": _pack(res_iid),
+        "ar1_lag0": _pack(res_ar_lag0),
+        "ar1_bartlett_hac": _pack(res_ar_hac),
+    }
 
 
 # =============================================================================
@@ -1112,8 +1778,9 @@ def main() -> None:
     n_models = len(family)
 
     budgets = [256, 512, 1024]
-    n_seeds = 3
+    n_seeds = 20
     bench_rows: list[dict[str, Any]] = []
+    edge_audit_rows: list[dict[str, Any]] = []
     tier_counts_agg: dict[str, int] = {"tier_a_is": 0, "tier_b_bridge": 0, "tier_c_smc": 0}
 
     for n_draws in budgets:
@@ -1148,7 +1815,33 @@ def main() -> None:
             fep_total_evals = plan.plan_evals + fep_exec_evals
             gen_metrics = evaluate_log_evidences(np.asarray(sol_gen.log_z_hat), true_log_z)
 
-            # Paired Diagonal-GLS solve on the exact same edge estimates
+            # Assert zero infinite-variance Tier A edges and zero failed BAR solves
+            for ep, est in zip(plan.edge_plans, ests):
+                if est.tier_used == "tier_a_is":
+                    assert ep.schema.d_priv_src == 0 and ep.schema.d_priv_dst == 0, (
+                        f"Tier A used on lifted edge {models[ep.schema.src].name}->{models[ep.schema.dst].name}"
+                    )
+                if est.tier_used == "tier_b_bridge":
+                    assert est.bar_converged, "Tier B BAR failed to converge"
+                if seed == 0:
+                    edge_audit_rows.append(
+                        {
+                            "n_draws": n_draws,
+                            "seed": seed,
+                            "src_name": models[ep.schema.src].name,
+                            "dst_name": models[ep.schema.dst].name,
+                            "d_shared": ep.schema.d_shared,
+                            "d_priv_src": ep.schema.d_priv_src,
+                            "d_priv_dst": ep.schema.d_priv_dst,
+                            "tier_used": est.tier_used,
+                            "overlap_or_ess_frac": est.overlap,
+                            "khat": est.khat,
+                            "bar_residual": est.bar_residual,
+                        }
+                    )
+
+            # Paired Diagonal-GLS solve on the exact same edge estimates (measure its own solve time)
+            t_d0 = time.perf_counter()
             sol_diag = solve_cycle_closure_laplacian(
                 n_models,
                 plan.edges,
@@ -1157,6 +1850,7 @@ def main() -> None:
                 use_full_covariance=False,
                 use_bidirectional_blame=False,
             )
+            dt_diag_solve = time.perf_counter() - t_d0
             diag_metrics = evaluate_log_evidences(np.asarray(sol_diag.log_z_hat), true_log_z)
 
             t_a = sum(1 for e in ests if e.tier_used == "tier_a_is")
@@ -1196,7 +1890,7 @@ def main() -> None:
                     "seed": seed,
                     "total_evals": fep_total_evals,
                     "exec_evals": fep_exec_evals,
-                    "wall_time_s": dt_fep,
+                    "wall_time_s": dt_diag_solve,
                     "n_edges": len(plan.edges),
                     "n_cycles": len(plan.cycles),
                     "tier_a_edges": t_a,
@@ -1278,6 +1972,37 @@ def main() -> None:
                 }
             )
 
+            # 3b) Factored Independent Bridge Sampling (analytically removes known normalized 10D block)
+            t0 = time.perf_counter()
+            lz_brf, evals_brf = run_factored_independent_bridge_sampling(
+                family, pilot_draws, exec_draws, seed=60000 + 100 * n_draws + seed, n_prop_draws=n_prop_draws
+            )
+            dt_brf = time.perf_counter() - t0
+            brf_metrics = evaluate_log_evidences(lz_brf, true_log_z)
+
+            bench_rows.append(
+                {
+                    "method": "Factored Indep. Bridge",
+                    "method_key": "indep_bridge_factored",
+                    "n_draws": n_draws,
+                    "seed": seed,
+                    "total_evals": evals_brf,
+                    "exec_evals": evals_brf,
+                    "wall_time_s": dt_brf,
+                    "n_edges": 0,
+                    "n_cycles": 0,
+                    "tier_a_edges": 0,
+                    "tier_b_edges": 0,
+                    "tier_c_edges": 0,
+                    "max_holonomy_z": 0.0,
+                    "global_chi2": 0.0,
+                    "cycle_df": 0,
+                    "chi2_per_df": float("nan"),
+                    "max_abs_edge_corr": 0.0,
+                    **brf_metrics,
+                }
+            )
+
             # 4) Independent Tempered SMC per model (matched total eval budget)
             n_betas_smc = 24
             n_rejuv_smc = 4
@@ -1318,7 +2043,7 @@ def main() -> None:
             )
         print(f"Completed budget N={n_draws} ({time.perf_counter() - t_global_start:.1f}s elapsed)", flush=True)
 
-    tier_c_rows, tier_c_summary = run_bidirectional_tier_c_benchmark(family, n_draws=512, n_seeds=6)
+    tier_c_rows, tier_c_summary = run_bidirectional_tier_c_benchmark(family, n_draws=512, n_seeds=12)
     print(f"Completed Bidirectional Tier C benchmark ({time.perf_counter() - t_global_start:.1f}s elapsed)", flush=True)
 
     fault_rows, fault_summary = run_fault_localization_stress_test(family, n_draws=512)
@@ -1330,14 +2055,29 @@ def main() -> None:
     inc_rows, inc_summary = run_incremental_attachment_benchmark(family, n_draws=512, n_seeds=3, k_neighbors=3)
     print(f"Completed Incremental Attachment benchmark ({time.perf_counter() - t_global_start:.1f}s elapsed)", flush=True)
 
+    coupled_summary = run_coupled_nuisance_control(family, n_draws=512, n_seeds=12)
+    print(f"Completed Coupled-Nuisance control ({time.perf_counter() - t_global_start:.1f}s elapsed)", flush=True)
+
+    calib_summary = run_calibration_and_hac_study(family, n_draws=512, n_trials=40)
+    print(f"Completed Calibration & HAC study ({time.perf_counter() - t_global_start:.1f}s elapsed)", flush=True)
+
     write_results_csv(bench_rows, results_dir / "bench_results.csv")
+    write_results_csv(edge_audit_rows, results_dir / "edge_audit_log.csv")
     write_results_csv(tier_c_rows, results_dir / "tier_c_bidirectional.csv")
     write_results_csv(fault_rows, results_dir / "fault_localization.csv")
     write_results_csv(bimodal_rows, results_dir / "bimodal_ablation.csv")
     write_results_csv(inc_rows, results_dir / "incremental_attachment.csv")
 
+    all_mkeys = (
+        "fep_gen_gls",
+        "fep_diag_gls",
+        "spanning_tree",
+        "indep_bridge",
+        "indep_bridge_factored",
+        "indep_smc",
+    )
     summary_by_method: dict[str, Any] = {}
-    for m_key in ("fep_gen_gls", "fep_diag_gls", "spanning_tree", "indep_bridge", "indep_smc"):
+    for m_key in all_mkeys:
         summary_by_method[m_key] = {}
         for nd in budgets:
             sub = [r for r in bench_rows if r["method_key"] == m_key and r["n_draws"] == nd]
@@ -1353,6 +2093,29 @@ def main() -> None:
                 "max_abs_edge_corr_mean": float(np.mean([r["max_abs_edge_corr"] for r in sub])),
             }
 
+    # Paired differences: Gen. GLS minus Diag. GLS across all seeds
+    paired_gen_vs_diag: dict[str, Any] = {}
+    for nd in budgets:
+        g_sub = sorted(
+            [r for r in bench_rows if r["method_key"] == "fep_gen_gls" and r["n_draws"] == nd],
+            key=lambda x: x["seed"],
+        )
+        d_sub = sorted(
+            [r for r in bench_rows if r["method_key"] == "fep_diag_gls" and r["n_draws"] == nd],
+            key=lambda x: x["seed"],
+        )
+        diff_rmse = np.array([g["pairwise_bf_rmse"] - d["pairwise_bf_rmse"] for g, d in zip(g_sub, d_sub)])
+        diff_tvd = np.array([g["posterior_tvd"] - d["posterior_tvd"] for g, d in zip(g_sub, d_sub)])
+        paired_gen_vs_diag[str(nd)] = {
+            "n_seeds": len(diff_rmse),
+            "rmse_diff_mean": float(np.mean(diff_rmse)),
+            "rmse_diff_se": float(np.std(diff_rmse, ddof=1) / np.sqrt(len(diff_rmse))),
+            "gen_wins_rmse": int(np.sum(diff_rmse < 0.0)),
+            "tvd_diff_mean": float(np.mean(diff_tvd)),
+            "tvd_diff_se": float(np.std(diff_tvd, ddof=1) / np.sqrt(len(diff_tvd))),
+            "gen_wins_tvd": int(np.sum(diff_tvd < 0.0)),
+        }
+
     total_runtime = time.perf_counter() - t_global_start
     payload = {
         "n_models": n_models,
@@ -1364,6 +2127,9 @@ def main() -> None:
         "n_seeds": n_seeds,
         "fep_tier_counts_total": tier_counts_agg,
         "summary_by_method": summary_by_method,
+        "paired_gen_vs_diag": paired_gen_vs_diag,
+        "coupled_nuisance_control": coupled_summary,
+        "calibration_and_hac": calib_summary,
         "tier_c_bidirectional": tier_c_summary,
         "fault_localization": fault_summary,
         "bimodal_pseudo_prior": bimodal_summary,
@@ -1375,15 +2141,18 @@ def main() -> None:
     print(f"\nBenchmark completed in {total_runtime:.2f}s.")
     print("Tier counts (across all FEP runs):", tier_counts_agg)
     for nd in budgets:
-        print(f"\n--- Budget N={nd} ---")
-        for mk in ("fep_gen_gls", "fep_diag_gls", "spanning_tree", "indep_bridge", "indep_smc"):
+        print(f"\n--- Budget N={nd} (n_seeds={n_seeds}) ---")
+        for mk in all_mkeys:
             s = summary_by_method[mk][str(nd)]
             chi_str = f", chi2/df={s['chi2_per_df_mean']:.2f}" if s["chi2_per_df_mean"] is not None else ""
             print(
-                f"  {mk:15s}: RMSE={s['pairwise_bf_rmse_mean']:.4f} +/- {s['pairwise_bf_rmse_sd']:.4f}, "
+                f"  {mk:22s}: RMSE={s['pairwise_bf_rmse_mean']:.4f} +/- {s['pairwise_bf_rmse_sd']:.4f}, "
                 f"TVD={s['posterior_tvd_mean']:.4f}, evals={s['total_evals_mean']:.0f}, "
                 f"time={s['wall_time_s_mean']:.3f}s{chi_str}"
             )
+    print("\nPaired Gen vs Diag:", json.dumps(paired_gen_vs_diag, indent=2))
+    print("\nCoupled Nuisance Control:", json.dumps(coupled_summary, indent=2))
+    print("\nCalibration & HAC:", json.dumps(calib_summary, indent=2))
     print("\nBidirectional Tier C summary:", json.dumps(tier_c_summary, indent=2))
     print("\nFault localization summary:", json.dumps(fault_summary, indent=2))
     print("\nBimodal pseudo-prior summary:", json.dumps(bimodal_summary, indent=2))

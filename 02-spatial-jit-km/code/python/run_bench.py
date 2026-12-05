@@ -4,20 +4,21 @@ Compares four samplers on five multiscale / stiff Bayesian targets plus an
 extreme-stiffness (kappa = 10^6) multiscale oscillator stress test:
   1. spatial_jit_km_mp   : 3-Tier Cascade Spatial-JIT KM-MP (bf16 -> fp64 LF -> KM)
   2. standard_fp64_hmc   : Fixed-step fp64 HMC (velocity Verlet + OU refreshment)
-  3. dr_adaptive_hmc     : Delayed-Rejection / WALNUTS-style adaptive leapfrog sub-stepping
+  3. dr_adaptive_hmc     : 2-Level Reversible Leapfrog baseline (pure fp64, 4x substepping)
   4. pure_bf16_hmc       : Mixed-precision ablation (bf16 inner forces / fp64 state, no KM)
 
 Also runs:
-  - Experiment B: gate_t2_exact_start_invariance + energy-distance permutation p-value
-    with nested 3-tier thresholds tau_1 = median(sigma_curv), tau_2 = p80(sigma_curv)
-    forcing heavy crossings across both F_1 <-> F_2 and F_2 <-> S, contrasted against
-    a broken-guard ablation (reverse check disabled).
-  - Experiment C: Hyperparameter sensitivity sweep over tau_stiff quantile and anchor_sigma.
+  - Experiment B: exact-start stationarity stress test + signed energy-distance
+    permutation p-value with nested 3-tier thresholds tau_1 = median(sigma_curv),
+    tau_2 = p80(sigma_curv) forcing heavy crossings across both F_1 <-> F_2 and
+    F_2 <-> S, contrasted against a broken-guard control (reverse check disabled).
+  - Experiment C: Replicated (3-seed) hyperparameter sensitivity sweep over
+    tau_stiff quantile and anchor_sigma.
   - Experiment D: Methodological ablation comparing Grad-Norm + Fixed Anchor (2-tier),
     2-Tier Curvature + Calibrated Anchor, and 3-Tier Cascade (Ours).
   - Experiment E: Extreme-stiffness regime stress test (kappa = 10^6 rotated nonlinear
-    oscillator) where explicit leapfrog and DR/WALNUTS stall while Shifted Krylov-Magnus
-    integrates the stiff modes analytically in O(md) time.
+    oscillator) with always-KM and long-trajectory HMC controls plus Lanczos subspace
+    angle / Ritz residual verification.
 
 Writes:
   - results/bench_results.csv
@@ -52,15 +53,17 @@ if str(Path(__file__).resolve().parent) not in sys.path:
 from bench_bridge import (  # noqa: E402
     ensure_harlequin_on_path,
     write_results_csv,
-    write_results_json,
 )
 
 ensure_harlequin_on_path()
 
+from diagnostics import (  # noqa: E402
+    compute_chain_diagnostics,
+    write_strict_json,
+)
 from shared.gates import gate_t2_exact_start_invariance  # noqa: E402
 from shared.metrics import (  # noqa: E402
     energy_distance,
-    min_ess,
     sliced_wasserstein_distance,
 )
 from shared.targets import Target, get_target  # noqa: E402
@@ -281,8 +284,20 @@ def execute_standard_fp64_hmc(
     return draws, {
         "accept_rate": float(jnp.mean(acc_seq)),
         "fast_path_frac": 0.0,
+        "mid_path_frac": 0.0,
+        "stiff_path_frac": 0.0,
+        "did_fast_eval_frac": 0.0,
+        "did_mid_eval_frac": 0.0,
+        "rev_fast_check_frac": 0.0,
+        "rev_mid_check_frac": 0.0,
         "boundary_bounce_rate": 0.0,
         "rev_check_frac": 0.0,
+        "tier_transition_rate": 0.0,
+        "bf16_force_evals_per_step": 0.0,
+        "fp64_force_evals_per_step": grads_per_step,
+        "probe_evals_per_step": 0.0,
+        "krylov_hvps_per_step": 0.0,
+        "endpoint_densities_per_step": 2.0,
         "fp64_equiv_grads_per_step": grads_per_step,
         "fp64_grads_per_step": grads_per_step,
     }
@@ -300,7 +315,7 @@ def execute_dr_adaptive_hmc(
     exec_key: jax.Array,
     n_steps: int,
 ) -> tuple[jax.Array, dict[str, float]]:
-    """WALNUTS / DR-HMC-style reversible adaptive-step leapfrog baseline (pure fp64)."""
+    """2-Level Reversible Leapfrog baseline (pure fp64, coarse + 4x fine substepping)."""
     q0 = jnp.asarray(q0, dtype=jnp.float64)
     n_chains, d = q0.shape
     n_fine = int(n_coarse * substep_factor)
@@ -377,8 +392,20 @@ def execute_dr_adaptive_hmc(
     return draws, {
         "accept_rate": float(jnp.mean(acc_seq)),
         "fast_path_frac": fast_frac,
+        "mid_path_frac": 0.0,
+        "stiff_path_frac": 0.0,
+        "did_fast_eval_frac": 1.0,
+        "did_mid_eval_frac": fine_frac,
+        "rev_fast_check_frac": fine_frac,
+        "rev_mid_check_frac": 0.0,
         "boundary_bounce_rate": float(jnp.mean(bounce_seq)),
         "rev_check_frac": fine_frac,
+        "tier_transition_rate": 0.0,
+        "bf16_force_evals_per_step": 0.0,
+        "fp64_force_evals_per_step": float(grads_per_step),
+        "probe_evals_per_step": 0.0,
+        "krylov_hvps_per_step": 0.0,
+        "endpoint_densities_per_step": float(2.0 + 2.0 * fine_frac),
         "fp64_equiv_grads_per_step": float(grads_per_step),
         "fp64_grads_per_step": float(grads_per_step),
     }
@@ -441,8 +468,20 @@ def execute_pure_bf16_hmc(
     return draws, {
         "accept_rate": float(jnp.mean(acc_seq)),
         "fast_path_frac": 1.0,
+        "mid_path_frac": 0.0,
+        "stiff_path_frac": 0.0,
+        "did_fast_eval_frac": 1.0,
+        "did_mid_eval_frac": 0.0,
+        "rev_fast_check_frac": 0.0,
+        "rev_mid_check_frac": 0.0,
         "boundary_bounce_rate": 0.0,
         "rev_check_frac": 0.0,
+        "tier_transition_rate": 0.0,
+        "bf16_force_evals_per_step": bf16_grads,
+        "fp64_force_evals_per_step": 0.0,
+        "probe_evals_per_step": 0.0,
+        "krylov_hvps_per_step": 0.0,
+        "endpoint_densities_per_step": 2.0,
         "fp64_equiv_grads_per_step": BF16_COST_WEIGHT * bf16_grads,
         "fp64_grads_per_step": 0.0,
     }
@@ -457,6 +496,7 @@ def calibrate_target(
     target: Target,
     plan_key: jax.Array,
     n_pilot: int = 160,
+    init_pos: jax.Array | None = None,
 ) -> dict:
     """Two-stage pilot: estimate diagonal scale, then tune preconditioned bulk step size."""
     dim = target.dim
@@ -465,7 +505,10 @@ def calibrate_target(
     grad_u_bf16 = make_bf16_grad_u_oracle(lp_bf16)
 
     k_init, k_w1, k_w2 = jax.random.split(plan_key, 3)
-    q_init = 0.25 * jax.random.normal(k_init, (N_CHAINS, dim), dtype=jnp.float64)
+    if init_pos is not None:
+        q_init = jnp.asarray(init_pos, dtype=jnp.float64)
+    else:
+        q_init = 0.25 * jax.random.normal(k_init, (N_CHAINS, dim), dtype=jnp.float64)
     n1 = n_pilot // 2
     n2 = n_pilot - n1
 
@@ -574,23 +617,39 @@ def calibrate_target(
 def get_reference_draws(
     target: Target, key: jax.Array, n_ref: int = 2000, cal: dict | None = None
 ) -> np.ndarray:
-    """Return exact analytical draws if available, otherwise long fp64 HMC reference."""
+    """Return exact analytical draws if available, otherwise independent long fp64 HMC reference."""
     if target.exact_sample is not None:
         return np.asarray(target.exact_sample(key, n_ref), dtype=np.float64)
-    if cal is None:
-        cal = calibrate_target(target, key, n_pilot=160)
-    draws, _ = execute_standard_fp64_hmc(
-        cal["q_warm"],
+    # Use an independent calibration and burn-in so reference draws do not share
+    # the evaluated chains' initial states or pilot adaptation.
+    k_cal, k_burn, k_run = jax.random.split(key, 3)
+    ref_cal = calibrate_target(target, k_cal, n_pilot=160)
+    burn_draws, _ = execute_standard_fp64_hmc(
+        ref_cal["q_warm"],
         target.log_prob,
-        cal["inv_sqrt_m"],
-        h=min(cal["base_step"], 0.15),
+        ref_cal["inv_sqrt_m"],
+        h=min(ref_cal["base_step"], 0.15),
         n_leapfrog=4,
         ou_rho=0.5,
-        exec_key=jax.random.PRNGKey(9999),
-        n_steps=max(N_STEPS, n_ref // N_CHAINS),
+        exec_key=k_burn,
+        n_steps=200,
+    )
+    q_post_burn = burn_draws[-1]
+    n_ref_steps = max(1000, (n_ref // N_CHAINS) * 2)
+    draws, _ = execute_standard_fp64_hmc(
+        q_post_burn,
+        target.log_prob,
+        ref_cal["inv_sqrt_m"],
+        h=min(ref_cal["base_step"], 0.15),
+        n_leapfrog=4,
+        ou_rho=0.5,
+        exec_key=k_run,
+        n_steps=n_ref_steps,
     )
     arr = np.asarray(draws, dtype=np.float64)
-    return arr.reshape(-1, target.dim)[:n_ref]
+    flat = arr.reshape(-1, target.dim)
+    idx = np.linspace(0, len(flat) - 1, min(n_ref, len(flat)), dtype=int)
+    return flat[idx]
 
 
 # =============================================================================
@@ -604,8 +663,12 @@ def energy_distance_permutation_pvalue(
     n_perm: int = 199,
     max_samples: int = 256,
     seed: int = 0,
-) -> tuple[float, float]:
-    """Two-sample unbiased energy-distance permutation test (returns ed, p_value)."""
+) -> tuple[float, float, float]:
+    """Two-sample unbiased energy-distance permutation test.
+
+    Returns ``(obs_signed, obs_clamped, p_value)``, comparing signed U-statistics
+    across all permutations to avoid artificial p = 1.0 ties on negative values.
+    """
     rng = np.random.default_rng(seed)
     xs = x[rng.choice(len(x), size=min(len(x), max_samples), replace=False)]
     ys = y[rng.choice(len(y), size=min(len(y), max_samples), replace=False)]
@@ -630,7 +693,7 @@ def energy_distance_permutation_pvalue(
         val = _ed_from_idx(perm_idx[:nx], perm_idx[nx:])
         if val >= obs_signed - 1e-12:
             ge_count += 1
-    return float(max(0.0, obs_signed)), float(ge_count) / float(n_perm + 1)
+    return float(obs_signed), float(max(0.0, obs_signed)), float(ge_count) / float(n_perm + 1)
 
 
 def run_boundary_stress_test(
@@ -694,7 +757,9 @@ def run_boundary_stress_test(
     gate_exact = gate_t2_exact_start_invariance(
         term_exact, ref_eval, max_swd=swd_tol, max_mean_diff=mean_tol, seed=0
     )
-    ed_exact, pval_exact = energy_distance_permutation_pvalue(term_exact, ref_eval, seed=0)
+    ed_exact_signed, ed_exact, pval_exact = energy_distance_permutation_pvalue(
+        term_exact, ref_eval, seed=0
+    )
     results.append({
         "target": target.name,
         "variant": "exact_reversible_guard",
@@ -703,16 +768,18 @@ def run_boundary_stress_test(
         "fast_path_frac": float(st_exact["fast_path_frac"]),
         "mid_path_frac": float(st_exact["mid_path_frac"]),
         "stiff_path_frac": float(st_exact["stiff_path_frac"]),
+        "tier_transition_rate": float(st_exact["tier_transition_rate"]),
         "accept_rate": float(st_exact["accept_rate"]),
         "boundary_bounce_rate": float(st_exact["boundary_bounce_rate"]),
         "swd": float(gate_exact.metrics["swd"]),
         "mean_diff": float(gate_exact.metrics["mean_diff"]),
+        "energy_dist_signed": float(ed_exact_signed),
         "energy_dist": float(ed_exact),
         "ed_pvalue": float(pval_exact),
         "gate_pass": bool(gate_exact.passed),
     })
 
-    # 2. Broken-guard negative control (reverse check disabled, reuses compiled kernel)
+    # 2. Broken-guard negative control (reverse check disabled, common SWD directions seed=0)
     draws_broken, st_broken = execute_jit_km(
         q_exact_start,
         target.log_prob,
@@ -724,9 +791,11 @@ def run_boundary_stress_test(
     )
     term_broken = xform(np.asarray(draws_broken[-1], dtype=np.float64))
     gate_broken = gate_t2_exact_start_invariance(
-        term_broken, ref_eval, max_swd=swd_tol, max_mean_diff=mean_tol, seed=1
+        term_broken, ref_eval, max_swd=swd_tol, max_mean_diff=mean_tol, seed=0
     )
-    ed_broken, pval_broken = energy_distance_permutation_pvalue(term_broken, ref_eval, seed=1)
+    ed_broken_signed, ed_broken, pval_broken = energy_distance_permutation_pvalue(
+        term_broken, ref_eval, seed=0
+    )
     results.append({
         "target": target.name,
         "variant": "broken_no_rev_check",
@@ -735,10 +804,12 @@ def run_boundary_stress_test(
         "fast_path_frac": float(st_broken["fast_path_frac"]),
         "mid_path_frac": float(st_broken["mid_path_frac"]),
         "stiff_path_frac": float(st_broken["stiff_path_frac"]),
-        "accept_rate": float("nan"),
+        "tier_transition_rate": float(st_broken["tier_transition_rate"]),
+        "accept_rate": float(st_broken["accept_rate"]),
         "boundary_bounce_rate": 0.0,
         "swd": float(gate_broken.metrics["swd"]),
         "mean_diff": float(gate_broken.metrics["mean_diff"]),
+        "energy_dist_signed": float(ed_broken_signed),
         "energy_dist": float(ed_broken),
         "ed_pvalue": float(pval_broken),
         "gate_pass": bool(gate_broken.passed),
@@ -755,7 +826,7 @@ def run_boundary_stress_test(
 def run_sensitivity_ablation(
     target: Target, cal: dict, ref_draws: np.ndarray, lp_bf16: Callable[[jax.Array], jax.Array]
 ) -> list[dict]:
-    """Sweep tau_stiff quantiles and anchor_sigma scales on Neal's funnel (zero recompiles)."""
+    """Sweep tau_stiff quantiles and anchor_sigma scales on Neal's funnel across paired seeds."""
     sigs = cal["sigma_samples"]
     rows = []
     quantiles = [20, 50, 80, 95]
@@ -781,34 +852,43 @@ def run_sensitivity_ablation(
                 use_mid_tier=True,
                 proxy_mode="curvature",
             )
-            t0 = time.perf_counter()
-            draws, st = execute_jit_km(
-                cal["q_warm"], target.log_prob, lp_bf16, plan,
-                jax.random.PRNGKey(100 + q_pct + int(10 * sm)), n_steps=N_STEPS,
-            )
-            wall = time.perf_counter() - t0
-            arr = np.asarray(draws, dtype=np.float64)
-            chains = np.transpose(arr, (1, 0, 2))
-            flat = chains.reshape(-1, target.dim)
-            swd = sliced_wasserstein_distance(np.arcsinh(flat), np.arcsinh(ref_draws), seed=0)
-            ess = min_ess(chains)
-            total_equiv_grads = N_CHAINS * N_STEPS * st["fp64_equiv_grads_per_step"]
-            ess_per_1k_grad = 1000.0 * ess / max(total_equiv_grads, 1.0)
-            rows.append({
-                "target": target.name,
-                "tau_quantile": q_pct,
-                "tau_stiff": tau_val,
-                "anchor_sigma_mult": sm,
-                "accept_rate": st["accept_rate"],
-                "fast_path_frac": st["fast_path_frac"],
-                "mid_path_frac": st["mid_path_frac"],
-                "stiff_path_frac": st["stiff_path_frac"],
-                "boundary_bounce_rate": st["boundary_bounce_rate"],
-                "swd_arcsinh": swd,
-                "min_ess": ess,
-                "ess_per_1k_equiv_grad": ess_per_1k_grad,
-                "wall_sec": wall,
-            })
+            for seed in SEEDS:
+                t0 = time.perf_counter()
+                draws, st = execute_jit_km(
+                    cal["q_warm"], target.log_prob, lp_bf16, plan,
+                    jax.random.PRNGKey(7000 + seed), n_steps=N_STEPS,
+                )
+                wall = time.perf_counter() - t0
+                arr = np.asarray(draws, dtype=np.float64)
+                chains = np.transpose(arr, (1, 0, 2))
+                flat = chains.reshape(-1, target.dim)
+                swd = sliced_wasserstein_distance(np.arcsinh(flat), np.arcsinh(ref_draws), seed=seed)
+                diag = compute_chain_diagnostics(chains)
+                ess = diag["min_ess"]
+                total_equiv_grads = N_CHAINS * N_STEPS * st["fp64_equiv_grads_per_step"]
+                ess_per_1k_grad = 1000.0 * ess / max(total_equiv_grads, 1.0)
+                rows.append({
+                    "target": target.name,
+                    "seed": seed,
+                    "tau_quantile": q_pct,
+                    "tau_stiff": float(plan.tau_stiff),
+                    "tau_mid": float(plan.tau_mid),
+                    "anchor_sigma_mult": sm,
+                    "anchor_sigma": float(plan.anchor_sigma),
+                    "accept_rate": st["accept_rate"],
+                    "fast_path_frac": st["fast_path_frac"],
+                    "mid_path_frac": st["mid_path_frac"],
+                    "stiff_path_frac": st["stiff_path_frac"],
+                    "tier_transition_rate": st["tier_transition_rate"],
+                    "boundary_bounce_rate": st["boundary_bounce_rate"],
+                    "swd_arcsinh": swd,
+                    "min_ess": ess,
+                    "min_tail_ess": diag["min_tail_ess"],
+                    "max_rhat": diag["max_rhat"],
+                    "n_stuck_chains": diag["n_stuck_chains"],
+                    "ess_per_1k_equiv_grad": ess_per_1k_grad,
+                    "wall_sec": wall,
+                })
     return rows
 
 
@@ -817,15 +897,61 @@ def run_sensitivity_ablation(
 # =============================================================================
 
 
-def run_extreme_stiffness_stress_test() -> tuple[list[dict], dict]:
-    """Compare all 4 samplers on extreme_stiff_oscillator_12d (kappa = 10^6).
+def _oscillator_lanczos_subspace_check(
+    target: Target, inv_sqrt_m: jax.Array, m_rank: int = 6
+) -> dict[str, float]:
+    """Measure subspace capture of the 3 true stiff modes by m-step Lanczos."""
+    grad_u_fp64 = jax.grad(lambda q: -target.log_prob(q))
+    pts = target.exact_sample(jax.random.PRNGKey(4242), 32)
+    # True stiff subspace in whitened coordinates: columns 0..2 of R, weighted by s^{-1}
+    rng = np.random.default_rng(202612)
+    R_np, _ = np.linalg.qr(rng.standard_normal((target.dim, target.dim)))
+    s_np = np.asarray(inv_sqrt_m, dtype=np.float64)
+    # Whitened Hessian of the stiff block is diag(s) R[:, :3] diag(1/sigma^2) R[:, :3]^T diag(s)
+    V_stiff = s_np[:, None] * R_np[:, :3]
+    Q_stiff, _ = np.linalg.qr(V_stiff)  # (12, 3) orthonormal basis of true stiff subspace
 
-    Explicit leapfrog (Standard fp64 HMC, DR/WALNUTS, Pure bf16 HMC) is bound by the
-    CFL stability limit h < 2 / omega_max = 2e-3 along the 3 rotated stiff modes,
-    stalling on the 9 smooth O(1) directions. Spatial-JIT 3-Tier KM-MP short-circuits
-    both leapfrog tiers (sigma_curv ~ 10^5-10^6 >> tau_2) and integrates the 3 stiff
-    modes analytically in O(md) time with m = 6 Lanczos HVPs at macro-step h_stiff = 0.20.
-    """
+    max_angles_deg = []
+    min_capture_sv = []
+    max_ritz_rel_res = []
+    for i in range(len(pts)):
+        a = pts[i]
+        W_m, omegas, _ = build_lanczos_positive_operator(a, grad_u_fp64, inv_sqrt_m, m_rank)
+        W_np = np.asarray(W_m, dtype=np.float64)
+        om_np = np.asarray(omegas, dtype=np.float64)
+        act = om_np > 1e-3
+        W_act = W_np[act]  # (k, d)
+        # Principal angles between Q_stiff (d, 3) and W_act^T (d, k)
+        svs = np.linalg.svd(W_act @ Q_stiff, compute_uv=False)
+        sv_min = float(np.clip(np.min(svs), 0.0, 1.0)) if len(svs) == 3 else 0.0
+        min_capture_sv.append(sv_min)
+        max_angles_deg.append(float(np.degrees(np.arccos(sv_min))))
+
+        # Ritz residuals for top 3 positive Ritz pairs
+        top3 = np.argsort(om_np)[-3:]
+        rel_res = []
+        for idx in top3:
+            w_j = jnp.asarray(W_np[idx], dtype=jnp.float64)
+            lam_j = float(om_np[idx] ** 2)
+            _, hv = jax.jvp(grad_u_fp64, (a,), (inv_sqrt_m * w_j,))
+            hv_w = np.asarray(inv_sqrt_m * hv, dtype=np.float64)
+            res_norm = float(np.linalg.norm(hv_w - lam_j * W_np[idx]))
+            rel_res.append(res_norm / max(abs(lam_j), 1.0))
+        max_ritz_rel_res.append(float(np.max(rel_res)))
+
+    return {
+        "n_anchors": 32,
+        "krylov_m": int(m_rank),
+        "median_max_principal_angle_deg": float(np.median(max_angles_deg)),
+        "max_principal_angle_deg": float(np.max(max_angles_deg)),
+        "min_subspace_sv": float(np.min(min_capture_sv)),
+        "median_max_ritz_rel_residual": float(np.median(max_ritz_rel_res)),
+        "max_ritz_rel_residual": float(np.max(max_ritz_rel_res)),
+    }
+
+
+def run_extreme_stiffness_stress_test() -> tuple[list[dict], dict, list[dict], dict]:
+    """Compare all 4 samplers + controls on extreme_stiff_oscillator_12d (kappa = 10^6)."""
     target = make_extreme_stiff_oscillator_12d()
     lp_bf16 = make_bf16_log_prob(target)
     print(f"\n=== Experiment E: Extreme-Stiffness Regime ({target.name}, d={target.dim}, kappa=1e6) ===")
@@ -838,6 +964,12 @@ def run_extreme_stiffness_stress_test() -> tuple[list[dict], dict]:
     # Diagonal variance of exact draws is O(1) (~0.75) everywhere due to dense orthogonal rotation R
     var_diag = jnp.asarray(np.clip(np.var(ref_draws, axis=0), 1e-3, 25.0), dtype=jnp.float64)
     inv_sqrt_m = jnp.sqrt(var_diag)
+
+    ritz_info = _oscillator_lanczos_subspace_check(target, inv_sqrt_m, m_rank=6)
+    print(
+        f"  [LANCZOS m=6] median max principal angle={ritz_info['median_max_principal_angle_deg']:.4f} deg, "
+        f"max Ritz rel residual={ritz_info['max_ritz_rel_residual']:.2e}"
+    )
 
     # Explicit leapfrog CFL-safe step size (omega_max = 1000 -> stability limit ~ 2e-3)
     h_cfl = 0.0015
@@ -860,8 +992,27 @@ def run_extreme_stiffness_stress_test() -> tuple[list[dict], dict]:
         anchor_sigma_override=1.5,
         proxy_mode="curvature",
     )
+    # Control 1: Always-KM (thresholds < 0 so Tier 1 and Tier 2 are never attempted)
+    always_km_plan = plan_jit_km(
+        var_diag,
+        pilot_stiffness_p80=-1.0,
+        base_step=0.25,
+        n_fast=4,
+        n_mid=4,
+        n_stiff=4,
+        krylov_m=6,
+        dh_max=0.9,
+        ou_rho=0.75,
+        tau_stiff_override=-1.0,
+        tau_mid_override=-1.0,
+        use_mid_tier=False,
+        h_stiff_override=0.20,
+        anchor_sigma_override=1.5,
+        proxy_mode="curvature",
+    )
 
     rows: list[dict] = []
+    control_rows: list[dict] = []
     for seed in SEEDS:
         exec_key = jax.random.PRNGKey(9000 + seed)
         methods = [
@@ -883,7 +1034,7 @@ def run_extreme_stiffness_stress_test() -> tuple[list[dict], dict]:
                 lambda k: execute_dr_adaptive_hmc(
                     q0_chains, target.log_prob, inv_sqrt_m,
                     h_coarse=h_cfl * 4.0, n_coarse=4, substep_factor=4,
-                    dh_max=0.45, ou_rho=0.75, exec_key=k, n_steps=N_STEPS,
+                    dh_max=0.9, ou_rho=0.75, exec_key=k, n_steps=N_STEPS,
                 ),
             ),
             (
@@ -902,9 +1053,12 @@ def run_extreme_stiffness_stress_test() -> tuple[list[dict], dict]:
             chains = np.transpose(arr, (1, 0, 2))
             flat = chains.reshape(-1, target.dim)
             swd = sliced_wasserstein_distance(flat, ref_draws, seed=seed)
-            ess = min_ess(chains)
+            ed = energy_distance(flat, ref_draws, max_samples=100, seed=seed)
+            diag = compute_chain_diagnostics(chains)
+            ess = diag["min_ess"]
             total_equiv_grads = N_CHAINS * N_STEPS * st["fp64_equiv_grads_per_step"]
             ess_per_1k_grad = 1000.0 * ess / max(total_equiv_grads, 1.0)
+            ess_per_sec = ess / max(wall, 1e-6)
             rows.append({
                 "target": target.name,
                 "dim": target.dim,
@@ -914,19 +1068,84 @@ def run_extreme_stiffness_stress_test() -> tuple[list[dict], dict]:
                 "fast_path_frac": st.get("fast_path_frac", 0.0),
                 "mid_path_frac": st.get("mid_path_frac", 0.0),
                 "stiff_path_frac": st.get("stiff_path_frac", 0.0),
+                "did_fast_eval_frac": st.get("did_fast_eval_frac", 0.0),
+                "did_mid_eval_frac": st.get("did_mid_eval_frac", 0.0),
+                "rev_fast_check_frac": st.get("rev_fast_check_frac", 0.0),
+                "rev_mid_check_frac": st.get("rev_mid_check_frac", 0.0),
                 "boundary_bounce_rate": st["boundary_bounce_rate"],
+                "rev_check_frac": st.get("rev_check_frac", 0.0),
+                "tier_transition_rate": st.get("tier_transition_rate", 0.0),
+                "bf16_force_evals_per_step": st.get("bf16_force_evals_per_step", 0.0),
+                "fp64_force_evals_per_step": st.get("fp64_force_evals_per_step", 0.0),
+                "probe_evals_per_step": st.get("probe_evals_per_step", 0.0),
+                "krylov_hvps_per_step": st.get("krylov_hvps_per_step", 0.0),
+                "endpoint_densities_per_step": st.get("endpoint_densities_per_step", 2.0),
                 "fp64_equiv_grads_per_step": st["fp64_equiv_grads_per_step"],
                 "swd": swd,
+                "energy_dist": ed,
                 "min_ess": ess,
+                "min_tail_ess": diag["min_tail_ess"],
+                "max_rhat": diag["max_rhat"],
+                "n_stuck_chains": diag["n_stuck_chains"],
                 "ess_per_1k_equiv_grad": ess_per_1k_grad,
+                "ess_per_sec": ess_per_sec,
                 "wall_sec": wall,
             })
             if seed == 1:
                 print(
                     f"  {m_name:20s} | acc={st['accept_rate']:.3f} "
                     f"stiff={st.get('stiff_path_frac', 0.0):.2f} "
-                    f"SWD={swd:.3f} ESS={ess:6.1f} ESS/1kG={ess_per_1k_grad:6.2f} "
-                    f"wall={wall:.3f}s"
+                    f"SWD={swd:.3f} ESS={ess:6.1f} Rhat={diag['max_rhat']:.3f} "
+                    f"ESS/1kG={ess_per_1k_grad:6.2f} wall={wall:.3f}s"
+                )
+
+        # Additional oscillator attribution controls: always-KM & trajectory-matched HMC (T=0.80)
+        controls = [
+            (
+                "always_km",
+                lambda k: execute_jit_km(
+                    q0_chains, target.log_prob, lp_bf16, always_km_plan, k, n_steps=N_STEPS
+                ),
+            ),
+            (
+                "standard_fp64_hmc_T080",
+                lambda k: execute_standard_fp64_hmc(
+                    q0_chains, target.log_prob, inv_sqrt_m,
+                    h=h_cfl, n_leapfrog=533, ou_rho=0.75, exec_key=k, n_steps=N_STEPS,
+                ),
+            ),
+        ]
+        for c_name, fn in controls:
+            t0 = time.perf_counter()
+            draws, st = fn(exec_key)
+            wall = time.perf_counter() - t0
+            arr = np.asarray(draws, dtype=np.float64)
+            chains = np.transpose(arr, (1, 0, 2))
+            flat = chains.reshape(-1, target.dim)
+            swd = sliced_wasserstein_distance(flat, ref_draws, seed=seed)
+            diag = compute_chain_diagnostics(chains)
+            ess = diag["min_ess"]
+            total_equiv_grads = N_CHAINS * N_STEPS * st["fp64_equiv_grads_per_step"]
+            ess_per_1k_grad = 1000.0 * ess / max(total_equiv_grads, 1.0)
+            control_rows.append({
+                "target": target.name,
+                "method": c_name,
+                "seed": seed,
+                "accept_rate": st["accept_rate"],
+                "fp64_equiv_grads_per_step": st["fp64_equiv_grads_per_step"],
+                "swd": swd,
+                "min_ess": ess,
+                "min_tail_ess": diag["min_tail_ess"],
+                "max_rhat": diag["max_rhat"],
+                "ess_per_1k_equiv_grad": ess_per_1k_grad,
+                "ess_per_sec": ess / max(wall, 1e-6),
+                "wall_sec": wall,
+            })
+            if seed == 1:
+                print(
+                    f"  [CTRL {c_name:22s}] acc={st['accept_rate']:.3f} SWD={swd:.3f} "
+                    f"ESS={ess:6.1f} Rhat={diag['max_rhat']:.3f} "
+                    f"ESS/1kG={ess_per_1k_grad:6.2f} wall={wall:.3f}s"
                 )
 
     # Exact-start invariance check on extreme_stiff_oscillator_12d (128 particles x 40 steps)
@@ -939,7 +1158,7 @@ def run_extreme_stiffness_stress_test() -> tuple[list[dict], dict]:
     gate_inv = gate_t2_exact_start_invariance(
         term_inv, q_inv_ref, max_swd=0.55, max_mean_diff=0.55, seed=0
     )
-    ed_inv, pval_inv = energy_distance_permutation_pvalue(term_inv, q_inv_ref, seed=0)
+    ed_inv_signed, ed_inv, pval_inv = energy_distance_permutation_pvalue(term_inv, q_inv_ref, seed=0)
     inv_row = {
         "target": target.name,
         "variant": "exact_reversible_guard",
@@ -948,20 +1167,22 @@ def run_extreme_stiffness_stress_test() -> tuple[list[dict], dict]:
         "fast_path_frac": float(st_inv["fast_path_frac"]),
         "mid_path_frac": float(st_inv["mid_path_frac"]),
         "stiff_path_frac": float(st_inv["stiff_path_frac"]),
+        "tier_transition_rate": float(st_inv["tier_transition_rate"]),
         "accept_rate": float(st_inv["accept_rate"]),
         "boundary_bounce_rate": float(st_inv["boundary_bounce_rate"]),
         "swd": float(gate_inv.metrics["swd"]),
         "mean_diff": float(gate_inv.metrics["mean_diff"]),
+        "energy_dist_signed": float(ed_inv_signed),
         "energy_dist": float(ed_inv),
         "ed_pvalue": float(pval_inv),
         "gate_pass": bool(gate_inv.passed),
     }
     print(
         f"  [EXACT-START INVARIANCE] acc={inv_row['accept_rate']:.3f} "
-        f"SWD={inv_row['swd']:.3f} ED={inv_row['energy_dist']:.4f} "
+        f"SWD={inv_row['swd']:.3f} ED_signed={inv_row['energy_dist_signed']:+.4f} "
         f"p={inv_row['ed_pvalue']:.3f} pass={inv_row['gate_pass']}"
     )
-    return rows, inv_row
+    return rows, inv_row, control_rows, ritz_info
 
 
 # =============================================================================
@@ -985,12 +1206,13 @@ def main() -> None:
     ablation_rows: list[dict] = []
     stress_rows: list[dict] = []
     sensitivity_rows: list[dict] = []
+    plans_meta: dict[str, dict] = {}
 
     for idx, target in enumerate(targets):
         t_tgt = time.perf_counter()
         print(f"\n=== Target {idx + 1}/{len(targets)}: {target.name} (d={target.dim}) ===")
         cal = calibrate_target(target, jax.random.PRNGKey(1000 + idx), n_pilot=100)
-        ref_draws = get_reference_draws(target, jax.random.PRNGKey(2000 + idx), n_ref=1200, cal=cal)
+        ref_draws = get_reference_draws(target, jax.random.PRNGKey(2000 + idx), n_ref=1200)
         lp_bf16 = make_bf16_log_prob(target)
 
         base_h = cal["base_step"]
@@ -999,7 +1221,7 @@ def main() -> None:
         curv_pilot_q = cal["sigma_p80"] if target.name == "ill_cond_gaussian_100d" else cal["sigma_p90"]
         grad_pilot_q = cal["grad_p80"] if target.name == "ill_cond_gaussian_100d" else cal["grad_p90"]
 
-        # Main method (Round 2b): 3-Tier Cascade (bf16 Fast -> fp64 Mid -> fp64 KM)
+        # Main method: 3-Tier Cascade (bf16 Fast -> fp64 Mid -> fp64 KM)
         km_plan_3tier = plan_jit_km(
             cal["var_diag"],
             pilot_stiffness_p80=curv_pilot_q,
@@ -1019,7 +1241,7 @@ def main() -> None:
             log_prob_bf16=lp_bf16,
             plan_key=jax.random.PRNGKey(4000 + idx),
         )
-        # Ablation 1 (Round 2a): 2-Tier Curvature + Calibrated Anchor (zero recompile!)
+        # Ablation 1: 2-Tier Curvature + Calibrated Anchor
         km_plan_2tier = plan_jit_km(
             cal["var_diag"],
             pilot_stiffness_p80=curv_pilot_q,
@@ -1034,7 +1256,7 @@ def main() -> None:
             proxy_mode="curvature",
             anchor_sigma_override=float(km_plan_3tier.anchor_sigma),
         )
-        # Ablation 2 (Round 1): 2-Tier Grad-Norm + Fixed Anchor (zero recompile!)
+        # Ablation 2: 2-Tier Grad-Norm + Fixed Anchor
         km_plan_grad_fixed = plan_jit_km(
             cal["var_diag"],
             pilot_stiffness_p80=grad_pilot_q,
@@ -1049,6 +1271,20 @@ def main() -> None:
             use_mid_tier=False,
             proxy_mode="grad_norm",
         )
+        plans_meta[target.name] = {
+            "base_h": float(base_h),
+            "h_fast": float(km_plan_3tier.h_fast),
+            "h_mid": float(km_plan_3tier.h_mid),
+            "h_stiff": float(km_plan_3tier.h_stiff),
+            "n_fast": int(km_plan_3tier.n_fast),
+            "n_mid": int(km_plan_3tier.n_mid),
+            "n_stiff": int(km_plan_3tier.n_stiff),
+            "krylov_m": int(km_plan_3tier.krylov_m),
+            "tau_stiff": float(km_plan_3tier.tau_stiff),
+            "tau_mid": float(km_plan_3tier.tau_mid),
+            "anchor_sigma": float(km_plan_3tier.anchor_sigma),
+            "dh_max": float(km_plan_3tier.dh_max),
+        }
         print(
             f"  Plan: base_h={base_h:.3f} tau1={km_plan_3tier.tau_stiff:.2f} "
             f"tau2={km_plan_3tier.tau_mid:.2f} anchor_sigma={km_plan_3tier.anchor_sigma:.3f}"
@@ -1076,7 +1312,7 @@ def main() -> None:
                     lambda k: execute_dr_adaptive_hmc(
                         cal["q_warm"], target.log_prob, cal["inv_sqrt_m"],
                         h_coarse=base_h * 1.25, n_coarse=4, substep_factor=4,
-                        dh_max=0.45, ou_rho=0.75, exec_key=k, n_steps=N_STEPS,
+                        dh_max=0.9, ou_rho=0.75, exec_key=k, n_steps=N_STEPS,
                     ),
                 ),
                 (
@@ -1108,7 +1344,8 @@ def main() -> None:
                     max_samples=100,
                     seed=seed,
                 )
-                ess = min_ess(chains)
+                diag = compute_chain_diagnostics(chains)
+                ess = diag["min_ess"]
                 total_equiv_grads = N_CHAINS * N_STEPS * st["fp64_equiv_grads_per_step"]
                 ess_per_1k_grad = 1000.0 * ess / max(total_equiv_grads, 1.0)
                 ess_per_sec = ess / max(wall, 1e-6)
@@ -1122,12 +1359,25 @@ def main() -> None:
                     "fast_path_frac": st["fast_path_frac"],
                     "mid_path_frac": st.get("mid_path_frac", 0.0),
                     "stiff_path_frac": st.get("stiff_path_frac", 0.0),
+                    "did_fast_eval_frac": st.get("did_fast_eval_frac", 0.0),
+                    "did_mid_eval_frac": st.get("did_mid_eval_frac", 0.0),
+                    "rev_fast_check_frac": st.get("rev_fast_check_frac", 0.0),
+                    "rev_mid_check_frac": st.get("rev_mid_check_frac", 0.0),
                     "boundary_bounce_rate": st["boundary_bounce_rate"],
                     "rev_check_frac": st["rev_check_frac"],
+                    "tier_transition_rate": st.get("tier_transition_rate", 0.0),
+                    "bf16_force_evals_per_step": st.get("bf16_force_evals_per_step", 0.0),
+                    "fp64_force_evals_per_step": st.get("fp64_force_evals_per_step", 0.0),
+                    "probe_evals_per_step": st.get("probe_evals_per_step", 0.0),
+                    "krylov_hvps_per_step": st.get("krylov_hvps_per_step", 0.0),
+                    "endpoint_densities_per_step": st.get("endpoint_densities_per_step", 2.0),
                     "fp64_equiv_grads_per_step": st["fp64_equiv_grads_per_step"],
                     "swd": swd,
                     "energy_dist": ed,
                     "min_ess": ess,
+                    "min_tail_ess": diag["min_tail_ess"],
+                    "max_rhat": diag["max_rhat"],
+                    "n_stuck_chains": diag["n_stuck_chains"],
                     "ess_per_1k_equiv_grad": ess_per_1k_grad,
                     "ess_per_sec": ess_per_sec,
                     "wall_sec": wall,
@@ -1148,6 +1398,8 @@ def main() -> None:
                             "boundary_bounce_rate": st["boundary_bounce_rate"],
                             "swd": swd,
                             "min_ess": ess,
+                            "min_tail_ess": diag["min_tail_ess"],
+                            "max_rhat": diag["max_rhat"],
                             "ess_per_1k_equiv_grad": ess_per_1k_grad,
                         }
                     )
@@ -1156,8 +1408,8 @@ def main() -> None:
                         f"  {m_name:20s} | acc={st['accept_rate']:.3f} "
                         f"fast={st['fast_path_frac']:.2f} mid={st.get('mid_path_frac', 0.0):.2f} "
                         f"km={st.get('stiff_path_frac', 0.0):.2f} bounce={st['boundary_bounce_rate']:.3f} "
-                        f"SWD={swd:.3f} ESS={ess:6.1f} ESS/1kG={ess_per_1k_grad:5.1f} "
-                        f"wall={wall:.3f}s"
+                        f"SWD={swd:.3f} ESS={ess:6.1f} Rhat={diag['max_rhat']:.3f} "
+                        f"ESS/1kG={ess_per_1k_grad:5.1f} wall={wall:.3f}s"
                     )
 
             # Experiment D: 3-Tier Cascade vs 2-Tier Calibrated vs Grad-Norm Fixed
@@ -1177,7 +1429,8 @@ def main() -> None:
                     np.arcsinh(ref_draws) if use_asinh else ref_draws,
                     seed=seed,
                 )
-                ess = min_ess(chains)
+                diag = compute_chain_diagnostics(chains)
+                ess = diag["min_ess"]
                 total_equiv_grads = N_CHAINS * N_STEPS * st["fp64_equiv_grads_per_step"]
                 ess_per_1k_grad = 1000.0 * ess / max(total_equiv_grads, 1.0)
                 ablation_rows.append(
@@ -1194,6 +1447,8 @@ def main() -> None:
                         "boundary_bounce_rate": st["boundary_bounce_rate"],
                         "swd": swd,
                         "min_ess": ess,
+                        "min_tail_ess": diag["min_tail_ess"],
+                        "max_rhat": diag["max_rhat"],
                         "ess_per_1k_equiv_grad": ess_per_1k_grad,
                     }
                 )
@@ -1202,7 +1457,7 @@ def main() -> None:
                         f"  [ABL {v_name:19s}] acc={st['accept_rate']:.3f} "
                         f"fast={st['fast_path_frac']:.2f} mid={st['mid_path_frac']:.2f} "
                         f"km={st['stiff_path_frac']:.2f} bounce={st['boundary_bounce_rate']:.3f} "
-                        f"SWD={swd:.3f} ESS={ess:6.1f} ESS/1kG={ess_per_1k_grad:5.1f}"
+                        f"SWD={swd:.3f} ESS={ess:6.1f} Rhat={diag['max_rhat']:.3f} ESS/1kG={ess_per_1k_grad:5.1f}"
                     )
 
         # Experiment B on exact-sample multiscale targets
@@ -1213,20 +1468,54 @@ def main() -> None:
                 print(
                     f"  [STRESS {sr['variant']:22s}] fast={sr['fast_path_frac']:.2f} "
                     f"mid={sr['mid_path_frac']:.2f} km={sr['stiff_path_frac']:.2f} "
-                    f"bounce={sr['boundary_bounce_rate']:.3f} SWD={sr['swd']:.3f} "
-                    f"ED={sr['energy_dist']:.4f} p={sr['ed_pvalue']:.3f} pass={sr['gate_pass']}"
+                    f"trans={sr['tier_transition_rate']:.2f} bounce={sr['boundary_bounce_rate']:.3f} "
+                    f"SWD={sr['swd']:.3f} ED_s={sr['energy_dist_signed']:+.4f} "
+                    f"p={sr['ed_pvalue']:.3f} pass={sr['gate_pass']}"
                 )
 
         # Experiment C on Neal's funnel
         if target.name == "neals_funnel_10d":
-            print("  Running hyperparameter sensitivity sweep on neals_funnel_10d...")
+            print("  Running 3-seed hyperparameter sensitivity sweep on neals_funnel_10d...")
             sensitivity_rows = run_sensitivity_ablation(target, cal, ref_draws, lp_bf16)
 
         print(f"  Target {target.name} elapsed: {time.perf_counter() - t_tgt:.2f}s")
 
     # Experiment E: Extreme-Stiffness Regime Stress Test (kappa = 10^6)
-    extreme_rows, extreme_inv = run_extreme_stiffness_stress_test()
+    extreme_rows, extreme_inv, extreme_controls, ritz_info = run_extreme_stiffness_stress_test()
     stress_rows.append(extreme_inv)
+
+    # Cost-weight sensitivity sweep across (w_bf16, w_probe, w_hvp) on combined main+oscillator rows
+    all_main_rows = bench_rows + extreme_rows
+    cost_sweep = []
+    for label, w_bf16, w_probe, w_hvp in [
+        ("default_025_025_1", 0.25, 0.25, 1.0),
+        ("realistic_probe_025_075_2", 0.25, 0.75, 2.0),
+        ("uniform_fp64_1_2_2", 1.0, 2.0, 2.0),
+    ]:
+        for t_name in sorted({r["target"] for r in all_main_rows}):
+            for m_name in ["spatial_jit_km_mp", "standard_fp64_hmc", "dr_adaptive_hmc", "pure_bf16_hmc"]:
+                sub = [r for r in all_main_rows if r["target"] == t_name and r["method"] == m_name]
+                if not sub:
+                    continue
+                vals = []
+                for r in sub:
+                    cost_step = (
+                        w_bf16 * r["bf16_force_evals_per_step"]
+                        + w_probe * r["probe_evals_per_step"]
+                        + 1.0 * r["fp64_force_evals_per_step"]
+                        + w_hvp * r["krylov_hvps_per_step"]
+                    )
+                    vals.append(1000.0 * r["min_ess"] / max(N_CHAINS * N_STEPS * cost_step, 1.0))
+                cost_sweep.append({
+                    "scheme": label,
+                    "w_bf16": w_bf16,
+                    "w_probe": w_probe,
+                    "w_hvp": w_hvp,
+                    "target": t_name,
+                    "method": m_name,
+                    "mean_ess_per_1k": float(np.mean(vals)),
+                    "sd_ess_per_1k": float(np.std(vals, ddof=1)) if len(vals) > 1 else 0.0,
+                })
 
     total_wall = time.perf_counter() - t_global
     print(f"\nTotal benchmark wall-clock time: {total_wall:.2f}s")
@@ -1244,12 +1533,18 @@ def main() -> None:
         "seeds": SEEDS,
         "bf16_cost_weight": BF16_COST_WEIGHT,
         "device": str(jax.devices()[0]),
+        "jax_version": jax.__version__,
+        "plans": plans_meta,
+        "bench_results": bench_rows,
         "proxy_ablation": ablation_rows,
         "stress_test": stress_rows,
         "sensitivity": sensitivity_rows,
         "extreme_stiff": extreme_rows,
+        "extreme_stiff_controls": extreme_controls,
+        "oscillator_lanczos_subspace": ritz_info,
+        "cost_weight_sweep": cost_sweep,
     }
-    write_results_json(summary, RESULTS_DIR / "bench_summary.json")
+    write_strict_json(summary, RESULTS_DIR / "bench_summary.json")
     print(f"Wrote results to {RESULTS_DIR}")
 
 

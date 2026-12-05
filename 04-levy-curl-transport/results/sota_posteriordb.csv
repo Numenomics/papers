@@ -1,22 +1,22 @@
-suite,target,dim,method,method_label,seed,log_z_hat,abs_log_z_err,swd,mode_tvd,ess_ratio,pareto_khat,rms_mean_z,max_mean_z,rms_sd_rel_err,max_sd_rel_err,min_ess,max_rhat,divergences,smc_steps,wall_time_s
-analytical,student_t_10d,10,adaptive_levy_curl,Adaptive Lévy-Curl,0,-0.03354,0.03354,0.4587,,0.39667,0.2107,,,,,,,,,10.647
-analytical,student_t_10d,10,blackjax_smc,BlackJAX Adaptive SMC,0,-1.24812,1.24812,1.07231,,,,,,,,,,,4,3.4779
-analytical,student_t_10d,10,blackjax_nuts,BlackJAX NUTS,0,,,0.4164,,,,,,,,493.9,1.005,0,,3.7782
-analytical,student_t_mix_10d,10,adaptive_levy_curl,Adaptive Lévy-Curl,0,-0.0457,0.0457,2.76749,0.21133,0.07678,0.6135,,,,,,,,,6.802
-analytical,student_t_mix_10d,10,blackjax_smc,BlackJAX Adaptive SMC,0,0.6788,0.6788,4.54688,0.5957,,,,,,,,,,6,2.2664
-analytical,student_t_mix_10d,10,blackjax_nuts,BlackJAX NUTS,0,,,3.69394,0.11582,,,,,,,33.1,1.021,0,,6.2654
-analytical,gmm_4mode_10d,10,adaptive_levy_curl,Adaptive Lévy-Curl,0,-0.3975,0.3975,0.24544,0.05859,0.40256,0.4265,,,,,,,,,7.6173
-analytical,gmm_4mode_10d,10,blackjax_smc,BlackJAX Adaptive SMC,0,0.73108,0.73108,1.84204,0.68359,,,,,,,,,,13,2.0191
-analytical,gmm_4mode_10d,10,blackjax_nuts,BlackJAX NUTS,0,,,0.74152,0.24805,,,,,,,2.0,6.976,0,,4.7643
-analytical,neals_funnel_10d,10,adaptive_levy_curl,Adaptive Lévy-Curl,0,-1.19006,1.19006,10.64246,,0.44532,0.3928,,,,,,,,,6.8139
-analytical,neals_funnel_10d,10,blackjax_smc,BlackJAX Adaptive SMC,0,-1.11005,1.11005,10.92926,,,,,,,,,,,7,1.9327
-analytical,neals_funnel_10d,10,blackjax_nuts,BlackJAX NUTS,0,,,8.96366,,,,,,,,22.7,1.112,5,,5.336
-posteriordb,low_dim_gauss_mix,5,adaptive_levy_curl,Adaptive Lévy-Curl,0,-2127.40047,,,,0.04432,0.5709,0.226,0.4008,0.1465,0.1967,,,,,9.8914
-posteriordb,low_dim_gauss_mix,5,blackjax_smc,BlackJAX Adaptive SMC,0,-2125.55587,,,,,,0.4,0.7364,0.1607,0.2733,,,,27,2.568
-posteriordb,low_dim_gauss_mix,5,blackjax_nuts,BlackJAX NUTS,0,,,,,,,0.018,0.0339,0.0376,0.0719,1496.4,1.001,0,,7.0163
-posteriordb,eight_schools_noncentered,10,adaptive_levy_curl,Adaptive Lévy-Curl,0,-32.82529,,,,0.21667,-0.163,0.7198,0.9956,0.4091,0.5107,,,,,6.1059
-posteriordb,eight_schools_noncentered,10,blackjax_smc,BlackJAX Adaptive SMC,0,-31.56938,,,,,,0.312,0.6898,0.3114,0.3987,,,,9,1.8601
-posteriordb,eight_schools_noncentered,10,blackjax_nuts,BlackJAX NUTS,0,,,,,,,0.0189,0.0409,0.0239,0.0436,643.1,1.003,0,,4.9218
-posteriordb,blr,6,adaptive_levy_curl,Adaptive Lévy-Curl,0,-473.92291,,,,0.00319,2.1856,90.1956,216.3573,19.7073,24.7065,,,,,8.8615
-posteriordb,blr,6,blackjax_smc,BlackJAX Adaptive SMC,0,-446.43982,,,,,,100.6451,231.8518,20.1518,31.9336,,,,41,2.1503
-posteriordb,blr,6,blackjax_nuts,BlackJAX NUTS,0,,,,,,,0.0336,0.0751,0.0112,0.0195,253.0,1.014,0,,3.5457
+suite,target,dim,method,method_label,seed,log_z_hat,log_z_ref,abs_log_z_err,sw1,mode_tvd,ess_ratio,pareto_khat,pareto_khat_status,rms_mean_z,max_mean_z,rms_sd_rel_err,max_sd_rel_err,min_ess,max_rhat,divergences,smc_steps,smc_completed,wall_time_s
+analytical,student_t_10d,10,adaptive_levy_curl,Adaptive Lévy-Curl,0,-0.03354,0.0,0.03354,0.13292,,0.39667,0.2482,ok,,,,,,,,,,11.9242
+analytical,student_t_10d,10,blackjax_smc,BlackJAX Adaptive SMC,0,-1.24812,0.0,1.24812,0.75646,,0.9723,,,,,,,,,,4,True,4.0267
+analytical,student_t_10d,10,blackjax_nuts,BlackJAX NUTS,0,,0.0,,0.13266,,,,,,,,,493.9,1.005,0,,,4.4889
+analytical,student_t_mix_10d,10,adaptive_levy_curl,Adaptive Lévy-Curl,0,-0.0457,0.0,0.0457,0.70612,0.21625,0.07678,0.6166,ok,,,,,,,,,,7.5379
+analytical,student_t_mix_10d,10,blackjax_smc,BlackJAX Adaptive SMC,0,0.6788,0.0,0.6788,1.67973,0.59509,0.9991,,,,,,,,,,6,True,2.0071
+analytical,student_t_mix_10d,10,blackjax_nuts,BlackJAX NUTS,0,,0.0,,0.5984,0.11824,,,,,,,,33.1,1.021,0,,,6.1086
+analytical,gmm_4mode_10d,10,adaptive_levy_curl,Adaptive Lévy-Curl,0,-0.3975,0.0,0.3975,0.15062,0.05927,0.40256,0.4523,ok,,,,,,,,,,7.4592
+analytical,gmm_4mode_10d,10,blackjax_smc,BlackJAX Adaptive SMC,0,0.73108,0.0,0.73108,1.34041,0.69138,0.80721,,,,,,,,,,13,True,2.1532
+analytical,gmm_4mode_10d,10,blackjax_nuts,BlackJAX NUTS,0,,0.0,,0.49398,0.24805,,,,,,,,2.0,6.976,0,,,5.4316
+analytical,neals_funnel_10d,10,adaptive_levy_curl,Adaptive Lévy-Curl,0,-1.73876,0.0,1.73876,6.43924,,0.51498,-0.0699,ok,,,,,,,,,,7.7971
+analytical,neals_funnel_10d,10,blackjax_smc,BlackJAX Adaptive SMC,0,-1.11005,0.0,1.11005,1.93352,,0.94946,,,,,,,,,,7,True,2.0565
+analytical,neals_funnel_10d,10,blackjax_nuts,BlackJAX NUTS,0,,0.0,,1.08111,,,,,,,,,22.7,1.112,5,,,6.2416
+posteriordb,low_dim_gauss_mix,5,adaptive_levy_curl,Adaptive Lévy-Curl,0,-2125.88403,,,,,0.09519,0.6102,ok,0.1988,0.3118,0.0674,0.1055,,,,,,11.6251
+posteriordb,low_dim_gauss_mix,5,blackjax_smc,BlackJAX Adaptive SMC,0,-2125.55587,,,,,0.99248,,,0.4136,0.7668,0.1713,0.2602,,,,27,True,2.7272
+posteriordb,low_dim_gauss_mix,5,blackjax_nuts,BlackJAX NUTS,0,,,,,,,,,0.018,0.0339,0.0376,0.0719,1496.4,1.001,0,,,7.7125
+posteriordb,eight_schools_noncentered,10,adaptive_levy_curl,Adaptive Lévy-Curl,0,-32.6914,-32.004495,0.68691,,,0.52537,0.1646,ok,0.069,0.1297,0.0733,0.152,,,,,,7.3322
+posteriordb,eight_schools_noncentered,10,blackjax_smc,BlackJAX Adaptive SMC,0,-31.56938,-32.004495,0.43512,,,0.82537,,,0.2659,0.5904,0.3771,0.4685,,,,9,True,1.8891
+posteriordb,eight_schools_noncentered,10,blackjax_nuts,BlackJAX NUTS,0,,-32.004495,,,,,,,0.0189,0.0409,0.0239,0.0436,643.1,1.003,0,,,8.0446
+posteriordb,blr,6,adaptive_levy_curl,Adaptive Lévy-Curl,0,-454.19512,-195.660736,258.53438,,,0.00322,4.664,ok,71.1732,173.9949,5.9366,9.0197,,,,,,9.7214
+posteriordb,blr,6,blackjax_smc,BlackJAX Adaptive SMC,0,-446.43982,-195.660736,250.77908,,,0.9186,,,101.6019,229.7209,11.6551,19.2597,,,,41,True,3.1733
+posteriordb,blr,6,blackjax_nuts,BlackJAX NUTS,0,,-195.660736,,,,,,,0.0336,0.0751,0.0112,0.0195,253.0,1.014,0,,,5.0159

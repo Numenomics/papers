@@ -33,9 +33,65 @@ if HARLEQUIN_ROOT.exists() and str(HARLEQUIN_ROOT) not in sys.path:
 from shared.metrics import (  # noqa: E402
     energy_distance,
     is_ess,
-    pareto_khat,
     sliced_wasserstein_distance,
 )
+
+
+def pareto_khat(log_weights: np.ndarray) -> float:
+    """Offset-invariant PSIS Pareto shape k_hat (Zhang & Stephens 2009 grid-averaged fit).
+
+    Centers log-weights before testing near-uniformity with an explicit absolute
+    tolerance (atol=1e-12, rtol=0), so arbitrary additive log offsets leave k_hat
+    strictly invariant. Returns +inf on non-finite weights or degenerate tails (<5
+    positive excesses).
+    """
+    lw = np.asarray(log_weights, dtype=np.float64).ravel()
+    if lw.size < 20:
+        raise ValueError("pareto_khat requires at least 20 log-weights.")
+    if not np.all(np.isfinite(lw)):
+        return float("inf")
+
+    lw = lw - np.max(lw)
+    if float(np.max(np.abs(lw))) <= 1e-12:
+        return 0.0
+
+    w = np.exp(lw)
+    w_sorted = np.sort(w)
+    s = len(w_sorted)
+
+    m_tail = min(int(np.ceil(3.0 * np.sqrt(s))), s // 5)
+    m_tail = max(m_tail, 5)
+    cutoff_idx = s - m_tail - 1
+    u = w_sorted[cutoff_idx]
+    x = w_sorted[cutoff_idx + 1 :] - u
+
+    x = x[x > 0.0]
+    n = len(x)
+    if n < 5:
+        return float("inf")
+
+    m_grid = 30 + int(np.floor(np.sqrt(n)))
+    q25 = x[max(0, int(np.floor(n / 4.0 + 0.5)) - 1)]
+    if q25 <= 1e-15:
+        q25 = float(np.mean(x))
+
+    j = np.arange(1, m_grid + 1, dtype=np.float64)
+    theta = (1.0 / x[-1]) + (1.0 - np.sqrt(m_grid / (j - 0.5))) / (3.0 * q25)
+
+    prod = np.clip(1.0 - theta[:, None] * x[None, :], 1e-15, None)
+    k_zs = -np.mean(np.log(prod), axis=1)
+
+    valid = np.abs(k_zs) > 1e-12
+    log_lik = np.full(m_grid, -np.inf, dtype=np.float64)
+    log_lik[valid] = n * (np.log(theta[valid] / k_zs[valid]) + k_zs[valid] - 1.0)
+    if not np.any(np.isfinite(log_lik)):
+        return 0.0
+
+    log_lik -= np.max(log_lik)
+    weights = np.exp(log_lik)
+    weights /= np.sum(weights)
+
+    return float(-np.sum(weights * k_zs))
 
 # ---------------------------------------------------------------------------
 # Constants & Grammar Bounds
@@ -316,7 +372,10 @@ class PlanarPinch:
 
     def _unit_dir(self) -> np.ndarray:
         u = np.asarray(self.direction, dtype=np.float64)
-        return u / (np.linalg.norm(u) + 1e-12)
+        nrm = float(np.linalg.norm(u))
+        if not np.isfinite(nrm) or nrm <= 0.0:
+            raise ValueError("PlanarPinch direction must be a finite nonzero vector.")
+        return u / nrm
 
     def forward_and_log_det_batch(self, x: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
         u = self._unit_dir()
@@ -483,7 +542,118 @@ class PushforwardProgram:
 
     def signature(self) -> str:
         w_names = "+".join(type(w).__name__ for w in self.warps) or "Identity"
-        return f"d{self.dim}:{self.base.kind}(K={self.base.n_components}):{w_names}"
+        return f"d{self.dim}:{self.base.kind}(M={self.base.n_components}):{w_names}"
+
+
+def program_to_dict(prog: PushforwardProgram) -> dict[str, Any]:
+    """Serialize a PushforwardProgram (base, warps, isometries, hidden_log_z) losslessly."""
+    warps_out: list[dict[str, Any]] = []
+    for w in prog.warps:
+        if isinstance(w, FunnelWarp):
+            warps_out.append({"type": "FunnelWarp", "axis": int(w.axis), "alpha": float(w.alpha)})
+        elif isinstance(w, RosenbrockShear):
+            warps_out.append(
+                {
+                    "type": "RosenbrockShear",
+                    "axis": int(w.axis),
+                    "alpha": float(w.alpha),
+                    "offset": float(w.offset),
+                }
+            )
+        elif isinstance(w, SinhArcsinh):
+            warps_out.append(
+                {
+                    "type": "SinhArcsinh",
+                    "skew": np.asarray(w.skew, dtype=np.float64).tolist(),
+                    "tail": np.asarray(w.tail, dtype=np.float64).tolist(),
+                }
+            )
+        elif isinstance(w, PlanarPinch):
+            warps_out.append(
+                {
+                    "type": "PlanarPinch",
+                    "direction": np.asarray(w.direction, dtype=np.float64).tolist(),
+                    "alpha": float(w.alpha),
+                    "bias": float(w.bias),
+                }
+            )
+        elif isinstance(w, OrthogonalMix):
+            warps_out.append(
+                {
+                    "type": "OrthogonalMix",
+                    "matrix": np.asarray(w.matrix, dtype=np.float64).tolist(),
+                    "shift": None if w.shift is None else np.asarray(w.shift, dtype=np.float64).tolist(),
+                }
+            )
+        else:
+            raise TypeError(f"Unsupported warp type: {type(w)}")
+    return {
+        "name": prog.name,
+        "signature": prog.signature(),
+        "hidden_log_z": float(prog.hidden_log_z),
+        "base": {
+            "kind": prog.base.kind,
+            "weights": np.asarray(prog.base.weights, dtype=np.float64).tolist(),
+            "means": np.asarray(prog.base.means, dtype=np.float64).tolist(),
+            "scales": np.asarray(prog.base.scales, dtype=np.float64).tolist(),
+            "df": float(prog.base.df),
+        },
+        "warps": warps_out,
+    }
+
+
+def program_from_dict(data: dict[str, Any]) -> PushforwardProgram:
+    """Deserialize a PushforwardProgram produced by program_to_dict."""
+    b = data["base"]
+    base = MixBase(
+        kind=str(b["kind"]),
+        weights=np.asarray(b["weights"], dtype=np.float64),
+        means=np.asarray(b["means"], dtype=np.float64),
+        scales=np.asarray(b["scales"], dtype=np.float64),
+        df=float(b["df"]),
+    )
+    warps: list[Warp] = []
+    for wd in data["warps"]:
+        t = wd["type"]
+        if t == "FunnelWarp":
+            warps.append(FunnelWarp(axis=int(wd["axis"]), alpha=float(wd["alpha"])))
+        elif t == "RosenbrockShear":
+            warps.append(
+                RosenbrockShear(
+                    axis=int(wd["axis"]), alpha=float(wd["alpha"]), offset=float(wd["offset"])
+                )
+            )
+        elif t == "SinhArcsinh":
+            warps.append(
+                SinhArcsinh(
+                    skew=np.asarray(wd["skew"], dtype=np.float64),
+                    tail=np.asarray(wd["tail"], dtype=np.float64),
+                )
+            )
+        elif t == "PlanarPinch":
+            warps.append(
+                PlanarPinch(
+                    direction=np.asarray(wd["direction"], dtype=np.float64),
+                    alpha=float(wd["alpha"]),
+                    bias=float(wd["bias"]),
+                )
+            )
+        elif t == "OrthogonalMix":
+            sh = wd.get("shift", None)
+            warps.append(
+                OrthogonalMix(
+                    matrix=np.asarray(wd["matrix"], dtype=np.float64),
+                    shift=None if sh is None else np.asarray(sh, dtype=np.float64),
+                )
+            )
+        else:
+            raise ValueError(f"Unknown warp type: {t}")
+    return PushforwardProgram(
+        base=base,
+        warps=tuple(warps),
+        name=str(data.get("name", "fuzz_target")),
+        hidden_log_z=float(data.get("hidden_log_z", 0.0)),
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -495,13 +665,14 @@ def _resample_draws(
     draws: np.ndarray, log_w: np.ndarray, n_out: int, rng: np.random.Generator
 ) -> np.ndarray:
     lw = np.asarray(log_w, dtype=np.float64)
-    if np.allclose(lw, lw[0], atol=1e-12):
+    lw_centered = lw - np.max(lw)
+    if float(np.max(np.abs(lw_centered))) <= 1e-12:
         if len(draws) <= n_out:
             return draws
         idx = rng.choice(len(draws), size=n_out, replace=False)
         return draws[idx]
-    lw = lw - logsumexp(lw)
-    w = np.exp(lw)
+    lw_norm = lw_centered - logsumexp(lw_centered)
+    w = np.exp(lw_norm)
     w /= np.sum(w)
     idx = rng.choice(len(draws), size=n_out, replace=True, p=w)
     return draws[idx]
@@ -793,7 +964,9 @@ def run_pathfinder_is(
         "mean": mean,
         "var": var,
         "rhat": float("nan"),
+        "divergences": 0,
         "div_rate": 0.0,
+        "route": "is",
     }
 
 
@@ -836,7 +1009,9 @@ def run_tail_repair_is(
         "mean": m_out,
         "var": v_out,
         "rhat": float("nan"),
+        "divergences": 0,
         "div_rate": 0.0,
+        "route": "is",
     }
 
 
@@ -919,10 +1094,12 @@ def run_local_hmc(
         "chains": chains,
         "log_w": log_w,
         "rhat": rhat,
-        "k_hat": 0.0,
+        "k_hat": float("nan"),
         "ess": float(len(draws)),
         "ess_frac": 1.0,
+        "divergences": int(n_div),
         "div_rate": float(n_div / max(1, n_chains * n_samples)),
+        "route": "mcmc",
     }
 
 
@@ -1006,7 +1183,9 @@ def run_tempered_smc(
         min_stage_ess_frac = min(min_stage_ess_frac, ess_frac)
         if track_max_khat:
             step_khat = float(pareto_khat(log_w))
-            if np.isfinite(step_khat):
+            if not np.isfinite(step_khat):
+                max_stage_khat = float("inf")
+            else:
                 max_stage_khat = max(max_stage_khat, step_khat)
 
         if ess_frac < 0.65:
@@ -1047,7 +1226,13 @@ def run_tempered_smc(
             gt = np.where(acc[:, None], gt_p, gt)
 
     k_hat_final = float(pareto_khat(log_w))
-    k_hat = max(k_hat_final, max_stage_khat) if (track_max_khat and np.isfinite(max_stage_khat)) else k_hat_final
+    if track_max_khat:
+        if (not np.isfinite(k_hat_final)) or (not np.isfinite(max_stage_khat)):
+            k_hat = float("inf")
+        else:
+            k_hat = max(k_hat_final, max_stage_khat)
+    else:
+        k_hat = k_hat_final
     ess = float(is_ess(log_w))
     return {
         "draws": x,
@@ -1057,7 +1242,9 @@ def run_tempered_smc(
         "ess_frac": ess / n_particles,
         "min_stage_ess_frac": min_stage_ess_frac,
         "rhat": float("nan"),
+        "divergences": 0,
         "div_rate": 0.0,
+        "route": "smc",
     }
 
 
@@ -1834,23 +2021,74 @@ def delta_shrink(
     return cur if ok_hyg else program
 
 
+def is_diag_clean(
+    stage_used: int,
+    k_hat: float,
+    rhat: float,
+    divergences: int = 0,
+    route: str | None = None,
+) -> bool:
+    """Single solver-aware diagnostic cleanliness predicate used for bitmap,
+    silent-failure classification, and strict-pass reporting.
+    Missing or non-finite required diagnostics return False (alarm)."""
+    if route == "mcmc":
+        return bool(np.isfinite(rhat) and rhat <= SILENT_RHAT_MAX and int(divergences) == 0)
+    if route in ("is", "smc"):
+        return bool(np.isfinite(k_hat) and k_hat <= SILENT_KHAT_MAX)
+    if stage_used < 3:
+        return bool(np.isfinite(k_hat) and k_hat <= SILENT_KHAT_MAX)
+    if np.isfinite(rhat):
+        return bool(rhat <= SILENT_RHAT_MAX and int(divergences) == 0)
+    return bool(np.isfinite(k_hat) and k_hat <= SILENT_KHAT_MAX)
+
+
+def classify_outcome(
+    stage_used: int,
+    k_hat: float,
+    rhat: float,
+    e_true: float,
+    tvd: float = 0.0,
+    divergences: int = 0,
+    route: str | None = None,
+) -> dict[str, bool]:
+    """Disjoint four-way outcome classification from one diagnostic predicate."""
+    diag_clean = is_diag_clean(stage_used, k_hat, rhat, divergences=divergences, route=route)
+    high_err = bool(
+        (not np.isfinite(e_true))
+        or (e_true >= SILENT_ERR_MIN)
+        or (np.isfinite(tvd) and tvd >= SILENT_ERR_MIN)
+    )
+    accuracy_pass = not high_err
+    return {
+        "diag_clean": diag_clean,
+        "accuracy_pass": accuracy_pass,
+        "strict_pass": bool(accuracy_pass and diag_clean),
+        "flagged_pass": bool(accuracy_pass and (not diag_clean)),
+        "flagged_fail": bool(high_err and (not diag_clean)),
+        "silent_fail": bool(high_err and diag_clean),
+    }
+
+
 def diagnostic_bitmap_key(
     prog: PushforwardProgram,
     stage_used: int,
     silent_fail: bool,
     k_hat: float,
     rhat: float,
+    diag_clean: bool | None = None,
+    divergences: int = 0,
+    route: str | None = None,
 ) -> tuple[Any, ...]:
     """Compute discrete AFL coverage-bitmap bucket for a solver execution."""
-    diag_clean = (
-        (np.isfinite(k_hat) and k_hat <= SILENT_KHAT_MAX)
-        if stage_used < 3
-        else (np.isfinite(rhat) and rhat <= SILENT_RHAT_MAX)
+    clean_bit = (
+        bool(diag_clean)
+        if diag_clean is not None
+        else is_diag_clean(stage_used, k_hat, rhat, divergences=divergences, route=route)
     )
     return (
         int(stage_used),
         bool(silent_fail),
-        bool(diag_clean),
+        clean_bit,
         prog.base.kind,
         prog.base.n_components > 1,
         prog.primary_warp_name(),
@@ -1923,6 +2161,7 @@ class TierBModel:
     reference_draws: np.ndarray
     mode_centers: np.ndarray | None = None
     true_weights: np.ndarray | None = None
+    ref_meta: dict[str, Any] | None = None
 
 
 def build_tier_b_models(seed: int = 42) -> list[TierBModel]:
@@ -1934,17 +2173,21 @@ def build_tier_b_models(seed: int = 42) -> list[TierBModel]:
     d1 = 6
 
     def lp_hier_funnel(x: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
-        x2 = np.atleast_2d(x)
+        x2 = np.atleast_2d(np.asarray(x, dtype=np.float64))
         v = x2[:, 0]
         u = x2[:, 1:]
         lp_v = -0.5 * (v / 1.8) ** 2 - np.log(1.8 * np.sqrt(2.0 * np.pi))
-        exp_neg_v = np.exp(-np.clip(v, -12.0, 12.0))
-        lp_u = np.sum(-0.5 * (u**2) * exp_neg_v[:, None] - 0.5 * v[:, None] - 0.5 * np.log(2.0 * np.pi), axis=1)
-        lp = lp_v + lp_u
-
-        gv = -v / (1.8**2) + 0.5 * np.sum((u**2) * exp_neg_v[:, None] - 1.0, axis=1)
-        gu = -u * exp_neg_v[:, None]
+        with np.errstate(over="ignore", invalid="ignore"):
+            exp_neg_v = np.exp(-v)
+            u2_exp = (u**2) * exp_neg_v[:, None]
+            lp_u = np.sum(-0.5 * u2_exp - 0.5 * v[:, None] - 0.5 * np.log(2.0 * np.pi), axis=1)
+            lp = lp_v + lp_u
+            gv = -v / (1.8**2) + 0.5 * np.sum(u2_exp - 1.0, axis=1)
+            gu = -u * exp_neg_v[:, None]
         grad = np.concatenate([gv[:, None], gu], axis=1)
+        bad = (~np.isfinite(lp)) | (~np.all(np.isfinite(grad), axis=1))
+        lp = np.where(bad, -np.inf, lp)
+        grad = np.where(bad[:, None], 0.0, grad)
         return lp, grad
 
     v_ref = rng.normal(0.0, 1.8, size=(1200, 1))
@@ -1956,6 +2199,7 @@ def build_tier_b_models(seed: int = 42) -> list[TierBModel]:
             pathology="hierarchical_funnel",
             log_prob_and_grad=lp_hier_funnel,
             reference_draws=np.concatenate([v_ref, u_ref], axis=1),
+            ref_meta={"method": "exact_generative", "n_ref": 1200},
         )
     )
 
@@ -2018,19 +2262,24 @@ def build_tier_b_models(seed: int = 42) -> list[TierBModel]:
         x2 = np.atleast_2d(np.asarray(x, dtype=np.float64))
         v = x2[:, 0]
         beta = x2[:, 1:]
-        v_clip = np.clip(v, -12.0, 12.0)
-        exp_neg_v = np.exp(-v_clip)
-        lp_v = -0.5 * ((v - v_mu_hs) / v_sd_hs) ** 2
-        lp_b = np.sum(-0.5 * (beta**2) * exp_neg_v[:, None] - 0.5 * v[:, None], axis=1)
-        lp_y = np.sum(-0.5 * ((y_hs[None, :] - beta) / sig_y_hs) ** 2, axis=1)
-        lp = lp_v + lp_b + lp_y
+        with np.errstate(over="ignore", invalid="ignore"):
+            exp_neg_v = np.exp(-v)
+            b2_exp = (beta**2) * exp_neg_v[:, None]
+            lp_v = -0.5 * ((v - v_mu_hs) / v_sd_hs) ** 2
+            lp_b = np.sum(-0.5 * b2_exp - 0.5 * v[:, None], axis=1)
+            lp_y = np.sum(-0.5 * ((y_hs[None, :] - beta) / sig_y_hs) ** 2, axis=1)
+            lp = lp_v + lp_b + lp_y
 
-        gv = -(v - v_mu_hs) / (v_sd_hs**2) + 0.5 * np.sum((beta**2) * exp_neg_v[:, None] - 1.0, axis=1)
-        gb = -beta * exp_neg_v[:, None] + (y_hs[None, :] - beta) / (sig_y_hs**2)
-        return lp, np.concatenate([gv[:, None], gb], axis=1)
+            gv = -(v - v_mu_hs) / (v_sd_hs**2) + 0.5 * np.sum(b2_exp - 1.0, axis=1)
+            gb = -beta * exp_neg_v[:, None] + (y_hs[None, :] - beta) / (sig_y_hs**2)
+        grad = np.concatenate([gv[:, None], gb], axis=1)
+        bad = (~np.isfinite(lp)) | (~np.all(np.isfinite(grad), axis=1))
+        lp = np.where(bad, -np.inf, lp)
+        grad = np.where(bad[:, None], 0.0, grad)
+        return lp, grad
 
     # Exact i.i.d. reference draws via 1D marginal posterior of v + exact conjugate normal for beta | v, y
-    v_grid = np.linspace(-9.0, 7.0, 2400)
+    v_grid = np.linspace(-11.0, 9.0, 4000)
     var_marg = np.exp(v_grid)[:, None] + sig_y_hs**2
     lp_v_marg = -0.5 * ((v_grid - v_mu_hs) / v_sd_hs) ** 2 - 0.5 * np.sum(
         np.log(var_marg) + (y_hs[None, :] ** 2) / var_marg, axis=1
@@ -2051,6 +2300,13 @@ def build_tier_b_models(seed: int = 42) -> list[TierBModel]:
             pathology="horseshoe_shrinkage",
             log_prob_and_grad=lp_sparse_horseshoe,
             reference_draws=np.concatenate([v_hs_ref[:, None], beta_hs_ref], axis=1),
+            ref_meta={
+                "method": "1d_marginal_grid_conjugate",
+                "n_grid": 4000,
+                "v_range": [-11.0, 9.0],
+                "n_ref": 1200,
+                "boundary_mass": float(p_v_marg[0] + p_v_marg[-1]),
+            },
         )
     )
 
@@ -2104,6 +2360,8 @@ def build_tier_b_models(seed: int = 42) -> list[TierBModel]:
     )
     lp_lr_is, _ = lp_corr_logistic(draws_lr_is)
     lw_lr = lp_lr_is - log_q_lr
+    ess_lr = float(is_ess(lw_lr))
+    khat_lr = float(pareto_khat(lw_lr))
     p_lr = np.exp(lw_lr - logsumexp(lw_lr))
     p_lr /= np.sum(p_lr)
     ref_lr = draws_lr_is[rng.choice(n_is_ref, size=1200, replace=True, p=p_lr)]
@@ -2114,10 +2372,17 @@ def build_tier_b_models(seed: int = 42) -> list[TierBModel]:
             pathology="correlated_logistic_skew",
             log_prob_and_grad=lp_corr_logistic,
             reference_draws=ref_lr,
+            ref_meta={
+                "method": "student_t_laplace_is",
+                "n_proposals": n_is_ref,
+                "n_ref": 1200,
+                "is_ess": round(ess_lr, 1),
+                "is_khat": round(khat_lr, 4),
+            },
         )
     )
 
-    # 6. Bimodal Prior-Data Conflict (D=4, conflicting heavy-tailed Student-t prior & likelihood)
+    # 6. Four-Mode Prior-Data Conflict (D=4, independent coordinatewise conflicting Student-t prior & likelihood)
     d6 = 4
     nu_pdc = 2.5
     mu_prior = np.array([-2.3, -1.5, 0.0, 0.0], dtype=np.float64)
@@ -2135,12 +2400,21 @@ def build_tier_b_models(seed: int = 42) -> list[TierBModel]:
         g_lk = -(nu_pdc + 1.0) * d_lk / (nu_pdc * (sig_lik**2) + d_lk**2)
         return lp_pr + lp_lk, g_pr + g_lk
 
-    # High-ESS 2-component defensive Student-t mixture IS for exact reference & mode weights
+    # Coordinate 0 has modes near -1.994 and +2.061; coordinate 1 has modes near -0.939 and +1.112;
+    # coordinates 2 and 3 peak at 0 -> 4 joint modes in R^4.
+    pdc_centers = np.array(
+        [
+            [-1.994, -0.939, 0.0, 0.0],
+            [-1.994, 1.112, 0.0, 0.0],
+            [2.061, -0.939, 0.0, 0.0],
+            [2.061, 1.112, 0.0, 0.0],
+        ],
+        dtype=np.float64,
+    )
     n_pdc_is = 16000
-    pdc_centers = np.vstack([mu_prior, y_data])
     pdc_scale = 0.90
     pdc_df = 3.0
-    comp_pdc = rng.integers(0, 2, size=n_pdc_is)
+    comp_pdc = rng.integers(0, 4, size=n_pdc_is)
     z_pdc = rng.standard_normal((n_pdc_is, d6))
     chi2_pdc = rng.chisquare(pdc_df, size=(n_pdc_is, 1))
     draws_pdc_is = pdc_centers[comp_pdc] + pdc_scale * (z_pdc / np.sqrt(chi2_pdc / pdc_df))
@@ -2150,29 +2424,38 @@ def build_tier_b_models(seed: int = 42) -> list[TierBModel]:
         - 0.5 * d6 * np.log(pdc_df * np.pi)
         - d6 * np.log(pdc_scale)
     )
-    q_comp = np.empty((n_pdc_is, 2), dtype=np.float64)
-    for m_idx in range(2):
+    q_comp = np.empty((n_pdc_is, 4), dtype=np.float64)
+    for m_idx in range(4):
         diff_m = (draws_pdc_is - pdc_centers[m_idx][None, :]) / pdc_scale
         q_comp[:, m_idx] = c_t4 - 0.5 * (pdc_df + d6) * np.log1p(np.sum(diff_m**2, axis=1) / pdc_df)
-    log_q_pdc = logsumexp(q_comp, axis=1) - np.log(2.0)
+    log_q_pdc = logsumexp(q_comp, axis=1) - np.log(4.0)
     lp_pdc_is, _ = lp_prior_data_conflict(draws_pdc_is)
     lw_pdc = lp_pdc_is - log_q_pdc
+    ess_pdc = float(is_ess(lw_pdc))
+    khat_pdc = float(pareto_khat(lw_pdc))
     p_pdc = np.exp(lw_pdc - logsumexp(lw_pdc))
     p_pdc /= np.sum(p_pdc)
-    dist0 = np.sum((draws_pdc_is - mu_prior[None, :]) ** 2, axis=1)
-    dist1 = np.sum((draws_pdc_is - y_data[None, :]) ** 2, axis=1)
-    w_pdc_0 = float(np.sum(p_pdc[dist0 <= dist1]))
-    w_pdc_true = np.array([w_pdc_0, 1.0 - w_pdc_0], dtype=np.float64)
+    dists_pdc = np.sum((draws_pdc_is[:, None, :] - pdc_centers[None, :, :]) ** 2, axis=-1)
+    nearest_pdc = np.argmin(dists_pdc, axis=1)
+    w_pdc_true = np.array([float(np.sum(p_pdc[nearest_pdc == m_idx])) for m_idx in range(4)], dtype=np.float64)
     ref_pdc = draws_pdc_is[rng.choice(n_pdc_is, size=1200, replace=True, p=p_pdc)]
     models.append(
         TierBModel(
             name="tierB_prior_data_conflict_4d",
             dim=d6,
-            pathology="prior_data_conflict_bimodal",
+            pathology="prior_data_conflict_4mode",
             log_prob_and_grad=lp_prior_data_conflict,
             reference_draws=ref_pdc,
             mode_centers=pdc_centers,
             true_weights=w_pdc_true,
+            ref_meta={
+                "method": "4mode_student_t_mixture_is",
+                "n_proposals": n_pdc_is,
+                "n_ref": 1200,
+                "is_ess": round(ess_pdc, 1),
+                "is_khat": round(khat_pdc, 4),
+                "mode_weights": [round(float(x), 4) for x in w_pdc_true],
+            },
         )
     )
 

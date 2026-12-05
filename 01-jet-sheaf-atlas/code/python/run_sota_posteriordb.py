@@ -18,6 +18,7 @@ Outputs:
 
 from __future__ import annotations
 
+import subprocess
 import sys
 import time
 from pathlib import Path
@@ -26,6 +27,7 @@ from typing import Any
 import jax
 import jax.numpy as jnp
 import numpy as np
+import scipy
 
 jax.config.update("jax_enable_x64", True)
 
@@ -93,9 +95,22 @@ def _weights_from_log_w(log_w_norm: np.ndarray) -> np.ndarray:
     return w / np.sum(w)
 
 
-def _safe_khat(log_w_norm: np.ndarray) -> float:
+def _git_rev_parse(repo_dir: Path) -> str:
+    try:
+        return subprocess.check_output(
+            ["git", "-C", str(repo_dir), "rev-parse", "--short", "HEAD"],
+            text=True,
+            stderr=subprocess.DEVNULL,
+        ).strip()
+    except Exception:
+        return "unknown"
+
+
+def _safe_khat(log_w_norm: np.ndarray) -> tuple[float, int]:
     k = pareto_khat(log_w_norm)
-    return float(k) if np.isfinite(k) else 9.99
+    if np.isfinite(k):
+        return float(k), 0
+    return float("nan"), 1
 
 
 def _run_jet_sheaf_pair(
@@ -197,16 +212,16 @@ def main() -> None:
         )
 
         for seed in SEEDS:
-            rng_eval = np.random.default_rng(20_000 + seed)
-
             # 1 & 2. Jet-Sheaf (PoU) and Jet-Sheaf (MIS)
             pou_out, mis_out = _run_jet_sheaf_pair(target.log_prob, target.dim, seed)
             for method, out in [("jet_sheaf_pou", pou_out), ("jet_sheaf_mis", mis_out)]:
+                # Use independent per-method RNG matching run_bench.py (10_000 + seed)
+                rng_method = np.random.default_rng(10_000 + seed)
                 draws = out["draws"]
                 lw = out["log_w_norm"]
                 ess_val = is_ess(lw)
-                khat = _safe_khat(lw)
-                resampled = _systematic_resample(draws, lw, rng_eval)
+                khat, khat_failed = _safe_khat(lw)
+                resampled = _systematic_resample(draws, lw, rng_method)
                 swd = sliced_wasserstein_distance(resampled, ref_samples, n_projections=128, seed=seed)
                 tvd = (
                     mode_weight_tvd(resampled, target.mode_centers, target.true_weights)
@@ -228,6 +243,7 @@ def main() -> None:
                     "swd": float(swd),
                     "mode_tvd": float(tvd),
                     "pareto_khat": float(khat),
+                    "khat_failed": int(khat_failed),
                     "rms_mean_z": float("nan"),
                     "max_mean_z": float("nan"),
                     "rms_sd_rel_err": float("nan"),
@@ -250,9 +266,10 @@ def main() -> None:
             pf_draws = pf_out["draws"]
             pf_lw = pf_out["log_w_norm"]
             pf_ess = is_ess(pf_lw) if np.isfinite(pf_out["log_z_hat"]) else 0.0
-            pf_khat = _safe_khat(pf_lw) if np.isfinite(pf_out["log_z_hat"]) else 9.99
+            pf_khat, pf_khat_failed = _safe_khat(pf_lw) if np.isfinite(pf_out["log_z_hat"]) else (float("nan"), 1)
             if np.isfinite(pf_out["log_z_hat"]) and len(pf_draws) >= 8:
-                pf_res = _systematic_resample(pf_draws, pf_lw, rng_eval)
+                rng_pf = np.random.default_rng(10_000 + seed)
+                pf_res = _systematic_resample(pf_draws, pf_lw, rng_pf)
                 pf_swd = sliced_wasserstein_distance(pf_res, ref_samples, n_projections=128, seed=seed)
                 pf_tvd = (
                     mode_weight_tvd(pf_res, target.mode_centers, target.true_weights)
@@ -277,6 +294,7 @@ def main() -> None:
                 "swd": float(pf_swd),
                 "mode_tvd": float(pf_tvd),
                 "pareto_khat": float(pf_khat),
+                "khat_failed": int(pf_khat_failed),
                 "rms_mean_z": float("nan"),
                 "max_mean_z": float("nan"),
                 "rms_sd_rel_err": float("nan"),
@@ -319,6 +337,7 @@ def main() -> None:
                 "swd": float(nuts_swd),
                 "mode_tvd": float(nuts_tvd),
                 "pareto_khat": float("nan"),
+                "khat_failed": 0,
                 "rms_mean_z": float("nan"),
                 "max_mean_z": float("nan"),
                 "rms_sd_rel_err": float("nan"),
@@ -357,7 +376,7 @@ def main() -> None:
                 lw = out["log_w_norm"]
                 w = _weights_from_log_w(lw)
                 ess_val = is_ess(lw)
-                khat = _safe_khat(lw)
+                khat, khat_failed = _safe_khat(lw)
                 scores = score_against_posteriordb(draws, model, weights=w)
                 rows.append({
                     "suite": "posteriordb",
@@ -374,6 +393,7 @@ def main() -> None:
                     "swd": float("nan"),
                     "mode_tvd": float("nan"),
                     "pareto_khat": float(khat),
+                    "khat_failed": int(khat_failed),
                     "rms_mean_z": float(scores["rms_mean_z"]),
                     "max_mean_z": float(scores["max_mean_z"]),
                     "rms_sd_rel_err": float(scores["rms_sd_rel_err"]),
@@ -398,11 +418,11 @@ def main() -> None:
             if np.isfinite(pf_out["log_z_hat"]) and len(pf_draws) >= 8:
                 pf_w = _weights_from_log_w(pf_lw)
                 pf_ess = is_ess(pf_lw)
-                pf_khat = _safe_khat(pf_lw)
+                pf_khat, pf_khat_failed = _safe_khat(pf_lw)
                 pf_scores = score_against_posteriordb(pf_draws, model, weights=pf_w)
             else:
                 pf_ess = 0.0
-                pf_khat = 9.99
+                pf_khat, pf_khat_failed = float("nan"), 1
                 pf_scores = {
                     "rms_mean_z": float("nan"),
                     "max_mean_z": float("nan"),
@@ -424,6 +444,7 @@ def main() -> None:
                 "swd": float("nan"),
                 "mode_tvd": float("nan"),
                 "pareto_khat": float(pf_khat),
+                "khat_failed": int(pf_khat_failed),
                 "rms_mean_z": float(pf_scores["rms_mean_z"]),
                 "max_mean_z": float(pf_scores["max_mean_z"]),
                 "rms_sd_rel_err": float(pf_scores["rms_sd_rel_err"]),
@@ -460,6 +481,7 @@ def main() -> None:
                 "swd": float("nan"),
                 "mode_tvd": float("nan"),
                 "pareto_khat": float("nan"),
+                "khat_failed": 0,
                 "rms_mean_z": float(nuts_scores["rms_mean_z"]),
                 "max_mean_z": float(nuts_scores["max_mean_z"]),
                 "rms_sd_rel_err": float(nuts_scores["rms_sd_rel_err"]),
@@ -508,6 +530,13 @@ def main() -> None:
             "nuts_warmup": NUTS_WARMUP,
             "nuts_samples": NUTS_SAMPLES,
             "nuts_chains": NUTS_CHAINS,
+            "hess_min_eig": jsa.DEFAULT_HESS_MIN_EIG,
+            "hess_max_eig": jsa.DEFAULT_HESS_MAX_EIG,
+            "cov_jitter": jsa.DEFAULT_COV_JITTER,
+            "git_commit": _git_rev_parse(PAPER_DIR.parent),
+            "jax_version": jax.__version__,
+            "scipy_version": scipy.__version__,
+            "numpy_version": np.__version__,
             "total_wall_time_sec": round(time.perf_counter() - t_global, 2),
         },
         "aggregates": {},

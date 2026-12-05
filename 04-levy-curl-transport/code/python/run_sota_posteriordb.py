@@ -1,15 +1,15 @@
-"""SOTA reference-point (BlackJAX Adaptive SMC & Window-Adapted NUTS) and
-domain-matched posteriordb validation for Paper 4: Lévy-Curl Transport.
+"""External descriptive pilot (BlackJAX Adaptive Tempered SMC & Window-Adapted NUTS)
+and domain-matched posteriordb validation for Paper 4: Lévy-Curl Transport.
 
-Compares Adaptive Lévy-Curl + WFR against BlackJAX Adaptive Tempered SMC and
-BlackJAX Window-Adapted NUTS on:
-  1. Key heavy-tailed and multimodal 10D analytical targets:
-     student_t_10d, student_t_mix_10d, gmm_4mode_10d, neals_funnel_10d
-  2. Domain-matched posteriordb models:
-     low_dim_gauss_mix, eight_schools_noncentered, blr
+Uses:
+  - Raw unclipped target log-densities for Adaptive Lévy-Curl + WFR
+  - Weighted terminal empirical measure for BlackJAX Adaptive Tempered SMC
+  - Exact weighted 1-Sliced Wasserstein Distance (sliced W1)
+  - Exact posterior-responsibility mode-mass TVD on overlapping mixtures
+  - Validated PSIS Pareto k-hat with fit status
+  - Exact 1D numerical quadrature reference log Z for eight_schools_noncentered and blr
 
-Saves real results to `results/sota_posteriordb.csv` and
-`results/sota_posteriordb.json`.
+Saves results to `results/sota_posteriordb.csv` and `results/sota_posteriordb.json`.
 """
 
 from __future__ import annotations
@@ -26,6 +26,8 @@ import numpy as np
 jax.config.update("jax_enable_x64", True)
 
 PAPER_DIR = Path(__file__).resolve().parents[2]
+WORKSPACE_ROOT = PAPER_DIR.parents[1]
+APIN_DATA_DIR = WORKSPACE_ROOT / "apin" / "data"
 SHARED_PY = PAPER_DIR.parent / "shared" / "python"
 if str(SHARED_PY) not in sys.path:
     sys.path.insert(0, str(SHARED_PY))
@@ -37,12 +39,19 @@ from bench_bridge import ensure_harlequin_on_path, write_results_csv, write_resu
 ensure_harlequin_on_path()
 
 from levy_curl_transport import execute_hypertransport, plan_hypertransport
-from run_bench import _systematic_resample_np, make_student_t_mixture_10d
-from shared.metrics import is_ess, mode_weight_tvd, pareto_khat, sliced_wasserstein_distance
+from local_metrics import (
+    exact_quadrature_log_z_blr,
+    exact_quadrature_log_z_eight_schools,
+    psis_pareto_khat,
+    responsibility_mode_tvd,
+    run_blackjax_adaptive_smc_weighted,
+    sliced_w1_distance,
+)
+from run_bench import make_student_t_mixture_10d
+from shared.metrics import is_ess
 from shared.targets import Target, get_target
 from sota_and_posteriordb import (
     load_posteriordb_model,
-    run_blackjax_adaptive_smc,
     run_blackjax_nuts,
     score_against_posteriordb,
 )
@@ -112,9 +121,7 @@ def _run_adaptive_lc(log_prob, dim: int, seed: int, n_exec: int = 1024) -> dict[
     w /= np.sum(w)
     ess = float(is_ess(log_w_norm))
     ess_ratio = ess / float(n_exec)
-    khat = float(pareto_khat(log_w_norm))
-    if not math.isfinite(khat):
-        khat = 10.0
+    khat, khat_status = psis_pareto_khat(log_w_norm)
 
     return {
         "draws": draws,
@@ -122,10 +129,23 @@ def _run_adaptive_lc(log_prob, dim: int, seed: int, n_exec: int = 1024) -> dict[
         "weights": w,
         "log_z_hat": float(log_z_hat),
         "ess_ratio": ess_ratio,
+        "ancestor_survival_frac": float(diag["ancestor_survival_frac"]),
         "pareto_khat": khat,
+        "pareto_khat_status": khat_status,
         "alpha_end": float(diag["alpha_end"]),
         "wall_s": float(wall_s),
     }
+
+
+def _nuts_chain_mode_counts(chains: np.ndarray, centers: np.ndarray) -> list[list[int]]:
+    """Per-chain nearest-center counts to verify whether NUTS chains stay trapped."""
+    out = []
+    for c in range(chains.shape[0]):
+        dists = np.linalg.norm(chains[c, :, None, :] - centers[None, :, :], axis=-1)
+        labels = np.argmin(dists, axis=1)
+        counts = np.bincount(labels, minlength=len(centers)).tolist()
+        out.append([int(v) for v in counts])
+    return out
 
 
 def main() -> None:
@@ -141,6 +161,17 @@ def main() -> None:
     ]
     pdb_names = ["low_dim_gauss_mix", "eight_schools_noncentered", "blr"]
 
+    # Exact 1D quadrature log Z references for applied targets
+    quad_log_z: dict[str, float] = {
+        "eight_schools_noncentered": exact_quadrature_log_z_eight_schools(APIN_DATA_DIR),
+        "blr": exact_quadrature_log_z_blr(APIN_DATA_DIR),
+    }
+    print(
+        f"Exact quadrature log Z: eight_schools_noncentered={quad_log_z['eight_schools_noncentered']:.6f}, "
+        f"blr={quad_log_z['blr']:.6f}",
+        flush=True,
+    )
+
     ref_samples: dict[str, np.ndarray] = {}
     for tgt in analytical_targets:
         assert tgt.exact_sample is not None
@@ -149,23 +180,22 @@ def main() -> None:
         )
 
     rows: list[dict[str, Any]] = []
+    nuts_chain_modes: dict[str, Any] = {}
 
-    print("=== Suite A: Heavy-Tailed & Multimodal Analytical Targets ===", flush=True)
+    print("\n=== Suite A: Heavy-Tailed & Multimodal Analytical Targets ===", flush=True)
     for tgt in analytical_targets:
         print(f"\nTarget: {tgt.name} (d={tgt.dim})", flush=True)
         for seed in seeds:
-            # 1. Adaptive Lévy-Curl + WFR
+            # 1. Adaptive Lévy-Curl + WFR (weighted)
             lc = _run_adaptive_lc(tgt.log_prob, tgt.dim, seed=seed, n_exec=n_exec)
-            eval_rng = np.random.default_rng(7000 + seed)
-            lc_resamp = _systematic_resample_np(lc["draws"], lc["log_w_norm"], eval_rng)
-            lc_swd = float(
-                sliced_wasserstein_distance(
-                    lc_resamp, ref_samples[tgt.name], n_projections=64, seed=42 + seed
+            lc_sw1 = float(
+                sliced_w1_distance(
+                    lc["draws"], ref_samples[tgt.name], wx=lc["weights"], n_projections=64, seed=42 + seed
                 )
             )
             lc_tvd = (
-                float(mode_weight_tvd(lc_resamp, tgt.mode_centers, tgt.true_weights))
-                if tgt.mode_centers is not None and tgt.true_weights is not None
+                float(responsibility_mode_tvd(lc["draws"], tgt.name, weights=lc["weights"]))
+                if tgt.name in ("gmm_4mode_10d", "student_t_mix_10d")
                 else float("nan")
             )
             rows.append(
@@ -177,11 +207,13 @@ def main() -> None:
                     "method_label": "Adaptive Lévy-Curl",
                     "seed": seed,
                     "log_z_hat": _fmt_opt(lc["log_z_hat"], 5),
+                    "log_z_ref": 0.0,
                     "abs_log_z_err": _fmt_opt(abs(lc["log_z_hat"] - 0.0), 5),
-                    "swd": _fmt_opt(lc_swd, 5),
+                    "sw1": _fmt_opt(lc_sw1, 5),
                     "mode_tvd": _fmt_opt(lc_tvd, 5),
                     "ess_ratio": _fmt_opt(lc["ess_ratio"], 5),
                     "pareto_khat": _fmt_opt(lc["pareto_khat"], 4),
+                    "pareto_khat_status": lc["pareto_khat_status"],
                     "rms_mean_z": "",
                     "max_mean_z": "",
                     "rms_sd_rel_err": "",
@@ -190,12 +222,13 @@ def main() -> None:
                     "max_rhat": "",
                     "divergences": "",
                     "smc_steps": "",
+                    "smc_completed": "",
                     "wall_time_s": _fmt_opt(lc["wall_s"], 4),
                 }
             )
 
-            # 2. BlackJAX Adaptive Tempered SMC
-            smc = run_blackjax_adaptive_smc(
+            # 2. BlackJAX Adaptive Tempered SMC (WEIGHTED terminal empirical measure)
+            smc = run_blackjax_adaptive_smc_weighted(
                 tgt.log_prob,
                 tgt.dim,
                 jax.random.PRNGKey(3000 + seed),
@@ -203,14 +236,15 @@ def main() -> None:
                 n_mcmc_steps=5,
                 prior_scale=2.5,
             )
-            smc_swd = float(
-                sliced_wasserstein_distance(
-                    smc["draws"], ref_samples[tgt.name], n_projections=64, seed=42 + seed
+            assert smc["completed"], f"SMC did not reach beta=1 on {tgt.name}: {smc['tempering_param']}"
+            smc_sw1 = float(
+                sliced_w1_distance(
+                    smc["draws"], ref_samples[tgt.name], wx=smc["weights"], n_projections=64, seed=42 + seed
                 )
             )
             smc_tvd = (
-                float(mode_weight_tvd(smc["draws"], tgt.mode_centers, tgt.true_weights))
-                if tgt.mode_centers is not None and tgt.true_weights is not None
+                float(responsibility_mode_tvd(smc["draws"], tgt.name, weights=smc["weights"]))
+                if tgt.name in ("gmm_4mode_10d", "student_t_mix_10d")
                 else float("nan")
             )
             rows.append(
@@ -222,11 +256,13 @@ def main() -> None:
                     "method_label": "BlackJAX Adaptive SMC",
                     "seed": seed,
                     "log_z_hat": _fmt_opt(smc["log_z_hat"], 5),
+                    "log_z_ref": 0.0,
                     "abs_log_z_err": _fmt_opt(abs(smc["log_z_hat"] - 0.0), 5),
-                    "swd": _fmt_opt(smc_swd, 5),
+                    "sw1": _fmt_opt(smc_sw1, 5),
                     "mode_tvd": _fmt_opt(smc_tvd, 5),
-                    "ess_ratio": "",
+                    "ess_ratio": _fmt_opt(smc["ess_ratio"], 5),
                     "pareto_khat": "",
+                    "pareto_khat_status": "",
                     "rms_mean_z": "",
                     "max_mean_z": "",
                     "rms_sd_rel_err": "",
@@ -235,6 +271,7 @@ def main() -> None:
                     "max_rhat": "",
                     "divergences": "",
                     "smc_steps": int(smc["n_steps"]),
+                    "smc_completed": bool(smc["completed"]),
                     "wall_time_s": _fmt_opt(smc["wall_s"], 4),
                 }
             )
@@ -252,16 +289,19 @@ def main() -> None:
             nuts_rng = np.random.default_rng(8000 + seed)
             idx = nuts_rng.choice(nuts["draws"].shape[0], size=1024, replace=False)
             nuts_sub = nuts["draws"][idx]
-            nuts_swd = float(
-                sliced_wasserstein_distance(
+            nuts_sw1 = float(
+                sliced_w1_distance(
                     nuts_sub, ref_samples[tgt.name], n_projections=64, seed=42 + seed
                 )
             )
-            nuts_tvd = (
-                float(mode_weight_tvd(nuts_sub, tgt.mode_centers, tgt.true_weights))
-                if tgt.mode_centers is not None and tgt.true_weights is not None
-                else float("nan")
-            )
+            if tgt.name in ("gmm_4mode_10d", "student_t_mix_10d"):
+                nuts_tvd = float(responsibility_mode_tvd(nuts_sub, tgt.name))
+                assert tgt.mode_centers is not None
+                nuts_chain_modes[tgt.name] = _nuts_chain_mode_counts(
+                    nuts["chains"], tgt.mode_centers
+                )
+            else:
+                nuts_tvd = float("nan")
             rows.append(
                 {
                     "suite": "analytical",
@@ -271,11 +311,13 @@ def main() -> None:
                     "method_label": "BlackJAX NUTS",
                     "seed": seed,
                     "log_z_hat": "",
+                    "log_z_ref": 0.0,
                     "abs_log_z_err": "",
-                    "swd": _fmt_opt(nuts_swd, 5),
+                    "sw1": _fmt_opt(nuts_sw1, 5),
                     "mode_tvd": _fmt_opt(nuts_tvd, 5),
                     "ess_ratio": "",
                     "pareto_khat": "",
+                    "pareto_khat_status": "",
                     "rms_mean_z": "",
                     "max_mean_z": "",
                     "rms_sd_rel_err": "",
@@ -284,13 +326,14 @@ def main() -> None:
                     "max_rhat": _fmt_opt(nuts["max_rhat"], 3),
                     "divergences": int(nuts["divergences"]),
                     "smc_steps": "",
+                    "smc_completed": "",
                     "wall_time_s": _fmt_opt(nuts["wall_s"], 4),
                 }
             )
 
         for m in ("adaptive_levy_curl", "blackjax_smc", "blackjax_nuts"):
             sub = [r for r in rows if r["target"] == tgt.name and r["method"] == m]
-            swd_m = float(np.mean([r["swd"] for r in sub]))
+            sw1_m = float(np.mean([r["sw1"] for r in sub]))
             lz_vals = [r["abs_log_z_err"] for r in sub if r["abs_log_z_err"] != ""]
             lz_str = f"|logZ err|={np.mean(lz_vals):.3f}" if lz_vals else "|logZ err|=N/A  "
             tvd_vals = [r["mode_tvd"] for r in sub if r["mode_tvd"] != ""]
@@ -298,16 +341,18 @@ def main() -> None:
             kh_vals = [r["pareto_khat"] for r in sub if r["pareto_khat"] != ""]
             kh_str = f", k_hat={np.mean(kh_vals):.2f}" if kh_vals else ""
             wt_m = float(np.mean([r["wall_time_s"] for r in sub]))
-            print(f"  {m:20s} | SWD={swd_m:6.2f} | {lz_str}{tvd_str}{kh_str} | {wt_m:.2f}s", flush=True)
+            print(f"  {m:20s} | SW1={sw1_m:6.2f} | {lz_str}{tvd_str}{kh_str} | {wt_m:.2f}s", flush=True)
 
     print("\n=== Suite B: Domain-Matched posteriordb Validation ===", flush=True)
     for name in pdb_names:
         model = load_posteriordb_model(name)
+        lz_ref = quad_log_z.get(name, None)
         print(f"\nModel: {model.name} ({model.posteriordb_id}, d={model.dim})", flush=True)
         for seed in seeds:
-            # 1. Adaptive Lévy-Curl + WFR
+            # 1. Adaptive Lévy-Curl + WFR (weighted)
             lc = _run_adaptive_lc(model.log_prob, model.dim, seed=seed, n_exec=n_exec)
             lc_score = score_against_posteriordb(lc["draws"], model, weights=lc["weights"])
+            lc_abs_err = abs(lc["log_z_hat"] - lz_ref) if lz_ref is not None else None
             rows.append(
                 {
                     "suite": "posteriordb",
@@ -317,11 +362,13 @@ def main() -> None:
                     "method_label": "Adaptive Lévy-Curl",
                     "seed": seed,
                     "log_z_hat": _fmt_opt(lc["log_z_hat"], 5),
-                    "abs_log_z_err": "",
-                    "swd": "",
+                    "log_z_ref": _fmt_opt(lz_ref, 6),
+                    "abs_log_z_err": _fmt_opt(lc_abs_err, 5),
+                    "sw1": "",
                     "mode_tvd": "",
                     "ess_ratio": _fmt_opt(lc["ess_ratio"], 5),
                     "pareto_khat": _fmt_opt(lc["pareto_khat"], 4),
+                    "pareto_khat_status": lc["pareto_khat_status"],
                     "rms_mean_z": _fmt_opt(lc_score["rms_mean_z"], 4),
                     "max_mean_z": _fmt_opt(lc_score["max_mean_z"], 4),
                     "rms_sd_rel_err": _fmt_opt(lc_score["rms_sd_rel_err"], 4),
@@ -330,12 +377,13 @@ def main() -> None:
                     "max_rhat": "",
                     "divergences": "",
                     "smc_steps": "",
+                    "smc_completed": "",
                     "wall_time_s": _fmt_opt(lc["wall_s"], 4),
                 }
             )
 
-            # 2. BlackJAX Adaptive Tempered SMC
-            smc = run_blackjax_adaptive_smc(
+            # 2. BlackJAX Adaptive Tempered SMC (WEIGHTED terminal empirical measure!)
+            smc = run_blackjax_adaptive_smc_weighted(
                 model.log_prob,
                 model.dim,
                 jax.random.PRNGKey(3000 + seed),
@@ -343,7 +391,9 @@ def main() -> None:
                 n_mcmc_steps=5,
                 prior_scale=2.5,
             )
-            smc_score = score_against_posteriordb(smc["draws"], model)
+            assert smc["completed"], f"SMC did not reach beta=1 on {model.name}: {smc['tempering_param']}"
+            smc_score = score_against_posteriordb(smc["draws"], model, weights=smc["weights"])
+            smc_abs_err = abs(smc["log_z_hat"] - lz_ref) if lz_ref is not None else None
             rows.append(
                 {
                     "suite": "posteriordb",
@@ -353,11 +403,13 @@ def main() -> None:
                     "method_label": "BlackJAX Adaptive SMC",
                     "seed": seed,
                     "log_z_hat": _fmt_opt(smc["log_z_hat"], 5),
-                    "abs_log_z_err": "",
-                    "swd": "",
+                    "log_z_ref": _fmt_opt(lz_ref, 6),
+                    "abs_log_z_err": _fmt_opt(smc_abs_err, 5),
+                    "sw1": "",
                     "mode_tvd": "",
-                    "ess_ratio": "",
+                    "ess_ratio": _fmt_opt(smc["ess_ratio"], 5),
                     "pareto_khat": "",
+                    "pareto_khat_status": "",
                     "rms_mean_z": _fmt_opt(smc_score["rms_mean_z"], 4),
                     "max_mean_z": _fmt_opt(smc_score["max_mean_z"], 4),
                     "rms_sd_rel_err": _fmt_opt(smc_score["rms_sd_rel_err"], 4),
@@ -366,6 +418,7 @@ def main() -> None:
                     "max_rhat": "",
                     "divergences": "",
                     "smc_steps": int(smc["n_steps"]),
+                    "smc_completed": bool(smc["completed"]),
                     "wall_time_s": _fmt_opt(smc["wall_s"], 4),
                 }
             )
@@ -390,11 +443,13 @@ def main() -> None:
                     "method_label": "BlackJAX NUTS",
                     "seed": seed,
                     "log_z_hat": "",
+                    "log_z_ref": _fmt_opt(lz_ref, 6),
                     "abs_log_z_err": "",
-                    "swd": "",
+                    "sw1": "",
                     "mode_tvd": "",
                     "ess_ratio": "",
                     "pareto_khat": "",
+                    "pareto_khat_status": "",
                     "rms_mean_z": _fmt_opt(nuts_score["rms_mean_z"], 4),
                     "max_mean_z": _fmt_opt(nuts_score["max_mean_z"], 4),
                     "rms_sd_rel_err": _fmt_opt(nuts_score["rms_sd_rel_err"], 4),
@@ -403,6 +458,7 @@ def main() -> None:
                     "max_rhat": _fmt_opt(nuts["max_rhat"], 3),
                     "divergences": int(nuts["divergences"]),
                     "smc_steps": "",
+                    "smc_completed": "",
                     "wall_time_s": _fmt_opt(nuts["wall_s"], 4),
                 }
             )
@@ -431,8 +487,13 @@ def main() -> None:
             "nuts_warmup": 300,
             "nuts_samples": 400,
             "nuts_chains": 4,
+            "jax_version": jax.__version__,
+            "device": str(jax.devices()[0]),
+            "x64_enabled": bool(jax.config.jax_enable_x64),
             "total_wall_time_s": round(total_wall, 3),
         },
+        "exact_quadrature_log_z": {k: round(v, 6) for k, v in quad_log_z.items()},
+        "nuts_chain_modes": nuts_chain_modes,
         "rows": rows,
     }
 

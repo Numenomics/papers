@@ -295,11 +295,22 @@ def wfr_partial_clone(
     lp0: jax.Array,
     g0: jax.Array,
     log_w: jax.Array,
+    anc_idx: jax.Array,
     lam: jax.Array,
-) -> tuple[jax.Array, jax.Array, jax.Array, jax.Array, jax.Array, jax.Array, jax.Array]:
+) -> tuple[
+    jax.Array,
+    jax.Array,
+    jax.Array,
+    jax.Array,
+    jax.Array,
+    jax.Array,
+    jax.Array,
+    jax.Array,
+]:
     """Strictly unbiased partial WFR birth-death cloning (lam in [0, 1]).
 
-    When lam <= 1e-6, executes a zero-noise no-op.
+    When lam <= 1e-6, executes a zero-noise no-op. Propagates `anc_idx` to track
+    initial-ancestor survival through repeated partial cloning steps.
     """
 
     def _do_clone(_):
@@ -318,11 +329,12 @@ def wfr_partial_clone(
             lp0[anc],
             g0[anc],
             (1.0 - lam) * log_w[anc],
+            anc_idx[anc],
             delta_log_z,
         )
 
     def _no_op(_):
-        return x, lpt, gt, lp0, g0, log_w, jnp.asarray(0.0, dtype=log_w.dtype)
+        return x, lpt, gt, lp0, g0, log_w, anc_idx, jnp.asarray(0.0, dtype=log_w.dtype)
 
     return jax.lax.cond(lam > 1e-6, _do_clone, _no_op, operand=None)
 
@@ -341,13 +353,36 @@ def _get_target_vg(target_log_prob: Callable[[jax.Array], jax.Array]):
 def _safe_target_vg(
     target_val_grad: Callable[[jax.Array], tuple[jax.Array, jax.Array]],
     x: jax.Array,
-) -> tuple[jax.Array, jax.Array]:
-    """Evaluate target value and gradient with float64 overflow protection."""
+) -> tuple[jax.Array, jax.Array, jax.Array, jax.Array]:
+    """Evaluate raw target log-density and safeguarded proposal gradient.
+
+    The target log-density `lp` is NEVER clipped or shifted: finite-K path
+    identities require a strictly positive target density (finite `lp`) on R^d.
+    Nonfinite target log-densities (`NaN`, `+inf`, `-inf`) are counted in
+    `~lp_finite` and rejected explicitly in both Phase 1 and Phase 2 without
+    silent masking. Only the proposal score `g` is safeguarded against
+    overflow/nonfinite gradients.
+    """
     lp, g = target_val_grad(x)
-    lp_ok = jnp.isfinite(lp)
-    lp_safe = jnp.where(lp_ok, jnp.clip(lp, -1e6, 1e6), -1e6)
-    g_safe = jnp.where(lp_ok & jnp.all(jnp.isfinite(g)), jnp.clip(g, -1e4, 1e4), 0.0)
-    return lp_safe, g_safe
+    lp_finite = jnp.isfinite(lp)
+    g_finite = jnp.all(jnp.isfinite(g))
+    g_clipped_flag = (~lp_finite) | (~g_finite) | jnp.any(jnp.abs(g) > 1e4)
+    g_safe = jnp.where(lp_finite & g_finite, jnp.clip(g, -1e4, 1e4), 0.0)
+    return lp, g_safe, ~lp_finite, g_clipped_flag
+
+
+def _mix_potential(beta: jax.Array, lp0: jax.Array, lpt: jax.Array) -> jax.Array:
+    """Compute (1 - beta) * lp0 + beta * lpt without masking nonfinite target values."""
+    return (1.0 - beta) * lp0 + beta * lpt
+
+
+def _mix_score(beta: jax.Array, g0: jax.Array, gt: jax.Array) -> jax.Array:
+    """Compute (1 - beta) * g0 + beta * gt cleanly at endpoints."""
+    return jnp.where(
+        beta == 0.0,
+        g0,
+        jnp.where(beta == 1.0, gt, (1.0 - beta) * g0 + beta * gt),
+    )
 
 
 def _run_bridge_scan(
@@ -387,7 +422,9 @@ def _run_bridge_scan(
     tgt_vg = jax.vmap(lambda z: _safe_target_vg(target_val_grad, z))
 
     lp0_0, g0_0 = base_vg(x0)
-    lpt_0, gt_0 = tgt_vg(x0)
+    lpt_0, gt_0, nf_0, gc_0 = tgt_vg(x0)
+    init_nonfinite = jnp.sum(nf_0.astype(jnp.int32))
+    init_grad_clipped = jnp.sum(gc_0.astype(jnp.int32))
 
     step_keys = jax.random.split(k_scan, k_steps)
     ts_norm = jnp.linspace(1.0 / k_steps, 1.0, k_steps, dtype=dtype)
@@ -406,7 +443,18 @@ def _run_bridge_scan(
     )
 
     def _step(carry, inp):
-        x_prev, lpt_prev, gt_prev, lp0_prev, g0_prev, log_w, log_z_acc = carry
+        (
+            x_prev,
+            lpt_prev,
+            gt_prev,
+            lp0_prev,
+            g0_prev,
+            log_w,
+            log_z_acc,
+            anc_idx,
+            nonfinite_cnt,
+            grad_clip_cnt,
+        ) = carry
         k_idx, sk, t_norm, b_prev, b_next, dt, alpha_k, L_k, L_k_inv, mu_k, lam_k = inp
         k_tau, k_eps, k_wfr = jax.random.split(sk, 3)
 
@@ -448,7 +496,7 @@ def _run_bridge_scan(
         eta = 0.5 * sigma2  # (N,)
 
         # 2. Forward controlled + curl-gauge transition M_k(x_next | x_prev, tau_k)
-        s_prev = (1.0 - b_prev) * g0_prev + b_prev * gt_prev
+        s_prev = _mix_score(b_prev, g0_prev, gt_prev)
         s_prev_t = _tame_score(s_prev, L_k, eta, dt, plan.tame_kappa)
         v_prev = eval_velocity_and_curl(
             x_prev,
@@ -468,10 +516,12 @@ def _run_bridge_scan(
 
         # 3. Single target evaluation per particle at x_next
         lp0_next, g0_next = base_vg(x_next)
-        lpt_next, gt_next = tgt_vg(x_next)
+        lpt_next, gt_next, nf_next, gc_next = tgt_vg(x_next)
+        nonfinite_cnt = nonfinite_cnt + jnp.sum(nf_next.astype(jnp.int32))
+        grad_clip_cnt = grad_clip_cnt + jnp.sum(gc_next.astype(jnp.int32))
 
         # 4. Backward reference drift & exact discrete Girsanov log-weight log G_k
-        s_next = (1.0 - b_next) * g0_next + b_next * gt_next
+        s_next = _mix_score(b_next, g0_next, gt_next)
         s_next_t = _tame_score(s_next, L_k, eta, dt, plan.tame_kappa)
         v_next = eval_velocity_and_curl(
             x_next,
@@ -491,8 +541,8 @@ def _run_bridge_scan(
         r_bwd_w = (x_prev - x_next - dmu_bwd) @ L_k_inv.T
         sq_bwd = jnp.sum(r_bwd_w**2, axis=-1)
 
-        log_gam_prev = (1.0 - b_prev) * lp0_prev + b_prev * lpt_prev
-        log_gam_next = (1.0 - b_next) * lp0_next + b_next * lpt_next
+        log_gam_prev = _mix_potential(b_prev, lp0_prev, lpt_prev)
+        log_gam_next = _mix_potential(b_next, lp0_next, lpt_next)
         log_g = (log_gam_next - log_gam_prev) + (sq_fwd - sq_bwd) / (2.0 * sigma2)
         log_w = log_w + log_g
 
@@ -502,9 +552,9 @@ def _run_bridge_scan(
         log_w_pre = log_w - logsumexp(log_w)
 
         # 5. Unbiased partial WFR birth-death cloning (frozen schedule in exec)
-        x_next_c, lpt_next_c, gt_next_c, lp0_next_c, g0_next_c, log_w_c, dz = (
+        x_next_c, lpt_next_c, gt_next_c, lp0_next_c, g0_next_c, log_w_c, anc_idx_c, dz = (
             wfr_partial_clone(
-                k_wfr, x_next, lpt_next, gt_next, lp0_next, g0_next, log_w, lam_k
+                k_wfr, x_next, lpt_next, gt_next, lp0_next, g0_next, log_w, anc_idx, lam_k
             )
         )
         log_z_acc = log_z_acc + dz
@@ -517,6 +567,9 @@ def _run_bridge_scan(
             g0_next_c,
             log_w_c,
             log_z_acc,
+            anc_idx_c,
+            nonfinite_cnt,
+            grad_clip_cnt,
         )
         if record_trace:
             # Detached trace for zero-BPTT optimization, Fisher-Rao beta_k & dynamic alpha_k
@@ -534,7 +587,7 @@ def _run_bridge_scan(
                 dE_next,
             )
         else:
-            trace = ess_frac
+            trace = (ess_frac, log_w_pre, log_g)
         return new_carry, trace
 
     init_carry = (
@@ -545,15 +598,21 @@ def _run_bridge_scan(
         g0_0,
         jnp.zeros((n_particles,), dtype=dtype),
         jnp.asarray(0.0, dtype=dtype),
+        jnp.arange(n_particles, dtype=jnp.int32),
+        init_nonfinite,
+        init_grad_clipped,
     )
     final_carry, aux = jax.lax.scan(_step, init_carry, scan_inputs)
-    x_f, _, _, _, _, log_w_f, log_z_acc = final_carry
+    x_f, _, _, _, _, log_w_f, log_z_acc, anc_idx_f, nonfinite_cnt, grad_clip_cnt = final_carry
     log_z_hat = log_z_acc + logsumexp(log_w_f) - jnp.log(float(n_particles))
     log_w_norm = log_w_f - logsumexp(log_w_f)
     return {
         "draws": x_f,
         "log_w_norm": log_w_norm,
         "log_z_hat": log_z_hat,
+        "anc_idx": anc_idx_f,
+        "n_nonfinite_lp": nonfinite_cnt,
+        "n_grad_clipped": grad_clip_cnt,
         "dE_0": lpt_0 - lp0_0,
         "aux": aux,
     }
@@ -618,10 +677,16 @@ def _detached_lv_curv_loss(
         return log_g, dmu_f @ L_k_inv.T
 
     log_gs, dmu_ws = jax.vmap(_eval_k)(jnp.arange(k_steps))  # (K, N), (K, N, d)
-    step_lv = jnp.sum(jnp.var(log_gs, axis=1))
-    path_lv = jnp.var(jnp.sum(log_gs, axis=0))
+    # Guard detached Phase-1 loss against nonfinite log_g from valid -inf support zeros
+    finite_g = jnp.isfinite(log_gs)
+    log_gs_clean = jnp.where(finite_g, log_gs, 0.0)
+    step_lv = jnp.sum(jnp.var(log_gs_clean, axis=1))
+    path_lv = jnp.var(jnp.sum(log_gs_clean, axis=0))
     lv_loss = step_lv if use_wfr else (0.5 * path_lv + 0.5 * step_lv)
-    curv_loss = jnp.mean(jnp.sum((dmu_ws[1:] - dmu_ws[:-1]) ** 2, axis=-1))
+    if k_steps > 1:
+        curv_loss = jnp.mean(jnp.sum((dmu_ws[1:] - dmu_ws[:-1]) ** 2, axis=-1))
+    else:
+        curv_loss = jnp.asarray(0.0, dtype=dtype)
     reg_loss = 1e-4 * (
         jnp.sum(ctrl_params["w2"] ** 2)
         + jnp.sum(ctrl_params["U"] ** 2)
@@ -694,14 +759,15 @@ def _adapt_fisher_rao_betas(
 
     def _robust_std(dE, lw):
         w = jax.nn.softmax(lw)
-        order = jnp.argsort(dE)
-        dE_s = dE[order]
+        dE_clean = jnp.where(jnp.isfinite(dE), dE, 0.0)
+        order = jnp.argsort(dE_clean)
+        dE_s = dE_clean[order]
         w_s = w[order]
         cdf = jnp.cumsum(w_s)
         cdf = cdf / jnp.maximum(cdf[-1], 1e-30)
         q10 = jnp.interp(0.10, cdf, dE_s)
         q90 = jnp.interp(0.90, cdf, dE_s)
-        dE_c = jnp.clip(dE, q10, q90)
+        dE_c = jnp.clip(dE_clean, q10, q90)
         mu = jnp.sum(w * dE_c)
         var = jnp.sum(w * (dE_c - mu) ** 2)
         return jnp.sqrt(jnp.maximum(var, 1e-4))
@@ -926,6 +992,13 @@ def plan_hypertransport(
 
     for it in range(n_plan_iters):
         out = _run_bridge_scan_jit(target_vg, plan, iter_keys[it], n_plan_particles, True)
+        n_nonfinite_plan = int(out["n_nonfinite_lp"])
+        if n_nonfinite_plan > 0 or not bool(jnp.isfinite(out["log_z_hat"])):
+            raise FloatingPointError(
+                f"Phase 1 (plan iter {it}) encountered nonfinite target evaluation "
+                f"(n_nonfinite_lp={n_nonfinite_plan}, log_z_hat={float(out['log_z_hat'])}). "
+                "Finite-K guarantees require a finite, strictly positive target density on R^d."
+            )
         trace = jax.lax.stop_gradient(out["aux"])
         dE_0 = jax.lax.stop_gradient(out["dE_0"])
         x_nexts, ess_fracs, log_w_pres, dE_nexts = trace[1], trace[7], trace[8], trace[9]
@@ -1073,24 +1146,47 @@ def execute_hypertransport(
     plan: FrozenHyperTransport,
     exec_key: jax.Array,
     n_particles: int = 1024,
-) -> tuple[jax.Array, jax.Array, float, dict[str, float]]:
-    """Phase 2 (uses exec_key ONLY): strictly frozen Tier 2 execution.
+) -> tuple[jax.Array, jax.Array, float, dict[str, Any]]:
+    """Phase 2 (uses exec_key ONLY): strictly frozen execution.
 
-    Guarantees E[exp(log_z_hat)] == Z for every finite n_particles.
+    Guarantees E[exp(log_z_hat)] == Z for every finite n_particles (even N under
+    antithetic coupling) for the true unclipped target log-density.
     """
     target_vg = _get_target_vg(target_log_prob)
     out = _run_bridge_scan_jit(target_vg, plan, exec_key, n_particles, False)
     log_w_norm = out["log_w_norm"]
+    log_z_hat = float(out["log_z_hat"])
+    ess_fracs, log_w_pres, log_gs = out["aux"]
+    anc_idx = out["anc_idx"]
+    n_unique_ancestors = int(jnp.sum(jnp.bincount(anc_idx, length=n_particles) > 0))
+    n_nonfinite_lp = int(out["n_nonfinite_lp"])
+    n_grad_clipped = int(out["n_grad_clipped"])
+    if (
+        n_nonfinite_lp > 0
+        or not bool(jnp.isfinite(out["log_z_hat"]))
+        or not bool(jnp.all(jnp.isfinite(log_w_norm)))
+    ):
+        raise FloatingPointError(
+            f"Phase 2 encountered nonfinite target evaluation "
+            f"(n_nonfinite_lp={n_nonfinite_lp}, log_z_hat={log_z_hat}). "
+            "Finite-K guarantees require a finite, strictly positive target density on R^d."
+        )
     ess = float(1.0 / jnp.sum(jnp.exp(2.0 * log_w_norm)))
     return (
         out["draws"],
         log_w_norm,
-        float(out["log_z_hat"]),
+        log_z_hat,
         {
             "ess": ess,
             "ess_ratio": ess / float(n_particles),
-            "min_step_ess_ratio": float(jnp.min(out["aux"])),
+            "min_step_ess_ratio": float(jnp.min(ess_fracs)),
             "n_wfr_clones": float(jnp.sum(plan.wfr_lambdas > 0.0)),
+            "n_unique_ancestors": n_unique_ancestors,
+            "ancestor_survival_frac": n_unique_ancestors / float(n_particles),
+            "n_nonfinite_lp": n_nonfinite_lp,
+            "n_grad_clipped": n_grad_clipped,
+            "log_w_pres": log_w_pres,
+            "log_gs": log_gs,
             "alpha_start": float(plan.alphas[0]),
             "alpha_end": float(plan.alphas[-1]),
             "beta_mid": float(plan.betas[plan.betas.shape[0] // 2]),

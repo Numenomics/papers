@@ -1,18 +1,19 @@
 """
 CROWN-Accelerated Piecewise-Tilted OS* Exact Sampler.
 
-Tier 0 finite-time exact i.i.d. Bayesian sampling on unbounded R^d via
-backward linear bound propagation (CROWN / alpha-CROWN) over JAX computation
-graphs (jaxpr), closed-form piecewise-tilted Gaussian box integration, exact
-exterior tail slabs, variance-weighted splitting, monotonic volume shrinkage,
-and certified deterministic evidence enclosures [log L_tot, log U_tot].
+Finite-time exact i.i.d. Bayesian sampling on unbounded R^d via backward linear
+bound propagation (CROWN / alpha-CROWN) over supported JAX computation graphs
+(jaxpr), closed-form piecewise-tilted Gaussian box integration, exact exterior
+tail slabs, variance-weighted splitting, monotonic volume shrinkage, and
+float64 estimates of real-arithmetic evidence enclosures [log L_tot, log U_tot].
 
-Requires jax_enable_x64=True for sound fp64 envelopes and exact rejection.
+Requires jax_enable_x64=True for float64 envelopes and exact rejection.
 """
 
 from __future__ import annotations
 
 import math
+import time
 from dataclasses import dataclass
 from typing import Any, Callable
 
@@ -22,11 +23,22 @@ jax.config.update("jax_enable_x64", True)
 
 import jax.numpy as jnp
 import numpy as np
-from jax.scipy.special import erf, log_ndtr, ndtri
+from jax import lax
+from jax._src import custom_derivatives
+from jax.scipy.special import erf, erfcx, log_ndtr, ndtri
 
 SOUND_EPS = 1e-12
 _LOG_2 = math.log(2.0)
 _INV_SQRT2 = 1.0 / math.sqrt(2.0)
+_HALF_LOG_2PI = 0.5 * math.log(2.0 * math.pi)
+_HALF_LOG_HALF_PI = 0.5 * math.log(0.5 * math.pi)
+_OPEN_U_MIN = float(np.finfo(np.float64).tiny)
+_OPEN_U_MAX = float(1.0 - 0.5 * np.finfo(np.float64).eps)
+
+# 16-point Gauss-Legendre nodes/weights on [0, 1] for narrow/low-decay integrals
+_GL_NODES_NP, _GL_WEIGHTS_NP = np.polynomial.legendre.leggauss(16)
+_GL_X = jnp.asarray(0.5 * (_GL_NODES_NP + 1.0), dtype=jnp.float64)
+_GL_W = jnp.asarray(0.5 * _GL_WEIGHTS_NP, dtype=jnp.float64)
 
 
 # =============================================================================
@@ -201,15 +213,240 @@ LINEAR_PRIMS = {
     "convert_element_type",
 }
 
+_STOCK_LINEAR_PRIM_IDS = frozenset(
+    id(p)
+    for p in (
+        lax.add_p,
+        lax.sub_p,
+        lax.neg_p,
+        lax.reduce_sum_p,
+        lax.broadcast_in_dim_p,
+        lax.reshape_p,
+        lax.squeeze_p,
+        lax.transpose_p,
+        lax.slice_p,
+        lax.concatenate_p,
+        lax.convert_element_type_p,
+    )
+)
+_STOCK_UNARY_NONLINEAR_PRIM_IDS = frozenset(
+    id(p)
+    for p in (
+        lax.exp_p,
+        lax.log_p,
+        lax.log1p_p,
+        lax.sqrt_p,
+        lax.tanh_p,
+    )
+)
+_STOCK_PLAIN_NO_PARAMS_PRIM_IDS = frozenset(
+    id(p)
+    for p in (
+        lax.add_p,
+        lax.sub_p,
+        lax.neg_p,
+        lax.mul_p,
+        lax.div_p,
+        lax.max_p,
+    )
+)
+_LOGADDEXP_EXPECTED_PRIMS = (
+    lax.max_p,
+    lax.sub_p,
+    lax.ne_p,
+    lax.add_p,
+    lax.abs_p,
+    lax.neg_p,
+    lax.exp_p,
+    lax.log1p_p,
+    lax.add_p,
+    lax.select_n_p,
+)
+
+
+def _has_default_accuracy_only(params: dict[str, Any]) -> bool:
+    """Verify unary transcendental primitive params only carry default accuracy."""
+    return set(params.keys()) <= {"accuracy"} and params.get("accuracy") is None
+
 
 def _is_literal(v: Any) -> bool:
     return hasattr(v, "val")
 
 
+def _pad_interval(
+    lo: jax.Array, hi: jax.Array, preserve_pos: bool = False
+) -> tuple[jax.Array, jax.Array]:
+    """Pad a non-affine intermediate interval outward in float64."""
+    pad_l = SOUND_EPS * (jnp.abs(lo) if preserve_pos else (1.0 + jnp.abs(lo)))
+    pad_u = SOUND_EPS * (1.0 + jnp.abs(hi))
+    lo_p = lo - pad_l
+    if preserve_pos:
+        lo_p = jnp.where(lo > 0.0, jnp.maximum(lo_p, lo * (1.0 - SOUND_EPS)), lo_p)
+    return lo_p, hi + pad_u
+
+
+def _is_exact_logaddexp_custom_jvp(eqn: Any) -> bool:
+    """
+    Strictly verify that a custom_jvp_call eqn has the exact primal graph of
+    jnp.logaddexp(a, b) with stock JAX primitive identities and supported params.
+    """
+    if eqn.primitive is not custom_derivatives.custom_jvp_call_p:
+        return False
+    if eqn.params.get("num_consts", 0) != 0:
+        return False
+    if len(eqn.invars) != 2 or len(eqn.outvars) != 1:
+        return False
+    call_jaxpr = eqn.params.get("call_jaxpr", None)
+    if call_jaxpr is None:
+        return False
+    if len(call_jaxpr.consts) != 0:
+        return False
+    sub = call_jaxpr.jaxpr
+    if len(sub.invars) != 2 or len(sub.outvars) != 1:
+        return False
+    if len(sub.eqns) != len(_LOGADDEXP_EXPECTED_PRIMS):
+        return False
+
+    if not all(
+        e.primitive is expected_p
+        for e, expected_p in zip(sub.eqns, _LOGADDEXP_EXPECTED_PRIMS)
+    ):
+        return False
+
+    a_in, b_in = sub.invars
+    e_max, e_sub, e_ne, e_add_ab, e_abs, e_neg, e_exp, e_log1p, e_add_res, e_sel = sub.eqns
+    if list(e_max.invars) != [a_in, b_in]:
+        return False
+    if list(e_sub.invars) != [a_in, b_in]:
+        return False
+    v_max = e_max.outvars[0]
+    v_sub = e_sub.outvars[0]
+    if list(e_ne.invars) != [v_sub, v_sub]:
+        return False
+    if list(e_add_ab.invars) != [a_in, b_in]:
+        return False
+    if list(e_abs.invars) != [v_sub]:
+        return False
+    if list(e_neg.invars) != [e_abs.outvars[0]]:
+        return False
+    if list(e_exp.invars) != [e_neg.outvars[0]]:
+        return False
+    if list(e_log1p.invars) != [e_exp.outvars[0]]:
+        return False
+    if list(e_add_res.invars) != [v_max, e_log1p.outvars[0]]:
+        return False
+    if list(e_sel.invars) != [
+        e_ne.outvars[0],
+        e_add_res.outvars[0],
+        e_add_ab.outvars[0],
+    ]:
+        return False
+    if e_sel.outvars[0] != sub.outvars[0]:
+        return False
+    for e_plain in (e_max, e_sub, e_ne, e_add_ab, e_abs, e_neg, e_add_res, e_sel):
+        if e_plain.params:
+            return False
+    if not (_has_default_accuracy_only(e_exp.params) and _has_default_accuracy_only(e_log1p.params)):
+        return False
+    return True
+
+
+def _validate_jaxpr_eqns(
+    eqns: list[Any],
+    constvar_set: set[Any],
+    const_map: dict[Any, jax.Array],
+    allow_variable_div: bool = False,
+) -> None:
+    """Validate every traced jaxpr equation up front by stock primitive identity and params."""
+    def _is_c(v: Any) -> bool:
+        return _is_literal(v) or (v in constvar_set)
+
+    def _c_val(v: Any) -> jax.Array:
+        if _is_literal(v):
+            return jnp.asarray(v.val, dtype=jnp.float64)
+        return const_map[v]
+
+    for eqn in eqns:
+        prim_obj = eqn.primitive
+        prim_id = id(prim_obj)
+        prim = prim_obj.name
+        params = eqn.params
+        if prim == "pjit":
+            raise ValueError("Trace un-jitted o_fn directly into make_crown_bounder.")
+        if prim_obj is lax.convert_element_type_p:
+            new_dtype = np.dtype(params["new_dtype"])
+            if new_dtype != np.dtype(np.float64):
+                raise NotImplementedError(
+                    f"convert_element_type to {new_dtype} is not supported; "
+                    "only affine-preserving float64 conversions are allowed."
+                )
+            continue
+        if prim_obj is custom_derivatives.custom_jvp_call_p:
+            if not _is_exact_logaddexp_custom_jvp(eqn):
+                raise NotImplementedError(
+                    "Unsupported custom_jvp_call: only exact jnp.logaddexp is recognized."
+                )
+            continue
+        if prim_id in _STOCK_PLAIN_NO_PARAMS_PRIM_IDS:
+            if not (
+                set(params.keys()) <= {"out_dtype"}
+                and (
+                    params.get("out_dtype") is None
+                    or np.dtype(params["out_dtype"]) == np.dtype(np.float64)
+                )
+            ):
+                raise NotImplementedError(
+                    f"Unsupported parameters on {prim}: {params}"
+                )
+            if prim_obj is lax.div_p:
+                if _is_c(eqn.invars[1]):
+                    denom = np.asarray(_c_val(eqn.invars[1]), dtype=np.float64)
+                    if not np.all(np.isfinite(denom)) or np.any(denom == 0.0):
+                        raise ValueError("Division by zero or non-finite constant divisor.")
+                elif not allow_variable_div:
+                    raise NotImplementedError(
+                        "Variable denominator in div is not supported in CROWN."
+                    )
+            continue
+        if prim_obj is lax.dot_general_p:
+            pref = params.get("preferred_element_type", None)
+            if pref is not None and np.dtype(pref) != np.dtype(np.float64):
+                raise NotImplementedError(
+                    f"dot_general preferred_element_type={pref} is not supported."
+                )
+            continue
+        if prim_id in _STOCK_LINEAR_PRIM_IDS:
+            continue
+        if prim_id in _STOCK_UNARY_NONLINEAR_PRIM_IDS:
+            if not _has_default_accuracy_only(params):
+                raise NotImplementedError(
+                    f"Unsupported parameters on {prim}: {params}"
+                )
+            continue
+        if prim_obj is lax.integer_pow_p and params == {"y": 2}:
+            continue
+        raise NotImplementedError(f"Unsupported jaxpr primitive: {prim} ({prim_obj!r})")
+
+
+def _reduce_cotangent(delta: jax.Array, target_shape: tuple[int, ...]) -> jax.Array:
+    """Sum broadcasted cotangent axes back to target_shape."""
+    if delta.shape == target_shape:
+        return delta
+    ndiff = delta.ndim - len(target_shape)
+    if ndiff < 0:
+        raise ValueError(f"Cannot reduce cotangent shape {delta.shape} to {target_shape}.")
+    axes: list[int] = list(range(ndiff))
+    for i, tdim in enumerate(target_shape):
+        if tdim == 1 and delta.shape[ndiff + i] != 1:
+            axes.append(ndiff + i)
+    out = jnp.sum(delta, axis=tuple(axes)) if axes else delta
+    return out.reshape(target_shape)
+
+
 def _forward_ibp_eqn(
     eqn: Any, env_l: dict[Any, jax.Array], env_u: dict[Any, jax.Array]
 ) -> tuple[jax.Array, jax.Array]:
-    """Compute certified forward interval bounds [l_out, u_out] for one jaxpr eqn."""
+    """Compute float64 forward interval bounds [l_out, u_out] for one jaxpr eqn."""
     prim = eqn.primitive.name
     params = eqn.params
 
@@ -226,20 +463,25 @@ def _forward_ibp_eqn(
         "transpose",
         "slice",
         "concatenate",
-        "reduce_sum",
         "convert_element_type",
     }:
         ls = [get_lu(v)[0] for v in eqn.invars]
         us = [get_lu(v)[1] for v in eqn.invars]
         return eqn.primitive.bind(*ls, **params), eqn.primitive.bind(*us, **params)
 
+    if prim == "reduce_sum":
+        l1, u1 = get_lu(eqn.invars[0])
+        return _pad_interval(
+            eqn.primitive.bind(l1, **params), eqn.primitive.bind(u1, **params)
+        )
+
     if prim == "add":
         (l1, u1), (l2, u2) = get_lu(eqn.invars[0]), get_lu(eqn.invars[1])
-        return l1 + l2, u1 + u2
+        return _pad_interval(l1 + l2, u1 + u2, preserve_pos=bool(True))
 
     if prim == "sub":
         (l1, u1), (l2, u2) = get_lu(eqn.invars[0]), get_lu(eqn.invars[1])
-        return l1 - u2, u1 - l2
+        return _pad_interval(l1 - u2, u1 - l2)
 
     if prim == "neg":
         l1, u1 = get_lu(eqn.invars[0])
@@ -248,16 +490,19 @@ def _forward_ibp_eqn(
     if prim == "mul":
         (l1, u1), (l2, u2) = get_lu(eqn.invars[0]), get_lu(eqn.invars[1])
         corners = jnp.stack([l1 * l2, l1 * u2, u1 * l2, u1 * u2], axis=0)
-        return jnp.min(corners, axis=0), jnp.max(corners, axis=0)
+        return _pad_interval(jnp.min(corners, axis=0), jnp.max(corners, axis=0), preserve_pos=True)
 
     if prim == "div":
         (l1, u1), (l2, u2) = get_lu(eqn.invars[0]), get_lu(eqn.invars[1])
-        # Assumes constant or non-zero-crossing denominator
-        inv_l2, inv_u2 = 1.0 / u2, 1.0 / l2
+        valid = (l2 > 0.0) | (u2 < 0.0)
+        safe_l2 = jnp.where(valid, l2, 1.0)
+        safe_u2 = jnp.where(valid, u2, 1.0)
+        inv_l2, inv_u2 = 1.0 / safe_u2, 1.0 / safe_l2
         corners = jnp.stack(
             [l1 * inv_l2, l1 * inv_u2, u1 * inv_l2, u1 * inv_u2], axis=0
         )
-        return jnp.min(corners, axis=0), jnp.max(corners, axis=0)
+        lo, hi = _pad_interval(jnp.min(corners, axis=0), jnp.max(corners, axis=0))
+        return jnp.where(valid, lo, jnp.nan), jnp.where(valid, hi, jnp.nan)
 
     if prim == "dot_general":
         (l1, u1), (l2, u2) = get_lu(eqn.invars[0]), get_lu(eqn.invars[1])
@@ -269,44 +514,72 @@ def _forward_ibp_eqn(
             + eqn.primitive.bind(jnp.abs(m1), r2, **params)
             + eqn.primitive.bind(r1, r2, **params)
         )
-        return m_out - r_out, m_out + r_out
+        return _pad_interval(m_out - r_out, m_out + r_out)
 
     if prim == "max":
         (l1, u1), (l2, u2) = get_lu(eqn.invars[0]), get_lu(eqn.invars[1])
         return jnp.maximum(l1, l2), jnp.maximum(u1, u2)
 
-    # Recognize custom_jvp_call for jnp.logaddexp(0.0, z) = softplus(z)
-    if prim == "custom_jvp_call" and len(eqn.invars) == 2:
+    if prim == "custom_jvp_call":
+        if not _is_exact_logaddexp_custom_jvp(eqn):
+            raise NotImplementedError(
+                "Unsupported custom_jvp_call: only exact jnp.logaddexp is recognized."
+            )
         (l1, u1), (l2, u2) = get_lu(eqn.invars[0]), get_lu(eqn.invars[1])
-        return jnp.logaddexp(l1, l2), jnp.logaddexp(u1, u2)
+        return _pad_interval(jnp.logaddexp(l1, l2), jnp.logaddexp(u1, u2))
 
-    # Monotone / convex unary ops
+    # Monotone / convex unary ops with explicit domain enforcement
     l1, u1 = get_lu(eqn.invars[0])
-    if prim in {"exp", "log", "log1p", "sqrt", "tanh"}:
-        return eqn.primitive.bind(l1, **params), eqn.primitive.bind(u1, **params)
+    if prim == "exp":
+        return _pad_interval(jnp.exp(l1), jnp.exp(u1), preserve_pos=True)
+    if prim == "tanh":
+        return _pad_interval(jnp.tanh(l1), jnp.tanh(u1))
+    if prim == "log":
+        valid = l1 > 0.0
+        safe_l = jnp.where(valid, l1, 1.0)
+        safe_u = jnp.where(valid, u1, 1.0)
+        lo, hi = _pad_interval(jnp.log(safe_l), jnp.log(safe_u))
+        return jnp.where(valid, lo, jnp.nan), jnp.where(valid, hi, jnp.nan)
+    if prim == "log1p":
+        valid = l1 > -1.0
+        safe_l = jnp.where(valid, l1, 0.0)
+        safe_u = jnp.where(valid, u1, 0.0)
+        lo, hi = _pad_interval(jnp.log1p(safe_l), jnp.log1p(safe_u))
+        return jnp.where(valid, lo, jnp.nan), jnp.where(valid, hi, jnp.nan)
+    if prim == "sqrt":
+        valid = l1 > 0.0
+        safe_l = jnp.where(valid, l1, 1.0)
+        safe_u = jnp.where(valid, u1, 1.0)
+        lo, hi = _pad_interval(jnp.sqrt(safe_l), jnp.sqrt(safe_u), preserve_pos=True)
+        return jnp.where(valid, lo, jnp.nan), jnp.where(valid, hi, jnp.nan)
 
     if prim == "integer_pow" and params["y"] == 2:
         crosses = (l1 < 0.0) & (u1 > 0.0)
         lo = jnp.where(crosses, 0.0, jnp.minimum(l1**2, u1**2))
         hi = jnp.maximum(l1**2, u1**2)
-        return lo, hi
+        return _pad_interval(lo, hi, preserve_pos=True)
 
     raise NotImplementedError(f"IBP primitive not supported: {prim}")
 
 
-def _is_softplus_custom_jvp(eqn: Any, is_const_var: Callable[[Any], bool]) -> tuple[bool, int]:
-    """Check if eqn is jnp.logaddexp(0.0, z) or jnp.logaddexp(z, 0.0)."""
-    if eqn.primitive.name != "custom_jvp_call" or len(eqn.invars) != 2:
+def _classify_logaddexp_eqn(
+    eqn: Any, is_const_var: Callable[[Any], bool]
+) -> tuple[bool, int]:
+    """
+    If eqn is exact jnp.logaddexp:
+      returns (True, var_idx) when one operand is constant (var_idx in {0, 1}),
+      returns (True, -1) when both operands are variable,
+      returns (False, -1) otherwise.
+    """
+    if not _is_exact_logaddexp_custom_jvp(eqn):
         return False, -1
-    call_jaxpr = eqn.params.get("call_jaxpr", None)
-    if call_jaxpr is None:
-        return False, -1
-    prims = [e.primitive.name for e in call_jaxpr.jaxpr.eqns]
-    if "log1p" in prims and "exp" in prims and "max" in prims:
-        if is_const_var(eqn.invars[0]) and not is_const_var(eqn.invars[1]):
-            return True, 1
-        if is_const_var(eqn.invars[1]) and not is_const_var(eqn.invars[0]):
-            return True, 0
+    c0, c1 = is_const_var(eqn.invars[0]), is_const_var(eqn.invars[1])
+    if c0 and not c1:
+        return True, 1
+    if c1 and not c0:
+        return True, 0
+    if not c0 and not c1:
+        return True, -1
     return False, -1
 
 
@@ -331,13 +604,13 @@ def _make_alpha_crown_with_ibp_bounder(
     if len(jaxpr.invars) != 1 or len(jaxpr.outvars) != 1:
         raise ValueError("o_fn must map a single 1D array to a scalar.")
 
-    eqns = []
-    for eqn in jaxpr.eqns:
-        if eqn.primitive.name == "pjit":
-            raise ValueError("Trace un-jitted o_fn directly into make_crown_bounder.")
-        eqns.append(eqn)
-
+    eqns = list(jaxpr.eqns)
     constvar_set = set(jaxpr.constvars)
+    const_map = {
+        cv: jnp.asarray(cval, dtype=jnp.float64)
+        for cv, cval in zip(jaxpr.constvars, consts)
+    }
+    _validate_jaxpr_eqns(eqns, constvar_set, const_map, allow_variable_div=False)
 
     def _is_const_static(v: Any) -> bool:
         return _is_literal(v) or (v in constvar_set)
@@ -349,20 +622,21 @@ def _make_alpha_crown_with_ibp_bounder(
         prim = eqn.primitive.name
         params = eqn.params
         var_indices = [i for i, v in enumerate(eqn.invars) if not _is_const_static(v)]
-        is_sp, sp_idx = _is_softplus_custom_jvp(eqn, _is_const_static)
-        v_in = None
-        if is_sp:
-            v_in = eqn.invars[sp_idx]
-        elif prim == "max" and len(var_indices) == 1:
-            v_in = eqn.invars[var_indices[0]]
-        elif prim in {"exp", "log", "log1p", "sqrt", "tanh"} or (
-            prim == "integer_pow" and params["y"] == 2
-        ):
-            v_in = eqn.invars[0]
-        if v_in is not None:
-            shape = tuple(v_in.aval.shape)
-            size = int(math.prod(shape)) if shape else 1
-            alpha_slices[idx_eqn] = (offset, offset + size, shape)
+        is_lae, sp_idx = _classify_logaddexp_eqn(eqn, _is_const_static)
+        out_shape = tuple(eqn.outvars[0].aval.shape)
+        has_alpha = False
+        if var_indices:
+            if is_lae:
+                has_alpha = True
+            elif prim == "max" and len(var_indices) == 1:
+                has_alpha = True
+            elif prim in {"exp", "log", "log1p", "sqrt", "tanh"} or (
+                prim == "integer_pow" and params["y"] == 2
+            ):
+                has_alpha = True
+        if has_alpha:
+            size = int(math.prod(out_shape)) if out_shape else 1
+            alpha_slices[idx_eqn] = (offset, offset + size, out_shape)
             offset += size
 
     n_alpha = offset
@@ -433,15 +707,18 @@ def _make_alpha_crown_with_ibp_bounder(
                 lo, hi = _forward_ibp_eqn(eqn, env_l, env_u)
                 env_l[eqn.outvars[0]], env_u[eqn.outvars[0]] = lo, hi
 
-        out_l = env_l[jaxpr.outvars[0]]
-        out_u = env_u[jaxpr.outvars[0]]
+        out_v0 = jaxpr.outvars[0]
+        if _is_literal(out_v0):
+            out_l = jnp.asarray(out_v0.val, dtype=jnp.float64)
+            out_u = out_l
+        else:
+            out_l = env_l[out_v0]
+            out_u = env_u[out_v0]
         c_ibp = out_u if sign > 0 else -out_l
         c_ibp = c_ibp + SOUND_EPS * (1.0 + jnp.abs(c_ibp))
 
         # 2. Backward CROWN pass: maintain sign*o(x) <= sum_v <lam[v], v> + c_acc
-        lam: dict[Any, jax.Array] = {
-            jaxpr.outvars[0]: jnp.asarray(sign, dtype=jnp.float64)
-        }
+        lam: dict[Any, jax.Array] = {}
         c_acc = jnp.asarray(0.0, dtype=jnp.float64)
 
         def is_const_var(v: Any) -> bool:
@@ -453,9 +730,14 @@ def _make_alpha_crown_with_ibp_bounder(
             return env_l[v]
 
         def add_lam(var: Any, delta: jax.Array) -> None:
+            nonlocal c_acc
             if is_const_var(var):
+                c_acc = c_acc + jnp.sum(delta * get_const_val(var))
                 return
-            lam[var] = delta if var not in lam else (lam[var] + delta)
+            delta_red = _reduce_cotangent(delta, tuple(var.aval.shape))
+            lam[var] = delta_red if var not in lam else (lam[var] + delta_red)
+
+        add_lam(out_v0, jnp.asarray(sign, dtype=jnp.float64))
 
         def get_alpha(idx_eqn: int) -> jax.Array | None:
             if alpha_flat is None or idx_eqn not in alpha_slices:
@@ -475,6 +757,15 @@ def _make_alpha_crown_with_ibp_bounder(
             var_indices = [
                 idx for idx, v in enumerate(eqn.invars) if not is_const_var(v)
             ]
+
+            # Constant-only expression: fold directly via sound forward IBP enclosure
+            if not var_indices:
+                lam_pos = jnp.maximum(lam_out, 0.0)
+                lam_neg = jnp.minimum(lam_out, 0.0)
+                c_acc = c_acc + jnp.sum(
+                    lam_pos * env_u[out_v] + lam_neg * env_l[out_v]
+                )
+                continue
 
             # Case A: Linear/affine primitive (or dot_general/mul/div with <=1 variable operand)
             is_affine = (
@@ -543,21 +834,30 @@ def _make_alpha_crown_with_ibp_bounder(
 
             a_eqn = get_alpha(idx_eqn)
 
-            # Case C0: logaddexp(c, z) = c + softplus(z - c)
-            is_sp, sp_idx = _is_softplus_custom_jvp(eqn, is_const_var)
-            if is_sp:
-                v_in = eqn.invars[sp_idx]
-                c_shift = get_const_val(eqn.invars[1 - sp_idx])
-                l_in, u_in = env_l[v_in], env_u[v_in]
-                lb_a, lb_b_s, ub_a, ub_b_s = _relax_softplus(
-                    l_in - c_shift, u_in - c_shift, alpha=a_eqn
-                )
-                lb_b = c_shift + lb_b_s - lb_a * c_shift
-                ub_b = c_shift + ub_b_s - ub_a * c_shift
+            # Case C0: exact jnp.logaddexp(a, b) (1-var shifted softplus or 2-var u + softplus(v - u))
+            is_lae, sp_idx = _classify_logaddexp_eqn(eqn, is_const_var)
+            if is_lae:
                 lam_pos = jnp.maximum(lam_out, 0.0)
                 lam_neg = jnp.minimum(lam_out, 0.0)
-                add_lam(v_in, lam_pos * ub_a + lam_neg * lb_a)
-                c_acc = c_acc + jnp.sum(lam_pos * ub_b + lam_neg * lb_b)
+                if sp_idx >= 0:
+                    v_in = eqn.invars[sp_idx]
+                    c_shift = get_const_val(eqn.invars[1 - sp_idx])
+                    l_in, u_in = env_l[v_in], env_u[v_in]
+                    lb_a, lb_b_s, ub_a, ub_b_s = _relax_softplus(
+                        l_in - c_shift, u_in - c_shift, alpha=a_eqn
+                    )
+                    lb_b = c_shift + lb_b_s - lb_a * c_shift
+                    ub_b = c_shift + ub_b_s - ub_a * c_shift
+                    add_lam(v_in, lam_pos * ub_a + lam_neg * lb_a)
+                    c_acc = c_acc + jnp.sum(lam_pos * ub_b + lam_neg * lb_b)
+                else:
+                    v_u, v_v = eqn.invars[0], eqn.invars[1]
+                    l_d = env_l[v_v] - env_u[v_u]
+                    u_d = env_u[v_v] - env_l[v_u]
+                    lb_a, lb_b, ub_a, ub_b = _relax_softplus(l_d, u_d, alpha=a_eqn)
+                    add_lam(v_u, lam_pos * (1.0 - ub_a) + lam_neg * (1.0 - lb_a))
+                    add_lam(v_v, lam_pos * ub_a + lam_neg * lb_a)
+                    c_acc = c_acc + jnp.sum(lam_pos * ub_b + lam_neg * lb_b)
                 continue
 
             # Case C1: max(var, const) or max(const, var) -> shifted ReLU
@@ -586,17 +886,32 @@ def _make_alpha_crown_with_ibp_bounder(
                     lambda z: z**2, lambda z: 2.0 * z, l_in, u_in, alpha=a_eqn
                 )
             elif prim == "log":
+                valid = l_in > 0.0
+                s_l = jnp.where(valid, l_in, 1.0)
+                s_u = jnp.where(valid, u_in, 1.0)
                 lb_a, lb_b, ub_a, ub_b = _relax_concave(
-                    jnp.log, lambda z: 1.0 / z, l_in, u_in, alpha=a_eqn
+                    jnp.log, lambda z: 1.0 / z, s_l, s_u, alpha=a_eqn
                 )
+                lb_b = jnp.where(valid, lb_b, jnp.nan)
+                ub_b = jnp.where(valid, ub_b, jnp.nan)
             elif prim == "log1p":
+                valid = l_in > -1.0
+                s_l = jnp.where(valid, l_in, 0.0)
+                s_u = jnp.where(valid, u_in, 0.0)
                 lb_a, lb_b, ub_a, ub_b = _relax_concave(
-                    jnp.log1p, lambda z: 1.0 / (1.0 + z), l_in, u_in, alpha=a_eqn
+                    jnp.log1p, lambda z: 1.0 / (1.0 + z), s_l, s_u, alpha=a_eqn
                 )
+                lb_b = jnp.where(valid, lb_b, jnp.nan)
+                ub_b = jnp.where(valid, ub_b, jnp.nan)
             elif prim == "sqrt":
+                valid = l_in > 0.0
+                s_l = jnp.where(valid, l_in, 1.0)
+                s_u = jnp.where(valid, u_in, 1.0)
                 lb_a, lb_b, ub_a, ub_b = _relax_concave(
-                    jnp.sqrt, lambda z: 0.5 / jnp.sqrt(z), l_in, u_in, alpha=a_eqn
+                    jnp.sqrt, lambda z: 0.5 / jnp.sqrt(z), s_l, s_u, alpha=a_eqn
                 )
+                lb_b = jnp.where(valid, lb_b, jnp.nan)
+                ub_b = jnp.where(valid, ub_b, jnp.nan)
             elif prim == "tanh":
                 lb_a, lb_b, ub_a, ub_b = _relax_tanh(l_in, u_in, alpha=a_eqn)
             else:
@@ -666,7 +981,15 @@ def make_ibp_bounder(
     closed = jax.make_jaxpr(o_fn)(jnp.zeros((dim,), dtype=jnp.float64))
     jaxpr = closed.jaxpr
     consts = closed.consts
+    if len(jaxpr.invars) != 1 or len(jaxpr.outvars) != 1:
+        raise ValueError("o_fn must map a single 1D array to a scalar.")
     eqns = list(jaxpr.eqns)
+    constvar_set = set(jaxpr.constvars)
+    const_map = {
+        cv: jnp.asarray(cval, dtype=jnp.float64)
+        for cv, cval in zip(jaxpr.constvars, consts)
+    }
+    _validate_jaxpr_eqns(eqns, constvar_set, const_map, allow_variable_div=True)
 
     def ibp_bound(
         l_box: jax.Array, u_box: jax.Array, sign: float = 1.0
@@ -695,34 +1018,70 @@ def make_ibp_bounder(
 # =============================================================================
 
 
-def _log1mexp(r: jax.Array) -> jax.Array:
-    """Numerically stable log(1 - exp(r)) for r <= 0 (Maechler 2012)."""
-    r_safe = jnp.minimum(r, -1e-16)
-    return jnp.where(
-        r_safe < -_LOG_2,
-        jnp.log1p(-jnp.exp(r_safe)),
-        jnp.log(-jnp.expm1(r_safe)),
+def _log_int_exp_quad(lam: jax.Array, w: jax.Array) -> jax.Array:
+    """
+    Exact, cancellation-free log(integral_0^w exp(-lam*t - 0.5*t^2) dt)
+    for lam >= 0 and w > 0 (including w = +inf and ultra-narrow w = 1e-20).
+    Uses 16-point Gauss-Legendre when lam*w + 0.5*w^2 < 0.5 (integrand in [e^-0.5, 1])
+    and exact scaled complementary error function erfcx otherwise.
+    """
+    is_pos_w = w > 0.0
+    is_inf_w = jnp.isposinf(w)
+    w_fin = jnp.where(is_inf_w, 1.0, jnp.maximum(w, _OPEN_U_MIN))
+    decay = jnp.where(is_inf_w, jnp.inf, lam * w_fin + 0.5 * (w_fin**2))
+    use_quad = (~is_inf_w) & (decay < 0.5)
+
+    # Branch 1: 16-point Gauss-Legendre on [0, 1] with t = w * xi
+    lam_q = jnp.where(use_quad, lam, 0.0)
+    w_q = jnp.where(use_quad, w_fin, 1.0)
+    t_nodes = w_q[..., None] * _GL_X
+    integrand = jnp.exp(-lam_q[..., None] * t_nodes - 0.5 * (t_nodes**2))
+    quad_val = jnp.sum(integrand * _GL_W, axis=-1)
+    log_j_quad = jnp.log(w_q) + jnp.log(jnp.maximum(quad_val, _OPEN_U_MIN))
+
+    # Branch 2: erfcx difference (decay >= 0.5 => exp(-decay) <= 0.6065, zero cancellation)
+    lam_e = jnp.where(use_quad, 0.0, lam)
+    w_e = jnp.where(use_quad, 1.0, w_fin)
+    decay_e = jnp.where(use_quad, 1.0, decay)
+    e1 = erfcx(lam_e * _INV_SQRT2)
+    e2 = jnp.where(
+        is_inf_w,
+        0.0,
+        jnp.exp(-jnp.minimum(decay_e, 745.0)) * erfcx((lam_e + w_e) * _INV_SQRT2),
     )
+    diff = jnp.maximum(e1 - e2, _OPEN_U_MIN)
+    log_j_erfcx = _HALF_LOG_HALF_PI + jnp.log(diff)
+
+    res = jnp.where(use_quad, log_j_quad, log_j_erfcx)
+    return jnp.where(is_pos_w, res, -jnp.inf)
 
 
 def log_std_normal_interval_prob(a: jax.Array, b: jax.Array) -> jax.Array:
-    """Exact, underflow-free log(Phi(b) - Phi(a)) for all a < b in (-inf, inf)."""
-    both_neg = b <= 0.0
+    """Exact, underflow- and cancellation-free log(Phi(b) - Phi(a)) for all a < b in [-inf, inf]."""
+    valid = b > a
     both_pos = a >= 0.0
+    both_neg = b <= 0.0
 
-    # Branch 1: left tail
-    la, lb = log_ndtr(a), log_ndtr(b)
-    log_p_neg = lb + _log1mexp(la - lb)
+    # Right side (a >= 0): int_a^b phi(z) dz = exp(-a^2/2)/sqrt(2*pi) * J(a, b - a)
+    a_r = jnp.where(both_pos, a, 0.0)
+    w_r = jnp.where(both_pos, b - a, 1.0)
+    log_p_pos = -0.5 * (a_r**2) - _HALF_LOG_2PI + _log_int_exp_quad(a_r, w_r)
 
-    # Branch 2: right tail via symmetry Phi(b) - Phi(a) = Phi(-a) - Phi(-b)
-    lna, lnb = log_ndtr(-a), log_ndtr(-b)
-    log_p_pos = lna + _log1mexp(lnb - lna)
+    # Left side (b <= 0): symmetric via [-b, -a]
+    b_l = jnp.where(both_neg, -b, 0.0)
+    w_l = jnp.where(both_neg, b - a, 1.0)
+    log_p_neg = -0.5 * (b_l**2) - _HALF_LOG_2PI + _log_int_exp_quad(b_l, w_l)
 
-    # Branch 3: straddling 0 -> sum of two positive erf terms (zero cancellation)
-    log_p_mid = jnp.log(
-        jnp.maximum(0.5 * (erf(b * _INV_SQRT2) + erf(-a * _INV_SQRT2)), 1e-300)
+    # Straddling 0 (a < 0 < b): split at 0 -> [0, -a] + [0, b]
+    w_m1 = jnp.where((~both_pos) & (~both_neg), -a, 1.0)
+    w_m2 = jnp.where((~both_pos) & (~both_neg), b, 1.0)
+    zeros = jnp.zeros_like(w_m1)
+    log_p_mid = -_HALF_LOG_2PI + jnp.logaddexp(
+        _log_int_exp_quad(zeros, w_m1), _log_int_exp_quad(zeros, w_m2)
     )
-    return jnp.where(both_neg, log_p_neg, jnp.where(both_pos, log_p_pos, log_p_mid))
+
+    out = jnp.where(both_pos, log_p_pos, jnp.where(both_neg, log_p_neg, log_p_mid))
+    return jnp.where(valid, out, -jnp.inf)
 
 
 def tilted_gaussian_box_log_mass(
@@ -733,12 +1092,47 @@ def tilted_gaussian_box_log_mass(
     mu0: jax.Array,
     sigma0: jax.Array,
 ) -> jax.Array:
-    """Exact O(d) closed-form log integral of exp(i(x) + a_tilt^T x + c_tilt) over [l, u]."""
-    tilde_mu = mu0 + (sigma0**2) * a_tilt
-    tilt_shift = a_tilt * mu0 + 0.5 * (sigma0**2) * (a_tilt**2)
-    a_std = (l - tilde_mu) / sigma0
-    b_std = (u - tilde_mu) / sigma0
-    return c_tilt + jnp.sum(tilt_shift + log_std_normal_interval_prob(a_std, b_std))
+    """
+    Exact O(d) closed-form log integral of exp(i(x) + a_tilt^T x + c_tilt) over [l, u],
+    anchored at the local mode y* = clip(sigma0 * a_tilt, y_l, y_u) to prevent
+    square-completion cancellation on narrow boxes or extreme tilts.
+    Widths are computed before translation and peak+intercept are combined
+    before adding the log integral.
+    """
+    yl = (l - mu0) / sigma0
+    yu = (u - mu0) / sigma0
+    w = (u - l) / sigma0
+    g = sigma0 * a_tilt
+
+    left_of_box = g <= yl
+    right_of_box = g >= yu
+    in_box = (~left_of_box) & (~right_of_box)
+
+    y_star = jnp.clip(g, yl, yu)
+    x_star = jnp.where(
+        left_of_box,
+        l,
+        jnp.where(right_of_box, u, jnp.clip(mu0 + (sigma0**2) * a_tilt, l, u)),
+    )
+
+    lam_l = jnp.where(left_of_box, yl - g, 0.0)
+    log_j_left = _log_int_exp_quad(lam_l, jnp.where(left_of_box, w, 1.0))
+
+    lam_r = jnp.where(right_of_box, g - yu, 0.0)
+    log_j_right = _log_int_exp_quad(lam_r, jnp.where(right_of_box, w, 1.0))
+
+    # Straddling box (yl < g < yu): split at x* into [l, x*] and [x*, u]
+    w1 = jnp.where(in_box, jnp.clip((x_star - l) / sigma0, 0.0, w), 1.0)
+    w2 = jnp.where(in_box, jnp.clip((u - x_star) / sigma0, 0.0, w), 1.0)
+    zeros = jnp.zeros_like(w1)
+    log_j_mid = jnp.logaddexp(
+        _log_int_exp_quad(zeros, w1), _log_int_exp_quad(zeros, w2)
+    )
+
+    log_j = jnp.where(left_of_box, log_j_left, jnp.where(right_of_box, log_j_right, log_j_mid))
+    # Combine intercept + linear tilt, then subtract Gaussian peak BEFORE adding log integral
+    peak_at_star = (c_tilt + jnp.sum(a_tilt * x_star)) - jnp.sum(0.5 * (y_star**2))
+    return peak_at_star + jnp.sum(log_j - _HALF_LOG_2PI)
 
 
 def tilted_gaussian_box_moments(
@@ -756,7 +1150,7 @@ def tilted_gaussian_box_moments(
     tilde_mu = mu0 + (sigma0**2) * a_tilt
     a = (l - tilde_mu) / sigma0
     b = (u - tilde_mu) / sigma0
-    w = jnp.maximum(b - a, 1e-15)
+    w = jnp.maximum((u - l) / sigma0, 1e-15)
 
     log_p = log_std_normal_interval_prob(a, b)
     half_log_2pi = 0.5 * math.log(2.0 * math.pi)
@@ -780,50 +1174,142 @@ def tilted_gaussian_box_moments(
     return mean, var
 
 
-def _sample_std_trunc_normal_1d(
-    key: jax.Array, a: jax.Array, b: jax.Array
+def _sample_local_exp_quad_1d(
+    key: jax.Array, lam: jax.Array, w: jax.Array
 ) -> jax.Array:
     """
-    Exact 1D standard truncated normal on [a, b] with zero extreme-tail underflow.
-    Uses inverse-CDF in the bulk and Robert's (1995) truncated-exponential
-    rejection when a > 5 or b < -5.
+    Exact 1D draw of t in [0, w] with density proportional to exp(-lam*t - 0.5*t^2)
+    for lam >= 0 and w in (0, +inf]. Safe under jax.vmap (inactive branches receive
+    well-posed dummy parameters and terminate immediately).
     """
+    # Sanitize inputs so inactive vmap lanes never loop infinitely
+    lam_s = jnp.where(jnp.isfinite(lam) & (lam >= 0.0), lam, 1.0)
+    w_s = jnp.where((w > 0.0) & (~jnp.isnan(w)), w, 1.0)
+    is_inf_w = jnp.isposinf(w_s)
+    lw = jnp.where(is_inf_w, jnp.inf, lam_s * w_s)
 
-    def _bulk_icdf(k: jax.Array) -> jax.Array:
-        u_rng = jax.random.uniform(k, (), minval=1e-15, maxval=1.0 - 1e-15)
-        pa = 0.5 * (1.0 + erf(a * _INV_SQRT2))
-        pb = 0.5 * (1.0 + erf(b * _INV_SQRT2))
-        return jnp.clip(ndtri(pa + u_rng * (pb - pa)), a, b)
+    use_icdf = (lam_s < 1.0) & (w_s > 1.0)
+    use_unif = (~use_icdf) & ((lam_s < 1.0) | (lw < 1e-6))
 
-    def _robert_pos_tail(k: jax.Array, lo: jax.Array, hi: jax.Array) -> jax.Array:
-        # Propose z from TruncExp(rate=lam) on [lo, hi]; accept w.p. exp(-0.5*(z - lam)^2)
-        lam = jnp.maximum(lo, 1.0)
-        width = hi - lo
-        one_minus_exp = jnp.where(jnp.isinf(hi), 1.0, -jnp.expm1(-lam * width))
+    def _icdf_branch(k: jax.Array) -> jax.Array:
+        la = jnp.where(use_icdf, lam_s, 0.0)
+        wb = jnp.where(use_icdf, w_s, 2.0)
+        u_rng = jax.random.uniform(k, (), minval=_OPEN_U_MIN, maxval=_OPEN_U_MAX)
+        pa = 0.5 * (1.0 + erf(la * _INV_SQRT2))
+        pb = jnp.where(jnp.isposinf(wb), 1.0, 0.5 * (1.0 + erf((la + wb) * _INV_SQRT2)))
+        z = ndtri(jnp.clip(pa + u_rng * (pb - pa), _OPEN_U_MIN, _OPEN_U_MAX))
+        return jnp.clip(z - la, 0.0, wb)
+
+    def _unif_branch(k: jax.Array) -> jax.Array:
+        la = jnp.where(use_unif, lam_s, 0.0)
+        wb = jnp.where(use_unif, jnp.minimum(w_s, 1.0), 1.0)
 
         def _cond(state):
-            _, _, accepted = state
-            return ~accepted
+            return ~state[2]
 
         def _body(state):
             cur_k, _, _ = state
             cur_k, k1, k2 = jax.random.split(cur_k, 3)
-            u1 = jax.random.uniform(k1, (), minval=1e-15, maxval=1.0 - 1e-15)
-            z = lo - jnp.log1p(-u1 * one_minus_exp) / lam
-            log_acc = -0.5 * ((z - lam) ** 2)
-            acc = jnp.log(jax.random.uniform(k2, (), minval=1e-300)) <= log_acc
-            return cur_k, z, acc
+            t = jax.random.uniform(k1, (), minval=0.0, maxval=wb)
+            log_acc = -la * t - 0.5 * (t**2)
+            u2 = jax.random.uniform(k2, (), minval=_OPEN_U_MIN, maxval=1.0)
+            return cur_k, t, jnp.log(u2) <= log_acc
 
-        _, z_out, _ = jax.lax.while_loop(_cond, _body, (k, lo, jnp.asarray(False)))
-        return jnp.clip(z_out, lo, hi)
+        _, t_out, _ = jax.lax.while_loop(_cond, _body, (k, jnp.asarray(0.0), jnp.asarray(False)))
+        return jnp.clip(t_out, 0.0, wb)
+
+    def _truncexp_branch(k: jax.Array) -> jax.Array:
+        use_te = (~use_icdf) & (~use_unif)
+        la = jnp.where(use_te, jnp.maximum(lam_s, 1.0), 5.0)
+        wb = jnp.where(use_te, w_s, jnp.inf)
+        one_minus_exp = jnp.where(
+            jnp.isposinf(wb), 1.0, -jnp.expm1(-jnp.minimum(la * wb, 745.0))
+        )
+        one_minus_exp = jnp.maximum(one_minus_exp, _OPEN_U_MIN)
+
+        def _cond(state):
+            return ~state[2]
+
+        def _body(state):
+            cur_k, _, _ = state
+            cur_k, k1, k2 = jax.random.split(cur_k, 3)
+            u1 = jax.random.uniform(k1, (), minval=_OPEN_U_MIN, maxval=_OPEN_U_MAX)
+            t = -jnp.log1p(-u1 * one_minus_exp) / la
+            log_acc = -0.5 * (t**2)
+            u2 = jax.random.uniform(k2, (), minval=_OPEN_U_MIN, maxval=1.0)
+            return cur_k, t, jnp.log(u2) <= log_acc
+
+        _, t_out, _ = jax.lax.while_loop(_cond, _body, (k, jnp.asarray(0.0), jnp.asarray(False)))
+        return jnp.clip(t_out, 0.0, wb)
 
     return jax.lax.cond(
-        a > 5.0,
-        lambda k: _robert_pos_tail(k, a, b),
+        use_icdf,
+        _icdf_branch,
+        lambda k: jax.lax.cond(use_unif, _unif_branch, _truncexp_branch, k),
+        key,
+    )
+
+
+def _sample_std_trunc_normal_1d(
+    key: jax.Array, a: jax.Array, b: jax.Array
+) -> jax.Array:
+    """
+    Exact 1D standard truncated normal on [a, b] (including half-lines and narrow boxes)
+    dispatched by interval geometry in local coordinates. Safe under jax.vmap.
+    """
+    both_pos = a >= 0.0
+    both_neg = b <= 0.0
+    straddle = (~both_pos) & (~both_neg)
+    narrow_straddle = straddle & ((b - a) < 1e-3)
+
+    def _draw_pos(k: jax.Array) -> jax.Array:
+        a_s = jnp.where(both_pos, a, 0.0)
+        w_s = jnp.where(both_pos, b - a, 1.0)
+        return a_s + _sample_local_exp_quad_1d(k, a_s, w_s)
+
+    def _draw_neg(k: jax.Array) -> jax.Array:
+        b_s = jnp.where(both_neg, b, 0.0)
+        w_s = jnp.where(both_neg, b - a, 1.0)
+        return b_s - _sample_local_exp_quad_1d(k, -b_s, w_s)
+
+    def _draw_straddle_narrow(k: jax.Array) -> jax.Array:
+        a_s = jnp.where(narrow_straddle, a, -1e-4)
+        b_s = jnp.where(narrow_straddle, b, 1e-4)
+
+        def _cond(state):
+            return ~state[2]
+
+        def _body(state):
+            cur_k, _, _ = state
+            cur_k, k1, k2 = jax.random.split(cur_k, 3)
+            z = jax.random.uniform(k1, (), minval=a_s, maxval=b_s)
+            u2 = jax.random.uniform(k2, (), minval=_OPEN_U_MIN, maxval=1.0)
+            return cur_k, z, jnp.log(u2) <= -0.5 * (z**2)
+
+        _, z_out, _ = jax.lax.while_loop(_cond, _body, (k, jnp.asarray(0.0), jnp.asarray(False)))
+        return jnp.clip(z_out, a_s, b_s)
+
+    def _draw_straddle_wide(k: jax.Array) -> jax.Array:
+        a_s = jnp.where(straddle & (~narrow_straddle), a, -1.0)
+        b_s = jnp.where(straddle & (~narrow_straddle), b, 1.0)
+        u_rng = jax.random.uniform(k, (), minval=_OPEN_U_MIN, maxval=_OPEN_U_MAX)
+        pa = jnp.where(jnp.isneginf(a_s), 0.0, 0.5 * (1.0 + erf(a_s * _INV_SQRT2)))
+        pb = jnp.where(jnp.isposinf(b_s), 1.0, 0.5 * (1.0 + erf(b_s * _INV_SQRT2)))
+        return jnp.clip(
+            ndtri(jnp.clip(pa + u_rng * (pb - pa), _OPEN_U_MIN, _OPEN_U_MAX)),
+            a_s,
+            b_s,
+        )
+
+    return jax.lax.cond(
+        both_pos,
+        _draw_pos,
         lambda k: jax.lax.cond(
-            b < -5.0,
-            lambda k2: -_robert_pos_tail(k2, -b, -a),
-            _bulk_icdf,
+            both_neg,
+            _draw_neg,
+            lambda k2: jax.lax.cond(
+                narrow_straddle, _draw_straddle_narrow, _draw_straddle_wide, k2
+            ),
             k,
         ),
         key,
@@ -838,13 +1324,53 @@ def sample_tilted_gaussian_box(
     mu0: jax.Array,
     sigma0: jax.Array,
 ) -> jax.Array:
-    """Draw 1 exact i.i.d. point from exp(i(x) + a_tilt^T x) restricted to [l, u]."""
-    tilde_mu = mu0 + (sigma0**2) * a_tilt
-    a_std = (l - tilde_mu) / sigma0
-    b_std = (u - tilde_mu) / sigma0
+    """
+    Draw 1 exact i.i.d. point from exp(i(x) + a_tilt^T x) restricted to [l, u]
+    in local coordinates (no cancellation on narrow boxes or extreme tilts).
+    """
+    yl = (l - mu0) / sigma0
+    yu = (u - mu0) / sigma0
+    w = (u - l) / sigma0
+    g = sigma0 * a_tilt
+    mu_tilde = jnp.clip(mu0 + (sigma0**2) * a_tilt, l, u)
+
+    def _draw_coord(
+        k: jax.Array,
+        l_j: jax.Array,
+        u_j: jax.Array,
+        yl_j: jax.Array,
+        yu_j: jax.Array,
+        w_j: jax.Array,
+        g_j: jax.Array,
+        mt_j: jax.Array,
+        s_j: jax.Array,
+    ) -> jax.Array:
+        left_of = g_j <= yl_j
+        right_of = g_j >= yu_j
+
+        def _from_left(kk: jax.Array) -> jax.Array:
+            t = _sample_local_exp_quad_1d(kk, jnp.maximum(yl_j - g_j, 0.0), w_j)
+            return jnp.clip(l_j + s_j * t, l_j, u_j)
+
+        def _from_right(kk: jax.Array) -> jax.Array:
+            t = _sample_local_exp_quad_1d(kk, jnp.maximum(g_j - yu_j, 0.0), w_j)
+            return jnp.clip(u_j - s_j * t, l_j, u_j)
+
+        def _straddle(kk: jax.Array) -> jax.Array:
+            a_j = (l_j - mt_j) / s_j
+            b_j = (u_j - mt_j) / s_j
+            z = _sample_std_trunc_normal_1d(kk, a_j, b_j)
+            return jnp.clip(mt_j + s_j * z, l_j, u_j)
+
+        return jax.lax.cond(
+            left_of,
+            _from_left,
+            lambda kk: jax.lax.cond(right_of, _from_right, _straddle, kk),
+            k,
+        )
+
     keys = jax.random.split(key, l.shape[0])
-    z = jax.vmap(_sample_std_trunc_normal_1d)(keys, a_std, b_std)
-    return tilde_mu + sigma0 * z
+    return jax.vmap(_draw_coord)(keys, l, u, yl, yu, w, g, mu_tilde, sigma0)
 
 
 def sample_exact_tail_slabs(
@@ -913,21 +1439,90 @@ class TiltedPartition:
     us: jax.Array  # (K, d)
     a_tilts: jax.Array  # (K, d)
     c_tilts: jax.Array  # (K,)
-    log_masses: jax.Array  # (K,) certified upper log U(B_k)
-    log_mass_tail: float  # certified exterior log U(Omega_tail)
+    log_masses: jax.Array  # (K,) float64 upper log U(B_k)
+    log_mass_tail: float  # float64 exterior log U(Omega_tail)
     L0: jax.Array
     U0: jax.Array
     mu0: jax.Array
     sigma0: jax.Array
     m_global: float
+    use_ibp_only: bool = False
     log_u_history: list[float] | None = None
     snapshots: dict[int, "TiltedPartition"] | None = None
+    snapshot_times: dict[int, float] | None = None
+    build_time_s: float = float("nan")
+    lower_a: jax.Array | None = None
+    lower_c: jax.Array | None = None
+    _target_id: int | None = None
+    _target_fn: Callable[[jax.Array], jax.Array] | None = None
     _bounder: Any = None
     _alpha_bounder: Any = None
     _n_alpha: int = 0
     _eval_o_batch: Any = None
     _lower_vmap: Any = None
     _lower_opt_cache: dict[tuple[int, float], Any] | None = None
+
+
+def _validate_target_match(
+    o_fn: Callable[[jax.Array], jax.Array], part: TiltedPartition
+) -> None:
+    """Reject a mismatched target function before reusing any partition bounds."""
+    if part._target_fn is not None:
+        if o_fn is not part._target_fn:
+            raise ValueError(
+                "Target function o_fn does not match the target used to build this TiltedPartition."
+            )
+    elif part._target_id is not None and id(o_fn) != part._target_id:
+        raise ValueError(
+            "Target function o_fn does not match the target used to build this TiltedPartition."
+        )
+
+
+def _validate_partition(part: TiltedPartition) -> None:
+    """Validate partition geometry, base scales, finite bounds, and volume coverage."""
+    mu0 = np.asarray(part.mu0, dtype=np.float64)
+    sigma0 = np.asarray(part.sigma0, dtype=np.float64)
+    L0 = np.asarray(part.L0, dtype=np.float64)
+    U0 = np.asarray(part.U0, dtype=np.float64)
+    ls = np.asarray(part.ls, dtype=np.float64)
+    us = np.asarray(part.us, dtype=np.float64)
+    a_tilts = np.asarray(part.a_tilts, dtype=np.float64)
+    c_tilts = np.asarray(part.c_tilts, dtype=np.float64)
+    log_masses = np.asarray(part.log_masses, dtype=np.float64)
+
+    if not np.all(np.isfinite(mu0)):
+        raise ValueError("Partition mu0 contains non-finite entries.")
+    if not np.all(np.isfinite(sigma0)) or np.any(sigma0 <= 0.0):
+        raise ValueError("Partition sigma0 must be finite and strictly positive.")
+    if not (np.all(np.isfinite(L0)) and np.all(np.isfinite(U0))):
+        raise ValueError("Partition core bounds L0, U0 must be finite.")
+    if np.any(U0 <= L0):
+        raise ValueError("Partition core bounds must satisfy L0 < U0 elementwise.")
+    if not math.isfinite(float(part.m_global)):
+        raise ValueError("Partition m_global must be finite.")
+    if not (np.all(np.isfinite(ls)) and np.all(np.isfinite(us))):
+        raise ValueError("Partition box bounds ls, us must be finite.")
+    if np.any(us <= ls):
+        raise ValueError("All partition boxes must satisfy ls < us elementwise.")
+    if np.any(ls < L0[None, :] - 1e-12) or np.any(us > U0[None, :] + 1e-12):
+        raise ValueError("Partition boxes extend outside core [L0, U0].")
+    if not (
+        np.all(np.isfinite(a_tilts))
+        and np.all(np.isfinite(c_tilts))
+        and np.all(np.isfinite(log_masses))
+    ):
+        raise ValueError("Partition tilts or log_masses contain non-finite values.")
+    if math.isnan(float(part.log_mass_tail)) or math.isinf(float(part.log_mass_tail)) and part.log_mass_tail > 0:
+        raise ValueError("Partition log_mass_tail must be finite or -inf.")
+    # Verify box log-volumes sum to core log-volume
+    core_log_vol = float(np.sum(np.log(U0 - L0)))
+    box_log_vols = np.sum(np.log(us - ls), axis=-1)
+    m_v = float(np.max(box_log_vols))
+    sum_log_vol = m_v + math.log(float(np.sum(np.exp(box_log_vols - m_v))))
+    if abs(sum_log_vol - core_log_vol) > 1e-7 * max(1.0, abs(core_log_vol)):
+        raise ValueError(
+            f"Partition volume mismatch: sum_log_vol={sum_log_vol} vs core_log_vol={core_log_vol}"
+        )
 
 
 def _optimize_alpha_boxes_batch(
@@ -1027,6 +1622,8 @@ def optimize_alpha_crown_partition(
     sound alpha-CROWN tangent-point optimization. Guaranteed monotonic: every
     box keeps the tighter of its existing bound vs. the alpha-optimized bound.
     """
+    _validate_partition(part)
+    _validate_target_match(o_fn, part)
     K = int(part.ls.shape[0])
     m = min(K, int(top_m))
     if m <= 0 or n_steps <= 0:
@@ -1073,10 +1670,17 @@ def optimize_alpha_crown_partition(
         m_global=part.m_global,
         log_u_history=part.log_u_history,
         snapshots=part.snapshots,
+        snapshot_times=part.snapshot_times,
+        use_ibp_only=part.use_ibp_only,
+        build_time_s=part.build_time_s,
+        _target_id=part._target_id,
+        _target_fn=part._target_fn,
         _bounder=part._bounder,
         _alpha_bounder=alpha_bounder,
         _n_alpha=n_alpha,
         _eval_o_batch=part._eval_o_batch,
+        _lower_vmap=part._lower_vmap,
+        _lower_opt_cache=part._lower_opt_cache,
     )
 
 
@@ -1097,6 +1701,7 @@ def build_refined_crown_partition(
     alpha_top_m: int = 0,
     alpha_steps: int = 6,
     alpha_lr: float = 0.6,
+    use_global_ceiling_interior: bool = True,
 ) -> TiltedPartition:
     """
     Iteratively split the highest-mass box, enforcing strict monotonic shrinkage
@@ -1108,9 +1713,23 @@ def build_refined_crown_partition(
         split_point: "midpoint" or "tilted_mean" (clamped to [0.2, 0.8] of box width).
         alpha_top_m: If > 0 (and not use_ibp_only), run sound alpha-CROWN tangent
                      optimization on the top-M highest-mass boxes.
+        use_global_ceiling_interior: Offer constant plane (0, m_global) as an
+                     interior candidate for every method.
     """
+    t_build_start = time.perf_counter()
+    snap_overhead_s = 0.0
+
     mu0 = jnp.asarray(mu0, dtype=jnp.float64)
     sigma0 = jnp.asarray(sigma0, dtype=jnp.float64)
+    if mu0.ndim != 1 or sigma0.shape != mu0.shape:
+        raise ValueError("mu0 and sigma0 must be 1D arrays of identical shape.")
+    if not (bool(jnp.all(jnp.isfinite(mu0))) and bool(jnp.all(jnp.isfinite(sigma0))) and bool(jnp.all(sigma0 > 0.0))):
+        raise ValueError("mu0 must be finite and sigma0 must be finite and strictly positive.")
+    if not math.isfinite(float(m_global)):
+        raise ValueError("m_global must be finite.")
+    if max_boxes < 1:
+        raise ValueError("max_boxes must be >= 1.")
+
     dim = int(mu0.shape[0])
     L0 = (
         jnp.asarray(L0_override, dtype=jnp.float64)
@@ -1122,20 +1741,23 @@ def build_refined_crown_partition(
         if U0_override is not None
         else mu0 + box_radius_sigma * sigma0
     )
+    if not (bool(jnp.all(jnp.isfinite(L0))) and bool(jnp.all(jnp.isfinite(U0))) and bool(jnp.all(U0 > L0))):
+        raise ValueError("Core bounds L0, U0 must be finite and satisfy L0 < U0.")
+
+    zeros_d = jnp.zeros((dim,), dtype=jnp.float64)
+    m_global_j = jnp.asarray(float(m_global), dtype=jnp.float64)
 
     if use_ibp_only:
         alpha_bounder, n_alpha = None, 0
         full_bounder = None
         ibp_bounder = make_ibp_bounder(o_fn, dim)
-        lower_vmap = jax.jit(
-            jax.vmap(
-                lambda l_b, u_b: (
-                    lambda a_neg, c_neg: tilted_gaussian_box_log_mass(
-                        l_b, u_b, -a_neg, -c_neg, mu0, sigma0
-                    )
-                )(*ibp_bounder(l_b, u_b, -1.0))
-            )
-        )
+
+        def _lower_ibp_single(l_b: jax.Array, u_b: jax.Array):
+            a_neg, c_neg = ibp_bounder(l_b, u_b, -1.0)
+            lm = tilted_gaussian_box_log_mass(l_b, u_b, -a_neg, -c_neg, mu0, sigma0)
+            return -a_neg, -c_neg, lm
+
+        lower_vmap = jax.jit(jax.vmap(_lower_ibp_single))
     else:
         alpha_bounder, n_alpha = _make_alpha_crown_with_ibp_bounder(o_fn, dim)
         full_bounder = lambda l_b, u_b, s=1.0: alpha_bounder(l_b, u_b, None, s)
@@ -1145,7 +1767,7 @@ def build_refined_crown_partition(
             a_neg, c_neg, c_ibp_neg = alpha_bounder(l_b, u_b, None, -1.0)
             lm_cr = tilted_gaussian_box_log_mass(l_b, u_b, -a_neg, -c_neg, mu0, sigma0)
             lm_ibp = tilted_gaussian_box_log_mass(l_b, u_b, zeros_d, -c_ibp_neg, mu0, sigma0)
-            use_cr = lm_cr >= lm_ibp
+            use_cr = jnp.isfinite(lm_cr) & (lm_cr >= lm_ibp)
             return (
                 jnp.where(use_cr, -a_neg, zeros_d),
                 jnp.where(use_cr, -c_neg, -c_ibp_neg),
@@ -1156,10 +1778,8 @@ def build_refined_crown_partition(
 
     grad_o = jax.jit(jax.grad(o_fn))
     eval_o_batch = jax.jit(jax.vmap(o_fn))
-    zeros_d = jnp.zeros((dim,), dtype=jnp.float64)
 
     # Exterior slab log mass computed directly from disjoint log-slab probabilities
-    # to avoid _log1mexp floor inflation when the core probability rounds near 1.
     a0_std = (L0 - mu0) / sigma0
     b0_std = (U0 - mu0) / sigma0
     log_in_vec = log_std_normal_interval_prob(a0_std, b0_std)
@@ -1169,18 +1789,23 @@ def build_refined_crown_partition(
 
     def _fresh_box_bound(l_c: jax.Array, u_c: jax.Array):
         if use_ibp_only:
-            a_new, c_new = ibp_bounder(l_c, u_c, +1.0)
-            lm_new = tilted_gaussian_box_log_mass(l_c, u_c, a_new, c_new, mu0, sigma0)
-            return a_new, c_new, lm_new
-        a_cr, c_cr, c_ibp = full_bounder(l_c, u_c, +1.0)
-        lm_cr = tilted_gaussian_box_log_mass(l_c, u_c, a_cr, c_cr, mu0, sigma0)
-        lm_ibp = tilted_gaussian_box_log_mass(l_c, u_c, zeros_d, c_ibp, mu0, sigma0)
-        use_cr = lm_cr <= lm_ibp
-        return (
-            jnp.where(use_cr, a_cr, zeros_d),
-            jnp.where(use_cr, c_cr, c_ibp),
-            jnp.where(use_cr, lm_cr, lm_ibp),
-        )
+            a_best, c_best = ibp_bounder(l_c, u_c, +1.0)
+            lm_best = tilted_gaussian_box_log_mass(l_c, u_c, a_best, c_best, mu0, sigma0)
+        else:
+            a_cr, c_cr, c_ibp = full_bounder(l_c, u_c, +1.0)
+            lm_cr = tilted_gaussian_box_log_mass(l_c, u_c, a_cr, c_cr, mu0, sigma0)
+            lm_ibp = tilted_gaussian_box_log_mass(l_c, u_c, zeros_d, c_ibp, mu0, sigma0)
+            use_cr = jnp.isfinite(lm_cr) & (lm_cr <= lm_ibp)
+            a_best = jnp.where(use_cr, a_cr, zeros_d)
+            c_best = jnp.where(use_cr, c_cr, c_ibp)
+            lm_best = jnp.where(use_cr, lm_cr, lm_ibp)
+        if use_global_ceiling_interior:
+            lm_glob = tilted_gaussian_box_log_mass(l_c, u_c, zeros_d, m_global_j, mu0, sigma0)
+            use_glob = (~jnp.isfinite(lm_best)) | (lm_glob < lm_best)
+            a_best = jnp.where(use_glob, zeros_d, a_best)
+            c_best = jnp.where(use_glob, m_global_j, c_best)
+            lm_best = jnp.where(use_glob, lm_glob, lm_best)
+        return a_best, c_best, lm_best
 
     use_variance_split = split_rule == "variance"
     use_tilted_mean_cut = split_point == "tilted_mean"
@@ -1310,6 +1935,11 @@ def build_refined_crown_partition(
             m_global=part.m_global,
             log_u_history=part.log_u_history,
             snapshots=part.snapshots,
+            snapshot_times=part.snapshot_times,
+            use_ibp_only=part.use_ibp_only,
+            build_time_s=part.build_time_s,
+            _target_id=part._target_id,
+            _target_fn=part._target_fn,
             _bounder=part._bounder,
             _alpha_bounder=part._alpha_bounder,
             _n_alpha=part._n_alpha,
@@ -1331,10 +1961,12 @@ def build_refined_crown_partition(
 
     snap_set = set(snapshot_ks) if snapshot_ks is not None else set()
     snaps: dict[int, TiltedPartition] | None = {} if snap_set else None
+    snap_times: dict[int, float] = {}
     cached_b = ibp_bounder if use_ibp_only else full_bounder
     lower_opt_cache: dict[tuple[int, float], Any] = {}
+    target_id = id(o_fn)
 
-    def _make_part(apply_alpha: bool = False) -> TiltedPartition:
+    def _make_part(apply_alpha: bool = False, elapsed_s: float = float("nan")) -> TiltedPartition:
         p = TiltedPartition(
             ls=jnp.stack(ls_list),
             us=jnp.stack(us_list),
@@ -1346,7 +1978,11 @@ def build_refined_crown_partition(
             U0=U0,
             mu0=mu0,
             sigma0=sigma0,
-            m_global=m_global,
+            m_global=float(m_global),
+            use_ibp_only=bool(use_ibp_only),
+            build_time_s=float(elapsed_s),
+            _target_id=target_id,
+            _target_fn=o_fn,
             _bounder=cached_b,
             _alpha_bounder=alpha_bounder,
             _n_alpha=n_alpha,
@@ -1354,13 +1990,22 @@ def build_refined_crown_partition(
             _lower_vmap=lower_vmap,
             _lower_opt_cache=lower_opt_cache,
         )
-        return _apply_alpha_if_enabled(p) if apply_alpha else p
+        if apply_alpha:
+            p = _apply_alpha_if_enabled(p)
+            p.log_masses.block_until_ready()
+            p.build_time_s = float(time.perf_counter() - t_build_start - snap_overhead_s)
+        return p
 
     if snaps is not None and 1 in snap_set:
-        snaps[1] = _make_part(apply_alpha=(alpha_top_m > 0))
+        t_s0 = time.perf_counter()
+        snaps[1] = _make_part(
+            apply_alpha=(alpha_top_m > 0),
+            elapsed_s=t_s0 - t_build_start - snap_overhead_s,
+        )
+        snap_times[1] = snaps[1].build_time_s
+        snap_overhead_s += time.perf_counter() - t_s0
 
     # Dyadic checkpoints >= alpha_top_m for mid-refinement alpha-CROWN refresh
-    # (constant batch size = alpha_top_m avoids extra XLA recompilation)
     refresh_ks: set[int] = set()
     if opt_batch_jit is not None:
         rk = max(16, int(alpha_top_m))
@@ -1380,6 +2025,7 @@ def build_refined_crown_partition(
             jnp.stack([c_list[i] for i in top_i]),
             jnp.asarray([lm_list[i] for i in top_i], dtype=jnp.float64),
         )
+        lmo.block_until_ready()
         for pos, bi in enumerate(top_i):
             a_list[bi] = ao[pos]
             c_list[bi] = co[pos]
@@ -1406,13 +2052,18 @@ def build_refined_crown_partition(
         if cur_k in refresh_ks:
             _refresh_in_place(cur_k)
         if snaps is not None and cur_k in snap_set:
-            snaps[cur_k] = _make_part(
-                apply_alpha=(
-                    alpha_top_m > 0
-                    and cur_k >= alpha_top_m
-                    and cur_k not in refresh_ks
-                )
+            t_s0 = time.perf_counter()
+            need_snap_alpha = (
+                alpha_top_m > 0
+                and cur_k >= alpha_top_m
+                and cur_k not in refresh_ks
             )
+            snaps[cur_k] = _make_part(
+                apply_alpha=need_snap_alpha,
+                elapsed_s=t_s0 - t_build_start - snap_overhead_s,
+            )
+            snap_times[cur_k] = snaps[cur_k].build_time_s
+            snap_overhead_s += time.perf_counter() - t_s0
         if history is not None:
             all_lm = jnp.concatenate(
                 [jnp.asarray(lm_list, dtype=jnp.float64), jnp.array([log_mass_tail])]
@@ -1421,49 +2072,75 @@ def build_refined_crown_partition(
 
     if opt_batch_jit is not None and max_boxes not in refresh_ks:
         _refresh_in_place(max_boxes)
-    final_part = _make_part(apply_alpha=False)
+    total_build_s = float(time.perf_counter() - t_build_start - snap_overhead_s)
+    snap_times[max_boxes] = total_build_s
+    final_part = _make_part(apply_alpha=False, elapsed_s=total_build_s)
     final_part.log_u_history = history
     final_part.snapshots = snaps
+    final_part.snapshot_times = snap_times
+    _validate_partition(final_part)
     return final_part
 
 
 def compute_certified_evidence_bounds(
     o_fn: Callable[[jax.Array], jax.Array],
     part: TiltedPartition,
-    use_ibp_only: bool = False,
+    use_ibp_only: bool | None = None,
     alpha_top_m: int = 0,
     alpha_steps: int = 6,
     alpha_lr: float = 0.6,
 ) -> dict[str, float]:
     """
-    Compute certified deterministic [log L_tot, log U_tot] enclosure of log Z
-    by running sign=-1.0 bound propagation across all interior boxes.
-    Optionally tightens the lower bound on the top-M highest-mass boxes via
-    sound alpha-CROWN tangent-point optimization.
+    Compute float64 estimates of the real-arithmetic [log L_tot, log U_tot]
+    enclosure of log Z by running sign=-1.0 bound propagation across all interior
+    boxes. Optionally tightens the lower bound on the top-M highest-mass boxes
+    via sound alpha-CROWN tangent-point optimization.
     """
+    _validate_partition(part)
+    _validate_target_match(o_fn, part)
+    if use_ibp_only is None:
+        ibp_mode = bool(part.use_ibp_only)
+    else:
+        ibp_mode = bool(use_ibp_only)
+        if ibp_mode != bool(part.use_ibp_only):
+            raise ValueError(
+                f"use_ibp_only={ibp_mode} does not match partition mode "
+                f"part.use_ibp_only={part.use_ibp_only}."
+            )
+
+    same_target = True
     dim = int(part.mu0.shape[0])
     zeros_d = jnp.zeros((dim,), dtype=jnp.float64)
 
-    if use_ibp_only:
-        if part._lower_vmap is not None:
-            lower_lms = part._lower_vmap(part.ls, part.us)
+    if ibp_mode:
+        if same_target and part._lower_vmap is not None:
+            lower_a, lower_c, lower_lms = part._lower_vmap(part.ls, part.us)
         else:
-            bounder = part._bounder if part._bounder is not None else make_ibp_bounder(o_fn, dim)
+            bounder = (
+                part._bounder
+                if (same_target and part._bounder is not None)
+                else make_ibp_bounder(o_fn, dim)
+            )
 
             @jax.jit
-            def _lower_box_log_mass(l_b: jax.Array, u_b: jax.Array) -> jax.Array:
+            def _lower_box_ibp(
+                l_b: jax.Array, u_b: jax.Array
+            ) -> tuple[jax.Array, jax.Array, jax.Array]:
                 a_neg, c_neg = bounder(l_b, u_b, -1.0)
-                return tilted_gaussian_box_log_mass(
+                lm = tilted_gaussian_box_log_mass(
                     l_b, u_b, -a_neg, -c_neg, part.mu0, part.sigma0
                 )
+                return -a_neg, -c_neg, lm
 
-            lower_lms = jax.vmap(_lower_box_log_mass)(part.ls, part.us)
+            lower_a, lower_c, lower_lms = jax.vmap(_lower_box_ibp)(part.ls, part.us)
     else:
-        if part._lower_vmap is not None:
+        if same_target and part._lower_vmap is not None:
             lower_a, lower_c, lower_lms = part._lower_vmap(part.ls, part.us)
         else:
             full_bounder = (
-                part._bounder if part._bounder is not None else _make_crown_with_ibp_bounder(o_fn, dim)
+                part._bounder
+                if (same_target and part._bounder is not None)
+                else _make_crown_with_ibp_bounder(o_fn, dim)
             )
 
             @jax.jit
@@ -1471,14 +2148,13 @@ def compute_certified_evidence_bounds(
                 l_b: jax.Array, u_b: jax.Array
             ) -> tuple[jax.Array, jax.Array, jax.Array]:
                 a_neg, c_neg, c_ibp_neg = full_bounder(l_b, u_b, -1.0)
-                # -o(x) <= a_neg^T x + c_neg  <=>  o(x) >= (-a_neg)^T x + (-c_neg)
                 lm_cr = tilted_gaussian_box_log_mass(
                     l_b, u_b, -a_neg, -c_neg, part.mu0, part.sigma0
                 )
                 lm_ibp = tilted_gaussian_box_log_mass(
                     l_b, u_b, zeros_d, -c_ibp_neg, part.mu0, part.sigma0
                 )
-                use_cr = lm_cr >= lm_ibp
+                use_cr = jnp.isfinite(lm_cr) & (lm_cr >= lm_ibp)
                 return (
                     jnp.where(use_cr, -a_neg, zeros_d),
                     jnp.where(use_cr, -c_neg, -c_ibp_neg),
@@ -1488,19 +2164,22 @@ def compute_certified_evidence_bounds(
             lower_a, lower_c, lower_lms = jax.vmap(_lower_box_log_mass)(part.ls, part.us)
 
         if alpha_top_m > 0 and alpha_steps > 0:
-            if part._alpha_bounder is not None and part._n_alpha > 0:
+            if same_target and part._alpha_bounder is not None and part._n_alpha > 0:
                 alpha_b, n_alpha = part._alpha_bounder, part._n_alpha
             else:
                 alpha_b, n_alpha = _make_alpha_crown_with_ibp_bounder(o_fn, dim)
             if n_alpha > 0:
                 m = min(int(part.ls.shape[0]), int(alpha_top_m))
-                # Optimize lower bound on the top-M boxes by upper-envelope mass
                 top_idx = jnp.asarray(
                     np.argsort(np.asarray(part.log_masses, dtype=np.float64))[-m:],
                     dtype=jnp.int32,
                 )
                 cache_key = (int(alpha_steps), float(alpha_lr))
-                if part._lower_opt_cache is not None and cache_key in part._lower_opt_cache:
+                if (
+                    same_target
+                    and part._lower_opt_cache is not None
+                    and cache_key in part._lower_opt_cache
+                ):
                     lower_opt_jit = part._lower_opt_cache[cache_key]
                 else:
                     lower_opt_jit = jax.jit(
@@ -1519,22 +2198,40 @@ def compute_certified_evidence_bounds(
                             sign=-1.0,
                         )
                     )
-                    if part._lower_opt_cache is not None:
+                    if same_target and part._lower_opt_cache is not None:
                         part._lower_opt_cache[cache_key] = lower_opt_jit
-                _, _, lm_opt = lower_opt_jit(
+                a_opt, c_opt, lm_opt = lower_opt_jit(
                     part.ls[top_idx],
                     part.us[top_idx],
                     lower_a[top_idx],
                     lower_c[top_idx],
                     lower_lms[top_idx],
                 )
+                lower_a = lower_a.at[top_idx].set(a_opt)
+                lower_c = lower_c.at[top_idx].set(c_opt)
                 lower_lms = lower_lms.at[top_idx].set(lm_opt)
+
+    lower_lms.block_until_ready()
+    if not bool(jnp.all(jnp.isfinite(lower_lms))):
+        raise RuntimeError("Non-finite lower box log-mass encountered during bound computation.")
+
+    # Cache lower planes on partition for runtime lower-bound spot checks
+    part.lower_a = lower_a
+    part.lower_c = lower_c
 
     log_z_lower = float(jax.scipy.special.logsumexp(lower_lms))
     all_upper = jnp.concatenate(
         [part.log_masses, jnp.array([part.log_mass_tail], dtype=jnp.float64)]
     )
     log_z_upper = float(jax.scipy.special.logsumexp(all_upper))
+    if not (math.isfinite(log_z_lower) and math.isfinite(log_z_upper)):
+        raise RuntimeError(
+            f"Non-finite evidence bounds: log_z_lower={log_z_lower}, log_z_upper={log_z_upper}"
+        )
+    if log_z_lower > log_z_upper + 1e-9:
+        raise RuntimeError(
+            f"Invalid enclosure order: log_z_lower ({log_z_lower}) > log_z_upper ({log_z_upper})"
+        )
     return {
         "log_z_lower_certified": log_z_lower,
         "log_z_upper_certified": log_z_upper,
@@ -1542,54 +2239,179 @@ def compute_certified_evidence_bounds(
     }
 
 
-def _robert_tail_batch_np(
-    a_np: np.ndarray, b_np: np.ndarray, seed: int
+def _sample_local_exp_quad_batch_np(
+    lam: np.ndarray, w: np.ndarray, rng: np.random.Generator
 ) -> np.ndarray:
-    """Vectorized exact Robert (1995) truncated-exponential rejection for a > 5 or b < -5."""
-    rng = np.random.default_rng(seed)
-    neg = b_np < -5.0
-    lo = np.where(neg, -b_np, a_np)
-    hi = np.where(neg, -a_np, b_np)
-    lam = np.maximum(lo, 1.0)
-    width = hi - lo
-    one_minus_exp = np.where(np.isinf(hi), 1.0, -np.expm1(-lam * width))
+    """
+    Vectorized exact 1D draws of t in [0, w] from density proportional to
+    exp(-lam*t - 0.5*t^2) for lam >= 0, w in (0, +inf].
+    Dispatches by local interval geometry with open float64 uniforms.
+    """
+    from scipy.special import erf as sp_erf, ndtri as sp_ndtri
 
-    out = np.empty_like(lo)
-    rem = np.arange(lo.shape[0])
-    while rem.size > 0:
-        u1 = rng.uniform(1e-15, 1.0 - 1e-15, size=rem.size)
-        z = lo[rem] - np.log1p(-u1 * one_minus_exp[rem]) / lam[rem]
-        log_acc = -0.5 * ((z - lam[rem]) ** 2)
-        u2 = rng.uniform(1e-300, 1.0, size=rem.size)
-        acc = np.log(u2) <= log_acc
-        out[rem[acc]] = z[acc]
-        rem = rem[~acc]
-    out = np.clip(out, lo, hi)
-    return np.where(neg, -out, out)
+    n = lam.shape[0]
+    out = np.empty(n, dtype=np.float64)
+    is_inf = np.isposinf(w)
+    lw = np.where(is_inf, np.inf, lam * w)
+
+    icdf_mask = (lam < 1.0) & (w > 1.0)
+    unif_mask = (~icdf_mask) & ((lam < 1.0) | (lw < 1e-6))
+    te_mask = (~icdf_mask) & (~unif_mask)
+
+    if np.any(icdf_mask):
+        la = lam[icdf_mask]
+        wb = w[icdf_mask]
+        pa = 0.5 * (1.0 + sp_erf(la * _INV_SQRT2))
+        pb = np.where(np.isposinf(wb), 1.0, 0.5 * (1.0 + sp_erf((la + wb) * _INV_SQRT2)))
+        u = rng.uniform(_OPEN_U_MIN, _OPEN_U_MAX, size=la.shape[0])
+        z = sp_ndtri(np.clip(pa + u * (pb - pa), _OPEN_U_MIN, _OPEN_U_MAX))
+        out[icdf_mask] = np.clip(z - la, 0.0, wb)
+
+    if np.any(unif_mask):
+        idx = np.where(unif_mask)[0]
+        la = lam[idx]
+        wb = w[idx]
+        rem = np.arange(idx.shape[0])
+        res = np.empty(idx.shape[0], dtype=np.float64)
+        while rem.size > 0:
+            t = rng.uniform(0.0, wb[rem])
+            log_acc = -la[rem] * t - 0.5 * (t**2)
+            u2 = rng.uniform(_OPEN_U_MIN, 1.0, size=rem.size)
+            acc = np.log(u2) <= log_acc
+            res[rem[acc]] = t[acc]
+            rem = rem[~acc]
+        out[idx] = np.clip(res, 0.0, wb)
+
+    if np.any(te_mask):
+        idx = np.where(te_mask)[0]
+        la = lam[idx]
+        wb = w[idx]
+        one_minus_exp = np.where(
+            np.isposinf(wb), 1.0, -np.expm1(-np.minimum(la * wb, 745.0))
+        )
+        rem = np.arange(idx.shape[0])
+        res = np.empty(idx.shape[0], dtype=np.float64)
+        while rem.size > 0:
+            u1 = rng.uniform(_OPEN_U_MIN, _OPEN_U_MAX, size=rem.size)
+            t = -np.log1p(-u1 * one_minus_exp[rem]) / la[rem]
+            log_acc = -0.5 * (t**2)
+            u2 = rng.uniform(_OPEN_U_MIN, 1.0, size=rem.size)
+            acc = np.log(u2) <= log_acc
+            res[rem[acc]] = t[acc]
+            rem = rem[~acc]
+        out[idx] = np.clip(res, 0.0, wb)
+
+    return out
 
 
 def _sample_std_trunc_normal_batch_np(
-    a_np: np.ndarray, b_np: np.ndarray, seed: int
+    a_np: np.ndarray, b_np: np.ndarray, rng_or_seed: np.random.Generator | int
 ) -> np.ndarray:
-    """Exact 1D standard truncated normal on [a, b] (including half-lines)."""
+    """Exact 1D standard truncated normal on [a, b] (including half-lines & narrow boxes)."""
     from scipy.special import erf as sp_erf, ndtri as sp_ndtri
 
-    rng = np.random.default_rng(seed)
+    rng = (
+        rng_or_seed
+        if isinstance(rng_or_seed, np.random.Generator)
+        else np.random.default_rng(rng_or_seed)
+    )
+    a_np = np.asarray(a_np, dtype=np.float64)
+    b_np = np.asarray(b_np, dtype=np.float64)
     out = np.empty_like(a_np, dtype=np.float64)
-    tail_mask = (a_np > 5.0) | (b_np < -5.0)
-    bulk_mask = ~tail_mask
-    if np.any(bulk_mask):
-        a_b = a_np[bulk_mask]
-        b_b = b_np[bulk_mask]
-        pa = np.where(np.isneginf(a_b), 0.0, 0.5 * (1.0 + sp_erf(a_b * _INV_SQRT2)))
-        pb = np.where(np.isposinf(b_b), 1.0, 0.5 * (1.0 + sp_erf(b_b * _INV_SQRT2)))
-        u = rng.uniform(1e-15, 1.0 - 1e-15, size=a_b.shape[0])
-        out[bulk_mask] = np.clip(sp_ndtri(pa + u * (pb - pa)), a_b, b_b)
-    if np.any(tail_mask):
-        out[tail_mask] = _robert_tail_batch_np(
-            a_np[tail_mask], b_np[tail_mask], seed + 7919
+
+    pos_mask = a_np >= 0.0
+    neg_mask = b_np <= 0.0
+    straddle = (~pos_mask) & (~neg_mask)
+    narrow_s = straddle & ((b_np - a_np) < 1e-3)
+    wide_s = straddle & (~narrow_s)
+
+    if np.any(pos_mask):
+        a_p = a_np[pos_mask]
+        w_p = b_np[pos_mask] - a_p
+        out[pos_mask] = a_p + _sample_local_exp_quad_batch_np(a_p, w_p, rng)
+
+    if np.any(neg_mask):
+        b_n = b_np[neg_mask]
+        w_n = b_n - a_np[neg_mask]
+        out[neg_mask] = b_n - _sample_local_exp_quad_batch_np(-b_n, w_n, rng)
+
+    if np.any(narrow_s):
+        idx = np.where(narrow_s)[0]
+        a_n = a_np[idx]
+        b_n = b_np[idx]
+        rem = np.arange(idx.shape[0])
+        res = np.empty(idx.shape[0], dtype=np.float64)
+        while rem.size > 0:
+            z = rng.uniform(a_n[rem], b_n[rem])
+            u2 = rng.uniform(_OPEN_U_MIN, 1.0, size=rem.size)
+            acc = np.log(u2) <= -0.5 * (z**2)
+            res[rem[acc]] = z[acc]
+            rem = rem[~acc]
+        out[idx] = np.clip(res, a_n, b_n)
+
+    if np.any(wide_s):
+        a_w = a_np[wide_s]
+        b_w = b_np[wide_s]
+        pa = np.where(np.isneginf(a_w), 0.0, 0.5 * (1.0 + sp_erf(a_w * _INV_SQRT2)))
+        pb = np.where(np.isposinf(b_w), 1.0, 0.5 * (1.0 + sp_erf(b_w * _INV_SQRT2)))
+        u = rng.uniform(_OPEN_U_MIN, _OPEN_U_MAX, size=a_w.shape[0])
+        out[wide_s] = np.clip(
+            sp_ndtri(np.clip(pa + u * (pb - pa), _OPEN_U_MIN, _OPEN_U_MAX)),
+            a_w,
+            b_w,
         )
+
     return out
+
+
+def _sample_tilted_boxes_batch_np(
+    l_np: np.ndarray,
+    u_np: np.ndarray,
+    a_np: np.ndarray,
+    mu0_np: np.ndarray,
+    sigma0_np: np.ndarray,
+    seed: int,
+) -> np.ndarray:
+    """
+    Exact vectorized local-coordinate draws from tilted truncated Gaussians
+    exp(i(x) + a^T x) |_[l, u] with zero cancellation on narrow boxes or extreme tilts.
+    """
+    rng = np.random.default_rng(seed)
+    shape = l_np.shape
+    l_f = l_np.reshape(-1)
+    u_f = u_np.reshape(-1)
+    a_f = a_np.reshape(-1)
+    mu_f = np.broadcast_to(mu0_np[None, :], shape).reshape(-1)
+    sig_f = np.broadcast_to(sigma0_np[None, :], shape).reshape(-1)
+
+    yl = (l_f - mu_f) / sig_f
+    yu = (u_f - mu_f) / sig_f
+    w = (u_f - l_f) / sig_f
+    g = sig_f * a_f
+
+    out = np.empty_like(l_f)
+    left_m = g <= yl
+    right_m = g >= yu
+    mid_m = (~left_m) & (~right_m)
+
+    if np.any(left_m):
+        t = _sample_local_exp_quad_batch_np(yl[left_m] - g[left_m], w[left_m], rng)
+        out[left_m] = np.clip(l_f[left_m] + sig_f[left_m] * t, l_f[left_m], u_f[left_m])
+
+    if np.any(right_m):
+        t = _sample_local_exp_quad_batch_np(g[right_m] - yu[right_m], w[right_m], rng)
+        out[right_m] = np.clip(u_f[right_m] - sig_f[right_m] * t, l_f[right_m], u_f[right_m])
+
+    if np.any(mid_m):
+        mt_m = np.clip(mu_f[mid_m] + (sig_f[mid_m] ** 2) * a_f[mid_m], l_f[mid_m], u_f[mid_m])
+        a_m = (l_f[mid_m] - mt_m) / sig_f[mid_m]
+        b_m = (u_f[mid_m] - mt_m) / sig_f[mid_m]
+        z_m = _sample_std_trunc_normal_batch_np(a_m, b_m, rng)
+        out[mid_m] = np.clip(
+            mt_m + sig_f[mid_m] * z_m, l_f[mid_m], u_f[mid_m]
+        )
+
+    return out.reshape(shape)
 
 
 def _sample_exact_tail_slabs_batch_np(
@@ -1601,7 +2423,7 @@ def _sample_exact_tail_slabs_batch_np(
     seed: int,
 ) -> np.ndarray:
     """Exact O(d) vectorized batch draw from Gaussian prior restricted to R^d \\ [L0, U0]."""
-    from scipy.special import erf as sp_erf, ndtri as sp_ndtri
+    from scipy.special import expit as sp_expit
 
     rng = np.random.default_rng(seed)
     L0_np = np.asarray(L0, dtype=np.float64)
@@ -1612,7 +2434,9 @@ def _sample_exact_tail_slabs_batch_np(
     a0 = (L0_np - mu0_np) / sigma0_np
     b0 = (U0_np - mu0_np) / sigma0_np
 
-    log_in = np.asarray(log_std_normal_interval_prob(jnp.asarray(a0), jnp.asarray(b0)), dtype=np.float64)
+    log_in = np.asarray(
+        log_std_normal_interval_prob(jnp.asarray(a0), jnp.asarray(b0)), dtype=np.float64
+    )
     log_left = np.asarray(log_ndtr(jnp.asarray(a0)), dtype=np.float64)
     log_right = np.asarray(log_ndtr(jnp.asarray(-b0)), dtype=np.float64)
     log_out = np.logaddexp(log_left, log_right)
@@ -1626,23 +2450,25 @@ def _sample_exact_tail_slabs_batch_np(
     j_stars = rng.choice(d, size=n_ext, p=slab_probs)
     z = rng.standard_normal((n_ext, d))
 
-    # Coordinates j < j_star: truncated to [a0[j], b0[j]]
-    pa = 0.5 * (1.0 + sp_erf(a0 * _INV_SQRT2))
-    pb = 0.5 * (1.0 + sp_erf(b0 * _INV_SQRT2))
+    # Dispatch EVERY truncated coordinate by interval geometry using the single advancing rng
     for j in range(d):
         mask_in = j < j_stars
         if np.any(mask_in):
-            u = rng.uniform(1e-15, 1.0 - 1e-15, size=int(np.sum(mask_in)))
-            z[mask_in, j] = np.clip(sp_ndtri(pa[j] + u * (pb[j] - pa[j])), a0[j], b0[j])
+            m_in = int(np.sum(mask_in))
+            z[mask_in, j] = _sample_std_trunc_normal_batch_np(
+                np.full(m_in, a0[j], dtype=np.float64),
+                np.full(m_in, b0[j], dtype=np.float64),
+                rng,
+            )
         mask_out = j == j_stars
         if np.any(mask_out):
             m = int(np.sum(mask_out))
-            p_left = 1.0 / (1.0 + math.exp(float(log_right[j] - log_left[j])))
+            p_left = float(sp_expit(float(log_left[j] - log_right[j])))
             go_left = rng.uniform(0.0, 1.0, size=m) < p_left
             lo_arr = np.where(go_left, -np.inf, b0[j])
             hi_arr = np.where(go_left, a0[j], np.inf)
             z[mask_out, j] = _sample_std_trunc_normal_batch_np(
-                lo_arr, hi_arr, seed + 13 * j + 1
+                lo_arr, hi_arr, rng
             )
 
     return mu0_np[None, :] + sigma0_np[None, :] * z
@@ -1662,15 +2488,15 @@ def _sample_proposals_batch_impl(
     n_proposals: int,
     m_global: float,
     rng_key: jax.Array,
-) -> tuple[jax.Array, jax.Array, jax.Array]:
-    """Fast exact batched proposal sampler (zero per-K XLA recompilation)."""
+) -> tuple[jax.Array, jax.Array, jax.Array, jax.Array, jax.Array]:
+    """Fast exact batched proposal sampler in local coordinates (zero per-K XLA recompilation)."""
     K = int(ls.shape[0])
     all_log_masses = jnp.concatenate(
         [log_masses, jnp.asarray([log_mass_tail], dtype=jnp.float64)]
     )
     k_cat, k_draw, k_tail, k_acc = jax.random.split(rng_key, 4)
     box_ids = jax.random.categorical(k_cat, all_log_masses, shape=(n_proposals,))
-    u_acc = jax.random.uniform(k_acc, (n_proposals,), minval=1e-300)
+    u_acc = jax.random.uniform(k_acc, (n_proposals,), minval=_OPEN_U_MIN, maxval=1.0)
 
     is_interior = box_ids < K
     safe_ids = jnp.minimum(box_ids, K - 1)
@@ -1679,33 +2505,21 @@ def _sample_proposals_batch_impl(
     a_sel = a_tilts[safe_ids]  # (N, d)
     c_sel = c_tilts[safe_ids]  # (N,)
 
-    # Vectorized exact tilted Gaussian draw for all interior boxes
-    tilde_mu = mu0[None, :] + (sigma0[None, :] ** 2) * a_sel
-    a_std = (l_sel - tilde_mu) / sigma0[None, :]
-    b_std = (u_sel - tilde_mu) / sigma0[None, :]
-
-    # Fast vectorized bulk inverse-CDF + exact Robert rejection only on extreme-tail coords
-    u_rng = jax.random.uniform(k_draw, a_std.shape, minval=1e-15, maxval=1.0 - 1e-15)
-    pa = 0.5 * (1.0 + erf(a_std * _INV_SQRT2))
-    pb = 0.5 * (1.0 + erf(b_std * _INV_SQRT2))
-    z_bulk = jnp.clip(ndtri(pa + u_rng * (pb - pa)), a_std, b_std)
-
-    need_tail = (a_std > 5.0) | (b_std < -5.0)
-    if bool(jnp.any(need_tail)):
-        tail_idx = jnp.where(need_tail)
-        a_t = np.asarray(a_std[tail_idx], dtype=np.float64)
-        b_t = np.asarray(b_std[tail_idx], dtype=np.float64)
-        seed_t = int(jax.random.bits(k_tail))
-        z_t = jnp.asarray(_robert_tail_batch_np(a_t, b_t, seed_t), dtype=jnp.float64)
-        z_bulk = z_bulk.at[tail_idx].set(z_t)
-
-    xs_int = tilde_mu + sigma0[None, :] * z_bulk
+    seed_int = int(jax.random.bits(k_draw))
+    xs_int_np = _sample_tilted_boxes_batch_np(
+        np.asarray(l_sel, dtype=np.float64),
+        np.asarray(u_sel, dtype=np.float64),
+        np.asarray(a_sel, dtype=np.float64),
+        np.asarray(mu0, dtype=np.float64),
+        np.asarray(sigma0, dtype=np.float64),
+        seed_int,
+    )
+    xs_int = jnp.asarray(xs_int_np, dtype=jnp.float64)
     log_env_int = jnp.sum(a_sel * xs_int, axis=-1) + c_sel
 
     if bool(jnp.all(is_interior)):
-        return xs_int, log_env_int, u_acc
+        return xs_int, log_env_int, u_acc, box_ids, is_interior
 
-    # Rare exterior tail slab draws (zero XLA recompilation regardless of n_ext)
     ext_idx = jnp.where(~is_interior)[0]
     seed_ext = int(jax.random.bits(jax.random.fold_in(k_tail, 1)))
     xs_ext = jnp.asarray(
@@ -1716,7 +2530,7 @@ def _sample_proposals_batch_impl(
     )
     xs = xs_int.at[ext_idx].set(xs_ext)
     log_env = log_env_int.at[ext_idx].set(jnp.asarray(m_global, dtype=jnp.float64))
-    return xs, log_env, u_acc
+    return xs, log_env, u_acc, box_ids, is_interior
 
 
 def sample_exact_os_star(
@@ -1724,18 +2538,23 @@ def sample_exact_os_star(
     part: TiltedPartition,
     rng_key: jax.Array,
     n_proposals: int = 8192,
+    tol: float = 1e-9,
+    fail_on_violation: bool = True,
 ) -> tuple[jax.Array, dict[str, float]]:
     """
-    Batched Tier 0 Exact OS* Rejection Sampler.
-    Every accepted draw is 100% exact i.i.d. from p(x) on all of R^d (zero burn-in).
-    Returns exact draws and diagnostics including soundness_violations (must be 0).
+    Batched Exact OS* Rejection Sampler (float64 implementation).
+    Every accepted draw is i.i.d. from p(x) on all of R^d (zero burn-in).
+    Validates partition, finite positions/envelopes, and upper/lower domination.
+    Raises RuntimeError if soundness_violations > 0 and fail_on_violation=True.
     """
+    _validate_partition(part)
+    _validate_target_match(o_fn, part)
     all_log_masses = jnp.concatenate(
         [part.log_masses, jnp.array([part.log_mass_tail], dtype=jnp.float64)]
     )
     log_u_tot = float(jax.scipy.special.logsumexp(all_log_masses))
 
-    xs, log_env_o, u_acc = _sample_proposals_batch_impl(
+    xs, log_env_o, u_acc, box_ids, is_interior = _sample_proposals_batch_impl(
         part.ls,
         part.us,
         part.a_tilts,
@@ -1750,29 +2569,73 @@ def sample_exact_os_star(
         part.m_global,
         rng_key,
     )
-    eval_fn = part._eval_o_batch if part._eval_o_batch is not None else jax.jit(jax.vmap(o_fn))
-    log_true_o = eval_fn(xs)
-    viol_mask = (
-        jnp.isnan(log_true_o)
-        | jnp.isnan(log_env_o)
-        | (log_true_o > log_env_o + 1e-9)
+    eval_fn = (
+        part._eval_o_batch
+        if part._eval_o_batch is not None
+        else jax.jit(jax.vmap(o_fn))
     )
-    accepted_mask = jnp.log(u_acc) <= (log_true_o - log_env_o)
+    log_true_o = eval_fn(xs)
 
-    acc_rate = float(jnp.mean(accepted_mask))
+    # Genuine zero-density points (log_true_o == -inf) are valid and rejected;
+    # non-finite xs, non-finite log_env_o, NaN or +inf log_true_o, or upper exceedance are violations.
+    xs_finite = jnp.all(jnp.isfinite(xs), axis=-1)
+    env_finite = jnp.isfinite(log_env_o)
+    true_invalid = jnp.isnan(log_true_o) | jnp.isposinf(log_true_o)
+    gap = log_true_o - log_env_o
+    above_zero = (~true_invalid) & env_finite & (gap > 0.0)
+    above_tol = (~true_invalid) & env_finite & (gap > tol)
+    viol_mask = (~xs_finite) | (~env_finite) | true_invalid | above_tol
+
+    n_viol = int(jnp.sum(viol_mask))
+    n_above_zero = int(jnp.sum(above_zero))
+    n_tail = int(jnp.sum(~is_interior))
+    max_upper_gap = float(jnp.max(gap))
+
+    # Spot-check lower planes on interior proposals if available on partition
+    lower_violations = 0
+    min_lower_gap = float("nan")
+    if part.lower_a is not None and part.lower_c is not None and bool(jnp.any(is_interior)):
+        int_idx = jnp.where(is_interior)[0]
+        b_int = box_ids[int_idx]
+        xs_i = xs[int_idx]
+        log_low = jnp.sum(part.lower_a[b_int] * xs_i, axis=-1) + part.lower_c[b_int]
+        low_gap = log_true_o[int_idx] - log_low
+        lower_violations = int(jnp.sum((~jnp.isfinite(log_low)) | (low_gap < -tol)))
+        min_lower_gap = float(jnp.min(low_gap))
+
+    if fail_on_violation and (n_viol > 0 or lower_violations > 0):
+        raise RuntimeError(
+            f"Soundness verification failed: upper_violations={n_viol}, "
+            f"lower_violations={lower_violations}, max_upper_gap={max_upper_gap:.3e}, "
+            f"min_lower_gap={min_lower_gap:.3e}"
+        )
+
+    accepted_mask = (~viol_mask) & (jnp.log(u_acc) <= gap)
     exact_draws = xs[accepted_mask]
-    # Note: Z_hat = U_tot * acc_rate is unbiased for Z; log(Z_hat) is a consistent
-    # plug-in estimator of log Z (downward-biased at finite N by Jensen's inequality).
-    log_z_hat = log_u_tot + float(jnp.log(max(acc_rate, 1e-30)))
+    n_acc = int(exact_draws.shape[0])
+    acc_rate = float(n_acc / n_proposals)
+    zero_accepts = n_acc == 0
+    # Unfloored log plug-in estimator: -inf when n_acc == 0 (never silently floored)
+    log_z_hat = float("-inf") if zero_accepts else float(log_u_tot + math.log(acc_rate))
+    # Exact 95% Clopper-Pearson upper limit on log Z when n_acc == 0
+    p_upper_95 = 1.0 - (0.05 ** (1.0 / n_proposals)) if zero_accepts else float("nan")
+    log_z_upper_95 = (
+        float(log_u_tot + math.log(p_upper_95)) if zero_accepts else float("nan")
+    )
     return exact_draws, {
         "n_proposals": float(n_proposals),
-        "n_exact_draws": float(exact_draws.shape[0]),
+        "n_exact_draws": float(n_acc),
         "accept_rate": acc_rate,
-        "soundness_violations": float(jnp.sum(viol_mask)),
-        "max_upper_gap": float(jnp.max(log_true_o - log_env_o)),
+        "zero_accepts": float(1.0 if zero_accepts else 0.0),
+        "soundness_violations": float(n_viol),
+        "lower_violations": float(lower_violations),
+        "n_above_zero": float(n_above_zero),
+        "n_tail_draws": float(n_tail),
+        "max_upper_gap": max_upper_gap,
+        "min_lower_gap": min_lower_gap,
         "log_z_upper_certified": log_u_tot,
         "log_z_hat": log_z_hat,
-        "log_z_hat_unbiased": log_z_hat,  # kept as legacy alias for Z_hat = U_tot * p_acc
+        "log_z_upper_95": log_z_upper_95,
     }
 
 

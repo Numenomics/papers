@@ -5,7 +5,9 @@ This directory contains the code, benchmark outputs, R analysis scripts, and Typ
 ## Directory Layout
 
 - `code/python/spatial_jit_km_hmc.py`: Standalone `fp64`-enabled JAX implementation (`FrozenJITKMPlan`, `make_bf16_grad_u_oracle`, `fast_bf16_integrate`, `eval_fast_path_and_guard`, `build_lanczos_positive_operator`, `krylov_magnus_integrate`, `spatial_jit_km_hmc_step`, `plan_jit_km`, `execute_jit_km`).
-- `code/python/run_bench.py`: Benchmark runner comparing Spatial-JIT KM-MP against Standard `fp64` HMC, DR / Adaptive Leapfrog HMC, and Pure `bf16`-Force HMC (`#20`), plus the median-threshold exact-start invariance stress test and hyperparameter sensitivity sweep.
+- `code/python/run_bench.py`: Benchmark runner comparing Spatial-JIT KM-MP against Standard `fp64` HMC, a 2-Level Reversible Leapfrog baseline, and Pure `bf16`-Force HMC, plus the exact-start stationarity stress test, 3-seed hyperparameter sensitivity sweep, and extreme-stiffness oscillator controls.
+- `code/python/diagnostics.py`: Validated rank-normalized split R-hat, bulk-ESS, tail-ESS, and strict JSON serialization.
+- `code/python/test_spatial_jit_km.py`: Regression tests for stuck-chain ESS detection, one-step Krylov-Magnus cutoff/reversal accuracy, and finite-precision guard boundaries.
 - `code/R/analyze.R`: Generates vector figures (`results/figures/*.svg`, `*.pdf`) and Typst tables (`results/tables/*.typ`).
 - `manuscript/main.typ`: Typst manuscript source (compiles to `manuscript/main.pdf`).
 - `manuscript/references.bib`: Verified BibTeX bibliography.

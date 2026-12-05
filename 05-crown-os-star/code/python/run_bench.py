@@ -1,7 +1,9 @@
 """
 Benchmark runner for Paper 5: CROWN-Accelerated Piecewise-Tilted OS* Exact Sampling.
 
-Runs four benchmark experiments on CPU in <90s total:
+Runs four benchmark experiments on CPU with synchronized checkpoint timings,
+separate preprocessing/build/lower-bound/sampling clocks, global-ceiling
+interior candidates for all methods, and full upper/lower runtime diagnostics:
   1. Dimensional scaling (2D-16D) on Bayesian Logistic Regression (K=128, plus 16D K=512):
      alpha-CROWN-OS* (optimized tangents + variance-weighted split + affine-fused Q) vs
      CROWN-OS* (midpoint tangents) vs Unrefined CROWN-OS* (K=1) vs IBP-OS*.
@@ -11,7 +13,7 @@ Runs four benchmark experiments on CPU in <90s total:
      7D 1-hidden-layer tanh BNN and 7D ReLU BNN (tilted-mean split + lower alpha-CROWN).
   3. Pre-whitening orthogonal rotation Q in O(d) & alpha-CROWN ablation on
      correlated Bayesian Logistic Regression (rho=0.85, d in {4, 6, 8}).
-  4. Certified evidence enclosure [log L_tot, log U_tot] convergence vs K
+  4. Evidence enclosure [log L_tot, log U_tot] convergence vs K
      in {1, 4, 16, 64, 128, 256, 512} for alpha-CROWN-OS* vs CROWN-OS* vs IBP-OS*.
 
 Writes:
@@ -22,7 +24,10 @@ Writes:
 
 from __future__ import annotations
 
+import hashlib
+import json
 import math
+import subprocess
 import sys
 import time
 from pathlib import Path
@@ -216,6 +221,34 @@ def make_bnn_target(
 # =============================================================================
 
 
+def _file_sha256(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def _git_revision() -> str:
+    try:
+        return (
+            subprocess.check_output(
+                ["git", "-C", str(PAPER_DIR), "rev-parse", "--short", "HEAD"],
+                stderr=subprocess.DEVNULL,
+            )
+            .decode("utf-8")
+            .strip()
+        )
+    except Exception:
+        return "unknown"
+
+
+def _sanitize_json(obj: Any) -> Any:
+    if isinstance(obj, float):
+        return obj if math.isfinite(obj) else None
+    if isinstance(obj, dict):
+        return {k: _sanitize_json(v) for k, v in obj.items()}
+    if isinstance(obj, (list, tuple)):
+        return [_sanitize_json(v) for v in obj]
+    return obj
+
+
 def _score_partition_seeds(
     experiment: str,
     target: dict[str, Any],
@@ -223,13 +256,15 @@ def _score_partition_seeds(
     part: cos.TiltedPartition,
     method: str,
     seeds: tuple[int, ...],
+    t_preprocess: float,
     t_build: float,
     n_proposals: int,
     use_ibp_only: bool,
     lower_alpha_top_m: int = 0,
     lower_alpha_steps: int = 6,
 ) -> list[dict[str, Any]]:
-    """Compute certified evidence bounds once and run exact OS* sampling across seeds."""
+    """Compute evidence bounds once (timed) and run exact OS* sampling across seeds."""
+    t_lb0 = time.perf_counter()
     enc = cos.compute_certified_evidence_bounds(
         work_o_fn,
         part,
@@ -238,6 +273,8 @@ def _score_partition_seeds(
         alpha_steps=lower_alpha_steps,
         alpha_lr=0.8,
     )
+    t_lower = time.perf_counter() - t_lb0
+
     if math.isfinite(target["log_z_true"]):
         tz = target["log_z_true"]
         assert enc["log_z_lower_certified"] <= tz + 1e-9, (
@@ -252,16 +289,22 @@ def _score_partition_seeds(
     for seed in seeds:
         t1 = time.perf_counter()
         key = jax.random.PRNGKey(9000 + 97 * seed + max_boxes)
-        _, stats = cos.sample_exact_os_star(
+        draws, stats = cos.sample_exact_os_star(
             work_o_fn, part, key, n_proposals=n_proposals
         )
+        draws.block_until_ready()
         t_sample = time.perf_counter() - t1
 
         assert stats["soundness_violations"] == 0.0, (
             f"SOUNDNESS VIOLATION in {target['name']} ({method}): {stats['soundness_violations']}"
         )
-        total_time = t_build + t_sample
+        assert stats["lower_violations"] == 0.0, (
+            f"LOWER BOUND VIOLATION in {target['name']} ({method}): {stats['lower_violations']}"
+        )
+        total_time = t_preprocess + t_build + t_sample
+        total_with_lower = total_time + t_lower
         draws_per_sec = stats["n_exact_draws"] / max(total_time, 1e-9)
+        sample_draws_per_sec = stats["n_exact_draws"] / max(t_sample, 1e-9)
         out_rows.append(
             {
                 "experiment": experiment,
@@ -273,16 +316,27 @@ def _score_partition_seeds(
                 "n_proposals": int(n_proposals),
                 "n_exact_draws": int(stats["n_exact_draws"]),
                 "accept_rate": float(stats["accept_rate"]),
+                "zero_accepts": int(stats["zero_accepts"]),
                 "soundness_violations": int(stats["soundness_violations"]),
+                "lower_violations": int(stats["lower_violations"]),
+                "n_above_zero": int(stats["n_above_zero"]),
+                "n_tail_draws": int(stats["n_tail_draws"]),
+                "max_upper_gap": float(stats["max_upper_gap"]),
+                "min_lower_gap": float(stats["min_lower_gap"]),
                 "log_z_lower_certified": float(enc["log_z_lower_certified"]),
                 "log_z_upper_certified": float(enc["log_z_upper_certified"]),
                 "enclosure_width": float(enc["enclosure_width"]),
-                "log_z_hat_unbiased": float(stats["log_z_hat_unbiased"]),
+                "log_z_hat": float(stats["log_z_hat"]),
+                "log_z_upper_95": float(stats["log_z_upper_95"]),
                 "log_z_true": float(target["log_z_true"]),
+                "preprocess_time_s": float(t_preprocess),
                 "build_time_s": float(t_build),
+                "lower_bound_time_s": float(t_lower),
                 "sample_time_s": float(t_sample),
                 "total_time_s": float(total_time),
+                "total_with_lower_s": float(total_with_lower),
                 "draws_per_sec": float(draws_per_sec),
+                "sample_draws_per_sec": float(sample_draws_per_sec),
             }
         )
     return out_rows
@@ -306,16 +360,17 @@ def evaluate_method(
     also_unrefined_name: str | None = None,
     extra_snapshot_exp: tuple[int, str] | None = None,
 ) -> list[dict[str, Any]]:
-    """Build partition, compute certified evidence enclosure, and draw exact OS* samples."""
+    """Build partition, compute evidence enclosure, and draw exact OS* samples."""
     o_fn = target["o_fn"]
     mu0 = target["mu0"]
     sigma0 = target["sigma0"]
     m_global = float(target["m_global"])
     radius = float(target["box_radius_sigma"])
 
-    t0 = time.perf_counter()
+    t_pre0 = time.perf_counter()
     if use_prewhitening:
         Q, _ = cos.find_prewhitening_rotation(o_fn, mu0, sigma0, n_steps=25)
+        Q.block_until_ready()
         Q_const = jnp.asarray(Q, dtype=jnp.float64)
 
         def o_rot(z: jax.Array) -> jax.Array:
@@ -324,10 +379,12 @@ def evaluate_method(
         work_o_fn = o_rot
         work_mu0 = jnp.zeros_like(mu0)
         work_sigma0 = jnp.ones_like(sigma0)
+        t_preprocess = time.perf_counter() - t_pre0
     else:
         work_o_fn = o_fn
         work_mu0 = mu0
         work_sigma0 = sigma0
+        t_preprocess = 0.0
 
     snap_list: list[int] = []
     if also_unrefined_name is not None:
@@ -350,18 +407,20 @@ def evaluate_method(
         alpha_steps=alpha_steps,
         alpha_lr=alpha_lr,
     )
-    t_build = time.perf_counter() - t0
+    t_build = float(part.build_time_s)
 
     if extra_snapshot_exp is not None and part.snapshots is not None:
         snap_k, snap_exp = extra_snapshot_exp
+        snap_part = part.snapshots[snap_k]
         out = _score_partition_seeds(
             experiment,
             target,
             work_o_fn,
-            part.snapshots[snap_k],
+            snap_part,
             method,
             seeds,
-            t_build * (snap_k / max_boxes),
+            t_preprocess,
+            float(snap_part.build_time_s),
             n_proposals,
             use_ibp_only,
             lower_alpha_top_m=lower_alpha_top_m,
@@ -375,6 +434,7 @@ def evaluate_method(
                 part,
                 method,
                 seeds,
+                t_preprocess,
                 t_build,
                 n_proposals,
                 use_ibp_only,
@@ -390,6 +450,7 @@ def evaluate_method(
             part,
             method,
             seeds,
+            t_preprocess,
             t_build,
             n_proposals,
             use_ibp_only,
@@ -397,15 +458,17 @@ def evaluate_method(
             lower_alpha_steps=alpha_steps,
         )
     if also_unrefined_name is not None and part.snapshots is not None:
+        p1 = part.snapshots[1]
         out.extend(
             _score_partition_seeds(
                 experiment,
                 target,
                 work_o_fn,
-                part.snapshots[1],
+                p1,
                 also_unrefined_name,
                 seeds,
-                t_build / max_boxes,
+                t_preprocess,
+                float(p1.build_time_s),
                 n_proposals,
                 use_ibp_only,
             )
@@ -488,7 +551,6 @@ def main() -> None:
             ("CROWN-OS*", False, "gradient_gap", "midpoint", 0, 0),
             ("IBP-OS*", True, "gradient_gap", "midpoint", 0, 0),
         ):
-            t0 = time.perf_counter()
             part_full = cos.build_refined_crown_partition(
                 tgt["o_fn"],
                 tgt["mu0"],
@@ -504,18 +566,19 @@ def main() -> None:
                 alpha_steps=6,
                 alpha_lr=0.8,
             )
-            t_full = time.perf_counter() - t0
             assert part_full.snapshots is not None
             for k in snap_ks:
+                pk = part_full.snapshots[k]
                 conv_rows.extend(
                     _score_partition_seeds(
                         "convergence",
                         tgt,
                         tgt["o_fn"],
-                        part_full.snapshots[k],
+                        pk,
                         method,
                         seeds=(0,),
-                        t_build=t_full * (k / max(snap_ks)),
+                        t_preprocess=0.0,
+                        t_build=float(pk.build_time_s),
                         n_proposals=2048,
                         use_ibp_only=use_ibp,
                         lower_alpha_top_m=l_top if k >= 16 else 0,
@@ -523,15 +586,17 @@ def main() -> None:
                     )
                 )
             for zk in emit_zoo_ks:
+                pzk = part_full.snapshots[zk]
                 rows.extend(
                     _score_partition_seeds(
                         "model_zoo",
                         tgt,
                         tgt["o_fn"],
-                        part_full.snapshots[zk],
+                        pzk,
                         method,
                         seeds=eval_seeds,
-                        t_build=t_full * (zk / max(snap_ks)),
+                        t_preprocess=0.0,
+                        t_build=float(pzk.build_time_s),
                         n_proposals=4096,
                         use_ibp_only=use_ibp,
                         lower_alpha_top_m=l_top,
@@ -539,15 +604,17 @@ def main() -> None:
                     )
                 )
             if emit_zoo_ks and method == "CROWN-OS*":
+                p1 = part_full.snapshots[1]
                 rows.extend(
                     _score_partition_seeds(
                         "model_zoo",
                         tgt,
                         tgt["o_fn"],
-                        part_full.snapshots[1],
+                        p1,
                         "Unrefined CROWN-OS*",
                         seeds=eval_seeds,
-                        t_build=t_full / max(snap_ks),
+                        t_preprocess=0.0,
+                        t_build=float(p1.build_time_s),
                         n_proposals=4096,
                         use_ibp_only=False,
                     )
@@ -646,11 +713,16 @@ def main() -> None:
         )
 
     total_wall = time.perf_counter() - t_global_start
-    total_violations = sum(r["soundness_violations"] for r in rows) + sum(
-        r["soundness_violations"] for r in conv_rows
-    )
-    total_proposals = sum(r["n_proposals"] for r in rows) + sum(
-        r["n_proposals"] for r in conv_rows
+    all_rows = rows + conv_rows
+    total_violations = sum(r["soundness_violations"] for r in all_rows)
+    total_lower_violations = sum(r["lower_violations"] for r in all_rows)
+    total_above_zero = sum(r["n_above_zero"] for r in all_rows)
+    total_tail_draws = sum(r["n_tail_draws"] for r in all_rows)
+    total_proposals = sum(r["n_proposals"] for r in all_rows)
+    max_upper_gap = max(r["max_upper_gap"] for r in all_rows)
+    min_lower_gap = min(
+        (r["min_lower_gap"] for r in all_rows if math.isfinite(r["min_lower_gap"])),
+        default=float("nan"),
     )
 
     results_dir = PAPER_DIR / "results"
@@ -658,19 +730,33 @@ def main() -> None:
     write_results_csv(conv_rows, results_dir / "convergence_results.csv")
 
     summary = {
+        "code_revision": _git_revision(),
+        "source_sha256": {
+            "crown_os_star.py": _file_sha256(Path(__file__).resolve().parent / "crown_os_star.py"),
+            "run_bench.py": _file_sha256(Path(__file__).resolve()),
+        },
         "total_wall_clock_s": round(total_wall, 3),
-        "total_runs": len(rows) + len(conv_rows),
+        "total_runs": len(all_rows),
         "total_proposals_checked": int(total_proposals),
         "total_soundness_violations": int(total_violations),
+        "total_lower_violations": int(total_lower_violations),
+        "total_above_zero": int(total_above_zero),
+        "total_tail_draws": int(total_tail_draws),
+        "max_upper_gap": float(max_upper_gap),
+        "min_lower_gap": float(min_lower_gap),
         "device": str(jax.devices()[0]),
         "jax_version": jax.__version__,
         "x64_enabled": bool(jax.config.jax_enable_x64),
     }
-    write_results_json(summary, results_dir / "bench_summary.json")
+    (results_dir / "bench_summary.json").write_text(
+        json.dumps(_sanitize_json(summary), indent=2, allow_nan=False) + "\n",
+        encoding="utf-8",
+    )
 
     print(
         f"\nDone in {total_wall:.2f}s | {summary['total_runs']} runs | "
-        f"{total_proposals} proposals checked | violations = {total_violations}"
+        f"{total_proposals} proposals checked | upper_viol = {total_violations} | "
+        f"lower_viol = {total_lower_violations} | max_gap = {max_upper_gap:.3e}"
     )
 
 

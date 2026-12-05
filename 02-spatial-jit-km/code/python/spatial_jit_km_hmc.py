@@ -17,10 +17,11 @@ Methodological improvements:
     states in F_1 take zero-reverse-check bf16 giant steps, states in F_2 <= F_1^c
     take cheap fp64 leapfrog steps (checking only w not in F_1, zero HVPs, zero
     anchor variance), and only genuinely stiff states in S = (F_1 U F_2)^c pay
-    O(md) Krylov-Magnus HVPs.
+    m Lanczos HVPs, O(m^2 d + m^3) basis assembly, and O(md) per modal application.
 
-Requires ``jax_enable_x64=True`` for exact fp64 state reversibility and
-Metropolis-Hastings detailed balance.
+Requires ``jax_enable_x64=True`` for fp64 canonical states and Metropolis-Hastings
+endpoint evaluations (exact reversibility holds in real arithmetic; IEEE-754 fp64
+introduces machine-epsilon rounding).
 """
 
 from __future__ import annotations
@@ -35,7 +36,7 @@ jax.config.update("jax_enable_x64", True)
 import jax.numpy as jnp  # noqa: E402
 
 assert jax.config.jax_enable_x64, (
-    "spatial_jit_km_hmc.py requires jax_enable_x64=True for exact reversibility."
+    "spatial_jit_km_hmc.py requires jax_enable_x64=True for fp64 canonical states."
 )
 
 
@@ -127,8 +128,8 @@ def make_bf16_grad_u_oracle(
 
     Computes ``g_bf16(q) = cast_fp64(cast_bf16(-grad log p_bf16(cast_bf16(q))))``.
     Because ``g_bf16`` depends ONLY on position ``q`` (independent of momentum ``p``),
-    the fp64 momentum kicks ``p <- p - (h/2) * g_bf16(q)`` are exact unit-Jacobian
-    reversible shears.
+    the fp64 momentum kicks ``p <- p - (h/2) * g_bf16(q)`` are unit-Jacobian
+    F-reversible shears in exact real arithmetic.
     """
     raw_grad = jax.grad(lambda q16: -log_prob_bf16_fn(q16))
 
@@ -228,14 +229,15 @@ def position_curvature_proxy(
     inv_sqrt_m: jax.Array,
     eps: float = 1e-12,
 ) -> jax.Array:
-    """Position-only 1-HVP Rayleigh-Quotient curvature proxy in bf16.
+    """Position-only 1-HVP Rayleigh-Quotient curvature proxy through bf16 oracle.
 
-    Computes:
-        sigma_curv(q) = |g_white(q)^T H_white(q) g_white(q)| / (||g_white(q)||_2^2 + eps)
-    via a single directional JVP along the normalized whitened gradient
+    Computes ``|u(q)^T (s * J_{g_bf16}(q)[s * u(q)])|`` via JAX forward-mode JVP
+    of ``grad_u_bf16`` along the normalized whitened gradient
     ``u = g_white / sqrt(||g_white||_2^2 + eps)``, ``v = s * u``.
-    Because ``u`` has norm <= 1, the tangent ``v`` does not overflow or underflow
-    in bf16 while computing the exact algebraic Rayleigh quotient ``|u^T H_white u|``.
+    Because the primal, tangent, and output pass through bf16 casts, this
+    approximates (rather than equals) the unrounded smooth Rayleigh quotient;
+    normalizing ``u`` (||u||_2 <= 1) mitigates tangent overflow, though extreme
+    preconditioner entries ``s`` can still underflow or overflow bf16.
     Depends strictly on ``q`` (never ``p``), so Fast-Set Closure holds identically.
     """
     g = grad_u_bf16(q)
@@ -369,7 +371,7 @@ def eval_mid_path_and_guard(
 
 
 # =============================================================================
-# 3. O(md) MGS-Lanczos & Exact Shifted Krylov-Magnus Integrator
+# 3. CGS-Lanczos (m HVPs, O(m^2 d + m^3) assembly) & Shifted Krylov-Magnus
 # =============================================================================
 
 
@@ -379,10 +381,11 @@ def build_lanczos_positive_operator(
     inv_sqrt_m: jax.Array,
     krylov_m: int,
 ) -> tuple[jax.Array, jax.Array, jax.Array]:
-    """Build exact rank-m positive-curvature operator A_m^+(a) = W_m^T diag(w^2) W_m.
+    """Build rank-m positive-curvature operator A_m^+(a) = W_m^T diag(w^2 1[w>1e-3]) W_m.
 
-    Uses only ``m = min(krylov_m, d)`` whitened Hessian-vector products (HVPs) with
-    full Modified Gram-Schmidt reorthogonalization. Pure deterministic function of
+    Uses ``m = min(krylov_m, d)`` whitened Hessian-vector products (HVPs) with
+    full Classical Gram-Schmidt (CGS) reorthogonalization, O(m^2 d + m^3) basis
+    assembly, and O(md) per modal application. Pure deterministic function of
     ``anchor``; handles lucky breakdowns and non-finite tails cleanly.
     """
     d = anchor.shape[0]
@@ -562,7 +565,8 @@ def spatial_jit_km_hmc_step(
       - Tier 3 (S = (F_1 U F_2)^c): fp64 Shifted Krylov-Magnus, checks w in S.
     When ``plan.use_mid_tier == False``, F_2 = empty and this reduces identically
     to the 2-tier (bf16 -> KM) kernel.
-    Preserves ``pi(q) * N(p | 0, M)`` identically in fp64.
+    Preserves ``pi(q) * N(p | 0, M)`` in exact real arithmetic (stationarity via
+    composition of the skew-reversible pre-refresh kernel F B with exact OU refresh).
     """
     k_anch, k_mh, k_ou = jax.random.split(step_key, 3)
     h_init = hamiltonian_fp64(q, p, log_prob_fp64, plan.inv_sqrt_m)
@@ -742,6 +746,12 @@ def spatial_jit_km_hmc_step(
         "did_rev_mid_check": did_rev_mid_check,
         "did_rev_check": jnp.maximum(did_rev_fast_check, did_rev_mid_check),
         "accept_prob": jnp.exp(jnp.clip(log_acc, -50.0, 0.0)),
+        "selected_tier": jnp.where(
+            fast_admitted,
+            jnp.asarray(1, dtype=jnp.int32),
+            jnp.where(used_mid > 0.5, jnp.asarray(2, dtype=jnp.int32), jnp.asarray(3, dtype=jnp.int32)),
+        ),
+        "nonfinite_reject": (~jnp.isfinite(log_acc) & (~boundary_bounce)).astype(jnp.float64),
     }
     return q_next, p_refreshed, stats
 
@@ -826,14 +836,17 @@ def calibrate_anchor_sigma(
                 log_r_ratio = anchor_log_density(
                     a, q_s, -p_s, plan_arg
                 ) - anchor_log_density(a, q, p, plan_arg)
-                safe_log_r = jnp.where(jnp.isfinite(log_r_ratio), log_r_ratio, 0.0)
+                log_r_finite = jnp.isfinite(log_r_ratio)
+                valid_s = finite_s & log_r_finite
+                safe_log_r = jnp.where(log_r_finite, log_r_ratio, 0.0)
                 raw_log_acc = (h_init - h_s) + safe_log_r
                 log_acc = jnp.where(
-                    rev_in_stiff & finite_s, jnp.minimum(0.0, raw_log_acc), -jnp.inf
+                    rev_in_stiff & valid_s, jnp.minimum(0.0, raw_log_acc), -jnp.inf
                 )
-                acc_prob = jnp.exp(jnp.clip(log_acc, -50.0, 0.0))
+                acc_prob = jnp.where(valid_s & rev_in_stiff, jnp.exp(jnp.clip(log_acc, -50.0, 0.0)), 0.0)
                 bounce = (~rev_in_stiff).astype(jnp.float64)
-                return acc_prob, bounce, safe_log_r
+                invalid = (~valid_s).astype(jnp.float64)
+                return acc_prob, bounce, safe_log_r, invalid
 
             return jax.vmap(_one)(q_states, p_states, anch_eps)
 
@@ -874,11 +887,12 @@ def calibrate_anchor_sigma(
             dh_mid=base_plan.dh_mid,
             use_curvature_proxy=base_plan.use_curvature_proxy,
         )
-        acc_probs, bounces, log_rs = _ANCHOR_CAL_CACHE[ckey](
+        acc_probs, bounces, log_rs, invalids = _ANCHOR_CAL_CACHE[ckey](
             q_batch, p_states, anch_eps, cand_plan
         )
         mean_acc = float(jnp.mean(acc_probs))
         bounce_rate = float(jnp.mean(bounces))
+        invalid_rate = float(jnp.mean(invalids))
         log_r_var = float(jnp.var(jnp.clip(log_rs, -50.0, 50.0)))
         score = mean_acc - 1.0 * bounce_rate - 0.15 * (log_r_var**0.5)
         diagnostics.append(
@@ -887,6 +901,7 @@ def calibrate_anchor_sigma(
                 "anchor_sigma": cand_sigma,
                 "mean_acc": mean_acc,
                 "bounce_rate": bounce_rate,
+                "invalid_rate": invalid_rate,
                 "log_r_var": log_r_var,
                 "score": score,
             }
@@ -1128,31 +1143,62 @@ def execute_jit_km(
     rev_check_frac = float(jnp.mean(stats_seq["did_rev_check"]))
     m_eff = min(plan.krylov_m, d)
 
-    # Exact per-step gradient-evaluation accounting across all 3 tiers:
-    # - Start curvature probe: 1 bf16 HVP (curvature mode) or 1 bf16 grad if fast skipped.
-    # - Forward Tier-1 bf16 leapfrog (when did_fast_eval=1): (n_fast + 1) bf16 grads + end probe.
-    # - Forward Tier-2 fp64 leapfrog (when did_mid_eval=1): (n_mid + 1) fp64 grads + end bf16 probe.
-    # - Forward Tier-3 Krylov-Magnus (when used_stiff=1): (n_stiff + 2 + m_eff) fp64 grads + end bf16 probe.
-    # - Reverse Tier-1 bf16 check (when did_rev_fast_check=1): (n_fast + 1) bf16 grads + end probe.
-    # - Reverse Tier-2 fp64 check (when did_rev_mid_check=1): (n_mid + 1) fp64 grads + end bf16 probe.
+    # Granular per-step logical work accounting (scalar branch work; under jax.vmap +
+    # jax.lax.cond, batched execution may evaluate both branches when chains diverge):
+    # - Curvature probes (each evaluates 1 bf16 gradient + 1 directional JVP):
+    #   start probe (1) + fast end probe (did_fast_eval) + mid end probe (did_mid_eval)
+    #   + stiff end probe (stiff_frac) + rev fast end probe (rev_fast_frac)
+    #   + rev mid end probe (rev_mid_frac).
+    # - Standalone bf16 force evaluations: (did_fast_eval + rev_fast_frac) * (n_fast + 1).
+    # - Standalone fp64 force evaluations: (did_mid_eval + rev_mid_frac) * (n_mid + 1)
+    #   + stiff_frac * (n_stiff + 2) [1 anchor grad + (n_stiff + 1) residual grads].
+    # - Krylov fp64 HVPs: stiff_frac * m_eff.
+    # - Endpoint fp64 log-density evaluations: 1 (init) + did_fast_eval + did_mid_eval
+    #   + stiff_frac + rev_fast_frac + rev_mid_frac.
     is_curv = bool(plan.use_curvature_proxy)
+    probe_evals_per_step = (
+        1.0
+        + did_fast_eval
+        + did_mid_eval
+        + stiff_frac
+        + rev_fast_frac
+        + rev_mid_frac
+    )
+    bf16_force_evals_per_step = (did_fast_eval + rev_fast_frac) * (plan.n_fast + 1)
+    fp64_force_evals_per_step = (
+        (did_mid_eval + rev_mid_frac) * (plan.n_mid + 1)
+        + stiff_frac * (plan.n_stiff + 2)
+    )
+    krylov_hvps_per_step = stiff_frac * m_eff
+    endpoint_densities_per_step = (
+        1.0
+        + did_fast_eval
+        + did_mid_eval
+        + stiff_frac
+        + rev_fast_frac
+        + rev_mid_frac
+    )
+
+    # Legacy modeled fp64-equivalent gradient cost (0.25x bf16 force/probe, 1.0x fp64 force/HVP)
     end_probe = 1.0 if is_curv else 0.0
     start_probe = 1.0 if is_curv else (1.0 - did_fast_eval)
     bf16_grads_per_step = (
         start_probe
         + did_fast_eval * (plan.n_fast + 1 + end_probe)
-        + did_mid_eval * (1.0 if is_curv else 1.0)
-        + stiff_frac * (1.0 if is_curv else 1.0)
+        + did_mid_eval * 1.0
+        + stiff_frac * 1.0
         + rev_fast_frac * (plan.n_fast + 1 + end_probe)
-        + rev_mid_frac * (1.0 if is_curv else 1.0)
+        + rev_mid_frac * 1.0
     )
-    fp64_grads_per_step = (
-        did_mid_eval * (plan.n_mid + 1)
-        + stiff_frac * (plan.n_stiff + 2 + m_eff)
-        + rev_mid_frac * (plan.n_mid + 1)
-    )
-    # fp64-equivalent gradient cost (0.25x bf16 weight)
+    fp64_grads_per_step = fp64_force_evals_per_step + krylov_hvps_per_step
     fp64_equiv_grads_per_step = 0.25 * bf16_grads_per_step + fp64_grads_per_step
+
+    # Per-chain tier transition rate (fraction of consecutive steps changing selected tier)
+    tiers_arr = stats_seq["selected_tier"]  # (n_steps, n_chains)
+    if tiers_arr.shape[0] > 1:
+        tier_transition_rate = float(jnp.mean(tiers_arr[1:] != tiers_arr[:-1]))
+    else:
+        tier_transition_rate = 0.0
 
     return draws, {
         "accept_rate": float(jnp.mean(stats_seq["accepted"])),
@@ -1161,8 +1207,19 @@ def execute_jit_km(
         "mid_path_frac": mid_frac,
         "stiff_path_frac": stiff_frac,
         "deopt_frac": 1.0 - fast_frac,
+        "did_fast_eval_frac": did_fast_eval,
+        "did_mid_eval_frac": did_mid_eval,
+        "rev_fast_check_frac": rev_fast_frac,
+        "rev_mid_check_frac": rev_mid_frac,
         "boundary_bounce_rate": float(jnp.mean(stats_seq["boundary_bounce"])),
         "rev_check_frac": rev_check_frac,
+        "tier_transition_rate": tier_transition_rate,
+        "nonfinite_reject_rate": float(jnp.mean(stats_seq["nonfinite_reject"])),
+        "bf16_force_evals_per_step": float(bf16_force_evals_per_step),
+        "fp64_force_evals_per_step": float(fp64_force_evals_per_step),
+        "probe_evals_per_step": float(probe_evals_per_step),
+        "krylov_hvps_per_step": float(krylov_hvps_per_step),
+        "endpoint_densities_per_step": float(endpoint_densities_per_step),
         "bf16_grads_per_step": float(bf16_grads_per_step),
         "fp64_grads_per_step": float(fp64_grads_per_step),
         "fp64_equiv_grads_per_step": float(fp64_equiv_grads_per_step),

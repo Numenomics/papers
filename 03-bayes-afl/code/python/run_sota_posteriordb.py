@@ -25,6 +25,7 @@ import time
 from pathlib import Path
 from typing import Any, Callable
 
+import blackjax
 import jax
 import jax.numpy as jnp
 import numpy as np
@@ -52,11 +53,12 @@ from bayes_afl import (  # noqa: E402
     SILENT_KHAT_MAX,
     SILENT_RHAT_MAX,
     SinhArcsinh,
+    classify_outcome,
     evaluate_against_exact,
+    pareto_khat,
+    program_from_dict,
     rank_split_rhat,
 )
-from run_bench import is_silent_failure, run_fuzz_campaign  # noqa: E402
-from shared.metrics import pareto_khat  # noqa: E402
 from sota_and_posteriordb import (  # noqa: E402
     load_posteriordb_model,
     run_blackjax_multipathfinder,
@@ -176,22 +178,55 @@ def program_to_jax_log_prob(program: PushforwardProgram) -> Callable[[jax.Array]
     return log_prob
 
 
-def recover_shrunk_counterexamples() -> list[PushforwardProgram]:
-    """Deterministically recover the exact 10 deduplicated shrunk counterexamples from Table 2."""
-    discovered: list[PushforwardProgram] = []
-    for seed in (0, 1, 2):
-        camp = run_fuzz_campaign(method="bayes_afl", seed=seed, n_iterations=32, target_solver="bayessort_gen1")
-        discovered.extend(camp["shrunk_programs"])
+def load_frozen_panel(path: Path) -> list[tuple[str, PushforwardProgram, PushforwardProgram]]:
+    """Load the exact frozen unblinded & blinded 10-case panel serialized by run_bench.py."""
+    data = json.loads(path.read_text(encoding="utf-8"))
+    out: list[tuple[str, PushforwardProgram, PushforwardProgram]] = []
+    for item in data["panel"]:
+        out.append(
+            (
+                str(item["ce_id"]),
+                program_from_dict(item["unblinded"]),
+                program_from_dict(item["blinded"]),
+            )
+        )
+    return out
 
-    seen_sigs: set[str] = set()
-    taxonomy_progs: list[PushforwardProgram] = []
-    for p in discovered:
-        if p.signature() not in seen_sigs or len(taxonomy_progs) < 8:
-            taxonomy_progs.append(p)
-            seen_sigs.add(p.signature())
-        if len(taxonomy_progs) >= 10:
-            break
-    return taxonomy_progs
+
+def blackjax_folded_rhat(chains: np.ndarray) -> float:
+    """Compute maximum folded rank-normalized split R-hat using BlackJAX diagnostics.rhat."""
+    arr = jnp.asarray(chains, dtype=jnp.float64)
+    vals = np.asarray(blackjax.diagnostics.rhat(arr, chain_axis=0, sample_axis=1), dtype=np.float64)
+    if not np.all(np.isfinite(vals)):
+        return float("inf")
+    return float(np.max(vals))
+
+
+def blackjax_psis_khat(log_w: np.ndarray) -> float:
+    """Sensitivity check: BlackJAX 1.7.1 PSIS Pareto k-hat (Vehtari rate-averaged shrunk estimator)."""
+    lw = np.asarray(log_w, dtype=np.float64).ravel()
+    if lw.size < 20 or not np.all(np.isfinite(lw)):
+        return float("inf")
+    lw_c = lw - np.max(lw)
+    if float(np.max(np.abs(lw_c))) <= 1e-12:
+        return 0.0
+    _, k_val = blackjax.diagnostics.psis_weights(jnp.asarray(lw_c, dtype=jnp.float64))
+    return float(k_val)
+
+
+def chain_minority_occupancy(blind_prog: PushforwardProgram, chains: np.ndarray) -> list[int] | None:
+    """For multimodal targets, count per-chain draws assigned to the smallest-weight component
+    via argmax exact latent responsibility."""
+    if blind_prog.base.n_components < 2:
+        return None
+    min_comp = int(np.argmin(blind_prog.base.weights))
+    counts: list[int] = []
+    for c_idx in range(chains.shape[0]):
+        z_c, _ = blind_prog.inverse_batch(chains[c_idx])
+        resp = blind_prog.base.responsibilities_batch(z_c)
+        assigned = np.argmax(resp, axis=1)
+        counts.append(int(np.sum(assigned == min_comp)))
+    return counts
 
 
 def safe_pareto_khat(log_w: np.ndarray) -> float:
@@ -215,19 +250,20 @@ def main() -> None:
     t0 = time.perf_counter()
     RESULTS_DIR.mkdir(parents=True, exist_ok=True)
 
-    # 1. Recover the exact 10 shrunk minimal counterexamples (same blinding seed as run_bench.py)
-    t_rec = time.perf_counter()
-    taxonomy_progs = recover_shrunk_counterexamples()
-    print(f"[ok] recovered {len(taxonomy_progs)} shrunk counterexamples in {time.perf_counter() - t_rec:.1f}s")
+    # 1. Load the exact frozen 10-case blinded panel serialized by run_bench.py
+    panel_path = RESULTS_DIR / "panel_programs.json"
+    assert panel_path.exists(), f"Missing {panel_path}; run run_bench.py first."
+    frozen_panel = load_frozen_panel(panel_path)
+    print(f"[ok] loaded {len(frozen_panel)} frozen blinded counterexamples from {panel_path.name}")
 
-    # Verify pure-JAX log_prob and grad match analytical NumPy implementation
+    # Verify pure-JAX log_prob and grad match analytical NumPy implementation on blinded targets
     check_rng = np.random.default_rng(7)
     max_lp_err = 0.0
     max_g_err = 0.0
-    for prog in taxonomy_progs:
-        jax_lp = program_to_jax_log_prob(prog)
-        xs = prog.sample_exact(check_rng, 2)
-        lp_np, g_np = prog.log_prob_and_grad_batch(xs)
+    for _, _, blind_prog in frozen_panel:
+        jax_lp = program_to_jax_log_prob(blind_prog)
+        xs = blind_prog.sample_exact(check_rng, 2)
+        lp_np, g_np = blind_prog.log_prob_and_grad_batch(xs)
         for i in range(len(xs)):
             x_j = jnp.asarray(xs[i], dtype=jnp.float64)
             lp_j = float(jax_lp(x_j))
@@ -238,14 +274,12 @@ def main() -> None:
     print(f"[ok] JAX log_prob/grad parity verified (max_lp_err={max_lp_err:.2e}, max_g_err={max_g_err:.2e})")
 
     rows: list[dict[str, Any]] = []
-    iso_rng = np.random.default_rng(2026)
+    extra_diagnostics: dict[str, Any] = {}
 
-    # 2. Evaluate real BlackJAX Window-Adapted NUTS and Multi-Path Pathfinder on shrunk counterexamples
-    for idx, prog in enumerate(taxonomy_progs):
-        blind_prog = prog.with_random_isometry(iso_rng)
+    # 2. Evaluate real BlackJAX Window-Adapted NUTS and Multi-Path Pathfinder on the exact frozen panel
+    for idx, (ce_id, prog, blind_prog) in enumerate(frozen_panel):
         jax_lp = program_to_jax_log_prob(blind_prog)
         dim = blind_prog.dim
-        ce_id = f"ce_{idx}"
 
         # BlackJAX Window-Adapted NUTS (4 chains, 300 warmup, 400 samples -> 1600 draws)
         nuts_res = run_blackjax_nuts(
@@ -259,12 +293,31 @@ def main() -> None:
         )
         nuts_draws = nuts_res["draws"]
         nuts_lw = np.zeros(len(nuts_draws), dtype=np.float64)
-        nuts_rhat_rank = rank_split_rhat(nuts_res["chains"])
-        nuts_rhat_bj = float(nuts_res["max_rhat"])
-        nuts_rhat = float(max(nuts_rhat_rank, nuts_rhat_bj)) if np.isfinite(nuts_rhat_bj) else nuts_rhat_rank
+        nuts_rhat_folded = blackjax_folded_rhat(nuts_res["chains"])
+        nuts_rhat_local = rank_split_rhat(nuts_res["chains"])
+        nuts_rhat_unsplit = float(nuts_res["max_rhat"])
+        nuts_divs = int(nuts_res["divergences"])
         nuts_ev = evaluate_against_exact(blind_prog, nuts_draws, nuts_lw, seed=2000 + idx)
-        nuts_silent = is_silent_failure(3, float("nan"), nuts_rhat_rank, nuts_ev["e_true"], nuts_ev["tvd"])
-        nuts_flagged = ((nuts_ev["e_true"] >= SILENT_ERR_MIN) or (nuts_ev["tvd"] >= SILENT_ERR_MIN)) and (not nuts_silent)
+        nuts_out = classify_outcome(
+            3,
+            float("nan"),
+            nuts_rhat_folded,
+            nuts_ev["e_true"],
+            nuts_ev["tvd"],
+            divergences=nuts_divs,
+            route="mcmc",
+        )
+        occ = chain_minority_occupancy(blind_prog, nuts_res["chains"])
+        extra_diagnostics[f"{ce_id}_nuts"] = {
+            "rhat_folded": round(nuts_rhat_folded, 5),
+            "rhat_local_unfolded": round(nuts_rhat_local, 5),
+            "rhat_unsplit": round(nuts_rhat_unsplit, 5) if np.isfinite(nuts_rhat_unsplit) else None,
+            "divergences": nuts_divs,
+            "min_ess": round(float(nuts_res["min_ess"]), 2),
+            "post_warmup_steps": int(nuts_res.get("grad_evals", 0)),
+            "chain_minority_counts": occ,
+            "chain_length": int(nuts_res["chains"].shape[1]),
+        }
         rows.append(
             {
                 "suite": "bayes_afl_shrunk",
@@ -279,15 +332,19 @@ def main() -> None:
                 "rms_mean_z": "",
                 "max_sd_rel_err": "",
                 "rms_sd_rel_err": "",
-                "rhat": round(nuts_rhat_rank, 4),
-                "rhat_bj": round(nuts_rhat_bj, 4) if np.isfinite(nuts_rhat_bj) else "",
+                "rhat": round(nuts_rhat_folded, 4),
+                "rhat_local": round(nuts_rhat_local, 4),
                 "k_hat": "",
-                "divergences": int(nuts_res["divergences"]),
-                "min_ess": round(float(nuts_res["min_ess"]), 1),
+                "k_hat_bj": "",
+                "lw_range": "",
+                "divergences": nuts_divs,
+                "min_ess": round(float(nuts_res["min_ess"]), 2),
                 "ess_ratio": "",
-                "silent_fail": int(nuts_silent),
-                "flagged_fail": int(nuts_flagged),
-                "clean_pass": int((not nuts_silent) and (not nuts_flagged)),
+                "accuracy_pass": int(nuts_out["accuracy_pass"]),
+                "strict_pass": int(nuts_out["strict_pass"]),
+                "flagged_pass": int(nuts_out["flagged_pass"]),
+                "flagged_fail": int(nuts_out["flagged_fail"]),
+                "silent_fail": int(nuts_out["silent_fail"]),
                 "wall_s": round(float(nuts_res["wall_s"]), 3),
             }
         )
@@ -304,9 +361,16 @@ def main() -> None:
         pf_draws = pf_res["draws"]
         pf_lw = pf_res["log_w_norm"]
         pf_khat = safe_pareto_khat(pf_lw)
+        pf_khat_bj = blackjax_psis_khat(pf_lw)
+        pf_lw_range = float(np.ptp(pf_lw)) if np.all(np.isfinite(pf_lw)) else float("inf")
         pf_ev = evaluate_against_exact(blind_prog, pf_draws, pf_lw, seed=4000 + idx)
-        pf_silent = is_silent_failure(1, pf_khat, float("nan"), pf_ev["e_true"], pf_ev["tvd"])
-        pf_flagged = ((pf_ev["e_true"] >= SILENT_ERR_MIN) or (pf_ev["tvd"] >= SILENT_ERR_MIN)) and (not pf_silent)
+        pf_out = classify_outcome(1, pf_khat, float("nan"), pf_ev["e_true"], pf_ev["tvd"], route="is")
+        extra_diagnostics[f"{ce_id}_mpf"] = {
+            "k_hat_zs": round(pf_khat, 4) if np.isfinite(pf_khat) else None,
+            "k_hat_blackjax": round(pf_khat_bj, 4) if np.isfinite(pf_khat_bj) else None,
+            "lw_range": round(pf_lw_range, 6) if np.isfinite(pf_lw_range) else None,
+            "ess_exact": round(float(pf_res.get("ess", 0.0)), 5),
+        }
         rows.append(
             {
                 "suite": "bayes_afl_shrunk",
@@ -322,20 +386,25 @@ def main() -> None:
                 "max_sd_rel_err": "",
                 "rms_sd_rel_err": "",
                 "rhat": "",
-                "rhat_bj": "",
+                "rhat_local": "",
                 "k_hat": round(pf_khat, 4) if np.isfinite(pf_khat) else "inf",
+                "k_hat_bj": round(pf_khat_bj, 4) if np.isfinite(pf_khat_bj) else "inf",
+                "lw_range": round(pf_lw_range, 6) if np.isfinite(pf_lw_range) else "inf",
                 "divergences": "",
-                "min_ess": round(float(pf_res.get("ess", 0.0)), 1),
+                "min_ess": round(float(pf_res.get("ess", 0.0)), 2),
                 "ess_ratio": round(float(pf_res.get("ess_ratio", 0.0)), 4),
-                "silent_fail": int(pf_silent),
-                "flagged_fail": int(pf_flagged),
-                "clean_pass": int((not pf_silent) and (not pf_flagged)),
+                "accuracy_pass": int(pf_out["accuracy_pass"]),
+                "strict_pass": int(pf_out["strict_pass"]),
+                "flagged_pass": int(pf_out["flagged_pass"]),
+                "flagged_fail": int(pf_out["flagged_fail"]),
+                "silent_fail": int(pf_out["silent_fail"]),
                 "wall_s": round(float(pf_res["wall_s"]), 3),
             }
         )
         print(
-            f"  [{ce_id}] NUTS: Rhat={nuts_rhat_rank:.3f} e={nuts_ev['e_true']:.3f} TVD={nuts_ev['tvd']:.3f} "
-            f"silent={int(nuts_silent)} | MPF: khat={pf_khat:.3f} e={pf_ev['e_true']:.3f} TVD={pf_ev['tvd']:.3f} silent={int(pf_silent)}"
+            f"  [{ce_id}] NUTS: Rhat_fold={nuts_rhat_folded:.4f} (loc={nuts_rhat_local:.4f}) div={nuts_divs} "
+            f"e={nuts_ev['e_true']:.3f} TVD={nuts_ev['tvd']:.3f} occ={occ} silent={int(nuts_out['silent_fail'])} | "
+            f"MPF: khat={pf_khat:.3f} (bj={pf_khat_bj:.3f}) lw_rng={pf_lw_range:.4f} e={pf_ev['e_true']:.3f} silent={int(pf_out['silent_fail'])}"
         )
 
     # 3. Evaluate on domain-matched posteriordb static reference models
@@ -353,13 +422,14 @@ def main() -> None:
             n_chains=4,
             init_scale=0.5,
         )
-        nuts_rhat_rank = rank_split_rhat(nuts_res["chains"])
-        nuts_rhat_bj = float(nuts_res["max_rhat"])
+        nuts_rhat_folded = blackjax_folded_rhat(nuts_res["chains"])
+        nuts_rhat_local = rank_split_rhat(nuts_res["chains"])
+        nuts_divs = int(nuts_res["divergences"])
         nuts_scores = score_against_posteriordb(nuts_res["draws"], model)
         nuts_err = max(nuts_scores["rms_mean_z"], nuts_scores["rms_sd_rel_err"])
-        nuts_high_err = nuts_err >= SILENT_ERR_MIN
-        nuts_silent = bool(nuts_high_err and np.isfinite(nuts_rhat_rank) and (nuts_rhat_rank <= SILENT_RHAT_MAX))
-        nuts_flagged = bool(nuts_high_err and (not nuts_silent))
+        nuts_out = classify_outcome(
+            3, float("nan"), nuts_rhat_folded, nuts_err, 0.0, divergences=nuts_divs, route="mcmc"
+        )
         rows.append(
             {
                 "suite": "posteriordb",
@@ -374,15 +444,19 @@ def main() -> None:
                 "rms_mean_z": round(nuts_scores["rms_mean_z"], 4),
                 "max_sd_rel_err": round(nuts_scores["max_sd_rel_err"], 4),
                 "rms_sd_rel_err": round(nuts_scores["rms_sd_rel_err"], 4),
-                "rhat": round(nuts_rhat_rank, 4),
-                "rhat_bj": round(nuts_rhat_bj, 4) if np.isfinite(nuts_rhat_bj) else "",
+                "rhat": round(nuts_rhat_folded, 4),
+                "rhat_local": round(nuts_rhat_local, 4),
                 "k_hat": "",
-                "divergences": int(nuts_res["divergences"]),
-                "min_ess": round(float(nuts_res["min_ess"]), 1),
+                "k_hat_bj": "",
+                "lw_range": "",
+                "divergences": nuts_divs,
+                "min_ess": round(float(nuts_res["min_ess"]), 2),
                 "ess_ratio": "",
-                "silent_fail": int(nuts_silent),
-                "flagged_fail": int(nuts_flagged),
-                "clean_pass": int((not nuts_silent) and (not nuts_flagged)),
+                "accuracy_pass": int(nuts_out["accuracy_pass"]),
+                "strict_pass": int(nuts_out["strict_pass"]),
+                "flagged_pass": int(nuts_out["flagged_pass"]),
+                "flagged_fail": int(nuts_out["flagged_fail"]),
+                "silent_fail": int(nuts_out["silent_fail"]),
                 "wall_s": round(float(nuts_res["wall_s"]), 3),
             }
         )
@@ -396,7 +470,10 @@ def main() -> None:
             num_samples=1024,
             init_scale=0.8,
         )
-        pf_khat = safe_pareto_khat(pf_res["log_w_norm"])
+        pf_lw = pf_res["log_w_norm"]
+        pf_khat = safe_pareto_khat(pf_lw)
+        pf_khat_bj = blackjax_psis_khat(pf_lw)
+        pf_lw_range = float(np.ptp(pf_lw)) if np.all(np.isfinite(pf_lw)) else float("inf")
         pf_weights = pf_res.get("weights", None)
         if pf_weights is not None and len(pf_res["draws"]) >= 8:
             pf_scores = score_against_posteriordb(pf_res["draws"], model, weights=pf_weights)
@@ -408,9 +485,7 @@ def main() -> None:
                 "rms_sd_rel_err": 10.0,
             }
         pf_err = max(pf_scores["rms_mean_z"], pf_scores["rms_sd_rel_err"])
-        pf_high_err = pf_err >= SILENT_ERR_MIN
-        pf_silent = bool(pf_high_err and np.isfinite(pf_khat) and (pf_khat <= SILENT_KHAT_MAX))
-        pf_flagged = bool(pf_high_err and (not pf_silent))
+        pf_out = classify_outcome(1, pf_khat, float("nan"), pf_err, 0.0, route="is")
         rows.append(
             {
                 "suite": "posteriordb",
@@ -426,21 +501,25 @@ def main() -> None:
                 "max_sd_rel_err": round(pf_scores["max_sd_rel_err"], 4),
                 "rms_sd_rel_err": round(pf_scores["rms_sd_rel_err"], 4),
                 "rhat": "",
-                "rhat_bj": "",
+                "rhat_local": "",
                 "k_hat": round(pf_khat, 4) if np.isfinite(pf_khat) else "inf",
+                "k_hat_bj": round(pf_khat_bj, 4) if np.isfinite(pf_khat_bj) else "inf",
+                "lw_range": round(pf_lw_range, 6) if np.isfinite(pf_lw_range) else "inf",
                 "divergences": "",
-                "min_ess": round(float(pf_res.get("ess", 0.0)), 1),
+                "min_ess": round(float(pf_res.get("ess", 0.0)), 2),
                 "ess_ratio": round(float(pf_res.get("ess_ratio", 0.0)), 4),
-                "silent_fail": int(pf_silent),
-                "flagged_fail": int(pf_flagged),
-                "clean_pass": int((not pf_silent) and (not pf_flagged)),
+                "accuracy_pass": int(pf_out["accuracy_pass"]),
+                "strict_pass": int(pf_out["strict_pass"]),
+                "flagged_pass": int(pf_out["flagged_pass"]),
+                "flagged_fail": int(pf_out["flagged_fail"]),
+                "silent_fail": int(pf_out["silent_fail"]),
                 "wall_s": round(float(pf_res["wall_s"]), 3),
             }
         )
         print(
-            f"  [pdb:{model_name}] NUTS: Rhat={nuts_rhat_rank:.3f} rms_z={nuts_scores['rms_mean_z']:.3f} "
-            f"rms_sd={nuts_scores['rms_sd_rel_err']:.3f} div={nuts_res['divergences']} pass={int((not nuts_silent) and (not nuts_flagged))} | "
-            f"MPF: khat={pf_khat:.3f} rms_z={pf_scores['rms_mean_z']:.3f} rms_sd={pf_scores['rms_sd_rel_err']:.3f} silent={int(pf_silent)}"
+            f"  [pdb:{model_name}] NUTS: Rhat_fold={nuts_rhat_folded:.4f} rms_z={nuts_scores['rms_mean_z']:.3f} "
+            f"rms_sd={nuts_scores['rms_sd_rel_err']:.3f} div={nuts_divs} strict={int(nuts_out['strict_pass'])} | "
+            f"MPF: khat={pf_khat:.3f} (bj={pf_khat_bj:.3f}) rms_z={pf_scores['rms_mean_z']:.3f} rms_sd={pf_scores['rms_sd_rel_err']:.3f} silent={int(pf_out['silent_fail'])}"
         )
 
     def _agg(suite_name: str, solver_name: str) -> dict[str, Any]:
@@ -449,30 +528,39 @@ def main() -> None:
         tvd_vals = [float(r["tvd"]) for r in sub if r["tvd"] != ""]
         rhat_vals = [float(r["rhat"]) for r in sub if r["rhat"] != ""]
         khat_vals = [float(r["k_hat"]) for r in sub if r["k_hat"] not in ("", "inf")]
+        khat_bj_vals = [float(r["k_hat_bj"]) for r in sub if r["k_hat_bj"] not in ("", "inf")]
         return {
             "n_targets": n,
             "silent_fail_count": sum(int(r["silent_fail"]) for r in sub),
             "flagged_fail_count": sum(int(r["flagged_fail"]) for r in sub),
-            "clean_pass_count": sum(int(r["clean_pass"]) for r in sub),
+            "flagged_pass_count": sum(int(r["flagged_pass"]) for r in sub),
+            "strict_pass_count": sum(int(r["strict_pass"]) for r in sub),
+            "accuracy_pass_count": sum(int(r["accuracy_pass"]) for r in sub),
             "silent_fail_rate": round(float(np.mean([r["silent_fail"] for r in sub])), 4),
             "flagged_fail_rate": round(float(np.mean([r["flagged_fail"] for r in sub])), 4),
-            "clean_pass_rate": round(float(np.mean([r["clean_pass"] for r in sub])), 4),
+            "flagged_pass_rate": round(float(np.mean([r["flagged_pass"] for r in sub])), 4),
+            "strict_pass_rate": round(float(np.mean([r["strict_pass"] for r in sub])), 4),
+            "accuracy_pass_rate": round(float(np.mean([r["accuracy_pass"] for r in sub])), 4),
             "mean_err": round(float(np.mean([r["e_true"] for r in sub])), 4),
             "mean_tvd": round(float(np.mean(tvd_vals)), 4) if tvd_vals else None,
             "median_rhat": round(float(np.median(rhat_vals)), 4) if rhat_vals else None,
             "median_khat": round(float(np.median(khat_vals)), 4) if khat_vals else None,
+            "median_khat_bj": round(float(np.median(khat_bj_vals)), 4) if khat_bj_vals else None,
             "mean_wall_s": round(float(np.mean([r["wall_s"] for r in sub])), 3),
         }
 
     wall_sec = round(time.perf_counter() - t0, 2)
     summary = {
         "wall_sec": wall_sec,
+        "blackjax_version": blackjax.__version__,
+        "rhat_implementation": "blackjax.diagnostics.rhat (folded rank-normalized split R-hat)",
         "jax_parity_max_lp_err": max_lp_err,
         "jax_parity_max_grad_err": max_g_err,
         "thresholds": {
             "tau_err": SILENT_ERR_MIN,
             "tau_rhat": SILENT_RHAT_MAX,
             "tau_khat": SILENT_KHAT_MAX,
+            "max_divergences": 0,
         },
         "aggregates": {
             "bayes_afl_shrunk": {
@@ -484,6 +572,7 @@ def main() -> None:
                 "blackjax_multipathfinder": _agg("posteriordb", "blackjax_multipathfinder"),
             },
         },
+        "extra_diagnostics": extra_diagnostics,
         "records": rows,
     }
 

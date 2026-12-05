@@ -41,14 +41,20 @@ method_levels <- c(
   "levy_only",
   "levy_curl",
   "full_levy_curl_wfr",
+  "adaptive_gauss_nocurl_wfr",
+  "adaptive_gauss_curl_wfr",
+  "adaptive_levy_nocurl_wfr",
   "adaptive_levy_curl_wfr"
 )
 method_labels <- c(
-  "gaussian_bridge"        = "Gaussian Bridge",
-  "levy_only"              = "Lévy Only",
-  "levy_curl"              = "Lévy + Curl",
-  "full_levy_curl_wfr"     = "Fixed Lévy-Curl + WFR",
-  "adaptive_levy_curl_wfr" = "Adaptive Lévy-Curl + WFR"
+  "gaussian_bridge"           = "Gaussian Bridge",
+  "levy_only"                 = "Lévy Only",
+  "levy_curl"                 = "Lévy + Curl",
+  "full_levy_curl_wfr"        = "Fixed Lévy-Curl + WFR",
+  "adaptive_gauss_nocurl_wfr" = "Adapt. Gauss (No Curl)",
+  "adaptive_gauss_curl_wfr"   = "Adapt. Gauss + Curl",
+  "adaptive_levy_nocurl_wfr"  = "Adapt. Lévy (No Curl)",
+  "adaptive_levy_curl_wfr"    = "Adaptive Lévy-Curl + WFR"
 )
 target_levels <- c(
   "student_t_10d",
@@ -70,6 +76,9 @@ method_colors <- c(
   "Lévy Only"                = unname(numenomics_palette["gold"]),
   "Lévy + Curl"              = unname(numenomics_palette["purple"]),
   "Fixed Lévy-Curl + WFR"    = unname(numenomics_palette["teal"]),
+  "Adapt. Gauss (No Curl)"   = "#8fa8c8",
+  "Adapt. Gauss + Curl"      = "#4f7cac",
+  "Adapt. Lévy (No Curl)"    = "#d47a57",
   "Adaptive Lévy-Curl + WFR" = unname(numenomics_palette["primary"])
 )
 
@@ -78,24 +87,28 @@ df <- raw %>%
     method_f = factor(method, levels = method_levels, labels = method_labels[method_levels]),
     target_f = factor(target, levels = target_levels, labels = target_labels[target_levels]),
     ess_pct = 100 * ess_ratio,
+    anc_pct = 100 * ancestor_survival_frac,
     abs_log_z_err = abs(log_z_err)
   )
 
 agg <- df %>%
   group_by(target, target_f, method, method_f) %>%
   summarise(
-    ess_pct_mean = mean(ess_pct),
-    ess_pct_sd   = sd(ess_pct),
-    log_z_rmse   = sqrt(mean(log_z_err^2)),
-    log_z_bias   = mean(log_z_err),
-    log_z_sd     = sd(log_z_err),
-    swd_mean     = mean(swd),
-    swd_sd       = sd(swd),
-    tvd_mean     = if (all(is.na(mode_tvd))) NA_real_ else mean(mode_tvd, na.rm = TRUE),
-    tvd_sd       = if (all(is.na(mode_tvd))) NA_real_ else sd(mode_tvd, na.rm = TRUE),
-    khat_mean    = mean(pareto_khat),
-    khat_sd      = sd(pareto_khat),
-    wall_mean    = mean(wall_time_s),
+    ess_pct_mean  = mean(ess_pct),
+    ess_pct_sd    = sd(ess_pct),
+    anc_pct_mean  = mean(anc_pct),
+    log_z_rmse    = sqrt(mean(log_z_err^2)),
+    log_z_bias    = mean(log_z_err),
+    log_z_sd      = sd(log_z_err),
+    sw1_mean      = mean(sw1),
+    sw1_sd        = sd(sw1),
+    tvd_mean      = if (all(is.na(mode_tvd))) NA_real_ else mean(mode_tvd, na.rm = TRUE),
+    tvd_sd        = if (all(is.na(mode_tvd))) NA_real_ else sd(mode_tvd, na.rm = TRUE),
+    khat_mean     = if (all(is.na(pareto_khat))) NA_real_ else mean(pareto_khat, na.rm = TRUE),
+    khat_sd       = if (sum(!is.na(pareto_khat)) > 1) sd(pareto_khat, na.rm = TRUE) else NA_real_,
+    khat_n_ok     = sum(!is.na(pareto_khat)),
+    wall_post_jit = mean(wall_time_s[seed > 0]),
+    wall_mean     = mean(wall_time_s),
     .groups = "drop"
   )
 
@@ -103,48 +116,53 @@ agg <- df %>%
 # Figure 1: Effective Sample Size (%) across targets and ablation variants
 # =============================================================================
 p_ess <- ggplot(agg, aes(x = target_f, y = ess_pct_mean, fill = method_f)) +
-  geom_col(position = position_dodge(width = 0.78), width = 0.72, color = "white", linewidth = 0.2) +
+  geom_col(position = position_dodge(width = 0.84), width = 0.78, color = "white", linewidth = 0.15) +
   geom_errorbar(
     aes(ymin = pmax(0, ess_pct_mean - ess_pct_sd), ymax = ess_pct_mean + ess_pct_sd),
-    position = position_dodge(width = 0.78),
+    position = position_dodge(width = 0.84),
     width = 0.22,
-    linewidth = 0.35,
+    linewidth = 0.3,
     color = "#222222"
   ) +
   scale_fill_manual(values = method_colors, name = "Variant") +
   scale_y_continuous(labels = function(x) paste0(x, "%"), expand = expansion(mult = c(0, 0.12))) +
   labs(
-    title = "Effective Sample Size Across Ablation Variants",
-    subtitle = "Mean \u00b1 SD over 4 seeds (K = 24 steps, N = 1,024 particles)",
+    title = "Terminal Effective Sample Size Across Ablation and Adaptive Controls",
+    subtitle = "Mean \u00b1 SD over 4 seeds (K = 24 steps, N = 1,024 particles, unclipped target potential)",
     x = NULL,
     y = "Terminal ESS (%)"
   ) +
-  theme_numenomics(base_size = 9.5) +
+  theme_numenomics(base_size = 9.0) +
   theme(
     axis.text.x = element_text(angle = 14, hjust = 0.85),
     legend.position = "bottom"
   ) +
-  guides(fill = guide_legend(nrow = 2))
+  guides(fill = guide_legend(nrow = 3))
 
-save_fig_vec(p_ess, file.path(fig_dir, "fig1_ess_ablation"), width = 6.4, height = 3.7)
+save_fig_vec(p_ess, file.path(fig_dir, "fig1_ess_ablation"), width = 6.6, height = 4.0)
 
 # =============================================================================
-# Figure 2: Pareto k-hat diagnostic vs Vehtari et al. (2024) 0.7 threshold
+# Figure 2: Pareto k-hat diagnostic vs single-step PSIS reference
 # =============================================================================
 agg_k <- agg %>%
   mutate(
-    khat_plot = pmin(khat_mean, 3.0),
-    clipped = khat_mean > 3.0,
-    khat_label = ifelse(clipped, sprintf("%.1f", khat_mean), "")
+    khat_plot = ifelse(is.na(khat_mean), 0, pmin(khat_mean, 3.0)),
+    clipped = !is.na(khat_mean) & khat_mean > 3.0,
+    khat_label = case_when(
+      is.na(khat_mean) ~ "NA",
+      clipped ~ sprintf("%.1f", khat_mean),
+      khat_n_ok < 4 ~ sprintf("*%d", khat_n_ok),
+      TRUE ~ ""
+    )
   )
 
 p_khat <- ggplot(agg_k, aes(x = target_f, y = khat_plot, fill = method_f)) +
-  geom_hline(yintercept = 0.7, linetype = "dashed", color = numenomics_palette["accent"], linewidth = 0.65) +
-  geom_col(position = position_dodge(width = 0.78), width = 0.72, color = "white", linewidth = 0.2) +
+  geom_hline(yintercept = 0.668, linetype = "dashed", color = numenomics_palette["accent"], linewidth = 0.6) +
+  geom_col(position = position_dodge(width = 0.84), width = 0.78, color = "white", linewidth = 0.15) +
   geom_text(
-    aes(label = khat_label, y = 3.06),
-    position = position_dodge(width = 0.78),
-    size = 2.4,
+    aes(label = khat_label, y = ifelse(is.na(khat_mean), 0.15, pmin(khat_plot, 3.0) + 0.08)),
+    position = position_dodge(width = 0.84),
+    size = 2.1,
     fontface = "bold",
     color = "#444444"
   ) +
@@ -152,10 +170,10 @@ p_khat <- ggplot(agg_k, aes(x = target_f, y = khat_plot, fill = method_f)) +
     "label",
     x = 0.55,
     y = 1.05,
-    label = "PSIS threshold (k-hat = 0.7)",
+    label = "Single-step IS rule (k-hat = 0.67 at N = 1,024)",
     hjust = 0,
     vjust = 0.5,
-    size = 2.6,
+    size = 2.5,
     fontface = "italic",
     color = numenomics_palette["accent"],
     fill = "white",
@@ -163,67 +181,85 @@ p_khat <- ggplot(agg_k, aes(x = target_f, y = khat_plot, fill = method_f)) +
     label.padding = unit(0.12, "lines")
   ) +
   scale_fill_manual(values = method_colors, name = "Variant") +
-  scale_y_continuous(limits = c(0, 3.25), breaks = c(0, 0.7, 1.5, 2.25, 3.0)) +
+  scale_y_continuous(limits = c(0, 3.25), breaks = c(0, 0.67, 1.5, 2.25, 3.0)) +
   labs(
-    title = "Importance-Weight Tail Diagnostic (Pareto k-hat)",
-    subtitle = "Values > 3.0 capped for readability with exact mean printed above bar",
+    title = "Terminal Importance-Weight Tail Diagnostic (Validated PSIS k-hat)",
+    subtitle = "Values > 3.0 capped with exact mean printed above bar; *m marks m < 4 valid GPD fits",
     x = NULL,
-    y = "Mean Pareto k-hat (lower is better)"
+    y = "Mean Terminal Pareto k-hat (lower is better)"
   ) +
-  theme_numenomics(base_size = 9.5) +
+  theme_numenomics(base_size = 9.0) +
   theme(
     axis.text.x = element_text(angle = 14, hjust = 0.85),
     legend.position = "bottom"
   ) +
-  guides(fill = guide_legend(nrow = 2))
+  guides(fill = guide_legend(nrow = 3))
 
-save_fig_vec(p_khat, file.path(fig_dir, "fig2_pareto_khat"), width = 6.4, height = 3.7)
+save_fig_vec(p_khat, file.path(fig_dir, "fig2_pareto_khat"), width = 6.6, height = 4.0)
 
 # =============================================================================
-# Figure 3: Quality-Reliability Frontier (ESS vs Pareto k-hat across all runs)
+# Figure 3: Terminal ESS vs Pareto k-hat colored by |log Z error| (NO misleading
+# "Reliable regime" box; shows multi-step evidence bias despite low terminal k-hat)
 # =============================================================================
 df_front <- df %>%
-  mutate(khat_cap = pmin(pmax(pareto_khat, -0.2), 3.5))
+  filter(!is.na(pareto_khat)) %>%
+  mutate(
+    khat_cap = pmin(pmax(pareto_khat, -0.2), 3.5),
+    err_band = cut(
+      abs_log_z_err,
+      breaks = c(-Inf, 0.25, 1.0, Inf),
+      labels = c("|log Z err| <= 0.25", "0.25 < |log Z err| <= 1.0", "|log Z err| > 1.0")
+    )
+  )
 
-ymax_front <- max(78, max(df_front$ess_pct, na.rm = TRUE) * 1.22)
+ymax_front <- max(78, max(df_front$ess_pct, na.rm = TRUE) * 1.18)
 
-p_frontier <- ggplot(df_front, aes(x = khat_cap, y = ess_pct, color = method_f, shape = target_f)) +
-  annotate(
-    "rect",
-    xmin = -Inf, xmax = 0.7, ymin = 5, ymax = Inf,
-    fill = "#e8f4ee", alpha = 0.6
-  ) +
-  geom_vline(xintercept = 0.7, linetype = "dashed", color = numenomics_palette["teal"], linewidth = 0.55) +
-  geom_point(size = 2.3, alpha = 0.85) +
+err_colors <- c(
+  "|log Z err| <= 0.25"       = unname(numenomics_palette["teal"]),
+  "0.25 < |log Z err| <= 1.0" = unname(numenomics_palette["gold"]),
+  "|log Z err| > 1.0"         = unname(numenomics_palette["accent"])
+)
+
+p_frontier <- ggplot(df_front, aes(x = khat_cap, y = ess_pct, color = err_band, shape = target_f)) +
+  geom_vline(xintercept = 0.668, linetype = "dashed", color = "#555555", linewidth = 0.55) +
+  geom_point(size = 2.2, alpha = 0.85) +
   annotate(
     "text",
-    x = -0.18, y = ymax_front * 0.98,
-    label = "Reliable regime (k-hat < 0.7, ESS > 5%)",
+    x = 0.72, y = ymax_front * 0.97,
+    label = "Nominal IS cutoff (k-hat = 0.67);\ndoes not bound multi-step error under cloning",
     hjust = 0, vjust = 1,
-    size = 2.6, fontface = "bold",
-    color = numenomics_palette["teal"]
+    size = 2.45, fontface = "italic",
+    color = "#444444"
   ) +
-  scale_color_manual(values = method_colors, name = "Variant") +
+  scale_color_manual(values = err_colors, name = "Evidence Error") +
   scale_shape_manual(values = c(16, 17, 15, 18, 8), name = "Target") +
-  scale_x_continuous(limits = c(-0.25, 3.6), breaks = c(0, 0.7, 1.5, 2.5, 3.5)) +
+  scale_x_continuous(limits = c(-0.25, 3.6), breaks = c(0, 0.67, 1.5, 2.5, 3.5)) +
   scale_y_continuous(labels = function(x) paste0(x, "%"), limits = c(0, ymax_front)) +
   labs(
-    title = "Terminal ESS vs. Pareto k-hat Across 100 Benchmark Runs",
-    subtitle = "Residual post-cloning weights (frequent WFR cloning resets terminal weight dispersion)",
-    x = "Pareto k-hat (capped at 3.5)",
+    title = "Terminal ESS vs. Terminal Pareto k-hat Colored by |log Z| Error",
+    subtitle = "All valid-fit runs across 8 variants x 5 targets x 4 seeds; red points at low k-hat show large |log Z| error",
+    x = "Terminal Pareto k-hat (capped at 3.5)",
     y = "Terminal ESS (%)"
   ) +
-  theme_numenomics(base_size = 9.5) +
+  theme_numenomics(base_size = 9.0) +
   theme(legend.position = "bottom", legend.box = "vertical") +
   guides(
-    color = guide_legend(nrow = 2, order = 1),
+    color = guide_legend(nrow = 1, order = 1),
     shape = guide_legend(nrow = 2, order = 2)
   )
 
-save_fig_vec(p_frontier, file.path(fig_dir, "fig3_reliability_frontier"), width = 6.4, height = 4.2)
+save_fig_vec(p_frontier, file.path(fig_dir, "fig3_reliability_frontier"), width = 6.6, height = 4.3)
 
 fmt_pm_u <- function(mean_val, sd_val, digits = 2) {
-  sprintf(paste0("%.", digits, "f \u00b1 %.", digits, "f"), mean_val, sd_val)
+  ifelse(
+    is.na(mean_val),
+    "fail",
+    ifelse(
+      is.na(sd_val),
+      sprintf(paste0("%.", digits, "f"), mean_val),
+      sprintf(paste0("%.", digits, "f \u00b1 %.", digits, "f"), mean_val, sd_val)
+    )
+  )
 }
 
 tighten_typst_table <- function(path, inset_x = "4pt", inset_y = "3pt") {
@@ -233,7 +269,7 @@ tighten_typst_table <- function(path, inset_x = "4pt", inset_y = "3pt") {
 }
 
 # =============================================================================
-# Table 1: Full Factorial Ablation Table (all 5 targets x 5 methods)
+# Table 1: Full 8-Variant Ablation & Matched Adaptive Controls (5 targets x 8)
 # =============================================================================
 tab1_df <- agg %>%
   arrange(target_f, method_f) %>%
@@ -241,22 +277,27 @@ tab1_df <- agg %>%
     Target = as.character(target_f),
     Variant = as.character(method_f),
     `ESS (%)` = fmt_pm_u(ess_pct_mean, ess_pct_sd, 1),
+    `Anc. (%)` = sprintf("%.1f", anc_pct_mean),
     `log Z RMSE` = sprintf("%.3f", log_z_rmse),
     `log Z Bias` = sprintf("%+.3f", log_z_bias),
-    `SWD` = fmt_pm_u(swd_mean, swd_sd, 2),
-    `Pareto k-hat` = fmt_pm_u(khat_mean, khat_sd, 2)
+    `1-SWD` = fmt_pm_u(sw1_mean, sw1_sd, 2),
+    `Pareto k-hat` = ifelse(
+      khat_n_ok == 4,
+      fmt_pm_u(khat_mean, khat_sd, 2),
+      ifelse(khat_n_ok == 0, "fail (0/4)", sprintf("%.2f (%d/4)", khat_mean, khat_n_ok))
+    )
   )
 
 write_typst_table(
   tab1_df,
   file.path(tab_dir, "ablation_main.typ"),
   col_names = names(tab1_df),
-  align = c("left", "left", "right", "right", "right", "right", "right")
+  align = c("left", "left", "right", "right", "right", "right", "right", "right")
 )
-tighten_typst_table(file.path(tab_dir, "ablation_main.typ"), inset_x = "4pt", inset_y = "2.8pt")
+tighten_typst_table(file.path(tab_dir, "ablation_main.typ"), inset_x = "3.2pt", inset_y = "2.0pt")
 
 # =============================================================================
-# Table 2: Multimodal & Heavy-Tailed Mode-Weight TVD + Runtime Summary
+# Table 2: Multimodal Responsibility Mode-TVD + Matched Post-JIT Runtime (s1-3)
 # =============================================================================
 tab2_df <- agg %>%
   filter(target %in% c("student_t_mix_10d", "gmm_4mode_10d")) %>%
@@ -265,10 +306,10 @@ tab2_df <- agg %>%
     Target = as.character(target_f),
     Variant = as.character(method_f),
     `Mode TVD` = fmt_pm_u(tvd_mean, tvd_sd, 3),
-    `SWD` = fmt_pm_u(swd_mean, swd_sd, 2),
+    `1-SWD` = fmt_pm_u(sw1_mean, sw1_sd, 2),
     `ESS (%)` = fmt_pm_u(ess_pct_mean, ess_pct_sd, 1),
-    `Pareto k-hat` = sprintf("%.2f", khat_mean),
-    `Time (s)` = sprintf("%.2f", wall_mean)
+    `Pareto k-hat` = ifelse(is.na(khat_mean), "fail", sprintf("%.2f", khat_mean)),
+    `Post-JIT (s)` = sprintf("%.2f", wall_post_jit)
   )
 
 write_typst_table(
@@ -277,10 +318,10 @@ write_typst_table(
   col_names = names(tab2_df),
   align = c("left", "left", "right", "right", "right", "right", "right")
 )
-tighten_typst_table(file.path(tab_dir, "multimodal_tvd.typ"), inset_x = "4pt", inset_y = "3.2pt")
+tighten_typst_table(file.path(tab_dir, "multimodal_tvd.typ"), inset_x = "3.8pt", inset_y = "2.6pt")
 
 # =============================================================================
-# Table 3: SOTA Reference Point (BlackJAX SMC & NUTS) + posteriordb Validation
+# Table 3: External Pilot (Weighted BlackJAX SMC & NUTS) + posteriordb Validation
 # =============================================================================
 sota_csv <- file.path(paper_dir, "results", "sota_posteriordb.csv")
 if (file.exists(sota_csv)) {
@@ -320,7 +361,7 @@ if (file.exists(sota_csv)) {
     rowwise() %>%
     mutate(
       primary_acc = if (suite == "analytical") {
-        sprintf("%.2f", swd)
+        sprintf("%.2f", sw1)
       } else {
         sprintf("%.3f", rms_mean_z)
       },
@@ -333,13 +374,15 @@ if (file.exists(sota_csv)) {
         "--"
       } else if (suite == "analytical") {
         sprintf("%.3f", abs_log_z_err)
+      } else if (!is.na(log_z_ref)) {
+        sprintf("%.1f (%+.1f)", log_z_hat, log_z_hat - log_z_ref)
       } else {
         sprintf("%.1f", log_z_hat)
       },
       diag_col = if (method == "adaptive_levy_curl") {
-        sprintf("k-hat=%.2f", pareto_khat)
+        if (is.na(pareto_khat)) "k-hat=fail" else sprintf("k-hat=%.2f", pareto_khat)
       } else if (method == "blackjax_smc") {
-        sprintf("%d steps", as.integer(smc_steps))
+        sprintf("%d steps (ESS %.0f%%)", as.integer(smc_steps), 100 * ess_ratio)
       } else {
         if (!is.na(divergences) && divergences > 0) {
           sprintf("R-hat=%.2f (%d div)", max_rhat, as.integer(divergences))
@@ -352,9 +395,9 @@ if (file.exists(sota_csv)) {
     transmute(
       Target = as.character(target_f),
       Method = as.character(method_f),
-      `SWD / RMS z` = primary_acc,
+      `1-SWD / RMS z` = primary_acc,
       `TVD / SD err` = secondary_acc,
-      `|err| / log Z` = logz_col,
+      `|err| / log Z (err)` = logz_col,
       Diagnostic = diag_col
     )
 
@@ -364,7 +407,7 @@ if (file.exists(sota_csv)) {
     col_names = names(tab3_df),
     align = c("left", "left", "right", "right", "right", "right")
   )
-  tighten_typst_table(file.path(tab_dir, "sota_posteriordb.typ"), inset_x = "4pt", inset_y = "2.6pt")
+  tighten_typst_table(file.path(tab_dir, "sota_posteriordb.typ"), inset_x = "3.8pt", inset_y = "2.6pt")
   # Visually separate analytical targets (top) from posteriordb models (bottom)
   tab3_lines <- readLines(file.path(tab_dir, "sota_posteriordb.typ"), warn = FALSE)
   pdb_idx <- grep("low\\\\_dim\\\\_gauss\\\\_mix", tab3_lines)
