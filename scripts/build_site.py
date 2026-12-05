@@ -1,0 +1,185 @@
+#!/usr/bin/env python3
+"""Compile all Typst manuscripts to PDF + HTML5 and generate site/index.html."""
+
+from __future__ import annotations
+
+import os
+import subprocess
+from datetime import datetime, timezone
+from pathlib import Path
+
+PAPERS = [
+    (
+        "01-jet-sheaf-atlas",
+        "Jet-Sheaf Atlas: Radial Taylor-Mode Collapse on Sheaf-Glued Local Atlases",
+        "NeurIPS / ICML / JMLR",
+    ),
+    (
+        "02-spatial-jit-km",
+        "Reversible Spatial-JIT Krylov–Magnus Mixed-Precision HMC",
+        "NeurIPS / ICML / SIAM SISC",
+    ),
+    (
+        "03-bayes-afl",
+        "Bayes-AFL: Coverage-Guided Adversarial Fuzzing for Bayesian Inference",
+        "NeurIPS / ICML / Bayesian Analysis",
+    ),
+    (
+        "04-levy-curl-transport",
+        "Lévy-Curl Transport: Heavy-Tailed Subordinated Lévy Bridges with Divergence-Free Curl Gauges",
+        "ICML / ICLR / NeurIPS",
+    ),
+    (
+        "05-crown-os-star",
+        "CROWN-Accelerated Piecewise-Tilted OS* Exact Sampling",
+        "NeurIPS / ICML / JMLR",
+    ),
+    (
+        "06-fep-model-graph",
+        "FEP-Style Cycle-Closure Perturbation Graphs for Multi-Model Bayes",
+        "NeurIPS / ICML / Bayesian Analysis",
+    ),
+]
+
+READER_CSS = """
+<style id="numenomics-reader">
+  :root { color-scheme: light dark; --bg: #fcfcfd; --fg: #1b222c; --muted: #5a6577; --border: #e1e6ef; --accent: #1f3a5f; --surface: #f4f6fa; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #0f141c; --fg: #e5ebf3; --muted: #9aa7bc; --border: #273245; --accent: #82b1ec; --surface: #161d29; }
+  }
+  * { box-sizing: border-box; }
+  body { font-family: "New Computer Modern", "Libertinus Serif", Georgia, Cambria, "Times New Roman", serif; background: var(--bg); color: var(--fg); max-width: 820px; margin: 0 auto; padding: 4.5rem 1.4rem 4rem; line-height: 1.65; font-size: 17px; }
+  .num-nav { position: fixed; top: 0; left: 0; right: 0; z-index: 100; background: var(--surface); border-bottom: 1px solid var(--border); padding: 0.55rem 1.25rem; display: flex; justify-content: space-between; align-items: center; gap: 1rem; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; font-size: 0.86rem; }
+  .num-nav a { color: var(--accent); text-decoration: none; font-weight: 600; }
+  .num-nav .nav-title { color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 60vw; }
+  h1, h2, h3, h4 { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; line-height: 1.3; margin-top: 1.8em; margin-bottom: 0.6em; }
+  h1 { font-size: 1.8rem; }
+  h2 { font-size: 1.35rem; border-bottom: 1px solid var(--border); padding-bottom: 0.25rem; }
+  p { text-align: justify; hyphens: auto; }
+  figure { margin: 1.6rem 0; text-align: center; }
+  figure img, svg { max-width: 100%; height: auto; background: #fff; border-radius: 6px; padding: 4px; }
+  figcaption { font-size: 0.9rem; color: var(--muted); margin-top: 0.5rem; text-align: left; }
+  table { width: 100%; border-collapse: collapse; margin: 1.4rem 0; font-size: 0.88rem; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; display: block; overflow-x: auto; }
+  th, td { padding: 0.45rem 0.65rem; border-bottom: 1px solid var(--border); }
+  thead th { border-top: 2px solid var(--fg); border-bottom: 1.5px solid var(--fg); font-weight: 600; }
+  tbody tr:last-child td { border-bottom: 2px solid var(--fg); }
+  pre, code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.88em; }
+  a { color: var(--accent); }
+  math[display="block"] { overflow-x: auto; padding: 0.35rem 0; }
+</style>
+"""
+
+
+def human_size(path: Path) -> str:
+    size = path.stat().st_size
+    for unit in ("B", "K", "M"):
+        if size < 1024 or unit == "M":
+            return f"{size:.0f}{unit}" if unit != "M" else f"{size / 1024:.1f}M"
+        size /= 1024
+    return f"{size:.0f}B"
+
+
+def main() -> None:
+    root = Path(__file__).resolve().parent.parent
+    site = root / "site"
+    pdfs_dir = site / "pdfs"
+    html_dir = site / "html"
+    pdfs_dir.mkdir(parents=True, exist_ok=True)
+    html_dir.mkdir(parents=True, exist_ok=True)
+
+    cards: list[str] = []
+    for idx, (slug, title, venues) in enumerate(PAPERS, start=1):
+        src = root / slug / "manuscript" / "main.typ"
+        if not src.exists():
+            continue
+
+        pdf_out = pdfs_dir / f"{slug}.pdf"
+        html_raw = html_dir / f"{slug}.raw.html"
+        html_out = html_dir / f"{slug}.html"
+
+        print(f"Compiling {slug} (PDF + HTML5)...")
+        subprocess.run(
+            ["typst", "compile", "--root", str(root), str(src), str(pdf_out)],
+            check=True,
+        )
+        res = subprocess.run(
+            ["typst", "compile", "--features", "html", "--format", "html", "--root", str(root), str(src), str(html_raw)],
+            capture_output=True,
+            text=True,
+        )
+        has_html = res.returncode == 0 and html_raw.exists()
+        if has_html:
+            html = html_raw.read_text(encoding="utf-8")
+            nav = (
+                f'<nav class="num-nav">'
+                f'<a href="../">&larr; All Papers</a>'
+                f'<span class="nav-title">{title}</span>'
+                f'<a href="../pdfs/{slug}.pdf">PDF</a>'
+                f"</nav>"
+            )
+            html = html.replace("</head>", READER_CSS + "</head>", 1)
+            html = html.replace("<body>", "<body>" + nav, 1)
+            html_out.write_text(html, encoding="utf-8")
+            html_raw.unlink(missing_ok=True)
+
+        size_str = human_size(pdf_out)
+        html_btn = f'<a class="btn primary" href="html/{slug}.html">Read HTML</a>' if has_html else ""
+        pdf_cls = "btn" if has_html else "btn primary"
+        cards.append(
+            f'<article class="card">'
+            f'<div class="meta"><span class="badge">Paper {idx}</span><span class="venue">{venues}</span></div>'
+            f"<h2>{title}</h2>"
+            f'<div class="actions">{html_btn}<a class="{pdf_cls}" href="pdfs/{slug}.pdf">PDF ({size_str})</a></div>'
+            f"</article>"
+        )
+
+    build_time = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
+    short_sha = os.environ.get("GITHUB_SHA", "local")[:7]
+
+    index_html = f"""<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Numenomics Research Papers</title>
+  <style>
+    :root {{ color-scheme: light dark; --bg: #f8f9fb; --fg: #18202c; --card: #ffffff; --border: #dfe4ec; --accent: #1f3a5f; --muted: #5a6577; }}
+    @media (prefers-color-scheme: dark) {{
+      :root {{ --bg: #0f141c; --fg: #e7ecf3; --card: #161d29; --border: #283347; --accent: #7aa7e0; --muted: #98a4b8; }}
+    }}
+    body {{ font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--fg); margin: 0; padding: 2.5rem 1.25rem; line-height: 1.5; }}
+    main {{ max-width: 880px; margin: 0 auto; }}
+    header {{ margin-bottom: 2rem; border-bottom: 1px solid var(--border); padding-bottom: 1rem; }}
+    h1 {{ margin: 0 0 0.35rem; font-size: 1.75rem; }}
+    .sub {{ color: var(--muted); font-size: 0.92rem; margin: 0; }}
+    .grid {{ display: grid; gap: 1rem; }}
+    .card {{ background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 1.15rem 1.3rem; }}
+    .meta {{ display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; flex-wrap: wrap; margin-bottom: 0.45rem; font-size: 0.82rem; }}
+    .badge {{ background: rgba(31, 58, 95, 0.12); color: var(--accent); font-weight: 600; padding: 0.15rem 0.55rem; border-radius: 999px; }}
+    .venue {{ color: var(--muted); }}
+    h2 {{ font-size: 1.08rem; margin: 0 0 0.85rem; }}
+    .actions {{ display: flex; gap: 0.6rem; }}
+    .btn {{ text-decoration: none; font-size: 0.88rem; padding: 0.42rem 0.85rem; border-radius: 6px; border: 1px solid var(--border); color: var(--fg); font-weight: 500; }}
+    .btn.primary {{ background: var(--accent); color: #fff; border-color: var(--accent); }}
+    @media (prefers-color-scheme: dark) {{ .btn.primary {{ color: #0f141c; }} }}
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <h1>Numenomics Research Papers</h1>
+      <p class="sub">Compiled automatically from Typst sources &middot; Commit <code>{short_sha}</code> &middot; {build_time}</p>
+    </header>
+    <section class="grid">
+      {"".join(cards)}
+    </section>
+  </main>
+</body>
+</html>
+"""
+    (site / "index.html").write_text(index_html, encoding="utf-8")
+    print(f"Built site with {len(cards)} papers.")
+
+
+if __name__ == "__main__":
+    main()
