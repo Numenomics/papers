@@ -1,0 +1,522 @@
+"""
+Benchmark runner for Paper 5: CROWN-Accelerated Piecewise-Tilted OS* Exact Sampling.
+
+Runs four benchmark experiments on CPU in <60s total:
+  1. Dimensional scaling (2D-12D) on Bayesian Logistic Regression:
+     CROWN-OS* vs IBP-OS* vs Unrefined CROWN-OS* (K=1).
+  2. Non-log-concave & nonlinear model zoo:
+     4D Multimodal GMM (exact log Z), 4D Student-t robust regression,
+     7D 1-hidden-layer tanh BNN, and 7D 1-hidden-layer ReLU BNN.
+  3. Pre-whitening orthogonal rotation Q in O(d) ablation on correlated
+     Bayesian Logistic Regression (rho=0.85, d in {4, 6, 8}).
+  4. Certified evidence enclosure [log L_tot, log U_tot] convergence vs K
+     in {1, 4, 16, 64, 128, 256} for CROWN-OS* vs IBP-OS*.
+
+Writes:
+  - results/bench_results.csv
+  - results/convergence_results.csv
+  - results/bench_summary.json
+"""
+
+from __future__ import annotations
+
+import math
+import sys
+import time
+from pathlib import Path
+from typing import Any, Callable
+
+import jax
+
+jax.config.update("jax_enable_x64", True)
+
+import jax.numpy as jnp
+import numpy as np
+
+PAPER_DIR = Path(__file__).resolve().parents[2]
+SHARED_PY_DIR = PAPER_DIR.parent / "shared" / "python"
+sys.path.insert(0, str(PAPER_DIR / "code" / "python"))
+sys.path.insert(0, str(SHARED_PY_DIR))
+
+from bench_bridge import write_results_csv, write_results_json
+import crown_os_star as cos
+
+
+# =============================================================================
+# Target Constructors (Factorized Gaussian Prior + Differentiable o(x))
+# =============================================================================
+
+
+def make_logreg_target(
+    dim: int,
+    n_obs: int = 24,
+    rho: float = 0.0,
+    prior_std: float = 1.0,
+    seed: int = 0,
+) -> dict[str, Any]:
+    """Bayesian logistic regression with N(0, prior_std^2 I) prior and m_global = 0."""
+    rng = np.random.default_rng(1000 + 31 * dim + 7 * seed + int(100 * rho))
+    if rho > 0.0:
+        idx = np.arange(dim)
+        cov = rho ** np.abs(idx[:, None] - idx[None, :])
+        L = np.linalg.cholesky(cov)
+        X_np = rng.normal(0.0, 1.0, size=(n_obs, dim)) @ L.T
+    else:
+        X_np = rng.normal(0.0, 1.0, size=(n_obs, dim))
+    X_np = X_np / math.sqrt(dim)
+    w_true = rng.normal(0.0, 0.7, size=(dim,))
+    logits_true = X_np @ w_true
+    probs_true = 1.0 / (1.0 + np.exp(-logits_true))
+    y_np = rng.binomial(1, probs_true).astype(np.float64)
+
+    X = jnp.asarray(X_np, dtype=jnp.float64)
+    y = jnp.asarray(y_np, dtype=jnp.float64)
+
+    def o_fn(x: jax.Array) -> jax.Array:
+        logits = X @ x
+        return jnp.sum(y * logits - jnp.logaddexp(0.0, logits))
+
+    return {
+        "name": f"logreg_{dim}d" if rho == 0.0 else f"logreg_corr_{dim}d",
+        "dim": dim,
+        "o_fn": o_fn,
+        "mu0": jnp.zeros((dim,), dtype=jnp.float64),
+        "sigma0": jnp.full((dim,), prior_std, dtype=jnp.float64),
+        "m_global": 0.0,  # log Bernoulli likelihood <= 0 everywhere
+        "log_z_true": float("nan"),
+        "box_radius_sigma": 6.0,
+    }
+
+
+def make_gmm_likelihood_target(dim: int = 4, seed: int = 0) -> dict[str, Any]:
+    """
+    Multimodal 2-component Gaussian mixture likelihood with N(0, I) prior.
+    Exact log Z is available in closed form.
+    """
+    rng = np.random.default_rng(2000 + seed)
+    c1_np = np.zeros(dim, dtype=np.float64)
+    c2_np = np.zeros(dim, dtype=np.float64)
+    c1_np[:2] = np.array([1.8, -1.4])
+    c2_np[:2] = np.array([-1.8, 1.4])
+    if dim > 2:
+        delta = rng.uniform(-0.4, 0.4, size=(dim - 2,))
+        c1_np[2:] = delta
+        c2_np[2:] = -delta
+
+    c1 = jnp.asarray(c1_np, dtype=jnp.float64)
+    c2 = jnp.asarray(c2_np, dtype=jnp.float64)
+    s_lik = 0.85
+    w1, w2 = 0.4, 0.6
+
+    def o_fn(x: jax.Array) -> jax.Array:
+        q1 = -0.5 * jnp.sum(((x - c1) / s_lik) ** 2)
+        q2 = -0.5 * jnp.sum(((x - c2) / s_lik) ** 2)
+        return jnp.log(w1 * jnp.exp(q1) + w2 * jnp.exp(q2))
+
+    def _comp_log_z(c: jax.Array) -> jax.Array:
+        return 0.5 * dim * jnp.log(s_lik**2 / (1.0 + s_lik**2)) - 0.5 * jnp.sum(c**2) / (
+            1.0 + s_lik**2
+        )
+
+    true_log_z = float(
+        jnp.logaddexp(jnp.log(w1) + _comp_log_z(c1), jnp.log(w2) + _comp_log_z(c2))
+    )
+    return {
+        "name": f"gmm_2mode_{dim}d",
+        "dim": dim,
+        "o_fn": o_fn,
+        "mu0": jnp.zeros((dim,), dtype=jnp.float64),
+        "sigma0": jnp.ones((dim,), dtype=jnp.float64),
+        "m_global": 0.0,  # log(w1*exp(q1) + w2*exp(q2)) <= log(w1 + w2) = 0
+        "log_z_true": true_log_z,
+        "box_radius_sigma": 6.0,
+    }
+
+
+def make_student_t_regression_target(
+    dim: int = 4, n_obs: int = 20, nu: float = 3.0, seed: int = 0
+) -> dict[str, Any]:
+    """Robust Bayesian linear regression with heavy-tailed Student-t(nu) noise and outliers."""
+    rng = np.random.default_rng(3000 + seed)
+    X_np = rng.normal(0.0, 1.0, size=(n_obs, dim)) / math.sqrt(dim)
+    w_true = rng.normal(0.0, 0.8, size=(dim,))
+    noise = rng.normal(0.0, 0.6, size=(n_obs,))
+    noise[:3] += np.array([5.0, -4.5, 4.0])  # heavy outliers
+    y_np = X_np @ w_true + noise
+
+    X = jnp.asarray(X_np, dtype=jnp.float64)
+    y = jnp.asarray(y_np, dtype=jnp.float64)
+    scale = 1.0
+
+    def o_fn(x: jax.Array) -> jax.Array:
+        resid = (y - X @ x) / scale
+        return -0.5 * (nu + 1.0) * jnp.sum(jnp.log1p((resid**2) / nu))
+
+    return {
+        "name": f"student_t_reg_{dim}d",
+        "dim": dim,
+        "o_fn": o_fn,
+        "mu0": jnp.zeros((dim,), dtype=jnp.float64),
+        "sigma0": jnp.ones((dim,), dtype=jnp.float64),
+        "m_global": 0.0,  # -0.5*(nu+1)*sum(log1p(r^2/nu)) <= 0 everywhere
+        "log_z_true": float("nan"),
+        "box_radius_sigma": 6.0,
+    }
+
+
+def make_bnn_target(
+    activation: str = "tanh",
+    n_obs: int = 12,
+    n_hidden: int = 2,
+    seed: int = 0,
+) -> dict[str, Any]:
+    """
+    1-hidden-layer BNN posterior (1 input -> n_hidden -> 1 output):
+      theta = [W1 (n_hidden), b1 (n_hidden), W2 (n_hidden), b2 (1)]
+      dim = 3 * n_hidden + 1 (7D for n_hidden=2).
+    Exercises bilinear dot_general/mul + tanh or ReLU relaxations.
+    """
+    rng = np.random.default_rng(4000 + seed + (0 if activation == "tanh" else 17))
+    x_obs_np = rng.uniform(-1.5, 1.5, size=(n_obs, 1))
+    y_obs_np = 0.6 * np.sin(1.2 * x_obs_np[:, 0]) + rng.normal(0.0, 0.5, size=(n_obs,))
+    x_obs = jnp.asarray(x_obs_np, dtype=jnp.float64)
+    y_obs = jnp.asarray(y_obs_np, dtype=jnp.float64)
+    dim = 3 * n_hidden + 1
+    obs_sigma = 0.8
+
+    def o_fn(theta: jax.Array) -> jax.Array:
+        W1 = theta[0:n_hidden].reshape((1, n_hidden))
+        b1 = theta[n_hidden : 2 * n_hidden]
+        W2 = theta[2 * n_hidden : 3 * n_hidden]
+        b2 = theta[3 * n_hidden]
+        pre = x_obs @ W1 + b1
+        if activation == "tanh":
+            h = jnp.tanh(pre)
+        else:
+            h = jnp.maximum(0.0, pre)
+        pred = h @ W2 + b2
+        return -0.5 * jnp.sum(((y_obs - pred) / obs_sigma) ** 2)
+
+    return {
+        "name": f"bnn_{activation}_{dim}d",
+        "dim": dim,
+        "o_fn": o_fn,
+        "mu0": jnp.zeros((dim,), dtype=jnp.float64),
+        "sigma0": jnp.full((dim,), 0.6, dtype=jnp.float64),
+        "m_global": 0.0,  # -0.5 * sum(resid^2) <= 0 everywhere
+        "log_z_true": float("nan"),
+        "box_radius_sigma": 5.5,
+    }
+
+
+# =============================================================================
+# Single Run Helper
+# =============================================================================
+
+
+def _score_partition_seeds(
+    experiment: str,
+    target: dict[str, Any],
+    work_o_fn: Callable[[jax.Array], jax.Array],
+    part: cos.TiltedPartition,
+    method: str,
+    seeds: tuple[int, ...],
+    t_build: float,
+    n_proposals: int,
+    use_ibp_only: bool,
+) -> list[dict[str, Any]]:
+    """Compute certified evidence bounds once and run exact OS* sampling across seeds."""
+    enc = cos.compute_certified_evidence_bounds(
+        work_o_fn, part, use_ibp_only=use_ibp_only
+    )
+    if math.isfinite(target["log_z_true"]):
+        tz = target["log_z_true"]
+        assert enc["log_z_lower_certified"] <= tz + 1e-9, (
+            f"Lower bound violated true log Z: {enc['log_z_lower_certified']} > {tz}"
+        )
+        assert enc["log_z_upper_certified"] >= tz - 1e-9, (
+            f"Upper bound violated true log Z: {enc['log_z_upper_certified']} < {tz}"
+        )
+
+    max_boxes = int(part.ls.shape[0])
+    out_rows = []
+    for seed in seeds:
+        t1 = time.perf_counter()
+        key = jax.random.PRNGKey(9000 + 97 * seed + max_boxes)
+        _, stats = cos.sample_exact_os_star(
+            work_o_fn, part, key, n_proposals=n_proposals
+        )
+        t_sample = time.perf_counter() - t1
+
+        assert stats["soundness_violations"] == 0.0, (
+            f"SOUNDNESS VIOLATION in {target['name']} ({method}): {stats['soundness_violations']}"
+        )
+        total_time = t_build + t_sample
+        draws_per_sec = stats["n_exact_draws"] / max(total_time, 1e-9)
+        out_rows.append(
+            {
+                "experiment": experiment,
+                "target": target["name"],
+                "dim": int(target["dim"]),
+                "method": method,
+                "seed": int(seed),
+                "max_boxes": max_boxes,
+                "n_proposals": int(n_proposals),
+                "n_exact_draws": int(stats["n_exact_draws"]),
+                "accept_rate": float(stats["accept_rate"]),
+                "soundness_violations": int(stats["soundness_violations"]),
+                "log_z_lower_certified": float(enc["log_z_lower_certified"]),
+                "log_z_upper_certified": float(enc["log_z_upper_certified"]),
+                "enclosure_width": float(enc["enclosure_width"]),
+                "log_z_hat_unbiased": float(stats["log_z_hat_unbiased"]),
+                "log_z_true": float(target["log_z_true"]),
+                "build_time_s": float(t_build),
+                "sample_time_s": float(t_sample),
+                "total_time_s": float(total_time),
+                "draws_per_sec": float(draws_per_sec),
+            }
+        )
+    return out_rows
+
+
+def evaluate_method(
+    experiment: str,
+    target: dict[str, Any],
+    method: str,
+    max_boxes: int,
+    seeds: tuple[int, ...] = (0, 1, 2),
+    n_proposals: int = 4096,
+    use_ibp_only: bool = False,
+    use_prewhitening: bool = False,
+    also_unrefined_name: str | None = None,
+) -> list[dict[str, Any]]:
+    """Build partition, compute certified evidence enclosure, and draw exact OS* samples."""
+    o_fn = target["o_fn"]
+    mu0 = target["mu0"]
+    sigma0 = target["sigma0"]
+    m_global = float(target["m_global"])
+    radius = float(target["box_radius_sigma"])
+
+    t0 = time.perf_counter()
+    if use_prewhitening:
+        Q, _ = cos.find_prewhitening_rotation(o_fn, mu0, sigma0, n_steps=25)
+        Q_const = jnp.asarray(Q, dtype=jnp.float64)
+
+        def o_rot(z: jax.Array) -> jax.Array:
+            return o_fn(mu0 + sigma0 * (Q_const @ z))
+
+        work_o_fn = o_rot
+        work_mu0 = jnp.zeros_like(mu0)
+        work_sigma0 = jnp.ones_like(sigma0)
+    else:
+        work_o_fn = o_fn
+        work_mu0 = mu0
+        work_sigma0 = sigma0
+
+    snap_ks = (1,) if also_unrefined_name is not None else None
+    part = cos.build_refined_crown_partition(
+        work_o_fn,
+        work_mu0,
+        work_sigma0,
+        m_global=m_global,
+        max_boxes=max_boxes,
+        box_radius_sigma=radius,
+        use_ibp_only=use_ibp_only,
+        snapshot_ks=snap_ks,
+    )
+    t_build = time.perf_counter() - t0
+
+    out = _score_partition_seeds(
+        experiment, target, work_o_fn, part, method, seeds, t_build, n_proposals, use_ibp_only
+    )
+    if also_unrefined_name is not None and part.snapshots is not None:
+        out.extend(
+            _score_partition_seeds(
+                experiment,
+                target,
+                work_o_fn,
+                part.snapshots[1],
+                also_unrefined_name,
+                seeds,
+                t_build / max_boxes,
+                n_proposals,
+                use_ibp_only,
+            )
+        )
+    return out
+
+
+def main() -> None:
+    t_global_start = time.perf_counter()
+    rows: list[dict[str, Any]] = []
+    conv_rows: list[dict[str, Any]] = []
+    eval_seeds = (0, 1, 2)
+
+    # -------------------------------------------------------------------------
+    # Experiment 1: Dimensional Scaling (2D-12D) on Bayesian Logistic Regression
+    # -------------------------------------------------------------------------
+    print("[Exp 1] Dimensional scaling on Bayesian Logistic Regression (2D-12D)...", flush=True)
+    logreg_targets: dict[int, dict[str, Any]] = {}
+    for dim in (2, 4, 6, 8, 10, 12):
+        tgt = make_logreg_target(dim=dim, n_obs=24, rho=0.0, prior_std=1.0, seed=0)
+        logreg_targets[dim] = tgt
+        rows.extend(
+            evaluate_method(
+                "scaling_logreg",
+                tgt,
+                "CROWN-OS*",
+                max_boxes=128,
+                seeds=eval_seeds,
+                also_unrefined_name="Unrefined CROWN-OS*",
+            )
+        )
+        rows.extend(
+            evaluate_method(
+                "scaling_logreg",
+                tgt,
+                "IBP-OS*",
+                max_boxes=128,
+                seeds=eval_seeds,
+                use_ibp_only=True,
+            )
+        )
+
+    # -------------------------------------------------------------------------
+    # Experiment 2: Non-Log-Concave & Nonlinear Model Zoo
+    # -------------------------------------------------------------------------
+    print("[Exp 2] Model zoo (GMM, Student-t, tanh BNN, ReLU BNN)...", flush=True)
+    gmm_4d = make_gmm_likelihood_target(dim=4, seed=0)
+    st_4d = make_student_t_regression_target(dim=4, n_obs=20, nu=3.0, seed=0)
+    bnn_tanh = make_bnn_target(activation="tanh", n_obs=12, n_hidden=2, seed=0)
+    bnn_relu = make_bnn_target(activation="relu", n_obs=12, n_hidden=2, seed=0)
+
+    for tgt, k_boxes in (
+        (gmm_4d, 128),
+        (st_4d, 128),
+        (bnn_tanh, 256),
+        (bnn_relu, 256),
+    ):
+        rows.extend(
+            evaluate_method(
+                "model_zoo",
+                tgt,
+                "CROWN-OS*",
+                max_boxes=k_boxes,
+                seeds=eval_seeds,
+                also_unrefined_name="Unrefined CROWN-OS*",
+            )
+        )
+        rows.extend(
+            evaluate_method(
+                "model_zoo",
+                tgt,
+                "IBP-OS*",
+                max_boxes=k_boxes,
+                seeds=eval_seeds,
+                use_ibp_only=True,
+            )
+        )
+
+    # -------------------------------------------------------------------------
+    # Experiment 3: Pre-Whitening Rotation Q Ablation (Correlated Posteriors)
+    # -------------------------------------------------------------------------
+    print("[Exp 3] Pre-whitening rotation Q ablation (rho=0.85, 4D/6D/8D)...", flush=True)
+    for dim in (4, 6, 8):
+        tgt = make_logreg_target(dim=dim, n_obs=32, rho=0.85, prior_std=1.2, seed=0)
+        rows.extend(
+            evaluate_method(
+                "prewhitening_ablation",
+                tgt,
+                "CROWN-OS* (Rotated Q)",
+                max_boxes=128,
+                seeds=eval_seeds,
+                use_prewhitening=True,
+            )
+        )
+        rows.extend(
+            evaluate_method(
+                "prewhitening_ablation",
+                tgt,
+                "CROWN-OS* (Axis-Aligned)",
+                max_boxes=128,
+                seeds=eval_seeds,
+                use_prewhitening=False,
+            )
+        )
+        rows.extend(
+            evaluate_method(
+                "prewhitening_ablation",
+                tgt,
+                "IBP-OS* (Axis-Aligned)",
+                max_boxes=128,
+                seeds=eval_seeds,
+                use_ibp_only=True,
+            )
+        )
+
+    # -------------------------------------------------------------------------
+    # Experiment 4: Certified Evidence Enclosure Convergence vs Box Count K
+    # -------------------------------------------------------------------------
+    print("[Exp 4] Evidence enclosure convergence vs K in {1, 4, 16, 64, 128, 256}...", flush=True)
+    snap_ks = (1, 4, 16, 64, 128, 256)
+    for tgt in (logreg_targets[4], gmm_4d, st_4d):
+        for method, use_ibp in (("CROWN-OS*", False), ("IBP-OS*", True)):
+            t0 = time.perf_counter()
+            part_full = cos.build_refined_crown_partition(
+                tgt["o_fn"],
+                tgt["mu0"],
+                tgt["sigma0"],
+                m_global=float(tgt["m_global"]),
+                max_boxes=max(snap_ks),
+                box_radius_sigma=float(tgt["box_radius_sigma"]),
+                use_ibp_only=use_ibp,
+                snapshot_ks=snap_ks,
+            )
+            t_full = time.perf_counter() - t0
+            assert part_full.snapshots is not None
+            for k in snap_ks:
+                conv_rows.extend(
+                    _score_partition_seeds(
+                        "convergence",
+                        tgt,
+                        tgt["o_fn"],
+                        part_full.snapshots[k],
+                        method,
+                        seeds=(0,),
+                        t_build=t_full * (k / max(snap_ks)),
+                        n_proposals=2048,
+                        use_ibp_only=use_ibp,
+                    )
+                )
+
+    total_wall = time.perf_counter() - t_global_start
+    total_violations = sum(r["soundness_violations"] for r in rows) + sum(
+        r["soundness_violations"] for r in conv_rows
+    )
+    total_proposals = sum(r["n_proposals"] for r in rows) + sum(
+        r["n_proposals"] for r in conv_rows
+    )
+
+    results_dir = PAPER_DIR / "results"
+    write_results_csv(rows, results_dir / "bench_results.csv")
+    write_results_csv(conv_rows, results_dir / "convergence_results.csv")
+
+    summary = {
+        "total_wall_clock_s": round(total_wall, 3),
+        "total_runs": len(rows) + len(conv_rows),
+        "total_proposals_checked": int(total_proposals),
+        "total_soundness_violations": int(total_violations),
+        "device": str(jax.devices()[0]),
+        "jax_version": jax.__version__,
+        "x64_enabled": bool(jax.config.jax_enable_x64),
+    }
+    write_results_json(summary, results_dir / "bench_summary.json")
+
+    print(
+        f"\nDone in {total_wall:.2f}s | {summary['total_runs']} runs | "
+        f"{total_proposals} proposals checked | violations = {total_violations}"
+    )
+
+
+if __name__ == "__main__":
+    main()

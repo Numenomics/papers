@@ -1,0 +1,9 @@
+{
+  "device": "cpu:0",
+  "jax_version": "0.12.1",
+  "total_proposals_checked": 552960,
+  "total_runs": 153,
+  "total_soundness_violations": 0,
+  "total_wall_clock_s": 160.513,
+  "x64_enabled": true
+}
