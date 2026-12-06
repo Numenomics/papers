@@ -433,6 +433,32 @@ Before running this comparison, we verified exact-start stationarity of `KM-ChEE
   Under the reconciled fused-segment cost convention, fixed-length 3-Tier KM-MP reaches `363.3` Min-ESS (`15.45` ESS/1kG, $458.2 times$ higher, `0.38` s warmed sampling, `971.5` sampling `ESS/s`, `30.24` s total), while `KM-ChEES-MultiSeg` reaches `843.5` Min-ESS (`12.91` ESS/1kG, $383.1 times$ higher, `1.15` s warmed sampling, `749.4` sampling `ESS/s`).
 - *Archived CPU wall-time and compilation comparison.*
   In the archived multi-seed runs in @tab:sota-pdb, `KM-ChEES-MultiSeg` samples in `0.08` to `0.21` s on the four moderate targets (versus `0.04` to `0.15` s for diagonal NUTS), yielding 3-seed mean sampling `ESS/s` of `262.3` vs. `281.3` on Neal's Funnel, `267.3` vs. `816.8` on Stiff Quartic Funnel, `528.9` vs. `731.3` on centered Eight Schools, and `26036.8` vs. `27944.5` on non-centered Eight Schools; thus, on moderate-stiffness CPU targets, `KM-ChEES-MultiSeg` wins on modeled `ESS/1kG` (and leads in raw `Min-ESS` on three of the four moderate targets, reaching `86.2` vs. `91.9` on centered Eight Schools) but trails diagonal NUTS in raw CPU sampling `ESS/s`, while dominating diagonal NUTS on the 12D stiff oscillator (`749.4` vs. `9.6` sampling `ESS/s`, $78.0 times$). `KM-ChEES-MultiSeg` also incurs higher total elapsed time including Stage-2 XLA compilation (`40.31` to `56.78` s total vs. `21.03` to `29.09` s for NUTS).
+- *Cross-engine SOTA NUTS verification (`nutpie 0.16.11` & `CmdStan 2.40.0`).*
+  To verify that the stiffness CFL barrier and funnel pathologies are not specific to BlackJAX, we benchmarked compiled Rust `nutpie 0.16.11` (Fisher-divergence diagonal adaptation via `bridgestan 2.9.0`) and C++ `CmdStan 2.40.0` (`diag_e`) on an uncontended 2-vCPU Google Colab VM (4 chains $times$ 3 seeds, 400 warmup / 600 sampling) with exact BridgeStan-vs-JAX log-density and gradient parity verified to `<= 3.0e-11` (`results/colab_sota_nuts.{csv,json}`).
+  As shown in @tab:colab-nuts, on the 12D $kappa = 10^6$ rotated stiff oscillator both compiled diagonal NUTS engines require roughly 2.4M sampling leapfrog steps (`2.39M` for `nutpie`, `2.44M` for `CmdStan`), yielding only `0.113` and `0.041` `ESS/1kG` and `23.1` and `7.4` `ESS/s` (measured over combined warmup plus sampling wall time of `11.73` s and `13.66` s excluding `39.1` s and `17.9` s C++ compilation). Relative to our archived JAX workstation measurements for `KM-ChEES-MultiSeg` (`12.91` `ESS/1kG` and `749.4` post-warmup sampling `ESS/s` on CPU in @tab:sota-pdb), this corresponds to `114x` (`nutpie`) and `315x` (`CmdStan`) higher `ESS/1kG` and ratios of `32x` and `101x` in `ESS/s` (noting the different hardware and that @tab:sota-pdb excludes warmup from `ESS/s` whereas @tab:colab-nuts divides by warmup-plus-sampling wall time).
+  On `neals_funnel_10d`, both compiled engines exhibit neck divergences (`1.0` and `4.3`/run) and higher `R-hat` (`1.156` and `1.220` vs. `1.10` for `KM-ChEES-MultiSeg`); on `eight_schools_centered`, they incur `10.7` and `32.3` divergences/run with `RMS z = 0.071` and `0.077` (`R-hat = 1.063` for `nutpie` and `1.048` for `CmdStan`, vs. `KM-ChEES-MultiSeg`'s `RMS z = 0.061` and `R-hat = 1.05`).
+
+#figure(
+  text(size: 6.8pt)[
+    #table(
+      columns: 10,
+      align: (left, left, right, right, right, right, right, right, right, right),
+      stroke: none,
+      inset: (x: 4.5pt, y: 4pt),
+      table.hline(stroke: 1.0pt),
+      table.header([*Target*], [*Engine*], [*Comp. (s)*], [*Samp. (s)*], [*Divs*], [*Max $hat(R)$*], [*Min-ESS*], [*Leapfrogs*], [*ESS/1kG*], [*ESS/s*]),
+      table.hline(stroke: 0.6pt),
+      [`oscillator_12d_kappa1e6`], [`nutpie 0.16.11`], [39.1], [11.73], [0.0], [1.018], [271.1], [2,390,313], [0.113], [23.1],
+      [`oscillator_12d_kappa1e6`], [`CmdStan 2.40.0`], [17.9], [13.66], [0.0], [1.052], [100.9], [2,444,535], [0.041], [7.4],
+      [`neals_funnel_10d`], [`nutpie 0.16.11`], [27.3], [0.23], [1.0], [1.156], [25.3], [72,051], [0.343], [109.6],
+      [`neals_funnel_10d`], [`CmdStan 2.40.0`], [14.4], [0.36], [4.3], [1.220], [24.0], [115,406], [0.358], [85.0],
+      [`eight_schools_centered`], [`nutpie 0.16.11`], [30.0], [0.19], [10.7], [1.063], [102.4], [26,255], [3.839], [526.2],
+      [`eight_schools_centered`], [`CmdStan 2.40.0`], [16.1], [0.30], [32.3], [1.048], [115.9], [43,906], [2.835], [392.0],
+      table.hline(stroke: 1.0pt),
+    )
+  ],
+  caption: [Uncontended 2-vCPU Google Colab SOTA NUTS cross-check (3-seed means, 4 chains, 400 warmup / 600 sampling, exact BridgeStan-vs-JAX parity `<= 3.0e-11`, same Vehtari et al. 2021 rank-normalized split-chain diagnostics as @tab:sota-pdb). `Samp. (s)` and `ESS/s` cover warmup plus sampling (excluding one-time C++ compilation). On `oscillator_12d_kappa1e6`, both compiled Rust `nutpie` and C++ `CmdStan` require ~2.4M sampling leapfrog steps (`0.113` and `0.041` `ESS/1kG`, `23.1` and `7.4` `ESS/s`, SWD `0.042` and `0.070`). On `neals_funnel_10d`, `RMS z` is `0.210` (`nutpie`) and `0.138` (`CmdStan`); on `eight_schools_centered`, `RMS z` is `0.071` and `0.077`.],
+) <tab:colab-nuts>
 
 == High-Dimensional Locally Stiff Scale-Up ($d = 256$ to $300$)
 

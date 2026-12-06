@@ -373,4 +373,58 @@ write_typst_table(
   align = c("left", "left", "right", "right", "right", "right", "right")
 )
 
-cat("[DONE] Generated 5 vector figures and 3 Typst tables.\n")
+# Table 4: Clean uncontended Google Colab SOTA NUTS (nutpie 0.16.11 & CmdStan 2.40.0) vs Polished INLA
+colab_csv <- "results/colab_sota_nuts.csv"
+if (file.exists(colab_csv)) {
+  colab_runs <- read_csv(colab_csv, show_col_types = FALSE)
+  colab_target_order <- c(
+    "Poisson GLMM (d=42)",
+    "Poisson GLMM (d=202)",
+    "Eight Schools (Centered, d=10)",
+    "Eight Schools (Non-Centered, d=10)",
+    "Bayesian Linear Reg. (d=6)",
+    "Linespots Beta GLMM (d=47)"
+  )
+  colab_method_order <- c("Polished INLA", "nutpie 0.16.11", "CmdStan 2.40.0")
+
+  tab4 <- colab_runs %>%
+    group_by(target, target_label, method) %>%
+    summarise(
+      compile_m = if (all(is.na(compile_s))) NA_real_ else mean(compile_s, na.rm = TRUE),
+      wall_m    = mean(wall_s, na.rm = TRUE),
+      wall_s_sd = sd(wall_s, na.rm = TRUE),
+      mz_m      = mean(rms_mean_z, na.rm = TRUE),
+      mz_sd     = sd(rms_mean_z, na.rm = TRUE),
+      sde_m     = mean(rms_sd_rel_err, na.rm = TRUE),
+      sde_sd    = sd(rms_sd_rel_err, na.rm = TRUE),
+      div_m     = if (all(is.na(divergences))) NA_real_ else mean(divergences, na.rm = TRUE),
+      rhat_m    = if (all(is.na(max_rhat))) NA_real_ else mean(max_rhat, na.rm = TRUE),
+      k_m       = if (all(is.na(pareto_k))) NA_real_ else mean(pareto_k, na.rm = TRUE),
+      .groups   = "drop"
+    ) %>%
+    mutate(
+      t_ord = match(target_label, colab_target_order),
+      m_ord = match(method, colab_method_order)
+    ) %>%
+    arrange(t_ord, m_ord) %>%
+    transmute(
+      Target        = target_label,
+      Method        = method,
+      `Comp. (s)`   = ifelse(is.na(compile_m), "JIT", sprintf("%.1f", compile_m)),
+      `Sample (s)`  = sprintf("%.2f", wall_m),
+      `Mean z-Err`  = sprintf("%.3f +/- %.3f", mz_m, mz_sd),
+      `SD Rel. Err` = sprintf("%.3f +/- %.3f", sde_m, sde_sd),
+      `Divs`        = ifelse(is.na(div_m), "--", sprintf("%.1f", div_m)),
+      `Max R-hat`   = ifelse(is.na(rhat_m), "--", sprintf("%.3f", rhat_m)),
+      `Pareto k`    = ifelse(is.na(k_m), "--", sprintf("%.2f", k_m))
+    )
+
+  write_typst_table(
+    tab4,
+    "results/tables/tab_colab_sota_nuts.typ",
+    align = c("left", "left", "right", "right", "right", "right", "right", "right", "right")
+  )
+  cat("[DONE] Generated results/tables/tab_colab_sota_nuts.typ\n")
+}
+
+cat("[DONE] Generated 5 vector figures and Typst tables.\n")
