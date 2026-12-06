@@ -1,6 +1,9 @@
-# Compiled PDFs and CI site are built in CI and hosted via Cloudflare Workers / Actions artifacts
+# Compiled PDFs, HTML5 exports, and CI site are built in CI and hosted via Cloudflare Workers / Actions artifacts
 **/manuscript/*.pdf
+**/manuscript/*.html
 **/results/figures/*.pdf
+**/results/draws/*.npz
+Rplots.pdf
 site/
 
 # Build artifacts

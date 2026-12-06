@@ -1,0 +1,35 @@
+{
+  "total_wall_sec": 1579.32,
+  "hardware": {
+    "cpu": "AMD Ryzen 9 5900X 12-Core Processor",
+    "openblas_num_threads": "1",
+    "mkl_num_threads": "1",
+    "jax_version": "0.12.1",
+    "blackjax_version": "1.7.1",
+    "timing_mode": "warm_synchronized_x64_cpu_including_diagnostics"
+  },
+  "provenance": {
+    "n_distinct_anchor_draw_sets": 871,
+    "n_calibration_calls": 912,
+    "n_residual_bearing_csv_rows": 1022,
+    "max_mbar_residual": 9.094947017729282e-13,
+    "max_interior_root_eq_residual": 1.6477530284220165e-05,
+    "n_boundary_saturations": 5,
+    "n_direct_refit_trajectories": 80,
+    "direct_refit_post_warmup_divergences": 0,
+    "total_post_warmup_divergences_unique_trajectories": 0
+  },
+  "exp1_n_rows": 3300,
+  "exp1_loo_audit_rows": 100,
+  "exp1_refit_audit_rows": 50,
+  "exp2_n_rows": 700,
+  "exp2_refit_audit_rows": 30,
+  "exp2_max_abs_poisson_linpred": 7.9068,
+  "exp2_max_abs_poisson_linpred_direct_refits": 5.66227,
+  "exp2_max_abs_poisson_linpred_inner_cv": 7.71541,
+  "exp2_max_abs_poisson_linpred_overall": 7.9068,
+  "exp2_poisson_cap": 20.0,
+  "exp3_n_rows": 600,
+  "exp4_conf_rows": 300,
+  "exp4_aniso_rows": 120
+}

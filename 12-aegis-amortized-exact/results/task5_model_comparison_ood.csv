@@ -1,0 +1,15 @@
+condition,condition_label,detector,roc_auc,tpr_at_5fpr,achieved_id_fpr,flag_rate,raw_halluc_95,unflagged_halluc_95,raw_conf_wrong_95,unflagged_conf_wrong_95
+cond_b_m6,Unmodeled M6,softmax_entropy,0.0548,0.0,0.01,0.0,1.0,1.0,,
+cond_b_m6,Unmodeled M6,evidential_vacuity,0.16160000000000002,0.0,0.04,0.0,0.0,0.0,,
+cond_b_m6,Unmodeled M6,summary_mmd,0.9755999999999999,0.99,0.04,0.91,1.0,0.09,,
+cond_b_m6,Unmodeled M6,pairwise_raw_no_reg,0.9459,0.58,0.03,0.47,0.92,0.51,,
+cond_b_m6,Unmodeled M6,aegis_holonomy,0.9652999999999999,0.87,0.03,0.81,0.32,0.11,,
+cond_b_m6,Unmodeled M6,aegis_rel_holonomy,0.849,0.34,0.06,0.49,0.32,0.24,,
+cond_b_m6,Unmodeled M6,aegis_hybrid_hol_mmd,0.9848,0.96,0.05,0.91,0.32,0.04,,
+cond_c_shift,Scale/Loc Shift,softmax_entropy,0.4202,0.07,0.01,0.02,0.29,0.29,0.08,0.08
+cond_c_shift,Scale/Loc Shift,evidential_vacuity,0.5085999999999999,0.22,0.04,0.19,0.06,0.06,0.0,0.0
+cond_c_shift,Scale/Loc Shift,summary_mmd,0.8461000000000001,0.25,0.04,0.21,0.29,0.14,0.08,0.06
+cond_c_shift,Scale/Loc Shift,pairwise_raw_no_reg,0.8793,0.43,0.03,0.38,0.33,0.11,0.1,0.03
+cond_c_shift,Scale/Loc Shift,aegis_holonomy,0.9754,0.91,0.03,0.82,0.16,0.0,0.03,0.0
+cond_c_shift,Scale/Loc Shift,aegis_rel_holonomy,0.9435,0.73,0.06,0.78,0.16,0.07,0.03,0.0
+cond_c_shift,Scale/Loc Shift,aegis_hybrid_hol_mmd,0.9499,0.72,0.05,0.62,0.16,0.01,0.03,0.01

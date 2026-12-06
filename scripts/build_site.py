@@ -59,6 +59,26 @@ PAPERS = [
         "Coalescence Engineering for Unbiased Parallel HMC",
         "NeurIPS / ICML / JRSS-B",
     ),
+    (
+        "11-speculative-parallel-hmc",
+        "Speculative Parallel-in-Time Exact Hamiltonian Monte Carlo",
+        "NeurIPS / ICML / JMLR",
+    ),
+    (
+        "12-aegis-amortized-exact",
+        "Aegis-ABI: Certified, Prior-Disentangled, Self-Healing Amortized Bayesian Inference",
+        "NeurIPS / ICML / JMLR",
+    ),
+    (
+        "13-single-pass-genbayes",
+        "Single-Pass Calibrated Generalized Bayes via MBAR Path-Sandwich Bridges",
+        "JRSS-B / JASA / Bayesian Analysis",
+    ),
+    (
+        "14-psis-hurwitz-concentration",
+        "Sharp Finite-Sample Concentration, Hurwitz-Zeta Phase Transitions, and Second-Order Debiasing of Pareto-Smoothed Importance Sampling",
+        "Annals of Statistics / JMLR / JRSS-B",
+    ),
 ]
 
 READER_CSS = """
