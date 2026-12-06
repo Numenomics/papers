@@ -48,13 +48,14 @@ def prepare_osf_dataset() -> tuple[np.ndarray, np.ndarray, list[str], dict[str, 
         subprocess.check_call(["curl", "-L", "-s", "-o", str(rds_path), OSF_URL])
         print(f"[data] Downloaded {rds_path.stat().st_size:,} bytes in {time.perf_counter() - t0:.1f}s", flush=True)
 
-    x_bin = DATA_DIR / "X_f32.bin"
-    y_bin = DATA_DIR / "y_f32.bin"
-    shape_txt = DATA_DIR / "shape.txt"
-    cols_txt = DATA_DIR / "colnames.txt"
+    x_bin = DATA_DIR / "X_helmert_f32.bin"
+    y_bin = DATA_DIR / "y_helmert_f32.bin"
+    shape_txt = DATA_DIR / "shape_helmert.txt"
+    cols_txt = DATA_DIR / "colnames_helmert.txt"
 
     if not (x_bin.exists() and y_bin.exists() and shape_txt.exists() and cols_txt.exists()):
         r_prep = r"""
+options(contrasts = c("contr.helmert", "contr.poly"))
 df <- readRDS('/tmp/osf_data/double_bounded_full_sim_result.RDS')
 N <- nrow(df)
 
@@ -108,14 +109,14 @@ for (j in 2:ncol(X_std)) {
   X_std[, j] <- (X_std[, j] - mu) / sdv
 }
 
-conX <- file('/tmp/osf_data/X_f32.bin', 'wb')
+conX <- file('/tmp/osf_data/X_helmert_f32.bin', 'wb')
 writeBin(as.numeric(t(X_std)), conX, size=4)
 close(conX)
-conY <- file('/tmp/osf_data/y_f32.bin', 'wb')
+conY <- file('/tmp/osf_data/y_helmert_f32.bin', 'wb')
 writeBin(as.numeric(y), conY, size=4)
 close(conY)
-writeLines(as.character(c(nrow(X_std), ncol(X_std))), '/tmp/osf_data/shape.txt')
-writeLines(colnames(X_std), '/tmp/osf_data/colnames.txt')
+writeLines(as.character(c(nrow(X_std), ncol(X_std))), '/tmp/osf_data/shape_helmert.txt')
+writeLines(colnames(X_std), '/tmp/osf_data/colnames_helmert.txt')
 """
         r_path = DATA_DIR / "prep.R"
         r_path.write_text(r_prep)
@@ -248,13 +249,42 @@ def main() -> None:
     X_np, y_np, colnames, data_meta = prepare_osf_dataset()
     tgt = build_osf_target(X_np, y_np)
 
-    # Roofline across batch sizes B = 1, 8, 16, 31, 63
+    # Roofline across batch sizes B = 1, 7, 8, 15, 31 (log_prob_batch only + B=1 val_and_grad, avoiding OOM on vmap(vg) at large B)
     print("[roofline] Measuring batched log_prob latency on N=1,152,000...", flush=True)
-    roofline = p11.run_roofline(tgt, batch_sizes=(1, 3, 7, 8, 15, 16, 31, 32, 63))
-    for row in roofline["rows"]:
+    roofline: dict[str, Any] = {}
+    lp_b1_fn = jax.jit(tgt["log_prob"])
+    lp_bm_fn = jax.jit(tgt["log_prob_batch"])
+    vg_b1_fn = jax.jit(tgt["val_and_grad"])
+    _ = vg_b1_fn(tgt["w_map"])[1].block_until_ready()
+    t0 = time.perf_counter()
+    for _ in range(30):
+        _, g_out = vg_b1_fn(tgt["w_map"])
+    g_out.block_until_ready()
+    vg_b1_ms = (time.perf_counter() - t0) * 1000.0 / 30.0
+    print(f"  B= 1: val_and_grad={vg_b1_ms:.3f} ms", flush=True)
+
+    for B in (1, 7, 8, 15, 31):
+        W = tgt["w_map"][None, :] + 0.001 * jax.random.normal(jax.random.PRNGKey(B), (B, tgt["dim"]), dtype=jnp.float32)
+        fn = lp_b1_fn if B == 1 else lp_bm_fn
+        w_in = W[0] if B == 1 else W
+        _ = fn(w_in).block_until_ready()
+        t0 = time.perf_counter()
+        for _ in range(30):
+            o = fn(w_in)
+        o.block_until_ready()
+        lp_ms = (time.perf_counter() - t0) * 1000.0 / 30.0
+        roofline[str(B)] = {
+            "B": B,
+            "lp_ms": round(lp_ms, 5),
+            "lp_us_per_eval": round(lp_ms * 1000.0 / B, 3),
+        }
+    base_lp = roofline["1"]["lp_ms"]
+    roofline["vg_b1_ms"] = round(vg_b1_ms, 5)
+    for B in (1, 7, 8, 15, 31):
+        row = roofline[str(B)]
+        row["lp_efficiency"] = round((B * base_lp) / max(row["lp_ms"], 1e-9), 2)
         print(
-            f"  B={row['batch_size']:2d}: {row['ms_per_batch']:.3f} ms/batch | "
-            f"ratio_to_B1={row['ratio_to_b1']:.2f}x | eff_throughput={row['throughput_vs_b1']:.2f}x",
+            f"  B={row['B']:2d}: lp={row['lp_ms']:.3f} ms (eff={row['lp_efficiency']:.2f}x, {row['lp_us_per_eval']:.1f} us/eval)",
             flush=True,
         )
 

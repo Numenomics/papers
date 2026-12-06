@@ -1,4 +1,4 @@
-// Generated from results/osf_megascale_bench.json (NVIDIA Tesla T4, N=1,028,544, d=105).
+// Generated from results/osf_megascale_bench.json (NVIDIA Tesla T4, N=1,152,000, d=60).
 #table(
   columns: 10,
   align: (left, right, right, right, right, right, right, right, right, right),
@@ -7,10 +7,10 @@
   table.hline(stroke: 1.0pt),
   table.header([*Method*], [*1-Ch (s)*], [*4-Ch W (s)*], [*vs. Surr*], [*vs. HMC*], [*vs. NUTS*], [*ESS/s*], [*Max R-hat*], [*Div.*], [*Max |z| (SD)*]),
   table.hline(stroke: 0.6pt),
-  [Spec. Binary-Tree HMC (D=5)], [0.958 +/- 0.001], [4.06], [1.49x], [20.49x], [269.22x], [26.3\*], [1.0462], [--], [2.57 (2.5%)],
-  [Spec. Linear-Lookahead (K=8)], [0.618 +/- 0.025], [2.70], [2.31x], [31.77x], [417.48x], [41.0\*], [1.0469], [--], [2.60 (2.5%)],
-  [Serial Surrogate HMC], [1.426 +/- 0.013], [5.93], [1.00x], [13.77x], [180.94x], [17.9\*], [1.0467], [--], [2.59 (2.5%)],
-  [BlackJAX Tuned Exact HMC], [19.634 +/- 0.067], [83.55], [0.07x], [1.00x], [13.14x], [0.9\*], [1.0416], [0], [2.66 (2.3%)],
-  [BlackJAX NUTS], [257.964 +/- 1.893], [1053.39], [0.01x], [0.08x], [1.00x], [1.6], [1.0082], [0], [1.88 (1.3%)],
+  [Spec. Binary-Tree HMC (D=5)], [1.335 +/- 0.006], [5.42], [2.05x], [19.63x], [68.59x], [58.4], [1.0068], [--], [2.62 (1.3%)],
+  [Spec. Linear-Lookahead (K=8)], [0.812 +/- 0.009], [3.33], [3.38x], [32.27x], [112.76x], [94.4], [1.0065], [--], [2.87 (1.5%)],
+  [Serial Surrogate HMC], [2.743 +/- 0.020], [11.05], [1.00x], [9.56x], [33.39x], [26.5], [1.0069], [--], [2.56 (1.5%)],
+  [BlackJAX Tuned Exact HMC], [26.213 +/- 1.850], [107.89], [0.10x], [1.00x], [3.49x], [4.8], [1.0053], [0], [2.89 (1.8%)],
+  [BlackJAX NUTS], [91.593 +/- 1.375], [375.24], [0.03x], [0.29x], [1.00x], [4.1], [1.0033], [0], [--],
   table.hline(stroke: 1.0pt),
 )

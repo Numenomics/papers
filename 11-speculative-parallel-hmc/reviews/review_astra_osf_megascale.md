@@ -2,11 +2,8 @@
 
 **Verdict — Minor Revision**
 
-The five CSV and JSON method records agree on their shared measurements, and the table reproduces them at its displayed precision. At 91.9% surrogate acceptance, Linear-Lookahead K=8 committed 5.988 steps per batch and took 0.618 s per chain. Binary-Tree D=5 committed 5 and took 0.958 s. The respective 2.31× and 1.49× speedups over serial support the crossover interpretation of Theorem 2 for this workload. The stated float32 design occupies 250.965 MB at 1,028,544 × 61 entries, and the JSON records MAP-centered likelihood evaluation.
+The caption of the OSF table in `manuscript/main.typ` presents maximum R-hat ≤ 1.0069 and pooled minimum Bulk-ESS ≥ 290.9 as the study gate. These are the observed extrema. The paper defines the gate as R-hat < 1.02 and pooled minimum Bulk-ESS ≥ 100. All five methods pass. Revise the caption to distinguish the criteria from the measurements.
 
-Four manuscript details need correction or clarification.
+The CSV and JSON agree across all five methods for the full 1,152,000-row, 60-column Tesla T4 run. The table reproduces the reported values at its displayed precision. Serial Surrogate sets both convergence extrema. Linear-Lookahead and Binary-Tree achieve 3.38× and 2.05× the serial speed, respectively, using mean warm single-chain times. The NUTS-to-Linear warm time ratio is 91.59269 / 0.81229 = 112.76. Their minimum Bulk-ESS rates are 4.06 and 94.41 per second, displayed as 4.1 and 94.4.
 
-- In the posterior-agreement paragraph, all five methods pass the z-test, but the stated ranges cover only the four fixed-trajectory methods. Including benchmark NUTS gives maximum |z| values of 1.88–2.66 and median relative SD errors of 1.3%–2.5%.
-- The four ESS/s asterisks identify the correct rows. Give their exact maximum R-hat range, 1.0416–1.0469, or label 1.042–1.047 as rounded. State both study criteria, maximum R-hat below 1.02 and pooled minimum bulk ESS of at least 100. Tuned exact HMC also misses the ESS threshold at 71.9. Only benchmark NUTS clears both. The proposed two- to threefold increase in run length is an extrapolation with unverified convergence.
-- The cold four-chain NUTS speedups are 19.06× for Tree and 20.85× for Linear, from 1,119.7476 s divided by 58.74084 s and 53.70564 s. Replace the reported 18.9×–20.9× range.
-- In the batching paragraph, attach the 4.877 ms gradient timing to B=1. The JSON gives 14.805 ms for value_and_grad at B=31.
+The four-chain cold totals include compilation. NUTS takes 401.53 s, Linear 43.70 s and Tree 49.84 s, giving cold speedups of 9.19× and 8.06×. The JSON specifies float32 GPU kernels and float64 diagnostics. The manuscript discloses 132 Linear and 168 Tree flag differences against Serial Surrogate across 7,000 transitions each. Both exact-gradient baselines report zero divergences. The surrogate rows mark that diagnostic as unavailable.

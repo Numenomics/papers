@@ -1,6 +1,6 @@
-method,label,N,d,phase1_warm_ms,wall_time_s_mean,wall_time_s_sd,total_4chain_warm_s,total_4chain_cold_s,wall_speedup_vs_surr,wall_speedup_vs_hmc,wall_speedup_vs_nuts,accept_rate,steps_per_batch,bulk_ess_min,bulk_ess_min_per_s,tail_ess_min_per_s,rhat_max,n_divergences_total,ztest_max_abs_z,ztest_mean_abs_z,median_rel_std_err,ztest_pass
-spec_tree_D5,Speculative Binary-Tree HMC (D=5),1028544,105,229.84,0.95819,0.00079,4.06261,58.74084,1.49,20.49,269.22,0.919,5.0,100.8,26.31,47.46,1.0462,,2.572,1.0,0.0246,True
-spec_linear_K8,Speculative Linear-Lookahead HMC (K=8),1028544,105,229.84,0.61791,0.02548,2.70147,53.70564,2.31,31.77,417.48,0.9193,5.988,101.4,41.03,75.1,1.0469,,2.598,1.012,0.0251,True
-serial_surr_hmc,Serial Surrogate HMC,1028544,105,229.84,1.42571,0.01255,5.93266,55.93989,1.0,13.77,180.94,0.9187,1.0,101.9,17.87,32.63,1.0467,,2.585,1.005,0.0253,True
-blackjax_hmc,BlackJAX Tuned Exact HMC,1028544,105,229.84,19.63361,0.06748,83.54646,143.8683,0.07,1.0,13.14,0.7773,1.0,71.9,0.92,1.22,1.0416,0,2.656,0.954,0.0234,True
-blackjax_nuts,BlackJAX NUTS,1028544,105,229.84,257.96356,1.89312,1053.38637,1119.7476,0.01,0.08,1.0,0.831,1.0,1679.3,1.63,1.37,1.0082,0,1.875,0.713,0.013,True
+method_key,method_label,n_data,dim,phase1_warm_ms,wall_time_s_mean,wall_time_s_sd,total_4chain_warm_s,wall_speedup_vs_surr,wall_speedup_vs_hmc,wall_speedup_vs_nuts,accept_rate,steps_per_batch,bulk_ess_min,bulk_ess_min_per_s,bulk_ess_med_per_s,rhat_max,n_divergences_total,ztest_max_abs_z,median_rel_std_err,gpu_flag_flips_total
+spec_tree_D5,Binary-Tree Spec. HMC (D=5),1152000,60,78.26,1.3353,0.00567,5.41947,2.05,19.63,68.59,0.9596,5.0,312.0,58.42,1405.12,1.0068,--,2.62,0.0132,168
+spec_linear_K8,Linear-Lookahead Spec. HMC (K=8),1152000,60,78.26,0.81229,0.00888,3.32741,3.38,32.27,112.76,0.9645,7.114,306.8,94.41,2348.84,1.0065,--,2.871,0.0153,132
+serial_surr_hmc,Serial Surrogate HMC,1152000,60,78.26,2.74283,0.01978,11.04956,1.0,9.56,33.39,0.9645,1.0,290.9,26.52,721.88,1.0069,--,2.557,0.015,-1
+blackjax_hmc,BlackJAX Tuned HMC,1152000,60,0.0,26.21269,1.84969,107.88725,0.1,1.0,3.49,0.8527,1.0,502.5,4.79,69.73,1.0053,0,2.885,0.0177,-1
+blackjax_nuts,BlackJAX NUTS,1152000,60,0.0,91.59269,1.37494,375.23944,0.03,0.29,1.0,0.8373,1.0,1487.4,4.06,17.39,1.0033,0,--,--,-1
