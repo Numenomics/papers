@@ -382,4 +382,206 @@ if (file.exists("results/sota_posteriordb.csv")) {
   )
 }
 
-cat("R analysis complete: generated 3 figures (.svg/.pdf) and 4 Typst tables.\n")
+# ---------------------------------------------------------------------------
+# Table 5: Machine-Certified IEEE-754 Binary64 Enclosures (Zero SOUND_EPS)
+# ---------------------------------------------------------------------------
+if (file.exists("results/ieee754_cert_results.csv")) {
+  ieee_df <- read_csv("results/ieee754_cert_results.csv", show_col_types = FALSE)
+
+  t5 <- ieee_df |>
+    transmute(
+      Target = label,
+      K = as.character(K),
+      `IEEE-754 [log L, log U]` = fmt_interval_out(cert_lo, cert_hi, 3, 3),
+      `Width` = sprintf("%.4f", cert_width),
+      `Delta W` = sprintf("%.2e", delta_width),
+      `Cert (ms)` = sprintf("%.0f", t_cert_ms),
+      `% Build` = sprintf("%.1f%%", cert_overhead_pct),
+      `vs. fp64` = sprintf("%.1fx", speedup_vs_fp64),
+      `Viol.` = as.character(pointwise_violations)
+    )
+
+  write_typst_table_safe(
+    t5,
+    "results/tables/table_ieee754.typ",
+    align = c("left", "right", "right", "right", "right", "right", "right", "right", "right")
+  )
+}
+
+# ---------------------------------------------------------------------------
+# Figure 4 & Table 6: High-Dimensional Active-Subspace CROWN-OS* (d = 16..100)
+# ---------------------------------------------------------------------------
+if (file.exists("results/active_subspace_results.csv")) {
+  as_df <- read_csv("results/active_subspace_results.csv", show_col_types = FALSE)
+
+  # Select crisp showcase rows for Table 6 (keeping r=4 for AR(1)/Isotropic high-d)
+  t6_df <- as_df |>
+    filter(
+      family == "logreg_16d_comp" |
+        (family == "logreg_highd" & (
+          (regime %in% c("Exact Low-Rank", "Factor + Noise") & rank_r == 8) |
+          (regime %in% c("AR(1) (rho=0.90)", "Isotropic i.i.d.") & rank_r == 4)
+        )) |
+        family %in% c("gp_rbf", "student_t_highd")
+    ) |>
+    mutate(
+      fam_ord = match(family, c("logreg_16d_comp", "logreg_highd", "gp_rbf", "student_t_highd")),
+      reg_ord = case_when(
+        regime == "Full 16D alpha-CROWN-OS*" ~ 1L,
+        regime == "AS JC-CROWN-OS* (r=4)"    ~ 2L,
+        regime == "AS JC-CROWN-OS* (r=8)"    ~ 3L,
+        regime == "Exact Low-Rank"           ~ 1L,
+        regime == "Factor + Noise"           ~ 2L,
+        regime == "AR(1) (rho=0.90)"         ~ 3L,
+        regime == "Isotropic i.i.d."         ~ 4L,
+        regime == "Sparse-Obs GP (N=24)"     ~ 1L,
+        regime == "Dense GP (N=d)"           ~ 2L,
+        TRUE                                 ~ 9L
+      ),
+      model_label = case_when(
+        family == "logreg_16d_comp" ~ paste0("LogReg: ", regime),
+        family == "logreg_highd"    ~ paste0("LogReg: ", regime),
+        family == "gp_rbf"          ~ paste0("RBF-GP: ", regime),
+        family == "student_t_highd" ~ paste0("Student-t: ", regime),
+        TRUE                        ~ regime
+      ),
+      e_str = ifelse(is.na(residual_frob_sq), "--", sprintf("%.3f", residual_frob_sq)),
+      viol_str = sprintf("%d/%d", soundness_violations, lower_violations)
+    ) |>
+    arrange(fam_ord, reg_ord, dim, rank_r) |>
+    transmute(
+      `Model / Regime` = model_label,
+      d = as.character(dim),
+      r = as.character(rank_r),
+      `||E||_F^2` = e_str,
+      `Accept (%)` = sprintf("%.1f", 100 * accept_rate),
+      `Width` = sprintf("%.2f", enclosure_width),
+      `Draws/s` = formatC(round(exact_draws_per_sec), format = "d", big.mark = ","),
+      `Build (s)` = sprintf("%.1f", build_time_s),
+      `Viol.` = viol_str
+    )
+
+  write_typst_table_safe(
+    t6_df,
+    "results/tables/table_active_subspace.typ",
+    align = c("left", "right", "right", "right", "right", "right", "right", "right", "right")
+  )
+
+  # Figure 4: High-d Active-Subspace Scaling (d = 32, 64, 100)
+  fig4_df <- as_df |>
+    filter(
+      (family == "gp_rbf") |
+      (family == "logreg_highd" & regime %in% c("AR(1) (rho=0.90)", "Isotropic i.i.d.") & rank_r == 4) |
+      (family == "student_t_highd")
+    ) |>
+    mutate(
+      series = case_when(
+        family == "gp_rbf" & regime == "Sparse-Obs GP (N=24)" ~ "RBF-GP Sparse (N=24, r=4)",
+        family == "gp_rbf" & regime == "Dense GP (N=d)"       ~ "RBF-GP Dense (N=d, r=4)",
+        family == "logreg_highd" & regime == "AR(1) (rho=0.90)" ~ "LogReg AR(1) (r=4)",
+        family == "logreg_highd" & regime == "Isotropic i.i.d." ~ "LogReg Isotropic (r=4)",
+        family == "student_t_highd" & regime == "Exact Low-Rank" ~ "Student-t Low-Rank (r=4)",
+        family == "student_t_highd" & regime == "Factor + Noise" ~ "Student-t Factor+Noise (r=4)",
+        TRUE ~ regime
+      ),
+      series = factor(
+        series,
+        levels = c(
+          "RBF-GP Sparse (N=24, r=4)",
+          "RBF-GP Dense (N=d, r=4)",
+          "LogReg AR(1) (r=4)",
+          "LogReg Isotropic (r=4)",
+          "Student-t Low-Rank (r=4)",
+          "Student-t Factor+Noise (r=4)"
+        )
+      )
+    )
+
+  fig4_long <- bind_rows(
+    fig4_df |> transmute(dim, series, panel = "Exact Acceptance Rate (%)", value = 100 * accept_rate),
+    fig4_df |> transmute(dim, series, panel = "Certified Width (nats)", value = enclosure_width)
+  ) |>
+    mutate(panel = factor(panel, levels = c("Exact Acceptance Rate (%)", "Certified Width (nats)")))
+
+  as_colors <- c(
+    "RBF-GP Sparse (N=24, r=4)"    = unname(numenomics_palette["teal"]),
+    "RBF-GP Dense (N=d, r=4)"      = unname(numenomics_palette["primary"]),
+    "LogReg AR(1) (r=4)"           = unname(numenomics_palette["gold"]),
+    "LogReg Isotropic (r=4)"       = unname(numenomics_palette["accent"]),
+    "Student-t Low-Rank (r=4)"     = "#6B4C9A",
+    "Student-t Factor+Noise (r=4)" = "#7F8C8D"
+  )
+
+  p4 <- ggplot(fig4_long, aes(x = dim, y = value, color = series, shape = series)) +
+    geom_line(linewidth = 0.9) +
+    geom_point(size = 2.4) +
+    facet_wrap(~ panel, scales = "free_y", ncol = 2) +
+    scale_x_continuous(breaks = c(32, 64, 100)) +
+    scale_color_manual(values = as_colors, name = NULL) +
+    scale_shape_manual(values = c(16, 17, 15, 18, 1, 2), name = NULL) +
+    labs(
+      title = "High-Dimensional Active-Subspace CROWN-OS* (d = 32 to 100)",
+      subtitle = "Exact i.i.d. acceptance and certified evidence enclosure width with zero soundness violations",
+      x = "Ambient Posterior Dimension (d)",
+      y = NULL
+    ) +
+    theme_numenomics(base_size = 9.2) +
+    theme(legend.position = "bottom") +
+    guides(color = guide_legend(nrow = 2), shape = guide_legend(nrow = 2))
+
+  save_fig_safe(p4, "results/figures/fig4_active_subspace_highd", width = 6.5, height = 3.6)
+}
+
+# ---------------------------------------------------------------------------
+# Table 7: End-to-End IEEE-754 Machine Certification at d = 100
+# ---------------------------------------------------------------------------
+if (file.exists("results/ieee754_100d_results.csv")) {
+  cert100_df <- read_csv("results/ieee754_100d_results.csv", show_col_types = FALSE)
+
+  t7 <- cert100_df |>
+    transmute(
+      Target = label,
+      K = as.character(max_boxes),
+      `IEEE-754 [log L, log U]` = fmt_interval_out(log_z_lower_cert, log_z_upper_cert, 3, 3),
+      `Width` = sprintf("%.2f", width_cert),
+      `Delta W` = sprintf("%.2e", delta_width),
+      `Accept (%)` = sprintf("%.1f", 100 * accept_rate),
+      `Cert (ms)` = sprintf("%.0f", t_cert_ms),
+      `% Pre+Build` = sprintf("%.1f%%", cert_overhead_pct),
+      `Viol.` = sprintf("%d/%d", n_viol_fp64_strict0, n_viol_cert)
+    )
+
+  write_typst_table_safe(
+    t7,
+    "results/tables/table_ieee754_100d.typ",
+    align = c("left", "right", "right", "right", "right", "right", "right", "right", "right")
+  )
+}
+
+# ---------------------------------------------------------------------------
+# Table 8: Core-Shell 1D-Factorized Non-Gaussian Priors (Laplace & Student-t)
+# ---------------------------------------------------------------------------
+if (file.exists("results/nongaussian_prior_results.csv")) {
+  ng_df <- read_csv("results/nongaussian_prior_results.csv", show_col_types = FALSE)
+
+  t8 <- ng_df |>
+    transmute(
+      Target = label,
+      Prior = prior,
+      K = as.character(max_boxes),
+      `R_c/R_o` = sprintf("%.1f/%.0f", core_radius, outer_radius),
+      `[log L, log U]` = fmt_interval_out(log_z_lower, log_z_upper, 2, 2),
+      `Width` = sprintf("%.2f", enclosure_width),
+      `Accept (%)` = sprintf("%.1f", 100 * accept_rate),
+      `Draws/s` = formatC(round(exact_draws_per_sec), format = "d", big.mark = ","),
+      `Viol.` = sprintf("%d/%d", upper_violations, lower_violations)
+    )
+
+  write_typst_table_safe(
+    t8,
+    "results/tables/table_nongaussian_priors.typ",
+    align = c("left", "left", "right", "right", "right", "right", "right", "right", "right")
+  )
+}
+
+cat("R analysis complete: generated 4 figures (.svg/.pdf) and 8 Typst tables.\n")

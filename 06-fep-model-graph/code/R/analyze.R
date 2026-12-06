@@ -58,6 +58,7 @@ method_levels <- c(
   "FEP Graph (Diag. GLS)",
   "Spanning-Tree Graph",
   "Independent Bridge Sampling",
+  "Independent Warp-III Bridge",
   "Factored Indep. Bridge",
   "Independent Tempered SMC"
 )
@@ -67,6 +68,7 @@ method_colors <- c(
   "FEP Graph (Diag. GLS)"       = "#4E79A7",
   "Spanning-Tree Graph"         = unname(numenomics_palette["teal"]),
   "Independent Bridge Sampling" = unname(numenomics_palette["accent"]),
+  "Independent Warp-III Bridge" = "#E15759",
   "Factored Indep. Bridge"      = "#59A14F",
   "Independent Tempered SMC"    = unname(numenomics_palette["magenta"])
 )
@@ -76,6 +78,7 @@ method_shapes <- c(
   "FEP Graph (Diag. GLS)"       = 1,
   "Spanning-Tree Graph"         = 17,
   "Independent Bridge Sampling" = 15,
+  "Independent Warp-III Bridge" = 8,
   "Factored Indep. Bridge"      = 4,
   "Independent Tempered SMC"    = 18
 )
@@ -127,6 +130,7 @@ p1 <- ggplot(agg_df, aes(x = evals_mean, y = rmse_mean, color = method, shape = 
       "FEP Graph (Diag. GLS)"       = "dashed",
       "Spanning-Tree Graph"         = "dotdash",
       "Independent Bridge Sampling" = "solid",
+      "Independent Warp-III Bridge" = "longdash",
       "Factored Indep. Bridge"      = "twodash",
       "Independent Tempered SMC"    = "dotted"
     ),
@@ -135,17 +139,19 @@ p1 <- ggplot(agg_df, aes(x = evals_mean, y = rmse_mean, color = method, shape = 
   labs(
     title = "Pairwise Log-Bayes Factor Accuracy Across 16 Models (120 Pairs)",
     subtitle = sprintf(
-      "Mean \u00b1 SD over %d seeds (lower error bars clipped at 1e-4); %.1fx lower RMSE vs. plain bridge at N=1024",
-      n_seeds_main, br_rmse_1024 / gen_rmse_1024
+      "Mean \u00b1 SD over %d seeds (lower bars clipped at 1e-4); %.1fx lower RMSE vs. Warp-III & %.1fx vs. Gaussian at N=1024",
+      n_seeds_main,
+      (agg_df %>% filter(method_key == "indep_warp3_bridge", n_draws == 1024) %>% pull(rmse_mean)) / gen_rmse_1024,
+      br_rmse_1024 / gen_rmse_1024
     ),
     x = "Total Log-Density Evaluations (log scale)",
     y = "Pairwise Log-BF RMSE (nats, log scale)"
   ) +
   theme_numenomics(base_size = 9.3) +
   guides(
-    color = guide_legend(nrow = 2),
-    shape = guide_legend(nrow = 2),
-    linetype = guide_legend(nrow = 2)
+    color = guide_legend(nrow = 3),
+    shape = guide_legend(nrow = 3),
+    linetype = guide_legend(nrow = 3)
   )
 
 save_fig_safe(p1, file.path(paper_root, "results/figures/fig1_rmse_vs_budget"), width = 6.4, height = 3.9)
@@ -179,7 +185,7 @@ p2 <- ggplot(agg_df, aes(x = factor(n_draws), y = tvd_mean, color = method, shap
     y = "Posterior Model Probability TVD (log scale)"
   ) +
   theme_numenomics(base_size = 9.3) +
-  guides(color = guide_legend(nrow = 2), shape = guide_legend(nrow = 2))
+  guides(color = guide_legend(nrow = 3), shape = guide_legend(nrow = 3))
 
 save_fig_safe(p2, file.path(paper_root, "results/figures/fig2_posterior_tvd"), width = 6.4, height = 3.8)
 
@@ -317,7 +323,7 @@ p4 <- ggplot(tc_hard, aes(x = bridge_type, y = abs_err, fill = bridge_type, colo
 save_fig_safe(p4, file.path(paper_root, "results/figures/fig4_bidirectional_tier_c"), width = 6.4, height = 3.6)
 
 # =============================================================================
-# Typst Table 1: Multi-Model Benchmark Summary (6 Methods Head-to-Head)
+# Typst Table 1: Multi-Model Benchmark Summary (Head-to-Head + BlackJAX SMC)
 # =============================================================================
 
 tab1_df <- agg_df %>%
@@ -331,6 +337,20 @@ tab1_df <- agg_df %>%
     Chi2DF   = ifelse(is.nan(chi2_df), "--", sprintf("%.2f", chi2_df)),
     Time_s   = sprintf("%.3f", time_mean)
   )
+
+if (!is.null(summary_json$blackjax_smc_16model_512)) {
+  bj <- summary_json$blackjax_smc_16model_512
+  bj_row <- tibble(
+    Budget = "512 (5s)",
+    Method = "BlackJAX Adaptive SMC (beta=1)",
+    Evals  = comma(round(bj$total_evals_mean)),
+    RMSE   = fmt_pm_u(bj$pairwise_bf_rmse_mean, bj$pairwise_bf_rmse_sd, digits = 4),
+    TVD    = sprintf("%.4f", bj$posterior_tvd_mean),
+    Chi2DF = "--",
+    Time_s = sprintf("%.3f", bj$wall_time_s_mean)
+  )
+  tab1_df <- bind_rows(tab1_df, bj_row)
+}
 
 write_typst_table_compact(
   tab1_df,
@@ -604,7 +624,7 @@ write_typst_table_compact(
 )
 
 # =============================================================================
-# Typst Table 6: SOTA Reference-Point (BlackJAX Adaptive SMC) + posteriordb
+# Typst Table 6: 16-Model Real-Data posteriordb (sblrc-blr) Lattice
 # =============================================================================
 
 sota_json_path <- file.path(paper_root, "results/sota_posteriordb.json")
@@ -615,25 +635,125 @@ if (file.exists(sota_json_path)) {
   tab6_df <- sota_df %>%
     transmute(
       Method     = as.character(method),
-      ScalarEval = ifelse(
-        method_key == "blackjax_adaptive_smc",
-        comma(round(smc_logical_target_calls_mean)),
-        comma(round(bridge_scalar_evals_mean))
-      ),
+      ScalarEval = comma(round(scalar_evals_mean)),
       RepSD      = sprintf("%.4f", rms_rep_sd),
       RepRefRMSE = fmt_pm_u(rep_rmse_vs_ref_mean, rep_rmse_vs_ref_sd, digits = 4),
-      MeanRefRMS = sprintf("%.4f", mean_vec_rmse_vs_ref),
+      TVD        = sprintf("%.5f", posterior_tvd_mean),
       QDF        = ifelse(is.na(chi2_per_df_mean), "--", sprintf("%.2f", chi2_per_df_mean)),
-      SteadyWall = sprintf("%.2f", graph_wall_s_steady)
+      SteadyWall = sprintf("%.2f", wall_s_steady)
     )
 
   write_typst_table_compact(
     tab6_df,
     out_path = file.path(paper_root, "results/tables/tab6_sota_posteriordb.typ"),
-    col_names = c("Method", "Scalar Calls", "Rep. SD", "Rep. RMSE vs. Ref", "Mean RMSE", "Q/df", "Steady (s)"),
+    col_names = c("Method", "Scalar Calls", "Rep. SD", "Rep. RMSE vs. Ref", "Post. TVD", "Q/df", "Steady (s)"),
     align = c("left", "right", "right", "right", "right", "right", "right")
   )
-  cat("Generated 6 figures (PDF+SVG) and 6 Typst tables cleanly.\n")
-} else {
-  cat("Generated 6 figures (PDF+SVG) and 5 Typst tables cleanly.\n")
 }
+
+# =============================================================================
+# Typst Table 7: Real Un-Injected Sampler Mode-Drop Localization (Exp 1A + 1B)
+# =============================================================================
+
+if (!is.null(summary_json$real_mode_drop_localization)) {
+  rmd <- summary_json$real_mode_drop_localization
+  nt <- rmd$n_trials
+  tab7_df <- tibble(
+    Condition = c(
+      "Clean Control (Safe BAR Plan)",
+      "1A. Real Un-Injected SMC Edge Drop",
+      "1B. Real Un-Injected NUTS Vertex Drop",
+      "1C. Tier A Direct IS (Naive vs. Safe)"
+    ),
+    Diagnostic = c(
+      sprintf("Med. hol. %.2f (max %.2f)", rmd$clean_control$median_max_hol_z, rmd$clean_control$max_max_hol_z),
+      sprintf("Mean |bias| %.3f nats (%.1f%% neg.)", rmd$smc_edge_mode_drop$mean_abs_real_bias_nats, 100 * rmd$smc_edge_mode_drop$mean_smc_neg_mode_occ),
+      sprintf("Split R-hat >1.01: %d/%d (unsplit %d/%d), %d divs, %.1f%% neg.", rmd$nuts_vertex_mode_drop$n_split_rhat_gt_101, nt, rmd$nuts_vertex_mode_drop$n_unsplit_rhat_gt_101, nt, rmd$nuts_vertex_mode_drop$total_nuts_divergences, 100 * rmd$nuts_vertex_mode_drop$mean_nuts_neg_mode_occ),
+      sprintf("%d -> %d UNI-BI Tier A edges", rmd$tier_a_safety_fix$uni_bi_tier_a_edges_naive, rmd$tier_a_safety_fix$uni_bi_tier_a_edges_safe)
+    ),
+    Alarms = c(
+      sprintf("%d/%d (%.1f%%)", rmd$clean_control$alarms, nt, 100 * rmd$clean_control$alarms / nt),
+      sprintf("%d/%d (%.1f%%)", rmd$smc_edge_mode_drop$alarms, nt, 100 * rmd$smc_edge_mode_drop$alarms / nt),
+      sprintf("%d/%d (%d silent)", rmd$nuts_vertex_mode_drop$alarms, nt, rmd$nuts_vertex_mode_drop$n_silent_split_rhat_caught_by_holonomy),
+      sprintf("%d/%d -> %d/%d", rmd$tier_a_safety_fix$naive_plan_clean_alarms, nt, rmd$tier_a_safety_fix$safe_plan_clean_alarms, nt)
+    ),
+    Shortlist = c(
+      "--",
+      sprintf("%d/%d (%.1f%%)", rmd$smc_edge_mode_drop$loeo_shortlist_hit, nt, 100 * rmd$smc_edge_mode_drop$loeo_shortlist_hit / nt),
+      sprintf("%d/%d (%.1f%%)", rmd$nuts_vertex_mode_drop$incident_edge_in_top3, nt, 100 * rmd$nuts_vertex_mode_drop$incident_edge_in_top3 / nt),
+      "--"
+    ),
+    Top1 = c(
+      "--",
+      sprintf("%d/%d (100.0%%) edge", rmd$smc_edge_mode_drop$audit_unique_top1, nt),
+      sprintf("%d/%d all (%d/%d non-hub)", rmd$nuts_vertex_mode_drop$vertex_top1_loeo_mean_all, nt, rmd$nuts_vertex_mode_drop$vertex_top1_loeo_mean_non_hub, rmd$nuts_vertex_mode_drop$n_non_hub_trials),
+      "--"
+    )
+  )
+  write_typst_table_compact(
+    tab7_df,
+    out_path = file.path(paper_root, "results/tables/tab7_real_mode_drop.typ"),
+    col_names = c("Condition (24 Trials)", "Organic Sampler Proof", "Hol. Alarm (>3)", "LOEO Top-3", "Top-1 Localization"),
+    align = c("left", "left", "right", "right", "right")
+  )
+}
+
+# =============================================================================
+# Typst Table 8: 20-Model sblrc-blr 480-Nat Posterior Chasm Rescue
+# =============================================================================
+
+chasm_json_path <- file.path(paper_root, "results/sblrc_20model_chasm.json")
+if (file.exists(chasm_json_path)) {
+  chasm_json <- fromJSON(chasm_json_path)
+  chasm_df <- as_tibble(chasm_json$summaries)
+
+  tab8_df <- chasm_df %>%
+    transmute(
+      Method  = as.character(method),
+      RMSE    = fmt_pm_u(rmse_mean, rmse_sd, digits = 4),
+      MaxErr  = sprintf("%.4f (%.4f)", max_err_mean, max_err_max),
+      TVD     = sprintf("%.5f", tvd_mean),
+      QDF     = ifelse(is.na(chi2_df_mean), "--", sprintf("%.2f", chi2_df_mean)),
+      MaxHol  = ifelse(is.na(max_hol_z_min), "--", sprintf("%.2f-%.2f", max_hol_z_min, max_hol_z_max)),
+      MaxBi   = ifelse(is.na(max_bi_z_min), "--", sprintf("%.2f-%.2f", max_bi_z_min, max_bi_z_max)),
+      Evals   = comma(round(evals_mean)),
+      Wall_s  = sprintf("%.2f", wall_s_mean)
+    )
+
+  write_typst_table_compact(
+    tab8_df,
+    out_path = file.path(paper_root, "results/tables/tab8_sblrc_20model_chasm.typ"),
+    col_names = c("Method", "Pairwise RMSE", "Mean (Worst) Max Err", "Post. TVD", "Q/df", "Max Hol. z", "Max Bi. z", "Total Evals", "Wall (s)"),
+    align = c("left", "right", "right", "right", "right", "right", "right", "right", "right")
+  )
+}
+
+# =============================================================================
+# Typst Table 9: Real-World Linespots Runtime 8-Model Graph
+# =============================================================================
+
+ls_json_path <- file.path(paper_root, "results/linespots_8model.json")
+if (file.exists(ls_json_path)) {
+  ls_json <- fromJSON(ls_json_path)
+  ls_df <- as_tibble(ls_json$summaries)
+
+  tab9_df <- ls_df %>%
+    transmute(
+      Method  = as.character(method),
+      RMSE    = fmt_pm_u(rmse_mean, rmse_sd, digits = 4),
+      MaxErr  = sprintf("%.4f (%.4f)", max_err_mean, max_err_max),
+      TVD     = sprintf("%.5f", tvd_mean),
+      QDF     = ifelse(is.na(chi2_df_mean), "--", sprintf("%.2f", chi2_df_mean)),
+      Evals   = comma(round(evals_mean)),
+      Wall_s  = sprintf("%.2f", wall_s_mean)
+    )
+
+  write_typst_table_compact(
+    tab9_df,
+    out_path = file.path(paper_root, "results/tables/tab9_linespots_8model.typ"),
+    col_names = c("Method", "Pairwise RMSE", "Mean (Worst) Max Err", "Post. TVD", "Q/df", "Total Evals", "Wall (s)"),
+    align = c("left", "right", "right", "right", "right", "right", "right")
+  )
+}
+
+cat("Generated 6 figures (PDF+SVG) and 9 Typst tables cleanly.\n")

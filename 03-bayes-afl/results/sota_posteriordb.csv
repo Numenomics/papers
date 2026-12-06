@@ -1,27 +1,122 @@
-suite,target,sig,dim,solver,e_true,tvd,swd,max_mean_z,rms_mean_z,max_sd_rel_err,rms_sd_rel_err,rhat,rhat_local,k_hat,k_hat_bj,lw_range,divergences,min_ess,ess_ratio,accuracy_pass,strict_pass,flagged_pass,flagged_fail,silent_fail,wall_s
-bayes_afl_shrunk,ce_0,d3:normal(M=2):Identity,3,blackjax_nuts,0.5507,0.272,0.6769,,,,,1.0089,1.0056,,,,0,285.24,,0,0,0,0,1,9.124
-bayes_afl_shrunk,ce_0,d3:normal(M=2):Identity,3,blackjax_multipathfinder,0.5051,0.2863,0.6715,,,,,,,6.4702,5.6926,0.113567,,1023.99,1.0,0,0,0,1,0,10.723
-bayes_afl_shrunk,ce_1,d3:normal(M=2):Identity,3,blackjax_nuts,0.4014,0.2084,0.3446,,,,,1.1209,1.1209,,,,0,13.14,,0,0,0,1,0,5.286
-bayes_afl_shrunk,ce_1,d3:normal(M=2):Identity,3,blackjax_multipathfinder,0.5047,0.2864,0.7388,,,,,,,3.7598,3.4568,0.004793,,1024.0,1.0,0,0,0,1,0,1.81
-bayes_afl_shrunk,ce_2,d3:student_t(M=2):Identity,3,blackjax_nuts,0.3187,0.1659,0.4517,,,,,1.2065,1.1832,,,,0,10.82,,0,0,0,1,0,5.064
-bayes_afl_shrunk,ce_2,d3:student_t(M=2):Identity,3,blackjax_multipathfinder,0.4282,0.1969,0.433,,,,,,,0.9682,0.9375,7.566644,,4.29,0.0042,0,0,0,1,0,2.28
-bayes_afl_shrunk,ce_3,d3:student_t(M=2):OrthogonalMix+OrthogonalMix,3,blackjax_nuts,0.0943,0.0679,0.1629,,,,,1.0398,1.0397,,,,0,112.89,,1,1,0,0,0,5.98
-bayes_afl_shrunk,ce_3,d3:student_t(M=2):OrthogonalMix+OrthogonalMix,3,blackjax_multipathfinder,0.44,0.2442,0.5223,,,,,,,0.605,0.6073,4.500136,,296.31,0.2894,0,0,0,1,0,2.456
-bayes_afl_shrunk,ce_4,d3:student_t(M=2):OrthogonalMix,3,blackjax_nuts,0.0801,0.0126,0.1153,,,,,1.0129,1.0129,,,,0,102.6,,1,1,0,0,0,6.645
-bayes_afl_shrunk,ce_4,d3:student_t(M=2):OrthogonalMix,3,blackjax_multipathfinder,0.244,0.1766,0.3505,,,,,,,0.6728,0.6675,4.438886,,239.59,0.234,1,0,1,0,0,2.984
-bayes_afl_shrunk,ce_5,d3:student_t(M=2):PlanarPinch,3,blackjax_nuts,0.071,0.0328,0.1612,,,,,1.0357,1.0357,,,,0,96.24,,1,1,0,0,0,7.428
-bayes_afl_shrunk,ce_5,d3:student_t(M=2):PlanarPinch,3,blackjax_multipathfinder,0.3155,0.1217,0.3989,,,,,,,0.9371,0.9126,5.853767,,54.27,0.053,0,0,0,1,0,4.733
-bayes_afl_shrunk,ce_6,d3:normal(M=3):Identity,3,blackjax_nuts,0.1324,0.0544,0.1409,,,,,1.5512,1.5512,,,,0,2.54,,1,0,1,0,0,5.497
-bayes_afl_shrunk,ce_6,d3:normal(M=3):Identity,3,blackjax_multipathfinder,0.6543,0.4595,0.9176,,,,,,,1.6929,1.6017,2.836911,,824.43,0.8051,0,0,0,1,0,3.311
-bayes_afl_shrunk,ce_7,d3:student_t(M=3):SinhArcsinh+OrthogonalMix,3,blackjax_nuts,0.2146,0.204,0.3046,,,,,1.0266,1.0266,,,,0,107.29,,1,1,0,0,0,6.72
-bayes_afl_shrunk,ce_7,d3:student_t(M=3):SinhArcsinh+OrthogonalMix,3,blackjax_multipathfinder,0.348,0.2593,0.4826,,,,,,,0.7613,0.7534,6.361991,,149.72,0.1462,0,0,0,1,0,3.98
-bayes_afl_shrunk,ce_8,d3:student_t(M=3):OrthogonalMix,3,blackjax_nuts,0.1283,0.0472,0.1607,,,,,1.0438,1.0404,,,,0,63.74,,1,1,0,0,0,5.218
-bayes_afl_shrunk,ce_8,d3:student_t(M=3):OrthogonalMix,3,blackjax_multipathfinder,1.0741,0.4738,1.098,,,,,,,1.0415,1.0044,9.523061,,1.98,0.0019,0,0,0,1,0,2.649
-bayes_afl_shrunk,ce_9,d3:normal(M=2):RosenbrockShear,3,blackjax_nuts,0.1239,0.0773,0.1599,,,,,1.0386,1.0386,,,,0,70.7,,1,1,0,0,0,6.542
-bayes_afl_shrunk,ce_9,d3:normal(M=2):RosenbrockShear,3,blackjax_multipathfinder,0.4218,0.2322,0.4889,,,,,,,0.4942,0.5048,5.850545,,791.1,0.7726,0,0,0,0,1,3.013
-posteriordb,eight_schools_centered,eight_schools-eight_schools_noncentered,10,blackjax_nuts,0.0731,,,0.0558,0.0386,0.1297,0.0731,1.09,1.0901,,,,64,50.86,,1,0,1,0,0,7.073
-posteriordb,eight_schools_centered,eight_schools-eight_schools_noncentered,10,blackjax_multipathfinder,1.0142,,,1.325,1.0142,0.922,0.9019,,,1.1317,1.0903,36.194541,,6.62,0.0065,0,0,0,1,0,10.076
-posteriordb,low_dim_gauss_mix,low_dim_gauss_mix-low_dim_gauss_mix,5,blackjax_nuts,0.0395,,,0.0558,0.0395,0.0311,0.018,1.0054,1.0004,,,,0,1564.09,,1,1,0,0,0,6.32
-posteriordb,low_dim_gauss_mix,low_dim_gauss_mix-low_dim_gauss_mix,5,blackjax_multipathfinder,0.346,,,0.5367,0.346,0.4702,0.2646,,,0.9319,0.9071,430.897691,,12.17,0.0119,0,0,0,1,0,8.326
-posteriordb,blr,sblrc-blr,6,blackjax_nuts,0.0377,,,0.0819,0.0377,0.0517,0.0219,1.0187,1.0187,,,,0,224.1,,1,1,0,0,0,3.965
-posteriordb,blr,sblrc-blr,6,blackjax_multipathfinder,1.1174,,,2.0876,1.1174,0.9792,0.9361,,,3.7694,3.5091,360.046932,,1.0,0.001,0,0,0,1,0,12.687
+suite,target,sig,dim,solver,e_true,tvd,swd,rhat,rhat_local,k_hat,k_hat_bj,divergences,min_ess,warmup_grad_evals,sample_grad_evals,total_grad_evals,total_val_evals,minority_occ,accuracy_pass,strict_pass,flagged_pass,flagged_fail,silent_fail,wall_s
+bayes_afl_shrunk,ce_0,d3:normal(M=2):Identity,3,blackjax_nuts_diag,0.1449,0.0367,0.1849,1.5275,1.5275,,,0,2.33,6141,5894,12035,12035,"[0, 400, 0, 0]",1,0,1,0,0,7.918
+bayes_afl_shrunk,ce_0,d3:normal(M=2):Identity,3,blackjax_nuts_dense,0.1514,0.0364,0.2042,1.5284,1.5282,,,0,2.36,6632,7566,14198,14198,"[0, 0, 0, 400]",1,0,1,0,0,4.773
+bayes_afl_shrunk,ce_0,d3:normal(M=2):Identity,3,numpyro_nuts_diag,0.5038,0.2862,0.7277,1.0023,1.0023,,,0,1353.92,6519,7782,14301,14301,"[0, 0, 0, 0]",0,0,0,0,1,7.994
+bayes_afl_shrunk,ce_0,d3:normal(M=2):Identity,3,blackjax_adaptive_smc,0.1318,0.0567,0.1541,,,1.4959,1.4489,0,379.21,0,0,0,24576,"steps=6,beta=1.00",1,0,1,0,0,52.02
+bayes_afl_shrunk,ce_0,d3:normal(M=2):Identity,3,blackjax_multipathfinder,0.5431,0.2863,0.6794,,,8.5189,7.8482,0,1024.0,1832,0,1832,52456,ess_r=1.000,0,0,0,1,0,11.64
+bayes_afl_shrunk,ce_1,d3:normal(M=2):Identity,3,blackjax_nuts_diag,0.5811,0.2864,0.6767,1.006,1.0,,,0,1188.39,6347,7280,13627,13627,"[0, 0, 0, 0]",0,0,0,0,1,4.95
+bayes_afl_shrunk,ce_1,d3:normal(M=2):Identity,3,blackjax_nuts_dense,0.3053,0.147,0.4205,1.2819,1.2762,,,0,5.31,6433,7294,13727,13727,"[0, 0, 0, 223]",0,0,0,1,0,4.922
+bayes_afl_shrunk,ce_1,d3:normal(M=2):Identity,3,numpyro_nuts_diag,0.5688,0.2864,0.662,1.0058,1.0023,,,0,1020.92,6686,7738,14424,14424,"[0, 0, 0, 0]",0,0,0,0,1,6.404
+bayes_afl_shrunk,ce_1,d3:normal(M=2):Identity,3,blackjax_adaptive_smc,0.0966,0.0255,0.0898,,,0.3821,0.3964,0,376.06,0,0,0,24576,"steps=6,beta=1.00",1,1,0,0,0,48.05
+bayes_afl_shrunk,ce_1,d3:normal(M=2):Identity,3,blackjax_multipathfinder,0.6172,0.2864,0.6916,,,0.0821,0.1452,0,1024.0,7880,0,7880,58504,ess_r=1.000,0,0,0,0,1,1.979
+bayes_afl_shrunk,ce_2,d3:student_t(M=2):Identity,3,blackjax_nuts_diag,0.2488,0.0921,0.2852,1.0702,1.0616,,,0,37.98,7658,12350,20008,20008,"[169, 211, 51, 174]",1,0,1,0,0,4.621
+bayes_afl_shrunk,ce_2,d3:student_t(M=2):Identity,3,blackjax_nuts_dense,0.4408,0.2447,0.5482,1.1723,1.1723,,,0,17.18,7724,9468,17192,17192,"[326, 220, 86, 220]",0,0,0,1,0,4.624
+bayes_afl_shrunk,ce_2,d3:student_t(M=2):Identity,3,numpyro_nuts_diag,0.0755,0.0524,0.1117,1.2174,1.2082,,,0,9.64,8230,9790,18020,18020,"[32, 79, 21, 242]",1,0,1,0,0,6.146
+bayes_afl_shrunk,ce_2,d3:student_t(M=2):Identity,3,blackjax_adaptive_smc,0.3707,0.1984,0.4887,,,0.5295,0.5857,0,384.99,0,0,0,16384,"steps=4,beta=1.00",0,0,0,1,0,40.447
+bayes_afl_shrunk,ce_2,d3:student_t(M=2):Identity,3,blackjax_multipathfinder,0.4295,0.2402,0.6605,,,0.5339,0.5387,0,261.37,1000,0,1000,51624,ess_r=0.255,0,0,0,1,0,1.816
+bayes_afl_shrunk,ce_3,d3:student_t(M=2):OrthogonalMix+OrthogonalMix,3,blackjax_nuts_diag,0.0773,0.0209,0.1047,1.0514,1.0514,,,0,101.69,9052,12014,21066,21066,"[130, 139, 49, 177]",1,0,1,0,0,4.994
+bayes_afl_shrunk,ce_3,d3:student_t(M=2):OrthogonalMix+OrthogonalMix,3,blackjax_nuts_dense,0.2418,0.1532,0.3279,1.0358,1.0358,,,0,117.58,10482,10960,21442,21442,"[30, 24, 33, 127]",1,1,0,0,0,4.684
+bayes_afl_shrunk,ce_3,d3:student_t(M=2):OrthogonalMix+OrthogonalMix,3,numpyro_nuts_diag,0.0613,0.0222,0.1182,1.0132,1.0132,,,0,166.8,9640,9320,18960,18960,"[116, 131, 90, 88]",1,1,0,0,0,6.704
+bayes_afl_shrunk,ce_3,d3:student_t(M=2):OrthogonalMix+OrthogonalMix,3,blackjax_adaptive_smc,0.1967,0.0381,0.2754,,,0.0825,0.1473,0,384.54,0,0,0,28672,"steps=7,beta=1.00",1,1,0,0,0,43.196
+bayes_afl_shrunk,ce_3,d3:student_t(M=2):OrthogonalMix+OrthogonalMix,3,blackjax_multipathfinder,0.4129,0.251,0.4751,,,0.7541,0.7426,0,51.49,1096,0,1096,51720,ess_r=0.050,0,0,0,1,0,1.236
+bayes_afl_shrunk,ce_4,d3:student_t(M=2):OrthogonalMix,3,blackjax_nuts_diag,0.0851,0.0023,0.13,1.0194,1.0099,,,0,177.66,8732,10034,18766,18766,"[114, 142, 62, 78]",1,1,0,0,0,5.4
+bayes_afl_shrunk,ce_4,d3:student_t(M=2):OrthogonalMix,3,blackjax_nuts_dense,0.1197,0.0489,0.1899,1.0079,1.0079,,,0,194.44,10124,10064,20188,20188,"[106, 126, 105, 146]",1,1,0,0,0,4.983
+bayes_afl_shrunk,ce_4,d3:student_t(M=2):OrthogonalMix,3,numpyro_nuts_diag,0.1246,0.062,0.1819,1.0121,1.0071,,,0,143.44,8436,8966,17402,17402,"[149, 105, 124, 125]",1,1,0,0,0,7.095
+bayes_afl_shrunk,ce_4,d3:student_t(M=2):OrthogonalMix,3,blackjax_adaptive_smc,0.094,0.0746,0.1364,,,0.4431,0.4507,0,381.57,0,0,0,20480,"steps=5,beta=1.00",1,1,0,0,0,39.659
+bayes_afl_shrunk,ce_4,d3:student_t(M=2):OrthogonalMix,3,blackjax_multipathfinder,0.295,0.1949,0.4059,,,0.476,0.4901,0,439.99,1080,0,1080,51704,ess_r=0.430,0,0,0,0,1,1.305
+bayes_afl_shrunk,ce_5,d3:student_t(M=2):PlanarPinch,3,blackjax_nuts_diag,0.0711,0.0445,0.138,1.0182,1.0182,,,0,178.15,8642,12360,21002,21002,"[78, 83, 64, 106]",1,1,0,0,0,7.436
+bayes_afl_shrunk,ce_5,d3:student_t(M=2):PlanarPinch,3,blackjax_nuts_dense,0.2295,0.0897,0.3163,1.0229,1.0115,,,0,147.63,9350,11836,21186,21186,"[151, 162, 135, 106]",1,1,0,0,0,7.034
+bayes_afl_shrunk,ce_5,d3:student_t(M=2):PlanarPinch,3,numpyro_nuts_diag,0.0569,0.003,0.1126,1.0212,1.0186,,,0,159.35,8564,10304,18868,18868,"[66, 112, 77, 151]",1,1,0,0,0,7.933
+bayes_afl_shrunk,ce_5,d3:student_t(M=2):PlanarPinch,3,blackjax_adaptive_smc,0.1862,0.0907,0.2286,,,0.4711,0.4965,0,387.46,0,0,0,16384,"steps=4,beta=1.00",1,1,0,0,0,42.737
+bayes_afl_shrunk,ce_5,d3:student_t(M=2):PlanarPinch,3,blackjax_multipathfinder,0.298,0.2059,0.4456,,,0.869,0.854,0,228.18,1016,0,1016,51640,ess_r=0.223,0,0,0,1,0,4.234
+bayes_afl_shrunk,ce_6,d3:normal(M=3):Identity,3,blackjax_nuts_diag,0.4905,0.3075,0.6793,1.055,1.0371,,,0,68.86,6482,7314,13796,13796,"[0, 77, 46, 151]",0,0,0,1,0,5.48
+bayes_afl_shrunk,ce_6,d3:normal(M=3):Identity,3,blackjax_nuts_dense,0.1949,0.1395,0.2294,1.3188,1.3181,,,0,3.85,7234,10104,17338,17338,"[138, 141, 80, 149]",1,0,1,0,0,4.674
+bayes_afl_shrunk,ce_6,d3:normal(M=3):Identity,3,numpyro_nuts_diag,0.0942,0.0177,0.106,1.5155,1.5155,,,0,2.93,6638,7248,13886,13886,"[36, 0, 0, 216]",1,0,1,0,0,10.222
+bayes_afl_shrunk,ce_6,d3:normal(M=3):Identity,3,blackjax_adaptive_smc,0.087,0.0416,0.0922,,,0.6167,0.6492,0,383.27,0,0,0,24576,"steps=6,beta=1.00",1,0,1,0,0,47.786
+bayes_afl_shrunk,ce_6,d3:normal(M=3):Identity,3,blackjax_multipathfinder,0.6217,0.381,0.6979,,,4.5358,4.19,0,242.23,1832,0,1832,52456,ess_r=0.237,0,0,0,1,0,3.926
+bayes_afl_shrunk,ce_7,d3:student_t(M=3):SinhArcsinh+OrthogonalMix,3,blackjax_nuts_diag,0.3023,0.1571,0.4294,1.1539,1.1539,,,0,22.92,13802,13456,27258,27258,"[137, 39, 100, 258]",0,0,0,1,0,6.676
+bayes_afl_shrunk,ce_7,d3:student_t(M=3):SinhArcsinh+OrthogonalMix,3,blackjax_nuts_dense,0.1266,0.0543,0.19,1.0576,1.0413,,,0,94.0,15306,16848,32154,32154,"[151, 116, 66, 34]",1,0,1,0,0,5.241
+bayes_afl_shrunk,ce_7,d3:student_t(M=3):SinhArcsinh+OrthogonalMix,3,numpyro_nuts_diag,0.1883,0.1231,0.2392,1.0631,1.0631,,,0,38.23,12828,17122,29950,29950,"[79, 113, 73, 6]",1,0,1,0,0,8.749
+bayes_afl_shrunk,ce_7,d3:student_t(M=3):SinhArcsinh+OrthogonalMix,3,blackjax_adaptive_smc,0.3109,0.0625,0.3794,,,0.0,0.0388,0,392.65,0,0,0,20480,"steps=5,beta=1.00",0,0,0,0,1,38.096
+bayes_afl_shrunk,ce_7,d3:student_t(M=3):SinhArcsinh+OrthogonalMix,3,blackjax_multipathfinder,0.3014,0.1816,0.4418,,,0.8164,0.8059,0,155.41,1080,0,1080,51704,ess_r=0.152,0,0,0,1,0,3.19
+bayes_afl_shrunk,ce_8,d3:student_t(M=3):OrthogonalMix,3,blackjax_nuts_diag,0.1382,0.0626,0.1659,1.0269,1.0242,,,0,83.78,9996,13756,23752,23752,"[37, 114, 75, 49]",1,1,0,0,0,5.68
+bayes_afl_shrunk,ce_8,d3:student_t(M=3):OrthogonalMix,3,blackjax_nuts_dense,0.1894,0.0941,0.233,1.0761,1.0761,,,0,37.24,13452,13128,26580,26580,"[143, 48, 100, 49]",1,0,1,0,0,5.269
+bayes_afl_shrunk,ce_8,d3:student_t(M=3):OrthogonalMix,3,numpyro_nuts_diag,0.1379,0.0766,0.177,1.1017,1.1017,,,0,43.86,9976,11032,21008,21008,"[75, 44, 34, 120]",1,0,1,0,0,8.113
+bayes_afl_shrunk,ce_8,d3:student_t(M=3):OrthogonalMix,3,blackjax_adaptive_smc,0.3179,0.1815,0.3916,,,1.0654,0.9954,0,391.36,0,0,0,20480,"steps=5,beta=1.00",0,0,0,1,0,39.914
+bayes_afl_shrunk,ce_8,d3:student_t(M=3):OrthogonalMix,3,blackjax_multipathfinder,0.4666,0.1744,0.5047,,,1.1061,1.0638,0,7.68,1032,0,1032,51656,ess_r=0.007,0,0,0,1,0,1.455
+bayes_afl_shrunk,ce_9,d3:normal(M=2):RosenbrockShear,3,blackjax_nuts_diag,0.0514,0.006,0.0621,1.1422,1.1422,,,0,10.46,6871,9888,16759,16759,"[27, 271, 104, 11]",1,0,1,0,0,5.598
+bayes_afl_shrunk,ce_9,d3:normal(M=2):RosenbrockShear,3,blackjax_nuts_dense,0.0662,0.0134,0.0697,1.0624,1.0623,,,0,41.12,7571,8752,16323,16323,"[185, 87, 86, 22]",1,0,1,0,0,5.429
+bayes_afl_shrunk,ce_9,d3:normal(M=2):RosenbrockShear,3,numpyro_nuts_diag,0.2141,0.0794,0.2494,1.0229,1.023,,,0,102.68,7065,7416,14481,14481,"[18, 51, 124, 80]",1,1,0,0,0,7.111
+bayes_afl_shrunk,ce_9,d3:normal(M=2):RosenbrockShear,3,blackjax_adaptive_smc,0.2213,0.0943,0.2448,,,0.7351,0.7984,0,389.52,0,0,0,24576,"steps=6,beta=1.00",1,0,1,0,0,41.955
+bayes_afl_shrunk,ce_9,d3:normal(M=2):RosenbrockShear,3,blackjax_multipathfinder,0.7938,0.3579,0.8796,,,0.9065,0.8819,0,2.72,984,0,984,51608,ess_r=0.003,0,0,0,1,0,2.182
+oracle_solvable_redteam,os_0_gauss_3d,d3:normal(M=2):Identity,3,blackjax_nuts_diag,0.6262,0.3,0.8114,1.0032,1.0028,,,0,1107.91,6187,7818,14005,14005,"[0, 0, 0, 0]",0,0,0,0,1,4.906
+oracle_solvable_redteam,os_0_gauss_3d,d3:normal(M=2):Identity,3,blackjax_nuts_dense,0.6319,0.3,0.8444,1.0035,1.0031,,,0,1630.59,6438,7456,13894,13894,"[0, 0, 0, 0]",0,0,0,0,1,4.792
+oracle_solvable_redteam,os_0_gauss_3d,d3:normal(M=2):Identity,3,numpyro_nuts_diag,0.1562,0.05,0.203,1.5273,1.5263,,,0,2.17,6244,9740,15984,15984,"[0, 400, 0, 0]",1,0,1,0,0,7.572
+oracle_solvable_redteam,os_0_gauss_3d,d3:normal(M=2):Identity,3,blackjax_adaptive_smc,0.284,0.1154,0.4491,,,0.0385,0.1695,0,385.17,0,0,0,32768,"steps=8,beta=1.00",0,0,0,0,1,50.267
+oracle_solvable_redteam,os_0_gauss_3d,d3:normal(M=2):Identity,3,blackjax_multipathfinder,0.6609,0.3,0.7581,,,3.0244,3.1385,0,1024.0,8568,0,8568,59192,ess_r=1.000,0,0,0,1,0,2.586
+oracle_solvable_redteam,os_1_gauss_4d,d4:normal(M=2):Identity,4,blackjax_nuts_diag,0.5461,0.2999,0.6821,1.0088,1.0005,,,0,1379.07,6606,8190,14796,14796,"[0, 0, 0, 0]",0,0,0,0,1,3.45
+oracle_solvable_redteam,os_1_gauss_4d,d4:normal(M=2):Identity,4,blackjax_nuts_dense,0.5319,0.3,0.7582,1.0026,1.0003,,,0,1449.98,7691,8302,15993,15993,"[0, 0, 0, 0]",0,0,0,0,1,2.606
+oracle_solvable_redteam,os_1_gauss_4d,d4:normal(M=2):Identity,4,numpyro_nuts_diag,0.5863,0.2998,0.6311,1.0038,1.0,,,0,1494.73,6390,8540,14930,14930,"[0, 0, 0, 0]",0,0,0,0,1,3.542
+oracle_solvable_redteam,os_1_gauss_4d,d4:normal(M=2):Identity,4,blackjax_adaptive_smc,0.1353,0.0206,0.1383,,,0.6145,0.6349,0,385.23,0,0,0,36864,"steps=9,beta=1.00",1,0,1,0,0,46.682
+oracle_solvable_redteam,os_1_gauss_4d,d4:normal(M=2):Identity,4,blackjax_multipathfinder,0.5769,0.3,0.8043,,,5.6889,5.252,0,1024.0,7880,0,7880,58504,ess_r=1.000,0,0,0,1,0,7.949
+oracle_solvable_redteam,os_2_funnel_3d,d3:normal(M=2):FunnelWarp,3,blackjax_nuts_diag,0.8559,0.32,1.0599,1.0072,1.0009,,,0,1014.87,7574,8620,16194,16194,"[0, 0, 0, 0]",0,0,0,0,1,5.349
+oracle_solvable_redteam,os_2_funnel_3d,d3:normal(M=2):FunnelWarp,3,blackjax_nuts_dense,0.8193,0.32,1.0868,1.0095,1.0071,,,0,908.34,7793,9274,17067,17067,"[0, 0, 0, 0]",0,0,0,0,1,4.639
+oracle_solvable_redteam,os_2_funnel_3d,d3:normal(M=2):FunnelWarp,3,numpyro_nuts_diag,0.7701,0.32,0.9083,1.0068,1.0035,,,0,979.61,7518,8552,16070,16070,"[0, 0, 0, 0]",0,0,0,0,1,8.575
+oracle_solvable_redteam,os_2_funnel_3d,d3:normal(M=2):FunnelWarp,3,blackjax_adaptive_smc,0.8501,0.3175,1.0271,,,0.0,0.0,0,386.67,0,0,0,28672,"steps=7,beta=1.00",0,0,0,0,1,42.56
+oracle_solvable_redteam,os_2_funnel_3d,d3:normal(M=2):FunnelWarp,3,blackjax_multipathfinder,0.8449,0.32,0.9804,,,0.6555,0.6579,0,452.03,1016,0,1016,51640,ess_r=0.441,0,0,0,1,0,1.986
+oracle_solvable_redteam,os_3_pinch_3d,d3:normal(M=2):PlanarPinch,3,blackjax_nuts_diag,0.6145,0.32,0.9341,1.0071,1.0005,,,0,1004.07,7271,8390,15661,15661,"[0, 0, 0, 0]",0,0,0,0,1,6.8
+oracle_solvable_redteam,os_3_pinch_3d,d3:normal(M=2):PlanarPinch,3,blackjax_nuts_dense,0.6582,0.32,0.7778,1.0034,1.0034,,,0,1289.88,6953,7512,14465,14465,"[0, 0, 0, 0]",0,0,0,0,1,5.266
+oracle_solvable_redteam,os_3_pinch_3d,d3:normal(M=2):PlanarPinch,3,numpyro_nuts_diag,0.5652,0.32,0.7355,1.006,1.0055,,,0,1090.18,6725,7988,14713,14713,"[0, 0, 0, 0]",0,0,0,0,1,8.149
+oracle_solvable_redteam,os_3_pinch_3d,d3:normal(M=2):PlanarPinch,3,blackjax_adaptive_smc,0.147,0.0058,0.1876,,,0.2548,0.3853,0,381.42,0,0,0,28672,"steps=7,beta=1.00",1,1,0,0,0,35.894
+oracle_solvable_redteam,os_3_pinch_3d,d3:normal(M=2):PlanarPinch,3,blackjax_multipathfinder,0.4652,0.2516,0.5265,,,0.2737,0.302,0,752.34,984,0,984,51608,ess_r=0.735,0,0,0,0,1,2.962
+hierarchical_latent_class,stan_pcgf_lc_4d,d4:normal(M=2):PartiallyCenteredGroupFunnel,4,blackjax_nuts_diag,0.431,0.3,0.4825,1.0048,1.004,,,0,700.63,10532,11590,22122,22122,"[0, 0, 0, 0]",0,0,0,0,1,3.427
+hierarchical_latent_class,stan_pcgf_lc_4d,d4:normal(M=2):PartiallyCenteredGroupFunnel,4,blackjax_nuts_dense,0.4257,0.3,0.4679,1.0085,1.0001,,,1,848.38,10455,10958,21413,21413,"[0, 0, 0, 0]",0,0,0,1,0,2.975
+hierarchical_latent_class,stan_pcgf_lc_4d,d4:normal(M=2):PartiallyCenteredGroupFunnel,4,numpyro_nuts_diag,0.3714,0.3,0.4442,1.0055,1.0055,,,0,752.16,10547,11046,21593,21593,"[0, 0, 0, 0]",0,0,0,0,1,4.213
+hierarchical_latent_class,stan_pcgf_lc_4d,d4:normal(M=2):PartiallyCenteredGroupFunnel,4,blackjax_adaptive_smc,0.5242,0.3,0.4953,,,0.0243,0.0909,0,384.56,0,0,0,36864,"steps=9,beta=1.00",0,0,0,0,1,40.91
+hierarchical_latent_class,stan_pcgf_lc_4d,d4:normal(M=2):PartiallyCenteredGroupFunnel,4,blackjax_multipathfinder,0.2041,0.0419,0.2309,,,0.7685,0.7574,0,14.68,1064,0,1064,51688,ess_r=0.014,1,0,1,0,0,2.533
+hierarchical_latent_class,stan_horseshoe_lc_5d,d5:normal(M=2):LocalGlobalHorseshoeWarp,5,blackjax_nuts_diag,0.4643,0.3,0.6933,1.0045,1.004,,,1,761.03,12169,12560,24729,24729,"[0, 0, 0, 0]",0,0,0,1,0,4.266
+hierarchical_latent_class,stan_horseshoe_lc_5d,d5:normal(M=2):LocalGlobalHorseshoeWarp,5,blackjax_nuts_dense,0.5504,0.3,0.73,1.009,1.0051,,,1,556.3,13649,12512,26161,26161,"[0, 0, 0, 0]",0,0,0,1,0,2.993
+hierarchical_latent_class,stan_horseshoe_lc_5d,d5:normal(M=2):LocalGlobalHorseshoeWarp,5,numpyro_nuts_diag,0.4989,0.3,0.6632,1.004,1.0029,,,0,660.53,11444,14574,26018,26018,"[0, 0, 0, 0]",0,0,0,0,1,3.358
+hierarchical_latent_class,stan_horseshoe_lc_5d,d5:normal(M=2):LocalGlobalHorseshoeWarp,5,blackjax_adaptive_smc,0.5169,0.2065,0.5038,,,0.5957,0.5873,0,349.09,0,0,0,36864,"steps=9,beta=1.00",0,0,0,1,0,53.377
+hierarchical_latent_class,stan_horseshoe_lc_5d,d5:normal(M=2):LocalGlobalHorseshoeWarp,5,blackjax_multipathfinder,0.5466,0.3,0.6675,,,0.3734,0.3974,0,250.81,1032,0,1032,51656,ess_r=0.245,0,0,0,0,1,11.33
+hierarchical_latent_class,stan_corr_logit_lc_4d,d4:normal(M=2):CorrelatedLogisticSkewBlock,4,blackjax_nuts_diag,0.2836,0.1731,0.3161,1.3046,1.3046,,,0,8.36,13238,20122,33360,33360,"[203, 0, 0, 0]",0,0,0,1,0,3.629
+hierarchical_latent_class,stan_corr_logit_lc_4d,d4:normal(M=2):CorrelatedLogisticSkewBlock,4,blackjax_nuts_dense,0.435,0.3,0.4907,1.0026,1.0024,,,0,844.08,11412,10738,22150,22150,"[0, 0, 0, 0]",0,0,0,0,1,3.693
+hierarchical_latent_class,stan_corr_logit_lc_4d,d4:normal(M=2):CorrelatedLogisticSkewBlock,4,numpyro_nuts_diag,0.0954,0.05,0.0932,1.5204,1.5204,,,0,2.97,13958,16604,30562,30562,"[400, 0, 0, 0]",1,0,1,0,0,4.79
+hierarchical_latent_class,stan_corr_logit_lc_4d,d4:normal(M=2):CorrelatedLogisticSkewBlock,4,blackjax_adaptive_smc,0.1922,0.1204,0.228,,,0.3275,0.3552,0,381.4,0,0,0,36864,"steps=9,beta=1.00",1,1,0,0,0,43.781
+hierarchical_latent_class,stan_corr_logit_lc_4d,d4:normal(M=2):CorrelatedLogisticSkewBlock,4,blackjax_multipathfinder,0.6965,0.3,0.9008,,,0.6288,0.631,0,151.48,1320,0,1320,51944,ess_r=0.148,0,0,0,1,0,3.258
+stress_redteam,rt_0_deep_valley_4d,d4:normal(M=2):Identity,4,blackjax_nuts_diag,0.7528,0.3,0.9624,1.0037,1.0004,,,0,1570.29,6991,8478,15469,15469,"[0, 0, 0, 0]",0,0,0,0,1,3.139
+stress_redteam,rt_0_deep_valley_4d,d4:normal(M=2):Identity,4,blackjax_nuts_dense,0.6354,0.3,0.902,1.005,1.0,,,0,1544.13,7154,8772,15926,15926,"[0, 0, 0, 0]",0,0,0,0,1,4.301
+stress_redteam,rt_0_deep_valley_4d,d4:normal(M=2):Identity,4,numpyro_nuts_diag,0.7384,0.3,0.9274,1.002,1.0,,,0,1695.33,6460,7978,14438,14438,"[0, 0, 0, 0]",0,0,0,0,1,3.53
+stress_redteam,rt_0_deep_valley_4d,d4:normal(M=2):Identity,4,blackjax_adaptive_smc,0.419,0.1003,0.4214,,,0.1181,0.2094,0,382.68,0,0,0,45056,"steps=11,beta=1.00",0,0,0,0,1,53.237
+stress_redteam,rt_0_deep_valley_4d,d4:normal(M=2):Identity,4,blackjax_multipathfinder,0.708,0.3,0.8744,,,0.0,0.0,0,1024.0,7880,0,7880,58504,ess_r=1.000,0,0,0,0,1,2.65
+stress_redteam,rt_1_hidden_pocket_6d,d6:normal(M=2):Identity,6,blackjax_nuts_diag,0.6147,0.35,0.6349,1.0038,1.0,,,0,1985.56,7375,9248,16623,16623,"[0, 0, 0, 0]",0,0,0,0,1,4.089
+stress_redteam,rt_1_hidden_pocket_6d,d6:normal(M=2):Identity,6,blackjax_nuts_dense,0.5393,0.35,0.6388,1.0033,1.0033,,,0,1719.78,8610,9966,18576,18576,"[0, 0, 0, 0]",0,0,0,0,1,4.783
+stress_redteam,rt_1_hidden_pocket_6d,d6:normal(M=2):Identity,6,numpyro_nuts_diag,0.4741,0.35,0.6098,1.006,1.002,,,0,1860.67,7706,9592,17298,17298,"[0, 0, 0, 0]",0,0,0,0,1,4.749
+stress_redteam,rt_1_hidden_pocket_6d,d6:normal(M=2):Identity,6,blackjax_adaptive_smc,0.5052,0.35,0.6368,,,0.0,0.0,0,384.04,0,0,0,28672,"steps=7,beta=1.00",0,0,0,0,1,42.037
+stress_redteam,rt_1_hidden_pocket_6d,d6:normal(M=2):Identity,6,blackjax_multipathfinder,0.531,0.35,0.6287,,,0.8192,inf,0,1024.0,9176,0,9176,59800,ess_r=1.000,0,0,0,1,0,10.141
+stress_redteam,rt_2_funnel_mix_5d,d5:normal(M=2):FunnelWarp,5,blackjax_nuts_diag,0.8391,0.32,1.1625,1.0056,1.0047,,,0,625.54,10783,11812,22595,22595,"[0, 0, 0, 0]",0,0,0,0,1,3.002
+stress_redteam,rt_2_funnel_mix_5d,d5:normal(M=2):FunnelWarp,5,blackjax_nuts_dense,0.8602,0.32,0.9935,1.0076,1.0076,,,0,744.73,12491,14346,26837,26837,"[0, 0, 0, 0]",0,0,0,0,1,4.417
+stress_redteam,rt_2_funnel_mix_5d,d5:normal(M=2):FunnelWarp,5,numpyro_nuts_diag,0.898,0.32,1.0851,1.0034,1.0034,,,0,719.5,11349,11664,23013,23013,"[0, 0, 0, 0]",0,0,0,0,1,3.017
+stress_redteam,rt_2_funnel_mix_5d,d5:normal(M=2):FunnelWarp,5,blackjax_adaptive_smc,0.8812,0.32,1.0781,,,0.223,0.2646,0,383.78,0,0,0,49152,"steps=12,beta=1.00",0,0,0,0,1,63.972
+stress_redteam,rt_2_funnel_mix_5d,d5:normal(M=2):FunnelWarp,5,blackjax_multipathfinder,0.862,0.32,1.0879,,,0.6971,0.6943,0,109.66,984,0,984,51608,ess_r=0.107,0,0,0,1,0,1.841
+stress_redteam,rt_3_rosen_mix_4d,d4:normal(M=2):RosenbrockShear,4,blackjax_nuts_diag,0.9325,0.32,1.106,1.0086,1.0047,,,9,507.4,10447,10316,20763,20763,"[0, 0, 0, 0]",0,0,0,1,0,3.364
+stress_redteam,rt_3_rosen_mix_4d,d4:normal(M=2):RosenbrockShear,4,blackjax_nuts_dense,1.0273,0.32,1.1518,1.0066,1.0066,,,1,618.71,11138,14452,25590,25590,"[0, 0, 0, 0]",0,0,0,1,0,3.755
+stress_redteam,rt_3_rosen_mix_4d,d4:normal(M=2):RosenbrockShear,4,numpyro_nuts_diag,0.9937,0.32,1.0005,1.017,1.0107,,,9,94.29,10864,10888,21752,21752,"[0, 0, 0, 0]",0,0,0,1,0,2.906
+stress_redteam,rt_3_rosen_mix_4d,d4:normal(M=2):RosenbrockShear,4,blackjax_adaptive_smc,0.806,0.32,1.0909,,,0.0,0.0,0,385.1,0,0,0,45056,"steps=11,beta=1.00",0,0,0,0,1,40.802
+stress_redteam,rt_3_rosen_mix_4d,d4:normal(M=2):RosenbrockShear,4,blackjax_multipathfinder,0.9395,0.32,1.0008,,,0.5052,0.522,0,499.21,1048,0,1048,51672,ess_r=0.488,0,0,0,1,0,2.13
+stress_redteam,rt_4_sinh_skew_5d,d5:student_t(M=2):SinhArcsinh,5,blackjax_nuts_diag,0.7503,0.3352,0.8976,1.6061,1.6061,,,0,2.6,13386,25124,38510,38510,"[388, 308, 400, 0]",0,0,0,1,0,3.818
+stress_redteam,rt_4_sinh_skew_5d,d5:student_t(M=2):SinhArcsinh,5,blackjax_nuts_dense,0.9325,0.3479,0.967,1.0079,1.0069,,,0,531.77,14264,12420,26684,26684,"[0, 0, 3, 0]",0,0,0,0,1,3.099
+stress_redteam,rt_4_sinh_skew_5d,d5:student_t(M=2):SinhArcsinh,5,numpyro_nuts_diag,0.9393,0.3273,1.0034,1.022,1.0209,,,0,33.15,12578,12762,25340,25340,"[0, 0, 36, 0]",0,0,0,0,1,5.617
+stress_redteam,rt_4_sinh_skew_5d,d5:student_t(M=2):SinhArcsinh,5,blackjax_adaptive_smc,0.9897,0.3498,1.0492,,,0.0208,0.0875,0,390.16,0,0,0,24576,"steps=6,beta=1.00",0,0,0,0,1,37.089
+stress_redteam,rt_4_sinh_skew_5d,d5:student_t(M=2):SinhArcsinh,5,blackjax_multipathfinder,1.0417,0.35,1.0579,,,0.5893,0.5953,0,340.56,1176,0,1176,51800,ess_r=0.333,0,0,0,1,0,5.501
+stress_redteam,rt_5_pinch_8d,d8:normal(M=2):PlanarPinch,8,blackjax_nuts_diag,0.6013,0.34,0.7496,1.0027,1.0,,,0,2082.34,8426,10536,18962,18962,"[0, 0, 0, 0]",0,0,0,0,1,6.039
+stress_redteam,rt_5_pinch_8d,d8:normal(M=2):PlanarPinch,8,blackjax_nuts_dense,0.5634,0.34,0.7506,1.0057,1.003,,,0,1891.42,10172,10464,20636,20636,"[0, 0, 0, 0]",0,0,0,0,1,5.529
+stress_redteam,rt_5_pinch_8d,d8:normal(M=2):PlanarPinch,8,numpyro_nuts_diag,0.5676,0.34,0.7446,1.0072,1.0025,,,0,1576.94,8080,10012,18092,18092,"[0, 0, 0, 0]",0,0,0,0,1,5.45
+stress_redteam,rt_5_pinch_8d,d8:normal(M=2):PlanarPinch,8,blackjax_adaptive_smc,0.6788,0.3242,0.741,,,0.3535,0.3757,0,382.9,0,0,0,53248,"steps=13,beta=1.00",0,0,0,0,1,55.178
+stress_redteam,rt_5_pinch_8d,d8:normal(M=2):PlanarPinch,8,blackjax_multipathfinder,0.6485,0.34,0.6584,,,0.6579,0.6581,0,172.27,968,0,968,51592,ess_r=0.168,0,0,0,1,0,8.819
+posteriordb,eight_schools_centered,eight_schools-eight_schools_noncentered,10,blackjax_nuts_diag,0.0509,,,1.0882,1.0423,,,63,65.19,56276,26256,82532,82532,,1,0,1,0,0,7.296
+posteriordb,eight_schools_centered,eight_schools-eight_schools_noncentered,10,blackjax_multipathfinder,1.0142,,,,,1.1317,1.0903,0,6.62,2536,0,2536,53160,ess_r=0.006,0,0,0,1,0,10.732
+posteriordb,low_dim_gauss_mix,low_dim_gauss_mix-low_dim_gauss_mix,5,blackjax_nuts_diag,0.0222,,,1.005,1.0016,,,0,1538.89,16789,11664,28453,28453,,1,1,0,0,0,7.406
+posteriordb,low_dim_gauss_mix,low_dim_gauss_mix-low_dim_gauss_mix,5,blackjax_multipathfinder,0.346,,,,,0.9319,0.9071,0,12.17,2120,0,2120,52744,ess_r=0.012,0,0,0,1,0,5.178
+posteriordb,blr,sblrc-blr,6,blackjax_nuts_diag,0.0275,,,1.0097,1.0083,,,0,334.22,26580,34326,60906,60906,,1,1,0,0,0,3.876
+posteriordb,blr,sblrc-blr,6,blackjax_multipathfinder,1.1174,,,,,3.7694,3.5091,0,1.0,1688,0,1688,52312,ess_r=0.001,0,0,0,1,0,5.579

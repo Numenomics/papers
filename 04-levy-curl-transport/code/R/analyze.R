@@ -345,11 +345,21 @@ if (file.exists(sota_csv)) {
     "eight_schools_noncentered" = "eight_schools_nc (10D)",
     "blr"                       = "blr (6D)"
   )
-  sota_method_levels <- c("adaptive_levy_curl", "blackjax_smc", "blackjax_nuts")
+  sota_method_levels <- c(
+    "adaptive_levy_curl",
+    "laplace_t5_is",
+    "laplace_adaptive_gauss",
+    "laplace_adaptive_levy_curl",
+    "blackjax_smc",
+    "blackjax_nuts"
+  )
   sota_method_labels <- c(
-    "adaptive_levy_curl" = "Adaptive Lévy-Curl",
-    "blackjax_smc"       = "BlackJAX SMC",
-    "blackjax_nuts"      = "BlackJAX NUTS"
+    "adaptive_levy_curl"         = "Adaptive Lévy-Curl",
+    "laplace_t5_is"              = "Laplace t5 IS (K=0)",
+    "laplace_adaptive_gauss"     = "Laplace + Adapt. Gauss",
+    "laplace_adaptive_levy_curl" = "Laplace + Lévy-Curl",
+    "blackjax_smc"               = "BlackJAX SMC",
+    "blackjax_nuts"              = "BlackJAX NUTS"
   )
 
   tab3_df <- sota_raw %>%
@@ -375,12 +385,17 @@ if (file.exists(sota_csv)) {
       } else if (suite == "analytical") {
         sprintf("%.3f", abs_log_z_err)
       } else if (!is.na(log_z_ref)) {
-        sprintf("%.1f (%+.1f)", log_z_hat, log_z_hat - log_z_ref)
+        err_val <- log_z_hat - log_z_ref
+        if (abs(err_val) < 1.0) {
+          sprintf("%.2f (%+.2f)", log_z_hat, err_val)
+        } else {
+          sprintf("%.1f (%+.1f)", log_z_hat, err_val)
+        }
       } else {
         sprintf("%.1f", log_z_hat)
       },
-      diag_col = if (method == "adaptive_levy_curl") {
-        if (is.na(pareto_khat)) "k-hat=fail" else sprintf("k-hat=%.2f", pareto_khat)
+      diag_col = if (method %in% c("adaptive_levy_curl", "laplace_t5_is", "laplace_adaptive_gauss", "laplace_adaptive_levy_curl")) {
+        if (is.na(pareto_khat)) "k-hat=fail" else sprintf("k-hat=%.2f (ESS %.0f%%)", pareto_khat, 100 * ess_ratio)
       } else if (method == "blackjax_smc") {
         sprintf("%d steps (ESS %.0f%%)", as.integer(smc_steps), 100 * ess_ratio)
       } else {
@@ -416,7 +431,67 @@ if (file.exists(sota_csv)) {
     tab3_lines <- append(tab3_lines, "  table.hline(stroke: 0.4pt),", after = split_at - 1)
     writeLines(tab3_lines, file.path(tab_dir, "sota_posteriordb.typ"))
   }
-  cat("Generated 3 figures in", fig_dir, "and 3 Typst tables in", tab_dir, "\n")
+  # =============================================================================
+  # Table 4: 4-Seed Frozen Phase-1 Laplace Affine Preconditioning on posteriordb
+  # =============================================================================
+  lap_csv <- file.path(paper_dir, "results", "laplace_posteriordb.csv")
+  if (file.exists(lap_csv)) {
+    lap_raw <- read_csv(lap_csv, show_col_types = FALSE)
+    lap_target_levels <- c("blr", "eight_schools_noncentered", "low_dim_gauss_mix")
+    lap_target_labels <- c(
+      "blr"                       = "blr (6D)",
+      "eight_schools_noncentered" = "eight_schools_nc (10D)",
+      "low_dim_gauss_mix"         = "low_dim_gauss_mix (5D)"
+    )
+    lap_method_levels <- c("laplace_t5_is", "laplace_adaptive_gauss", "laplace_adaptive_levy_curl")
+    lap_method_labels <- c(
+      "laplace_t5_is"              = "Laplace t5 IS (K=0)",
+      "laplace_adaptive_gauss"     = "Laplace + Adapt. Gauss",
+      "laplace_adaptive_levy_curl" = "Laplace + Lévy-Curl"
+    )
+
+    tab4_df <- lap_raw %>%
+      mutate(
+        target_f = factor(target, levels = lap_target_levels, labels = lap_target_labels[lap_target_levels]),
+        method_f = factor(method, levels = lap_method_levels, labels = lap_method_labels[lap_method_levels]),
+        log_z_err = ifelse(is.na(log_z_ref), NA_real_, log_z_hat - log_z_ref)
+      ) %>%
+      group_by(target, target_f, method, method_f) %>%
+      summarise(
+        has_ref    = !all(is.na(log_z_ref)),
+        lz_mean    = mean(log_z_hat),
+        lz_sd      = sd(log_z_hat),
+        lz_rmse    = if (all(is.na(log_z_err))) NA_real_ else sqrt(mean(log_z_err^2)),
+        lz_bias    = if (all(is.na(log_z_err))) NA_real_ else mean(log_z_err),
+        ess_pct    = 100 * mean(ess_ratio),
+        khat_mean  = mean(pareto_khat, na.rm = TRUE),
+        rms_z_mean = mean(rms_mean_z),
+        sd_err     = mean(rms_sd_rel_err),
+        .groups    = "drop"
+      ) %>%
+      arrange(target_f, method_f) %>%
+      transmute(
+        Model = as.character(target_f),
+        Method = as.character(method_f),
+        `log Z RMSE / Mean` = ifelse(has_ref, sprintf("%.3f", lz_rmse), sprintf("%.2f \u00b1 %.2f", lz_mean, lz_sd)),
+        `log Z Bias` = ifelse(has_ref, sprintf("%+.3f", lz_bias), "--"),
+        `ESS (%)` = sprintf("%.1f", ess_pct),
+        `Pareto k-hat` = sprintf("%.2f", khat_mean),
+        `RMS z` = sprintf("%.3f", rms_z_mean),
+        `SD err` = sprintf("%.3f", sd_err)
+      )
+
+    write_typst_table(
+      tab4_df,
+      file.path(tab_dir, "laplace_posteriordb.typ"),
+      col_names = names(tab4_df),
+      align = c("left", "left", "right", "right", "right", "right", "right", "right")
+    )
+    tighten_typst_table(file.path(tab_dir, "laplace_posteriordb.typ"), inset_x = "3.6pt", inset_y = "2.4pt")
+    cat("Generated 3 figures in", fig_dir, "and 4 Typst tables in", tab_dir, "\n")
+  } else {
+    cat("Generated 3 figures in", fig_dir, "and 3 Typst tables in", tab_dir, "\n")
+  }
 } else {
   cat("Generated 3 figures in", fig_dir, "and 2 Typst tables in", tab_dir, "\n")
 }

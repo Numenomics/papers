@@ -23,11 +23,15 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from functools import lru_cache, partial
+import math
+import time
 from typing import Any, Callable
 
 import jax
 import jax.numpy as jnp
+import numpy as np
 from jax.scipy.special import gammaln, logsumexp
+from scipy.optimize import minimize
 
 
 # =============================================================================
@@ -55,9 +59,13 @@ from jax.scipy.special import gammaln, logsumexp
         "wfr_lambdas",
         "curl_scale",
         "ctrl_params",
+        "precond_mu",
+        "precond_L",
+        "precond_log_det",
     ],
     meta_fields=[
         "tame_kappa",
+        "has_precond",
     ],
 )
 @dataclass(frozen=True)
@@ -82,6 +90,10 @@ class FrozenHyperTransport:
     wfr_lambdas: jax.Array  # (K,) frozen partial WFR birth-death strengths in [0, 1]
     curl_scale: jax.Array  # scalar 1.0 (enabled) or 0.0 (disabled) for shared XLA compilation
     ctrl_params: dict[str, jax.Array]  # frozen drift MLP + low-rank curl (U_k, V_k)
+    precond_mu: jax.Array  # (d,) frozen Phase-1 affine shift (zeros if unpreconditioned)
+    precond_L: jax.Array  # (d, d) frozen Phase-1 affine Cholesky (eye if unpreconditioned)
+    precond_log_det: jax.Array  # () log |det precond_L| (0.0 if unpreconditioned)
+    has_precond: bool = False  # True when bridge runs in whitened z-space x = precond_mu + precond_L z
 
 
 def student_t_log_prob(
@@ -371,6 +383,125 @@ def _safe_target_vg(
     return lp, g_safe, ~lp_finite, g_clipped_flag
 
 
+def _safe_whitened_target_vg(
+    target_val_grad: Callable[[jax.Array], tuple[jax.Array, jax.Array]],
+    z: jax.Array,
+    precond_mu: jax.Array,
+    precond_L: jax.Array,
+    precond_log_det: jax.Array,
+) -> tuple[jax.Array, jax.Array, jax.Array, jax.Array]:
+    """Evaluate exact change-of-variables whitened target log-density and safeguarded z-score.
+
+    For x = precond_mu + precond_L @ z,
+      log ptilde_z(z) = log ptilde(x) + log |det precond_L|,
+      grad_z log ptilde_z(z) = precond_L^T grad_x log ptilde(x).
+    Applying the gradient safeguard in whitened z-space avoids prematurely clipping
+    sharp x-space gradients before rescaling by precond_L^T.
+    """
+    x = precond_mu + precond_L @ z
+    lp_x, g_x = target_val_grad(x)
+    lp = lp_x + precond_log_det
+    g = precond_L.T @ g_x
+    lp_finite = jnp.isfinite(lp)
+    g_finite = jnp.all(jnp.isfinite(g))
+    g_clipped_flag = (~lp_finite) | (~g_finite) | jnp.any(jnp.abs(g) > 1e4)
+    g_safe = jnp.where(lp_finite & g_finite, jnp.clip(g, -1e4, 1e4), 0.0)
+    return lp, g_safe, ~lp_finite, g_clipped_flag
+
+
+def fit_laplace_preconditioner(
+    log_prob: Callable[[jax.Array], jax.Array],
+    dim: int,
+    plan_key: jax.Array,
+    n_restarts: int = 3,
+    init_scale: float = 0.5,
+    eig_min: float = 1e-10,
+    eig_max: float = 1e6,
+) -> tuple[jax.Array, jax.Array, jax.Array, dict[str, Any]]:
+    """Frozen Phase-1 MAP + regularized inverse-Hessian Cholesky preconditioner.
+
+    Uses ONLY `plan_key` (strictly independent of Phase-2 `exec_key`), so freezing
+    `(mu_pre, L_pre, log_det_L_pre)` in Phase 1 preserves exact finite-K, finite-N
+    unbiasedness E[Z_hat] = Z via exact change of variables.
+    """
+    dtype = jnp.float64 if jax.config.jax_enable_x64 else jnp.float32
+    t0 = time.perf_counter()
+    val_grad_jit = jax.jit(jax.value_and_grad(log_prob))
+    hess_jit = jax.jit(jax.hessian(log_prob))
+
+    def neg_obj(x_np: np.ndarray) -> tuple[float, np.ndarray]:
+        lp, g = val_grad_jit(jnp.asarray(x_np, dtype=dtype))
+        lp_f = float(lp)
+        g_np = np.asarray(g, dtype=np.float64)
+        if (not math.isfinite(lp_f)) or (not np.all(np.isfinite(g_np))):
+            return 1e30, np.zeros_like(x_np)
+        return -lp_f, -g_np
+
+    keys = jax.random.split(plan_key, max(1, n_restarts))
+    best_x = np.zeros(dim, dtype=np.float64)
+    best_lp = -np.inf
+    for i in range(max(1, n_restarts)):
+        x0 = (
+            np.zeros(dim, dtype=np.float64)
+            if i == 0
+            else np.asarray(
+                jax.random.normal(keys[i], (dim,), dtype=jnp.float64) * init_scale
+            )
+        )
+        res = minimize(
+            neg_obj,
+            x0,
+            method="BFGS",
+            jac=True,
+            options={"maxiter": 200, "gtol": 1e-6},
+        )
+        lp_val = -float(res.fun)
+        if math.isfinite(lp_val) and lp_val > best_lp:
+            best_lp = lp_val
+            best_x = np.asarray(res.x, dtype=np.float64)
+
+    H = np.asarray(hess_jit(jnp.asarray(best_x, dtype=dtype)), dtype=np.float64)
+    H = 0.5 * (H + H.T)
+    neg_H = -H
+    eigvals, eigvecs = np.linalg.eigh(neg_H)
+    prec_eigs = np.clip(eigvals, 1.0 / eig_max, 1.0 / eig_min)
+    cov_eigs = 1.0 / prec_eigs
+    cov = (eigvecs * cov_eigs[None, :]) @ eigvecs.T
+    cov = 0.5 * (cov + cov.T)
+    L_pre = np.linalg.cholesky(cov)
+    log_det = float(np.sum(np.log(np.diag(L_pre))))
+    wall_s = time.perf_counter() - t0
+    return (
+        jnp.asarray(best_x, dtype=dtype),
+        jnp.asarray(L_pre, dtype=dtype),
+        jnp.asarray(log_det, dtype=dtype),
+        {
+            "map_lp": float(best_lp),
+            "min_sd": float(np.sqrt(np.min(cov_eigs))),
+            "max_sd": float(np.sqrt(np.max(cov_eigs))),
+            "cond_cov": float(np.max(cov_eigs) / np.min(cov_eigs)),
+            "n_neg_prec_eigs": int(np.sum(eigvals <= 0.0)),
+            "wall_s": float(wall_s),
+        },
+    )
+
+
+def make_whitened_log_prob(
+    log_prob: Callable[[jax.Array], jax.Array],
+    mu_pre: jax.Array,
+    L_pre: jax.Array,
+    log_det_L_pre: jax.Array | float,
+) -> Callable[[jax.Array], jax.Array]:
+    """Exact change-of-variables log density in whitened z-space: x = mu_pre + L_pre z."""
+    log_det_j = jnp.asarray(log_det_L_pre, dtype=mu_pre.dtype)
+
+    def log_prob_z(z: jax.Array) -> jax.Array:
+        x = mu_pre + L_pre @ z
+        return log_prob(x) + log_det_j
+
+    return log_prob_z
+
+
 def _mix_potential(beta: jax.Array, lp0: jax.Array, lpt: jax.Array) -> jax.Array:
     """Compute (1 - beta) * lp0 + beta * lpt without masking nonfinite target values."""
     return (1.0 - beta) * lp0 + beta * lpt
@@ -419,7 +550,14 @@ def _run_bridge_scan(
         operand=None,
     )
 
-    tgt_vg = jax.vmap(lambda z: _safe_target_vg(target_val_grad, z))
+    if plan.has_precond:
+        tgt_vg = jax.vmap(
+            lambda z: _safe_whitened_target_vg(
+                target_val_grad, z, plan.precond_mu, plan.precond_L, plan.precond_log_det
+            )
+        )
+    else:
+        tgt_vg = jax.vmap(lambda z: _safe_target_vg(target_val_grad, z))
 
     lp0_0, g0_0 = base_vg(x0)
     lpt_0, gt_0, nf_0, gc_0 = tgt_vg(x0)
@@ -930,10 +1068,17 @@ def plan_hypertransport(
     hidden: int = 24,
     lr: float = 2e-2,
     lambda_curv: float = 1e-2,
+    use_laplace_precond: bool = False,
+    laplace_restarts: int = 3,
+    laplace_init_scale: float = 0.5,
+    laplace_eig_min: float = 1e-10,
+    laplace_eig_max: float = 1e6,
 ) -> FrozenHyperTransport:
     """Phase 1 (uses plan_key ONLY): adapt controls and freeze the transport plan.
 
     Jointly adapts:
+    - Optional frozen Phase-1 Laplace affine preconditioning (MAP + inverse-Hessian
+      Cholesky) mapping the bridge into whitened coordinates with exact Jacobian
     - Optional tail-dominant Student-t base calibration (mu0, L0, base_df, tau_cap)
     - Optional Fisher-Rao / thermodynamic-length annealing schedule beta_{0:K}
     - Optional pilot-tail-adapted dynamic Levy-to-Gaussian schedule alpha_{1:K}
@@ -944,6 +1089,23 @@ def plan_hypertransport(
       proportional to pilot ESS deficit)
     """
     dtype = jnp.float64 if jax.config.jax_enable_x64 else jnp.float32
+    eye = jnp.eye(dim, dtype=dtype)
+    if use_laplace_precond:
+        k_lap, plan_key = jax.random.split(plan_key)
+        precond_mu, precond_L, precond_log_det, _ = fit_laplace_preconditioner(
+            target_log_prob,
+            dim,
+            k_lap,
+            n_restarts=laplace_restarts,
+            init_scale=laplace_init_scale,
+            eig_min=laplace_eig_min,
+            eig_max=laplace_eig_max,
+        )
+    else:
+        precond_mu = jnp.zeros((dim,), dtype=dtype)
+        precond_L = eye
+        precond_log_det = jnp.asarray(0.0, dtype=dtype)
+
     k_p, k_loop = jax.random.split(plan_key)
     target_vg = _get_target_vg(target_log_prob)
     betas = jnp.linspace(0.0, 1.0, k_steps + 1, dtype=dtype) ** 1.5
@@ -956,7 +1118,6 @@ def plan_hypertransport(
         alphas = jnp.full((k_steps,), levy_alpha, dtype=dtype)
     base_df_cur = jnp.asarray(base_df, dtype=dtype)
     tau_cap_cur = jnp.asarray(tau_cap, dtype=dtype)
-    eye = jnp.eye(dim, dtype=dtype)
 
     params = init_ctrl_params(
         k_p, k_steps, dim, hidden=hidden, curl_rank=curl_rank, dtype=dtype
@@ -984,6 +1145,10 @@ def plan_hypertransport(
         wfr_lambdas=jnp.zeros((k_steps,), dtype=dtype),
         curl_scale=jnp.asarray(1.0 if use_curl else 0.0, dtype=dtype),
         ctrl_params=params,
+        precond_mu=precond_mu,
+        precond_L=precond_L,
+        precond_log_det=precond_log_det,
+        has_precond=bool(use_laplace_precond),
     )
 
     boosts = jnp.linspace(1.12, 1.0, k_steps, dtype=dtype)
@@ -1136,6 +1301,10 @@ def plan_hypertransport(
             wfr_lambdas=wfr_lams,
             curl_scale=plan.curl_scale,
             ctrl_params=params,
+            precond_mu=plan.precond_mu,
+            precond_L=plan.precond_L,
+            precond_log_det=plan.precond_log_det,
+            has_precond=plan.has_precond,
         )
 
     return plan
@@ -1150,7 +1319,11 @@ def execute_hypertransport(
     """Phase 2 (uses exec_key ONLY): strictly frozen execution.
 
     Guarantees E[exp(log_z_hat)] == Z for every finite n_particles (even N under
-    antithetic coupling) for the true unclipped target log-density.
+    antithetic coupling) for the true unclipped target log-density. When
+    `plan.has_precond` is True, terminal particles are mapped back to original
+    x-space via `x = precond_mu + precond_L @ z` while `log_z_hat` and
+    `log_w_norm` remain exact for the original target density via change of
+    variables.
     """
     target_vg = _get_target_vg(target_log_prob)
     out = _run_bridge_scan_jit(target_vg, plan, exec_key, n_particles, False)
@@ -1172,8 +1345,13 @@ def execute_hypertransport(
             "Finite-K guarantees require a finite, strictly positive target density on R^d."
         )
     ess = float(1.0 / jnp.sum(jnp.exp(2.0 * log_w_norm)))
+    draws = (
+        plan.precond_mu[None, :] + out["draws"] @ plan.precond_L.T
+        if plan.has_precond
+        else out["draws"]
+    )
     return (
-        out["draws"],
+        draws,
         log_w_norm,
         log_z_hat,
         {
@@ -1192,5 +1370,6 @@ def execute_hypertransport(
             "beta_mid": float(plan.betas[plan.betas.shape[0] // 2]),
             "base_df": float(plan.base_df),
             "tau_cap": float(plan.tau_cap),
+            "has_precond": plan.has_precond,
         },
     )

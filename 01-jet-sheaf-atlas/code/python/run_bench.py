@@ -279,6 +279,7 @@ def _warmup_target(target: Target) -> None:
         holonomy_split=False,
         ridge_spawn=False,
         use_rqmc=False,
+        enable_curved=False,
     )
     # Warm up PoU execution
     d_pou, _, _, _ = jsa.execute_frozen_atlas(
@@ -336,7 +337,7 @@ def main() -> None:
             jax.block_until_ready((mus, Ls))
             t_disc = time.perf_counter() - t_disc0
 
-            # Stage 1 (Full): Ridge-chain spawning + Holonomy splitting + ACG tilting + RQMC + overlap sync
+            # Stage 1 (Full): Ridge-chain spawning + Holonomy splitting + ACG tilting + RQMC + overlap sync + pilot-gated curved chart
             t_plan0 = time.perf_counter()
             atlas = jsa.plan_atlas(
                 target.log_prob,
@@ -349,6 +350,7 @@ def main() -> None:
                 holonomy_split=True,
                 ridge_spawn=True,
                 use_rqmc=True,
+                enable_curved=True,
             )
             jax.block_until_ready(atlas.pis)
             t_plan = time.perf_counter() - t_plan0
@@ -378,6 +380,7 @@ def main() -> None:
                 "n_holonomy_splits": int(diag_pou["n_holonomy_splits"]),
                 "n_ridge_spawns": int(diag_pou["n_ridge_spawns"]),
                 "n_acg_tilted": int(diag_pou["n_acg_tilted"]),
+                "n_curved_charts": int(diag_pou["n_curved_charts"]),
                 "n_nerve_edges": int(diag_pou["n_nerve_edges"]),
                 "n_nerve_triangles": int(diag_pou["n_nerve_triangles"]),
                 "nerve_holonomy": float(diag_pou["nerve_holonomy"]),
@@ -416,6 +419,7 @@ def main() -> None:
                 "n_holonomy_splits": int(diag_mis["n_holonomy_splits"]),
                 "n_ridge_spawns": int(diag_mis["n_ridge_spawns"]),
                 "n_acg_tilted": int(diag_mis["n_acg_tilted"]),
+                "n_curved_charts": int(diag_mis["n_curved_charts"]),
                 "n_nerve_edges": int(diag_mis["n_nerve_edges"]),
                 "n_nerve_triangles": int(diag_mis["n_nerve_triangles"]),
                 "nerve_holonomy": float(diag_mis["nerve_holonomy"]),
@@ -429,7 +433,7 @@ def main() -> None:
                 **m_mis,
             })
 
-            # 3. Ablation: Isotropic PoU (no ridge spawn, no ACG, no holonomy split, no RQMC)
+            # 3. Ablation: Isotropic PoU (no ridge spawn, no ACG, no holonomy split, no RQMC, no curved chart)
             t_iso0 = time.perf_counter()
             atlas_iso = jsa.plan_atlas(
                 target.log_prob,
@@ -442,6 +446,7 @@ def main() -> None:
                 holonomy_split=False,
                 ridge_spawn=False,
                 use_rqmc=False,
+                enable_curved=False,
             )
             jax.block_until_ready(atlas_iso.pis)
             t_plan_iso = time.perf_counter() - t_iso0
@@ -469,6 +474,7 @@ def main() -> None:
                 "n_holonomy_splits": 0,
                 "n_ridge_spawns": 0,
                 "n_acg_tilted": 0,
+                "n_curved_charts": 0,
                 "n_nerve_edges": int(diag_iso["n_nerve_edges"]),
                 "n_nerve_triangles": int(diag_iso["n_nerve_triangles"]),
                 "nerve_holonomy": float(diag_iso["nerve_holonomy"]),
@@ -499,6 +505,7 @@ def main() -> None:
                 "n_holonomy_splits": 0,
                 "n_ridge_spawns": 0,
                 "n_acg_tilted": 0,
+                "n_curved_charts": 0,
                 "n_nerve_edges": 0,
                 "n_nerve_triangles": 0,
                 "nerve_holonomy": float("nan"),
@@ -528,6 +535,7 @@ def main() -> None:
                 "n_holonomy_splits": 0,
                 "n_ridge_spawns": 0,
                 "n_acg_tilted": 0,
+                "n_curved_charts": 0,
                 "n_nerve_edges": 0,
                 "n_nerve_triangles": 0,
                 "nerve_holonomy": float("nan"),
@@ -557,6 +565,7 @@ def main() -> None:
                 "n_holonomy_splits": 0,
                 "n_ridge_spawns": 0,
                 "n_acg_tilted": 0,
+                "n_curved_charts": 0,
                 "n_nerve_edges": 0,
                 "n_nerve_triangles": 0,
                 "nerve_holonomy": float("nan"),
@@ -583,6 +592,7 @@ def main() -> None:
                 holonomy_split=False,
                 ridge_spawn=False,
                 use_rqmc=False,
+                enable_curved=False,
             )
             jax.block_until_ready(atlas_1.pis)
             t_plan_s1 = time.perf_counter() - t_sp0
@@ -610,6 +620,7 @@ def main() -> None:
                 "n_holonomy_splits": 0,
                 "n_ridge_spawns": 0,
                 "n_acg_tilted": 0,
+                "n_curved_charts": 0,
                 "n_nerve_edges": 0,
                 "n_nerve_triangles": 0,
                 "nerve_holonomy": float("nan"),
@@ -701,6 +712,7 @@ def main() -> None:
                 "n_holonomy_splits": _mean_sd("n_holonomy_splits"),
                 "n_ridge_spawns": _mean_sd("n_ridge_spawns"),
                 "n_acg_tilted": _mean_sd("n_acg_tilted"),
+                "n_curved_charts": _mean_sd("n_curved_charts"),
                 "n_nerve_edges": _mean_sd("n_nerve_edges"),
                 "n_nerve_triangles": _mean_sd("n_nerve_triangles"),
                 "ess_ratio": _mean_sd("ess_ratio"),

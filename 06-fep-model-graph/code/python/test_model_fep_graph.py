@@ -147,3 +147,219 @@ def test_frozen_execution_and_attachment_raise_on_failed_bar() -> None:
             mfg.attach_model_to_fep_graph(
                 state, m3, p3, e3, plan_key=k_att_p, exec_key=k_att_e, k_neighbors=2
             )
+
+
+def test_independent_warp3_exact_gaussian() -> None:
+    """Independent Warp-III recovers exact 6D Gaussian log Z accurately."""
+    rng = np.random.default_rng(42)
+    d = 6
+    true_log_z = -17.345
+    mu_true = np.linspace(-2.0, 3.0, d)
+    A = rng.normal(size=(d, d))
+    cov_true = A @ A.T + np.eye(d)
+    L_true = np.linalg.cholesky(cov_true)
+    Li_true = np.linalg.inv(L_true)
+    const = true_log_z - 0.5 * d * np.log(2.0 * np.pi) - np.sum(np.log(np.diag(L_true)))
+
+    def lp(xs: np.ndarray) -> np.ndarray:
+        z = (xs - mu_true[None, :]) @ Li_true.T
+        return const - 0.5 * np.sum(z**2, axis=-1)
+
+    pilot = mu_true[None, :] + rng.normal(size=(512, d)) @ L_true.T
+    exec_d = mu_true[None, :] + rng.normal(size=(512, d)) @ L_true.T
+    res = mfg.estimate_independent_warp3_single(lp, pilot, exec_d, rng, n_prop_draws=512)
+    assert res["bar_converged"]
+    assert res["n_evals"] == 2048
+    assert abs(res["log_z"] - true_log_z) < 0.05
+
+
+def test_two_sample_warp3_rescues_shifted_edge_and_adaptive_planner() -> None:
+    """Two-sample Warp-III rescues a 5.6-sigma shifted edge and integrates into adaptive planner."""
+    d = 5
+    mu_i = np.zeros(d)
+    mu_j = np.full(d, 2.5)
+    true_delta = 3.14159
+
+    def log_Pi(xs: jax.Array) -> jax.Array:
+        return -0.5 * jnp.sum((xs - jnp.asarray(mu_i)) ** 2, axis=-1)
+
+    def log_Pj(xs: jax.Array) -> jax.Array:
+        return true_delta - 0.5 * jnp.sum((xs - jnp.asarray(mu_j)) ** 2, axis=-1)
+
+    errs_w3 = []
+    for seed in range(6):
+        r = np.random.default_rng(500 + seed)
+        pi_p = mu_i + r.normal(size=(256, d))
+        pj_p = mu_j + r.normal(size=(256, d))
+        pi_e = jnp.asarray(mu_i + r.normal(size=(512, d)))
+        pj_e = jnp.asarray(mu_j + r.normal(size=(512, d)))
+        wt_i = mfg.fit_whitening_transform(pi_p)
+        wt_j = mfg.fit_whitening_transform(pj_p)
+        est_w3 = mfg.estimate_edge_warp3_bridge(log_Pi, log_Pj, pi_e, pj_e, wt_i, wt_j)
+        assert est_w3.bar_converged
+        assert est_w3.tier_used == "tier_b_warp3"
+        errs_w3.append(est_w3.delta - true_delta)
+    assert float(np.sqrt(np.mean(np.square(errs_w3)))) < 0.05
+
+    # Verify adaptive planner selects tier_b_warp3 on shifted models and executes cleanly
+    models = [
+        _make_simple_gaussian_model("S0", 0.0, dim=4),
+        _make_simple_gaussian_model("S1", 2.0, dim=4),
+        _make_simple_gaussian_model("S2", 4.0, dim=4),
+    ]
+    keys = jax.random.split(jax.random.PRNGKey(123), 8)
+    pilot = [_sample_gaussian(keys[0], 0.0, 128, 4), _sample_gaussian(keys[1], 2.0, 128, 4), _sample_gaussian(keys[2], 4.0, 128, 4)]
+    exec_d = [_sample_gaussian(keys[3], 0.0, 128, 4), _sample_gaussian(keys[4], 2.0, 128, 4), _sample_gaussian(keys[5], 4.0, 128, 4)]
+    plan_adapt = mfg.plan_and_refine_fep_graph(models, pilot, keys[6], tier_b_mode="warp3_adaptive")
+    assert any(ep.tier == "tier_b_warp3" for ep in plan_adapt.edge_plans)
+    sol_adapt, ests_adapt = mfg.execute_frozen_fep_graph(models, exec_d, plan_adapt, keys[7])
+    assert np.all(np.isfinite(np.asarray(sol_adapt.log_z_hat)))
+    assert all(e.bar_converged for e in ests_adapt if e.tier_used in {"tier_b_bridge", "tier_b_warp3"})
+
+
+def test_tier_a_bidirectional_safety_blocks_silent_mode_drop() -> None:
+    """Bidirectional Tier A check blocks silent mode-drop routing on equal-dim UNI -> BI edges."""
+    d = 4
+    sep = 3.2
+    sigma = 0.45
+    mu_pos = jnp.array([sep, 0.0, 0.0, 0.0], dtype=jnp.float64)
+    mu_neg = jnp.array([-sep, 0.0, 0.0, 0.0], dtype=jnp.float64)
+    w_pos = 0.25
+
+    def _lgauss(x: jax.Array, mu: jax.Array) -> jax.Array:
+        return -0.5 * jnp.sum(((x - mu) / sigma) ** 2, axis=-1) - d * (
+            0.5 * jnp.log(2.0 * jnp.pi) + jnp.log(sigma)
+        )
+
+    def lp_uni_batch(xs: jax.Array) -> jax.Array:
+        return _lgauss(xs, mu_pos)
+
+    def lp_bi_batch(xs: jax.Array) -> jax.Array:
+        return jnp.logaddexp(
+            jnp.log(w_pos) + _lgauss(xs, mu_pos),
+            jnp.log(1.0 - w_pos) + _lgauss(xs, mu_neg),
+        )
+
+    names = tuple(f"x{k}" for k in range(d))
+    m_uni = mfg.ModelSpec("UNI", names, lambda x: lp_uni_batch(x[None, :])[0], lp_uni_batch)
+    m_bi = mfg.ModelSpec("BI", names, lambda x: lp_bi_batch(x[None, :])[0], lp_bi_batch)
+
+    rng = np.random.default_rng(7)
+    n = 256
+    draws_uni = jnp.asarray(np.asarray(mu_pos) + sigma * rng.normal(size=(n, d)), dtype=jnp.float64)
+    n_pos = int(round(w_pos * n))
+    draws_bi = jnp.asarray(
+        np.vstack([
+            np.asarray(mu_pos) + sigma * rng.normal(size=(n_pos, d)),
+            np.asarray(mu_neg) + sigma * rng.normal(size=(n - n_pos, d)),
+        ]),
+        dtype=jnp.float64,
+    )
+
+    # With bidirectional verification (default), UNI -> BI must NOT stay in tier_a_is
+    plan_safe = mfg.plan_and_refine_fep_graph(
+        [m_uni, m_bi], [draws_uni, draws_bi], jax.random.PRNGKey(0), verify_tier_a_bidirectional=True
+    )
+    assert plan_safe.edge_plans[0].tier != "tier_a_is"
+
+    # Without bidirectional verification, naive forward-only Tier A IS is fooled by UNI -> BI
+    plan_naive = mfg.plan_and_refine_fep_graph(
+        [m_uni, m_bi], [draws_uni, draws_bi], jax.random.PRNGKey(0), verify_tier_a_bidirectional=False
+    )
+    assert plan_naive.edge_plans[0].tier == "tier_a_is"
+
+
+@pytest.mark.parametrize("tier_c_mode", ["adaptive_rmh", "adaptive_hmc"])
+def test_ess_adaptive_bidirectional_tier_c_bridges_chasm(tier_c_mode: str) -> None:
+    """Frozen Phase-1 ESS-adaptive bidirectional Tier C SMC bridges a 20x scale-contraction chasm."""
+    d = 3
+    mu0 = jnp.zeros((d,), dtype=jnp.float64)
+    sig0 = 1.0
+    mu1 = jnp.array([6.0, -4.0, 5.0], dtype=jnp.float64)
+    sig1 = 0.05  # 20x scale contraction + >100-sigma shift relative to sig1
+    true_delta = 12.345
+
+    c0 = -0.5 * d * np.log(2.0 * np.pi) - d * np.log(sig0)
+    c1 = true_delta - 0.5 * d * np.log(2.0 * np.pi) - d * np.log(sig1)
+
+    def lp0(x: jax.Array) -> jax.Array:
+        return c0 - 0.5 * jnp.sum(((x - mu0) / sig0) ** 2, axis=-1)
+
+    def lp1(x: jax.Array) -> jax.Array:
+        return c1 - 0.5 * jnp.sum(((x - mu1) / sig1) ** 2, axis=-1)
+
+    names = tuple(f"x{k}" for k in range(d))
+    m0 = mfg.ModelSpec("M0_wide", names, lp0, lp0)
+    m1 = mfg.ModelSpec("M1_narrow", names, lp1, lp1)
+
+    rng = np.random.default_rng(77)
+    n = 256
+    p0 = jnp.asarray(np.asarray(mu0) + sig0 * rng.normal(size=(n, d)), dtype=jnp.float64)
+    p1 = jnp.asarray(np.asarray(mu1) + sig1 * rng.normal(size=(n, d)), dtype=jnp.float64)
+    e0 = jnp.asarray(np.asarray(mu0) + sig0 * rng.normal(size=(n, d)), dtype=jnp.float64)
+    e1 = jnp.asarray(np.asarray(mu1) + sig1 * rng.normal(size=(n, d)), dtype=jnp.float64)
+
+    plan = mfg.plan_and_refine_fep_graph(
+        [m0, m1],
+        [p0, p1],
+        jax.random.PRNGKey(101),
+        tier_b_mode="standard",
+        tier_c_mode=tier_c_mode,
+        tier_c_target_ess=0.80,
+        tier_c_rejuv=8 if tier_c_mode == "adaptive_rmh" else 3,
+        max_refine_rounds=0,
+    )
+    ep = plan.edge_plans[0]
+    assert ep.tier == "tier_c_smc"
+    assert ep.adaptive_ladder is not None
+    assert ep.adaptive_ladder.betas[0] == 0.0
+    assert ep.adaptive_ladder.betas[-1] == 1.0
+    assert np.all(np.diff(ep.adaptive_ladder.betas) > 0.0)
+    assert len(ep.adaptive_ladder.betas) > 5
+    if tier_c_mode == "adaptive_hmc":
+        assert ep.adaptive_ladder.step_sizes is not None
+        assert ep.adaptive_ladder.step_sizes.shape[0] == len(ep.adaptive_ladder.betas) - 1
+
+    sol, ests = mfg.execute_frozen_fep_graph(
+        [m0, m1], [e0, e1], plan, jax.random.PRNGKey(202), use_bidirectional_tier_c=True
+    )
+    est = ests[0]
+    expected_tier = (
+        "tier_c_adaptive_hmc_bi" if tier_c_mode == "adaptive_hmc" else "tier_c_adaptive_smc_bi"
+    )
+    assert est.tier_used == expected_tier
+    assert np.isfinite(est.bi_discrepancy_z)
+    assert abs(est.delta - true_delta) < 1.0
+    assert abs(est.delta - true_delta) / np.sqrt(est.var) < 3.5
+    assert abs(float(sol.log_z_hat[1] - sol.log_z_hat[0]) - true_delta) < 1.0
+
+
+def test_whitening_transform_preserves_small_eigenvalues() -> None:
+    """Fallback-only whitening ridge does not inflate small (~1e-7) SPD covariance eigenvalues."""
+    rng = np.random.default_rng(1234)
+    scales = np.array([1.0, 0.5, 4e-4], dtype=np.float64)  # smallest variance = 1.6e-7
+    draws = rng.normal(size=(512, 3)) * scales[None, :]
+    wt = mfg.fit_whitening_transform(draws)
+    cov_emp = np.cov(draws, rowvar=False)
+    cov_wt = wt.L @ wt.L.T
+    np.testing.assert_allclose(cov_wt, cov_emp, rtol=1e-12, atol=1e-15)
+
+
+def test_adaptive_ladder_cap_signals_exhaustion_and_actual_ess() -> None:
+    """When max_steps binds before beta=1, exhaustion is signaled and actual ESS is recorded."""
+    def lp0(x: jax.Array) -> jax.Array:
+        return -0.5 * jnp.sum(x**2)
+
+    def lp1(x: jax.Array) -> jax.Array:
+        return 3.0 - 0.5 * jnp.sum((x - 8.0) ** 2)
+
+    pts = jnp.linspace(-2.0, 2.0, 128, dtype=jnp.float64)[:, None]
+    ladder, _, _ = mfg.discover_phase1_adaptive_tier_c_ladder(
+        lp0, lp1, pts, jax.random.PRNGKey(0), kernel="rmh", target_ess=0.85, n_rejuv=2, max_steps=1
+    )
+    assert ladder.reached_target is False
+    assert ladder.betas[0] == 0.0
+    assert ladder.betas[-1] == 1.0
+    assert len(ladder.betas) == 3  # 0.0, beta_1, 1.0 (explicit final jump)
+    assert ladder.chols.shape[0] == len(ladder.betas) - 1
+    assert ladder.min_ess_frac < 0.20  # actual low ESS of forced final jump, not 0.85

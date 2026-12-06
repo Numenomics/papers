@@ -30,10 +30,16 @@ if str(THIS_DIR) not in sys.path:
 
 from diagnostics import compute_chain_diagnostics  # noqa: E402
 from spatial_jit_km_hmc import (  # noqa: E402
+    DynamicTrajectoryPlan,
     FrozenJITKMPlan,
     build_lanczos_positive_operator,
     eval_fast_path_and_guard,
+    execute_dynamic_jit_km,
+    execute_jit_km,
+    fast_bf16_integrate,
+    fast_bf16_integrate_with_g0,
     hamiltonian_fp64,
+    krylov_magnus_fg_integrate,
     krylov_magnus_integrate,
     make_bf16_grad_u_oracle,
 )
@@ -303,8 +309,198 @@ def test_finite_precision_guard_boundary() -> None:
     print("[PASS] test_finite_precision_guard_boundary")
 
 
+def test_multiseg_exact_start_stationarity() -> None:
+    """64-chain exact-start stationarity test for KM-ChEES-MultiSeg on stiff_quartic_funnel_12d.
+
+    Exercises all three tiers (Tier 1 bf16, Tier 2 fp64 leapfrog, Tier 3 Krylov-Magnus),
+    boundary bounces, and dynamic K_t in {1, ..., 6} under both Halton and uniform jittering.
+    """
+    shared_py = THIS_DIR.parents[2] / "shared" / "python"
+    if str(shared_py) not in sys.path:
+        sys.path.insert(0, str(shared_py))
+    from bench_bridge import ensure_harlequin_on_path
+
+    ensure_harlequin_on_path()
+    from run_bench import make_bf16_log_prob, make_stiff_quartic_funnel_12d
+
+    target = make_stiff_quartic_funnel_12d()
+    lp_bf16 = make_bf16_log_prob(target)
+    n_chains = 64
+    n_steps = 40
+
+    k_init, k1, k2 = jax.random.split(jax.random.PRNGKey(2026), 3)
+    q0 = target.exact_sample(k_init, n_chains)
+    ref = np.asarray(target.exact_sample(jax.random.PRNGKey(999), 20000), dtype=np.float64)
+    ref_mean = np.mean(ref, axis=0)
+    ref_std = np.std(ref, axis=0)
+
+    base_plan = FrozenJITKMPlan(
+        inv_sqrt_m=jnp.asarray(np.clip(ref_std, 0.05, 5.0), dtype=jnp.float64),
+        h_fast=0.18,
+        n_fast=4,
+        h_stiff=0.11,
+        n_stiff=4,
+        krylov_m=6,
+        tau_stiff=25.0,
+        dh_max=0.9,
+        anchor_c=0.5 * 0.11 * 4,
+        anchor_r=3.0 * float(np.sqrt(target.dim)),
+        anchor_sigma=1.0,
+        ou_rho=0.0,
+        use_mid_tier=True,
+        h_mid=0.10,
+        n_mid=3,
+        tau_mid=150.0,
+        dh_mid=0.9,
+        use_curvature_proxy=True,
+    )
+
+    configs = [
+        ("multiseg_halton", DynamicTrajectoryPlan(base_plan, k_max=6, k_min=1, u_min=0.25, jitter_mode="halton", ou_rho_outer=0.0), k1),
+        ("multiseg_uniform", DynamicTrajectoryPlan(base_plan, k_max=6, k_min=1, u_min=0.25, jitter_mode="uniform", ou_rho_outer=0.25), k2),
+    ]
+
+    for name, dplan, key in configs:
+        draws, st = execute_dynamic_jit_km(q0, target.log_prob, lp_bf16, dplan, key, n_steps=n_steps)
+        final_q = np.asarray(draws[-1], dtype=np.float64)
+        se_final = ref_std / np.sqrt(n_chains)
+        max_z_final = float(np.max(np.abs(np.mean(final_q, axis=0) - ref_mean) / se_final))
+        chain_means = np.mean(np.asarray(draws, dtype=np.float64), axis=0)
+        se_all = np.std(chain_means, axis=0, ddof=1) / np.sqrt(n_chains)
+        max_z_all = float(np.max(np.abs(np.mean(chain_means, axis=0) - ref_mean) / se_all))
+        assert np.all(np.isfinite(final_q)), f"{name}: non-finite draws"
+        assert max_z_final < 3.5, f"{name}: exact-start stationarity failed (max_z_final={max_z_final:.2f})"
+        assert st["fast_path_frac"] > 0.10 and st["mid_path_frac"] > 0.10 and st["stiff_path_frac"] > 0.02, (
+            f"{name}: expected all 3 tiers active, got {st}"
+        )
+        print(
+            f"  [PASS] {name:18s} | max_z(final)={max_z_final:.2f} max_z(all)={max_z_all:.2f} "
+            f"| tiers(F/M/S)={st['fast_path_frac']:.2f}/{st['mid_path_frac']:.2f}/{st['stiff_path_frac']:.2f} "
+            f"| bounce={st['boundary_bounce_rate']:.3f} acc={st['accept_rate']:.3f}"
+        )
+    print("[PASS] test_multiseg_exact_start_stationarity")
+
+
+def test_fused_fast_path_equivalence() -> None:
+    """Verify fast_bf16_integrate_with_g0 matches fast_bf16_integrate identically."""
+    def lp64(q):
+        return -0.5 * jnp.sum(q**2) - 0.1 * jnp.sum(q**4)
+
+    grad_u_bf16 = make_bf16_grad_u_oracle(lp64)
+    q = jnp.array([0.4, -0.7, 0.2, 0.9, -0.3], dtype=jnp.float64)
+    p = jnp.array([-0.5, 0.3, -0.8, 0.1, 0.6], dtype=jnp.float64)
+    s = jnp.array([1.0, 0.8, 1.2, 0.9, 1.1], dtype=jnp.float64)
+
+    q1, p1 = fast_bf16_integrate(q, p, grad_u_bf16, s, h_fast=0.2, n_fast=4)
+    g0 = grad_u_bf16(q)
+    q2, p2, g_end = fast_bf16_integrate_with_g0(q, p, g0, grad_u_bf16, s, h_fast=0.2, n_fast=4)
+    assert float(jnp.max(jnp.abs(q1 - q2))) == 0.0
+    assert float(jnp.max(jnp.abs(p1 - p2))) == 0.0
+    assert float(jnp.max(jnp.abs(g_end - grad_u_bf16(q2)))) == 0.0
+    print("[PASS] test_fused_fast_path_equivalence")
+
+
+def test_hanra_v2_and_fg_km_exactness() -> None:
+    """Verify Lanczos restart on degenerate eigenvalues, FG-KM reversibility, and HANRA-v2 stationarity."""
+    # 1. Degenerate-eigenvalue Lanczos restart captures all 3 stiff modes
+    dim = 16
+    rng = np.random.default_rng(42)
+    q_mat, _ = np.linalg.qr(rng.standard_normal((dim - 1, 3)))
+    V_np = q_mat.T.copy()
+    V64 = jnp.asarray(V_np, dtype=jnp.float64)
+    k_degen = jnp.asarray([1e5, 1e5, 1e5], dtype=jnp.float64)
+
+    def lp_degen(q):
+        z, x = q[0], q[1:]
+        taus = k_degen * jax.nn.sigmoid(4.0 * (z - 0.5))
+        u = V64 @ x
+        return -0.5 * z**2 - 0.5 * jnp.sum(x**2) - 0.5 * jnp.sum(taus * u**2) + 0.5 * jnp.sum(jnp.log1p(taus))
+
+    grad_u_degen = jax.grad(lambda q: -lp_degen(q))
+    s = jnp.ones((dim,), dtype=jnp.float64)
+    anchor_d = jnp.zeros((dim,), dtype=jnp.float64).at[0].set(2.0).at[1:].set(0.01)
+    _, omegas_restart, _ = build_lanczos_positive_operator(
+        anchor_d, grad_u_degen, s, krylov_m=8, restart_on_breakdown=True
+    )
+    n_stiff_found = int(jnp.sum(omegas_restart > 100.0))
+    assert n_stiff_found == 3, f"Expected 3 degenerate stiff modes captured, got {n_stiff_found}"
+
+    # 2. 4th-order FG-KM flip round-trip reversibility
+    W_m, omegas, g_hat = build_lanczos_positive_operator(
+        anchor_d, grad_u_degen, s, krylov_m=8, restart_on_breakdown=True
+    )
+    q_t = anchor_d + jnp.asarray(rng.standard_normal(dim) * 1e-3, dtype=jnp.float64)
+    p_t = jnp.asarray(rng.standard_normal(dim), dtype=jnp.float64)
+    q_f, p_f = krylov_magnus_fg_integrate(q_t, p_t, anchor_d, W_m, omegas, g_hat, grad_u_degen, s, 0.05, 2)
+    q_rt, p_rt = krylov_magnus_fg_integrate(q_f, -p_f, anchor_d, W_m, omegas, g_hat, grad_u_degen, s, 0.05, 2)
+    rt_err = max(float(jnp.max(jnp.abs(q_rt - q_t))), float(jnp.max(jnp.abs(-p_rt - p_t))))
+    assert rt_err < 1e-11, f"FG-KM flip round-trip error too large: {rt_err:.3e}"
+
+    # 3. Exact-start stationarity of 3-tier HANRA-v2 on d=16 multiplicative rotated funnel
+    kappas = (1e4, 3e3, 1e3)
+    k64 = jnp.asarray(kappas, dtype=jnp.float64)
+
+    def lp_mult(q):
+        z, x = q[0], q[1:]
+        taus = k64 * jax.nn.sigmoid(4.0 * (z - 0.5))
+        u = V64 @ x
+        return -0.5 * z**2 - 0.5 * jnp.sum(x**2) - 0.5 * jnp.sum(taus * u**2) + 0.5 * jnp.sum(jnp.log1p(taus))
+
+    k1, k2 = jax.random.split(jax.random.PRNGKey(2026))
+    z0 = jax.random.normal(k1, (8,), dtype=jnp.float64)
+    eps0 = jax.random.normal(k2, (8, dim - 1), dtype=jnp.float64)
+    taus0 = k64[None, :] * jax.nn.sigmoid(4.0 * (z0[:, None] - 0.5))
+    u_eps = eps0 @ V64.T
+    x0 = (eps0 - u_eps @ V64) + (u_eps / jnp.sqrt(1.0 + taus0)) @ V64
+    q0 = jnp.concatenate([z0[:, None], x0], axis=1)
+
+    plan = FrozenJITKMPlan(
+        inv_sqrt_m=s,
+        h_fast=0.25,
+        n_fast=4,
+        h_stiff=0.05,
+        n_stiff=2,
+        krylov_m=8,
+        tau_stiff=30.0,
+        dh_max=0.9,
+        anchor_c=0.05,
+        anchor_r=3.0 * float(np.sqrt(dim)),
+        anchor_sigma=0.25,
+        ou_rho=0.5,
+        use_mid_tier=True,
+        h_mid=0.10,
+        n_mid=3,
+        tau_mid=250.0,
+        dh_mid=0.9,
+        use_curvature_proxy=True,
+        anchor_mode="hessian_aligned",
+        hanra_c_h=0.25,
+        use_fg_km=False,
+    )
+    dplan = DynamicTrajectoryPlan(plan, k_max=3, k_min=3, u_min=1.0, jitter_mode="uniform", ou_rho_outer=0.5)
+    draws, st = execute_dynamic_jit_km(q0, lp_mult, lp_mult, dplan, jax.random.PRNGKey(1), n_steps=400)
+    draws_np = np.transpose(np.asarray(draws, dtype=np.float64), (1, 0, 2))
+    z_arr = draws_np[:, :, 0]
+    x_arr = draws_np[:, :, 1:]
+    u_arr = np.einsum("rk,ctk->ctr", V_np, x_arr)
+    taus_arr = np.asarray(kappas)[None, None, :] / (1.0 + np.exp(-4.0 * (z_arr[:, :, None] - 0.5)))
+    whitened_u_sq = float(np.mean(np.sum((1.0 + taus_arr) * (u_arr**2), axis=-1)))
+    assert abs(float(np.mean(z_arr))) < 0.45, f"HANRA-v2 z_mean drifted: {np.mean(z_arr)}"
+    assert abs(whitened_u_sq - 3.0) < 0.45, f"HANRA-v2 whitened ||u||^2 drifted: {whitened_u_sq}"
+    assert st["stiff_path_frac"] > 0.10, f"Expected Tier-3 active, got {st}"
+    print(
+        f"  [PASS] hanra_v2_stationarity | degen_modes={n_stiff_found} fg_rt={rt_err:.2e} "
+        f"| z={np.mean(z_arr):+.3f}+/-{np.std(z_arr):.3f} E[(1+tau)||u||^2]={whitened_u_sq:.3f} "
+        f"| T1/2/3={st['fast_path_frac']:.2f}/{st['mid_path_frac']:.2f}/{st['stiff_path_frac']:.2f}"
+    )
+    print("[PASS] test_hanra_v2_and_fg_km_exactness")
+
+
 if __name__ == "__main__":
     test_stuck_chain_diagnostics()
     test_krylov_magnus_cutoff_and_reversibility()
     test_finite_precision_guard_boundary()
+    test_multiseg_exact_start_stationarity()
+    test_fused_fast_path_equivalence()
+    test_hanra_v2_and_fg_km_exactness()
     print("\nAll regression tests passed.")

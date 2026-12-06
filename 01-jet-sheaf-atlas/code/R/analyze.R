@@ -100,6 +100,7 @@ agg <- df %>%
     spawns_mean = mean(n_ridge_spawns, na.rm = TRUE),
     splits_mean = mean(n_holonomy_splits, na.rm = TRUE),
     acg_mean    = if ("n_acg_tilted" %in% names(df)) mean(n_acg_tilted, na.rm = TRUE) else NA_real_,
+    curved_mean = if ("n_curved_charts" %in% names(df)) mean(n_curved_charts, na.rm = TRUE) else NA_real_,
     edges_mean  = mean(n_nerve_edges, na.rm = TRUE),
     tri_mean    = mean(n_nerve_triangles, na.rm = TRUE),
     ess_mean    = mean(ess_pct, na.rm = TRUE),
@@ -246,7 +247,7 @@ fig3_khat <- ggplot(
   ) +
   labs(
     title = "Zhang-Stephens Pareto k-hat Diagnostic Across All Seeds (Capped at 2.5)",
-    subtitle = "Diagnostic guide: <= 0.5 good; > 0.7 flags unreliable curved-ridge proposals",
+    subtitle = "Diagnostic guide: <= 0.5 good; > 0.7 flags unreliable importance weights",
     x = NULL,
     y = "Pareto k-hat"
   ) +
@@ -347,6 +348,7 @@ tab3_nerve <- agg %>%
     Target = as.character(target_f),
     `Dim` = as.character(dim),
     `M` = sprintf("%.1f", m_mean),
+    `Curved` = ifelse(is.na(curved_mean), "--", sprintf("%.1f", curved_mean)),
     `Spawns` = sprintf("%.1f", spawns_mean),
     `Splits` = sprintf("%.1f", splits_mean),
     `ACG` = ifelse(is.na(acg_mean), "--", sprintf("%.1f", acg_mean)),
@@ -368,9 +370,9 @@ tab3_nerve <- agg %>%
 write_compact_typst_table(
   tab3_nerve,
   file.path(paper_dir, "results", "tables", "tab3_cech_nerve.typ"),
-  align = c("left", "right", "right", "right", "right", "right", "right", "right", "right", "right", "right"),
-  inset_x = "2.8pt",
-  inset_y = "3.5pt"
+  align = c("left", "right", "right", "right", "right", "right", "right", "right", "right", "right", "right", "right"),
+  inset_x = "2.4pt",
+  inset_y = "3.2pt"
 )
 
 cat("Generated 3 figures and 3 main Typst tables cleanly.\n")
@@ -389,7 +391,8 @@ if (file.exists(sota_csv)) {
     "neals_funnel_10d",
     "blr",
     "low_dim_gauss_mix",
-    "eight_schools_noncentered"
+    "eight_schools_noncentered",
+    "eight_schools_centered"
   )
   sota_target_labels <- c(
     "Student-t (10D)",
@@ -397,7 +400,8 @@ if (file.exists(sota_csv)) {
     "Neal's Funnel (10D)",
     "BLR (6D, pdb)",
     "Gauss Mix (5D, pdb)",
-    "8-Schools NC (10D, pdb)"
+    "8-Schools NC (10D, pdb)",
+    "8-Schools C (10D, pdb)"
   )
   sota_method_levels <- c(
     "jet_sheaf_pou",
@@ -479,4 +483,84 @@ if (file.exists(sota_csv)) {
     inset_y = "2.5pt"
   )
   cat("Generated tab4a_sota_analytical.typ and tab4b_sota_posteriordb.typ cleanly.\n")
+}
+
+
+# =============================================================================
+# Table 5: High-Dimensional Matrix-Free DPLR Scale-Up (d = 100, 250, 500)
+# =============================================================================
+
+highd_csv <- file.path(paper_dir, "results", "highd_dplr_bench.csv")
+if (file.exists(highd_csv)) {
+  hd_df <- read_csv(highd_csv, show_col_types = FALSE)
+
+  hd_target_levels <- c(
+    "spiked_gaussian",
+    "spiked_student_t_nu3",
+    "spiked_t_mix_4mode",
+    "dense_ill_cond_gauss"
+  )
+  hd_target_labels <- c(
+    "Spiked Gauss (M=1)",
+    "Spiked t (nu=3, M=1)",
+    "Spiked t-Mix (nu=4, M=4)",
+    "Dense Cont. Gauss (Adv.)"
+  )
+  hd_method_levels <- c(
+    "dplr_jet_sheaf_pou",
+    "dense_jet_sheaf_pou",
+    "dplr_gaussian_balance_mis",
+    "dplr_student_t_balance_mis"
+  )
+  hd_method_labels <- c(
+    "DPLR Jet-Atlas (PoU)",
+    "Dense Jet-Atlas (PoU)",
+    "DPLR Gauss Balance",
+    "DPLR t_5 Balance"
+  )
+
+  hd_agg <- hd_df %>%
+    filter(
+      method %in% hd_method_levels,
+      !(target == "dense_ill_cond_gauss" & !(method %in% c("dplr_jet_sheaf_pou", "dense_jet_sheaf_pou")))
+    ) %>%
+    mutate(
+      target_f = factor(target, levels = hd_target_levels, labels = hd_target_labels),
+      method_f = factor(method, levels = hd_method_levels, labels = hd_method_labels),
+      ess_pct  = 100 * ess_ratio
+    ) %>%
+    group_by(target, target_f, dim, method, method_f) %>%
+    summarise(
+      ess_mean   = mean(ess_pct, na.rm = TRUE),
+      ess_sd     = sd(ess_pct, na.rm = TRUE),
+      logz_mean  = mean(log_z_abs_err, na.rm = TRUE),
+      khat_mean  = mean(pareto_khat, na.rm = TRUE),
+      sprd_mean  = ifelse(all(is.na(max_bulk_spread)), NA_real_, mean(max_bulk_spread, na.rm = TRUE)),
+      plan_mean  = mean(total_plan_sec, na.rm = TRUE),
+      exec_mean  = mean(exec_time_sec, na.rm = TRUE),
+      .groups    = "drop"
+    ) %>%
+    arrange(target_f, dim, method_f)
+
+  tab5_highd <- hd_agg %>%
+    transmute(
+      Target = as.character(target_f),
+      `d` = as.character(dim),
+      Method = as.character(method_f),
+      `ESS (%)` = fmt_pm_u(ess_mean, ess_sd, 1),
+      `|log Z err|` = ifelse(logz_mean >= 10, sprintf("%.1f", logz_mean), sprintf("%.3f", logz_mean)),
+      `Pareto k` = sprintf("%.2f", khat_mean),
+      `Spread` = ifelse(is.na(sprd_mean), "--", sprintf("%.2f", sprd_mean)),
+      `Plan (s)` = sprintf("%.3f", plan_mean),
+      `Exec (s)` = sprintf("%.3f", exec_mean)
+    )
+
+  write_compact_typst_table(
+    tab5_highd,
+    file.path(paper_dir, "results", "tables", "tab5_highd_dplr.typ"),
+    align = c("left", "right", "left", "right", "right", "right", "right", "right", "right"),
+    inset_x = "2.6pt",
+    inset_y = "2.2pt"
+  )
+  cat("Generated tab5_highd_dplr.typ cleanly.\n")
 }

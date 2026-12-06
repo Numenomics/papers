@@ -40,6 +40,10 @@ import jax
 
 jax.config.update("jax_enable_x64", True)
 
+import blackjax
+import blackjax.smc.resampling as bj_resampling
+from blackjax.smc import extend_params as bj_extend_params
+from blackjax.smc.tuning.from_particles import particles_covariance_matrix as bj_particles_cov
 import jax.numpy as jnp
 import numpy as np
 from scipy import stats
@@ -52,6 +56,7 @@ sys.path.insert(0, str(SHARED_PY))
 
 from bench_bridge import write_results_csv, write_results_json
 from model_fep_graph import (
+    EdgeEstimate,
     FEPGraphState,
     FrozenFEPGraphPlan,
     ModelSpec,
@@ -64,6 +69,7 @@ from model_fep_graph import (
     estimate_edge_meng_wong,
     estimate_edge_smc_bridge,
     estimate_edge_smc_bridge_bidirectional,
+    estimate_independent_warp3_single,
     execute_frozen_fep_graph,
     fit_conditional_mix_pseudo_prior,
     fit_conditional_pseudo_prior,
@@ -344,6 +350,171 @@ def run_independent_bridge_sampling(
         total_evals += e_d.shape[0] + n_prop_draws
 
     return log_zs, total_evals
+
+
+def run_independent_warp3_bridge_sampling(
+    family: list[ExactHybridModel],
+    pilot_draws: list[jax.Array],
+    exec_draws: list[jax.Array],
+    seed: int,
+    n_prop_draws: int,
+) -> tuple[np.ndarray, int]:
+    """Independent per-model Warp-III Bridge Sampling (strict pilot/exec split)."""
+    rng = np.random.default_rng(seed)
+    log_zs = np.zeros(len(family), dtype=np.float64)
+    total_evals = 0
+
+    for idx, (m, p_d_j, e_d_j) in enumerate(zip(family, pilot_draws, exec_draws)):
+        res = estimate_independent_warp3_single(
+            lambda xs, m_ref=m: _model_log_prob_batch_np(m_ref, xs),
+            np.asarray(p_d_j, dtype=np.float64),
+            np.asarray(e_d_j, dtype=np.float64),
+            rng,
+            n_prop_draws=n_prop_draws,
+            cov_inflate=1.0,
+            max_iters=200,
+            tol=1e-10,
+        )
+        assert res["bar_converged"], f"Independent Warp-III BAR failed to converge for {m.spec.name}"
+        log_zs[idx] = float(res["log_z"])
+        total_evals += int(res["n_evals"])
+
+    return log_zs, total_evals
+
+
+def _make_blackjax_adaptive_smc_runner(
+    log_prob_fn,
+    mu0: jax.Array,
+    std0: jax.Array,
+    n_particles: int = 512,
+    n_mcmc_steps: int = 8,
+    target_ess: float = 0.75,
+):
+    """Build a covariance-tuned BlackJAX Adaptive Tempered SMC runner for a hybrid model."""
+    d = int(mu0.shape[0])
+    var0 = std0**2
+    log_norm0 = float(-0.5 * np.sum(np.log(2.0 * np.pi * np.asarray(var0))))
+
+    def logprior_fn(x: jax.Array) -> jax.Array:
+        return log_norm0 - 0.5 * jnp.sum(((x - mu0) ** 2) / var0)
+
+    def loglikelihood_fn(x: jax.Array) -> jax.Array:
+        return log_prob_fn(x) - logprior_fn(x)
+
+    rmh_step = blackjax.rmh.build_kernel()
+
+    def mcmc_step(rng, state, lpdf, cov_chol):
+        def proposal(k, pos):
+            return pos + (jax.random.normal(k, pos.shape) @ cov_chol.T)
+
+        return rmh_step(rng, state, lpdf, proposal)
+
+    def param_update(rng, smc_state, smc_info):
+        del rng, smc_info
+        cov = bj_particles_cov(smc_state.particles)
+        scale = (2.38**2) / max(d, 1)
+        cov_reg = scale * cov + 1e-6 * jnp.eye(d, dtype=jnp.float64)
+        chol = jnp.linalg.cholesky(cov_reg)
+        return bj_extend_params({"cov_chol": chol})
+
+    init_param = bj_extend_params(
+        {"cov_chol": jnp.diag(std0 * (2.38 / np.sqrt(max(d, 1))))}
+    )
+
+    smc = blackjax.smc.inner_kernel_tuning.as_top_level_api(
+        smc_algorithm=blackjax.adaptive_tempered_smc,
+        logprior_fn=logprior_fn,
+        loglikelihood_fn=loglikelihood_fn,
+        mcmc_step_fn=mcmc_step,
+        mcmc_init_fn=blackjax.rmh.init,
+        resampling_fn=bj_resampling.systematic,
+        mcmc_parameter_update_fn=param_update,
+        initial_parameter_value=init_param,
+        num_mcmc_steps=n_mcmc_steps,
+        target_ess=target_ess,
+    )
+    step_jit = jax.jit(smc.step)
+
+    def run(key: jax.Array) -> dict[str, Any]:
+        t0 = time.perf_counter()
+        k_init, k_run = jax.random.split(key)
+        init_particles = (
+            mu0[None, :]
+            + jax.random.normal(k_init, (n_particles, d), dtype=jnp.float64) * std0[None, :]
+        )
+        state = smc.init(init_particles)
+        log_z_acc = 0.0
+        n_steps = 0
+        k_cur = k_run
+        while float(state.sampler_state.tempering_param) < 1.0 and n_steps < 120:
+            k_cur, k_step = jax.random.split(k_cur)
+            state, info = step_jit(k_step, state)
+            log_z_acc += float(info.log_likelihood_increment)
+            n_steps += 1
+        state.sampler_state.particles.block_until_ready()
+        wall = time.perf_counter() - t0
+        beta_end = float(state.sampler_state.tempering_param)
+        n_evals = int(n_steps * n_particles * (n_mcmc_steps + 3))
+        return {
+            "log_z_hat": float(log_z_acc),
+            "n_steps": n_steps,
+            "beta_end": beta_end,
+            "n_evals": n_evals,
+            "wall_s": wall,
+        }
+
+    return run
+
+
+def run_blackjax_adaptive_smc_16model(
+    family: list[ExactHybridModel],
+    n_particles: int = 512,
+    n_seeds: int = 5,
+) -> dict[str, Any]:
+    """Run covariance-tuned BlackJAX Adaptive Tempered SMC on the 16-model synthetic suite."""
+    true_log_z = np.array([m.true_log_z for m in family], dtype=np.float64)
+    ref_u_mu = jnp.asarray([1.0, 2.0] * (SHARED_DIM // 2), dtype=jnp.float64)
+    ref_u_std = jnp.asarray([1.5, 2.5] * (SHARED_DIM // 2), dtype=jnp.float64)
+    runners = [
+        _make_blackjax_adaptive_smc_runner(
+            m.spec.log_prob,
+            jnp.concatenate([ref_u_mu, jnp.asarray(m.beta_prior_mean, dtype=jnp.float64)]),
+            jnp.concatenate([ref_u_std, jnp.asarray(m.beta_prior_std, dtype=jnp.float64)]),
+            n_particles=n_particles,
+        )
+        for m in family
+    ]
+    rows = []
+    for seed in range(n_seeds):
+        lz_smc = np.zeros(len(family), dtype=np.float64)
+        ev_smc = 0
+        wall_smc = 0.0
+        beta_ends = []
+        for idx, runner in enumerate(runners):
+            out = runner(jax.random.PRNGKey(90000 + 100 * seed + idx))
+            lz_smc[idx] = out["log_z_hat"]
+            ev_smc += out["n_evals"]
+            wall_smc += out["wall_s"]
+            beta_ends.append(out["beta_end"])
+        m_smc = evaluate_log_evidences(lz_smc, true_log_z)
+        rows.append({
+            "seed": seed,
+            "total_evals": ev_smc,
+            "wall_s": wall_smc,
+            "min_beta_end": float(np.min(beta_ends)),
+            **m_smc,
+        })
+    return {
+        "n_particles": n_particles,
+        "n_seeds": n_seeds,
+        "pairwise_bf_rmse_mean": float(np.mean([r["pairwise_bf_rmse"] for r in rows])),
+        "pairwise_bf_rmse_sd": float(np.std([r["pairwise_bf_rmse"] for r in rows], ddof=1)),
+        "posterior_tvd_mean": float(np.mean([r["posterior_tvd"] for r in rows])),
+        "posterior_tvd_sd": float(np.std([r["posterior_tvd"] for r in rows], ddof=1)),
+        "total_evals_mean": float(np.mean([r["total_evals"] for r in rows])),
+        "wall_time_s_mean": float(np.mean([r["wall_s"] for r in rows])),
+        "min_beta_end": float(np.min([r["min_beta_end"] for r in rows])),
+    }
 
 
 def run_factored_independent_bridge_sampling(
@@ -1574,8 +1745,8 @@ def run_coupled_nuisance_control(
             out.append(jnp.concatenate([u, beta], axis=-1))
         return out
 
-    fep_rmses, br_rmses, fep_tvds, br_tvds = [], [], [], []
-    fep_evals_list, br_evals_list = [], []
+    fep_rmses, br_rmses, w3_rmses, fep_tvds, br_tvds, w3_tvds = [], [], [], [], [], []
+    fep_evals_list, br_evals_list, w3_evals_list = [], [], []
     for s in range(n_seeds):
         rk = jax.random.PRNGKey(33000 + 41 * s)
         kp, ke, kpl, kex = jax.random.split(rk, 4)
@@ -1589,11 +1760,16 @@ def run_coupled_nuisance_control(
         fep_tvds.append(m_fep["posterior_tvd"])
         fep_evals_list.append(tot_ev)
 
-        # Matched-budget independent bridge sampling on coupled models
+        # Matched-budget independent Gaussian & Warp-III bridge sampling on coupled models
         rng = np.random.default_rng(44000 + s)
-        n_prop = max(n_draws, tot_ev // len(specs) - n_draws)
+        rng_w3 = np.random.default_rng(55000 + s)
+        evals_per_model = max(2 * n_draws, tot_ev // len(specs))
+        n_prop = max(n_draws, evals_per_model - n_draws)
+        n_prop_w3 = max(n_draws // 2, evals_per_model // 2 - n_draws)
         lz_br = np.zeros(len(specs), dtype=np.float64)
+        lz_w3 = np.zeros(len(specs), dtype=np.float64)
         br_ev = 0
+        w3_ev = 0
         for idx_m, (sp, pd, ed) in enumerate(zip(specs, p_draws, e_draws)):
             p_np, e_np = np.asarray(pd, dtype=np.float64), np.asarray(ed, dtype=np.float64)
             d = p_np.shape[1]
@@ -1618,10 +1794,56 @@ def run_coupled_nuisance_control(
                 )
             lz_br[idx_m] = r_hat
             br_ev += n_prop + e_np.shape[0]
+
+            res_w3 = estimate_independent_warp3_single(
+                lambda xs, sp_ref=sp: np.asarray(sp_ref.log_prob_batch(jnp.asarray(xs)), dtype=np.float64),
+                p_np,
+                e_np,
+                rng_w3,
+                n_prop_draws=n_prop_w3,
+                cov_inflate=1.0,
+                max_iters=200,
+                tol=1e-10,
+            )
+            assert res_w3["bar_converged"], f"Coupled Warp-III BAR failed for {sp.name}"
+            lz_w3[idx_m] = float(res_w3["log_z"])
+            w3_ev += int(res_w3["n_evals"])
+
         m_br = evaluate_log_evidences(lz_br, true_lz)
         br_rmses.append(m_br["pairwise_bf_rmse"])
         br_tvds.append(m_br["posterior_tvd"])
         br_evals_list.append(br_ev)
+
+        m_w3 = evaluate_log_evidences(lz_w3, true_lz)
+        w3_rmses.append(m_w3["pairwise_bf_rmse"])
+        w3_tvds.append(m_w3["posterior_tvd"])
+        w3_evals_list.append(w3_ev)
+
+    # BlackJAX Adaptive Tempered SMC on Coupled-Nuisance Control (5 seeds, n_particles=512)
+    ref_u_mu = jnp.asarray([1.0, 2.0] * (SHARED_DIM // 2), dtype=jnp.float64)
+    ref_u_std = jnp.asarray([1.5, 2.5] * (SHARED_DIM // 2), dtype=jnp.float64)
+    smc_runners = [
+        _make_blackjax_adaptive_smc_runner(
+            sp.log_prob,
+            jnp.concatenate([ref_u_mu, jnp.asarray(m_ref.beta_prior_mean, dtype=jnp.float64)]),
+            jnp.concatenate([ref_u_std, jnp.asarray(m_ref.beta_prior_std, dtype=jnp.float64)]),
+            n_particles=n_draws,
+        )
+        for sp, m_ref in zip(specs, sub_base)
+    ]
+    smc_rmses, smc_tvds, smc_evals_list, smc_betas = [], [], [], []
+    for s in range(5):
+        lz_smc = np.zeros(len(specs), dtype=np.float64)
+        ev_smc = 0
+        for idx_m, runner in enumerate(smc_runners):
+            out = runner(jax.random.PRNGKey(88000 + 100 * s + idx_m))
+            lz_smc[idx_m] = out["log_z_hat"]
+            ev_smc += out["n_evals"]
+            smc_betas.append(out["beta_end"])
+        m_smc = evaluate_log_evidences(lz_smc, true_lz)
+        smc_rmses.append(m_smc["pairwise_bf_rmse"])
+        smc_tvds.append(m_smc["posterior_tvd"])
+        smc_evals_list.append(ev_smc)
 
     return {
         "n_models": len(specs),
@@ -1635,8 +1857,387 @@ def run_coupled_nuisance_control(
         "indep_bridge_rmse_sd": float(np.std(br_rmses, ddof=1)),
         "indep_bridge_tvd_mean": float(np.mean(br_tvds)),
         "indep_bridge_evals_mean": float(np.mean(br_evals_list)),
-        "rmse_gain_factor": float(np.mean(br_rmses) / max(np.mean(fep_rmses), 1e-12)),
+        "indep_warp3_rmse_mean": float(np.mean(w3_rmses)),
+        "indep_warp3_rmse_sd": float(np.std(w3_rmses, ddof=1)),
+        "indep_warp3_tvd_mean": float(np.mean(w3_tvds)),
+        "indep_warp3_evals_mean": float(np.mean(w3_evals_list)),
+        "blackjax_smc_rmse_mean": float(np.mean(smc_rmses)),
+        "blackjax_smc_rmse_sd": float(np.std(smc_rmses, ddof=1)),
+        "blackjax_smc_tvd_mean": float(np.mean(smc_tvds)),
+        "blackjax_smc_evals_mean": float(np.mean(smc_evals_list)),
+        "blackjax_smc_min_beta_end": float(np.min(smc_betas)),
+        "rmse_gain_vs_gauss": float(np.mean(br_rmses) / max(np.mean(fep_rmses), 1e-12)),
+        "rmse_gain_vs_warp3": float(np.mean(w3_rmses) / max(np.mean(fep_rmses), 1e-12)),
+        "rmse_gain_vs_smc": float(np.mean(smc_rmses) / max(np.mean(fep_rmses), 1e-12)),
     }
+
+
+# =============================================================================
+# 7b2. Real Un-Injected Sampler Mode-Drop Localization (SMC Edge + NUTS Vertex)
+# =============================================================================
+
+
+def run_real_mode_drop_localization(
+    n_draws: int = 512,
+    n_trials: int = 24,
+    holonomy_thresh: float = 3.0,
+) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+    """Test holonomy + LOEO + on-demand audit on genuine, un-injected sampler mode drops.
+
+    Graph: 8-model 2-connected graph in R^4 (4 unimodal, 4 bimodal with >14-sigma barrier).
+    Conditions (24 trials each, ZERO synthetic bias injection):
+      - Clean Control (auto-planned with bidirectional Tier A safety check)
+      - 1A: Real un-injected unidirectional Tier C SMC edge mode drop (UNI -> BI)
+      - 1B: Real un-injected BlackJAX window-adapted NUTS vertex mode drop (4 chains x 128)
+      - 1C: Diagnostic check of naive unidirectional Tier A Direct IS (verify_tier_a_bidirectional=False)
+    """
+    dim = 4
+    sep = 3.2
+    sigma = 0.45
+    tie_tol = 1e-8
+
+    def _lgauss(x: jax.Array, mu: jax.Array) -> jax.Array:
+        return -0.5 * jnp.sum(((x - mu) / sigma) ** 2, axis=-1) - dim * (
+            0.5 * jnp.log(2.0 * jnp.pi) + jnp.log(sigma)
+        )
+
+    param_names = tuple(f"t{i}" for i in range(dim))
+    configs = [
+        ("U0_uni", False, 1.00, 0.00, 0.00, 0.0),
+        ("U1_uni", False, 1.00, 0.18, -0.10, 0.8),
+        ("U2_uni", False, 1.00, -0.15, 0.12, -0.5),
+        ("U3_uni", False, 1.00, 0.10, 0.15, 1.2),
+        ("B4_w20", True, 0.20, 0.05, 0.00, 1.5),
+        ("B5_w25", True, 0.25, -0.12, 0.08, -0.9),
+        ("B6_w30", True, 0.30, 0.14, -0.06, 0.4),
+        ("B7_w35", True, 0.35, -0.08, -0.12, 2.1),
+    ]
+    models: list[ModelSpec] = []
+    meta: list[dict[str, Any]] = []
+    for name, is_bi, w_pos, sy, sz, log_z in configs:
+        mu_p = np.array([sep, sy, sz, 0.0], dtype=np.float64)
+        mu_n = np.array([-sep, -sy, -sz, 0.0], dtype=np.float64)
+        mp_j = jnp.asarray(mu_p, dtype=jnp.float64)
+        mn_j = jnp.asarray(mu_n, dtype=jnp.float64)
+        lz_j = jnp.asarray(log_z, dtype=jnp.float64)
+        if not is_bi:
+            def _make_uni(mp=mp_j, lz=lz_j):
+                return lambda x: lz + _lgauss(x, mp)
+            lp_fn = _make_uni()
+        else:
+            lwp, lwn = float(np.log(w_pos)), float(np.log(1.0 - w_pos))
+            def _make_bi(mp=mp_j, mn=mn_j, a=lwp, b=lwn, lz=lz_j):
+                return lambda x: lz + jnp.logaddexp(a + _lgauss(x, mp), b + _lgauss(x, mn))
+            lp_fn = _make_bi()
+        models.append(ModelSpec(name=name, param_names=param_names, log_prob=lp_fn))
+        meta.append({"name": name, "is_bimodal": is_bi, "w_pos": w_pos, "mu_pos": mu_p, "mu_neg": mu_n, "true_log_z": log_z})
+
+    def _sample_exact(n_s: int, key: jax.Array) -> list[jax.Array]:
+        ks = jax.random.split(key, len(meta))
+        out = []
+        for m, km in zip(meta, ks):
+            ku, ke = jax.random.split(km)
+            eps = jax.random.normal(ke, (n_s, dim), dtype=jnp.float64) * sigma
+            if not m["is_bimodal"]:
+                out.append(jnp.asarray(m["mu_pos"])[None, :] + eps)
+            else:
+                is_pos = jax.random.uniform(ku, (n_s,), dtype=jnp.float64) < m["w_pos"]
+                centers = jnp.where(is_pos[:, None], jnp.asarray(m["mu_pos"])[None, :], jnp.asarray(m["mu_neg"])[None, :])
+                out.append(centers + eps)
+        return out
+
+    def _make_nuts(log_prob, n_chains: int = 4, n_warmup: int = 200, n_samples: int = 128):
+        warmup = blackjax.window_adaptation(blackjax.nuts, log_prob)
+
+        def _chain(pos0, kw, kr):
+            (st, params), _ = warmup.run(kw, pos0, num_steps=n_warmup)
+            kernel = blackjax.nuts(log_prob, **params).step
+
+            def _step(s, k):
+                s_next, info = kernel(k, s)
+                return s_next, (s_next.position, info.is_divergent)
+
+            _, (pos_seq, div_seq) = jax.lax.scan(_step, st, jax.random.split(kr, n_samples))
+            return pos_seq, jnp.sum(div_seq)
+
+        run_jit = jax.jit(jax.vmap(_chain))
+
+        def run(mu_init: np.ndarray, key: jax.Array) -> tuple[jax.Array, dict[str, float]]:
+            ki, kw, kr = jax.random.split(key, 3)
+            init_pos = jnp.asarray(mu_init, dtype=jnp.float64)[None, :] + jax.random.normal(ki, (n_chains, dim), dtype=jnp.float64) * 0.5
+            chains, divs = run_jit(init_pos, jax.random.split(kw, n_chains), jax.random.split(kr, n_chains))
+            chains.block_until_ready()
+            rhat = float(np.nanmax(np.asarray(blackjax.diagnostics.potential_scale_reduction(chains, chain_axis=0, sample_axis=1))))
+            split_rhat = float(np.nanmax(np.asarray(blackjax.diagnostics.rhat(chains, chain_axis=0, sample_axis=1))))
+            flat = chains.reshape(-1, dim)
+            return flat, {
+                "max_rhat": rhat,
+                "max_split_rhat": split_rhat,
+                "divergences": int(jnp.sum(divs)),
+                "neg_mode_frac": float(jnp.mean(flat[:, 0] < 0.0)),
+            }
+
+        return run
+
+    base_key = jax.random.PRNGKey(20260402)
+    k_pilot, k_plan, k_clean, k_1a, k_1b = jax.random.split(base_key, 5)
+    pilot_draws = _sample_exact(n_draws // 2, k_pilot)
+
+    # Safe plan (with bidirectional Tier A safety check enabled by default)
+    safe_plan = plan_and_refine_fep_graph(
+        models, pilot_draws, k_plan, extra_chords_ratio=0.9, verify_tier_a_bidirectional=True
+    )
+    # Naive plan (without bidirectional Tier A safety check, reproducing discovery 1C)
+    naive_plan = plan_and_refine_fep_graph(
+        models, pilot_draws, k_plan, extra_chords_ratio=0.9, verify_tier_a_bidirectional=False
+    )
+    # Use safe BAR on all edges for clean baseline comparison
+    bar_plan = replace(safe_plan, edge_plans=[replace(ep, tier="tier_b_bridge") for ep in safe_plan.edge_plans])
+    n_models = len(models)
+    n_edges = len(bar_plan.edges)
+    equiv_classes, _ = compute_edge_equivalence_classes(n_edges, bar_plan.cycles)
+    n_tied = sum(len(c) for c in equiv_classes if len(c) > 1)
+    uni_bi_edges = [
+        e_idx for e_idx, (u, v) in enumerate(bar_plan.edges)
+        if meta[u]["is_bimodal"] != meta[v]["is_bimodal"]
+    ]
+    safe_uni_bi_tier_a = sum(1 for e_idx in uni_bi_edges if safe_plan.edge_plans[e_idx].tier == "tier_a_is")
+    naive_uni_bi_tier_a = sum(1 for e_idx in uni_bi_edges if naive_plan.edge_plans[e_idx].tier == "tier_a_is")
+
+    csv_rows: list[dict[str, Any]] = []
+
+    # 0. Clean Control (24 trials) + 1C naive Tier A check
+    clean_hols = []
+    clean_alarms = 0
+    safe_plan_alarms = 0
+    naive_plan_alarms = 0
+    for t in range(n_trials):
+        kd, ke = jax.random.split(jax.random.fold_in(k_clean, t), 2)
+        draws = _sample_exact(n_draws, kd)
+        sol_c, _ = execute_frozen_fep_graph(models, draws, bar_plan, ke)
+        mh = float(jnp.max(sol_c.cycle_holonomy_z))
+        clean_hols.append(mh)
+        if mh > holonomy_thresh:
+            clean_alarms += 1
+        sol_s, _ = execute_frozen_fep_graph(models, draws, safe_plan, ke)
+        if float(jnp.max(sol_s.cycle_holonomy_z)) > holonomy_thresh:
+            safe_plan_alarms += 1
+        sol_n, _ = execute_frozen_fep_graph(models, draws, naive_plan, ke)
+        if float(jnp.max(sol_n.cycle_holonomy_z)) > holonomy_thresh:
+            naive_plan_alarms += 1
+        csv_rows.append({
+            "condition": "clean_control",
+            "trial": t,
+            "max_holonomy_z": mh,
+            "alarm": int(mh > holonomy_thresh),
+            "loeo_unique_top1": 0,
+            "loeo_shortlist_hit": 0,
+            "audit_unique_top1": 0,
+            "vertex_top1_loeo_mean": 0,
+            "organic_bias_or_rhat": 0.0,
+            "split_rhat": float("nan"),
+            "neg_mode_occ": float("nan"),
+        })
+
+    # 1A. Real Un-Injected SMC Edge Mode Drop (24 trials)
+    rng_1a = np.random.default_rng(101)
+    rows_1a = []
+    for t in range(n_trials):
+        kd, ke, ka_base = jax.random.split(jax.random.fold_in(k_1a, t), 3)
+        draws = _sample_exact(n_draws, kd)
+        target_e = int(rng_1a.choice(uni_bi_edges))
+        edge_keys = jax.random.split(ke, n_edges)
+        ests: list[EdgeEstimate] = []
+        real_bias = 0.0
+        smc_neg_occ = 0.0
+        smc_neg_count = 0
+        for e_idx, (ep, ek) in enumerate(zip(bar_plan.edge_plans, edge_keys)):
+            if e_idx == target_e:
+                u, v = ep.schema.src, ep.schema.dst
+                if not meta[u]["is_bimodal"] and meta[v]["is_bimodal"]:
+                    src_idx, dst_idx, sign_dir = u, v, 1.0
+                else:
+                    src_idx, dst_idx, sign_dir = v, u, -1.0
+                init_smc = draws[src_idx].reshape(4, n_draws // 4, dim)
+                smc_est, smc_particles = estimate_edge_smc_bridge(
+                    models[src_idx].log_prob, models[dst_idx].log_prob, init_smc, ek,
+                    n_betas=16, n_rejuv=3, rw_scale=0.35, return_particles=True,
+                )
+                smc_neg_occ = float(jnp.mean(smc_particles[..., 0] < 0.0))
+                smc_neg_count = int(jnp.sum(smc_particles[..., 0] < 0.0))
+                delta_edge = sign_dir * smc_est.delta
+                real_bias = float(delta_edge - (meta[v]["true_log_z"] - meta[u]["true_log_z"]))
+                ests.append(replace(smc_est, delta=delta_edge, tier_used="tier_c_smc_unidir_real"))
+            else:
+                ests.append(
+                    _run_edge_with_plan(
+                        models, ep, draws[ep.schema.src], draws[ep.schema.dst], ek,
+                        use_bidirectional_tier_c=bar_plan.use_bidirectional_tier_c,
+                        require_bar_convergence=True,
+                    )
+                )
+        sol_loeo = solve_cycle_closure_laplacian(
+            n_models, bar_plan.edges, ests, bar_plan.cycles,
+            use_full_covariance=True, use_bidirectional_blame=False,
+        )
+        max_hol = float(jnp.max(sol_loeo.cycle_holonomy_z))
+        alarm = max_hol > holonomy_thresh
+        loeo_scores = np.asarray(sol_loeo.edge_loeo_blame_z, dtype=np.float64)
+        rk_loeo = rank_edges_with_ties(loeo_scores, target_e, tie_tol=tie_tol, shortlist_k=3)
+
+        ests_aud = list(ests)
+        if alarm:
+            shortlist = rk_loeo["shortlist_edges"]
+            for e_idx, ka in zip(shortlist, jax.random.split(ka_base, max(len(shortlist), 1))):
+                ep = bar_plan.edge_plans[e_idx]
+                u, v = ep.schema.src, ep.schema.dst
+                lp_i, lp_j = make_lifted_pair(models[u], models[v], ep.schema, ep.q_priv_j, ep.q_priv_i)
+                k1, k2 = jax.random.split(ka)
+                li = lift_node_draws(k1, draws[u], ep.schema, ep.q_priv_j, is_src=True)
+                lj = lift_node_draws(k2, draws[v], ep.schema, ep.q_priv_i, is_src=False)
+                bar_aud = estimate_edge_meng_wong(lp_i, lp_j, li, lj)
+                aud_z = float(abs(ests[e_idx].delta - bar_aud.delta) / np.sqrt(max(ests[e_idx].var, 1e-6) + max(bar_aud.var, 1e-6)))
+                ests_aud[e_idx] = replace(ests_aud[e_idx], bi_discrepancy_z=aud_z)
+        sol_aud = solve_cycle_closure_laplacian(
+            n_models, bar_plan.edges, ests_aud, bar_plan.cycles,
+            use_full_covariance=True, use_bidirectional_blame=True,
+        )
+        rk_aud = rank_edges_with_ties(np.asarray(sol_aud.edge_blame_z, dtype=np.float64), target_e, tie_tol=tie_tol, shortlist_k=3)
+        row_1a = {
+            "trial": t,
+            "real_smc_bias_nats": real_bias,
+            "smc_neg_mode_occ": smc_neg_occ,
+            "smc_neg_particles": smc_neg_count,
+            "max_holonomy_z": max_hol,
+            "alarm": int(alarm),
+            "loeo_unique_top1": int(rk_loeo["unique_top1"]),
+            "loeo_shortlist_hit": int(rk_loeo["in_shortlist"]),
+            "audit_unique_top1": int(rk_aud["unique_top1"]) if alarm else 0,
+        }
+        rows_1a.append(row_1a)
+        csv_rows.append({
+            "condition": "smc_edge_mode_drop",
+            "trial": t,
+            "max_holonomy_z": max_hol,
+            "alarm": int(alarm),
+            "loeo_unique_top1": int(rk_loeo["unique_top1"]),
+            "loeo_shortlist_hit": int(rk_loeo["in_shortlist"]),
+            "audit_unique_top1": int(rk_aud["unique_top1"]) if alarm else 0,
+            "vertex_top1_loeo_mean": 0,
+            "organic_bias_or_rhat": abs(real_bias),
+            "split_rhat": float("nan"),
+            "neg_mode_occ": smc_neg_occ,
+        })
+
+    # 1B. Real Un-Injected BlackJAX NUTS Vertex Mode Drop (24 trials)
+    bimodal_nodes = [i for i, m in enumerate(meta) if m["is_bimodal"]]
+    nuts_runners = {v: _make_nuts(models[v].log_prob, n_chains=4, n_warmup=200, n_samples=n_draws // 4) for v in bimodal_nodes}
+    rows_1b = []
+    vertex_deg = np.zeros(n_models, dtype=np.float64)
+    for u, v in bar_plan.edges:
+        vertex_deg[u] += 1.0
+        vertex_deg[v] += 1.0
+    max_deg = float(np.max(vertex_deg[bimodal_nodes]))
+
+    nuts_chain_ids = np.repeat(np.arange(4, dtype=int), n_draws // 4)
+    for t in range(n_trials):
+        kd, kn, ke = jax.random.split(jax.random.fold_in(k_1b, t), 3)
+        draws = _sample_exact(n_draws, kd)
+        target_v = bimodal_nodes[t % len(bimodal_nodes)]
+        nuts_draws, nuts_diag = nuts_runners[target_v](meta[target_v]["mu_pos"], kn)
+        draws_c = list(draws)
+        draws_c[target_v] = nuts_draws
+        exec_cids = [nuts_chain_ids if m_idx == target_v else None for m_idx in range(n_models)]
+        sol_v, _ = execute_frozen_fep_graph(models, draws_c, bar_plan, ke, exec_chain_ids=exec_cids)
+        max_hol = float(jnp.max(sol_v.cycle_holonomy_z))
+        alarm = max_hol > holonomy_thresh
+        loeo_scores = np.asarray(sol_v.edge_loeo_blame_z, dtype=np.float64)
+        inc_edges = {e_idx for e_idx, (u, v) in enumerate(bar_plan.edges) if u == target_v or v == target_v}
+        shortlist = [int(i) for i in np.argsort(-loeo_scores)[:3]]
+        inc_hit = int(any(e in inc_edges for e in shortlist))
+
+        v_sum = np.zeros(n_models, dtype=np.float64)
+        for e_idx, (u, v) in enumerate(bar_plan.edges):
+            v_sum[u] += loeo_scores[e_idx]
+            v_sum[v] += loeo_scores[e_idx]
+        pred_v_mean = int(np.argmax(v_sum / np.maximum(vertex_deg, 1.0)))
+        is_hub = bool(vertex_deg[target_v] >= max_deg)
+        rows_1b.append({
+            "trial": t,
+            "target_vertex": target_v,
+            "is_hub": is_hub,
+            "nuts_neg_mode_occ": nuts_diag["neg_mode_frac"],
+            "nuts_max_rhat": nuts_diag["max_rhat"],
+            "nuts_max_split_rhat": nuts_diag["max_split_rhat"],
+            "nuts_divs": nuts_diag["divergences"],
+            "max_holonomy_z": max_hol,
+            "alarm": int(alarm),
+            "incident_edge_in_top3": inc_hit,
+            "vertex_top1_loeo_mean": int(pred_v_mean == target_v),
+        })
+        csv_rows.append({
+            "condition": "nuts_vertex_mode_drop",
+            "trial": t,
+            "max_holonomy_z": max_hol,
+            "alarm": int(alarm),
+            "loeo_unique_top1": 0,
+            "loeo_shortlist_hit": inc_hit,
+            "audit_unique_top1": 0,
+            "vertex_top1_loeo_mean": int(pred_v_mean == target_v),
+            "organic_bias_or_rhat": nuts_diag["max_rhat"],
+            "split_rhat": nuts_diag["max_split_rhat"],
+            "neg_mode_occ": nuts_diag["neg_mode_frac"],
+        })
+
+    non_hub_1b = [r for r in rows_1b if not r["is_hub"]]
+    summary = {
+        "n_models": n_models,
+        "n_edges": n_edges,
+        "n_cycles": len(bar_plan.cycles),
+        "n_structurally_tied_edges": n_tied,
+        "n_trials": n_trials,
+        "tier_a_safety_fix": {
+            "uni_bi_tier_a_edges_safe": safe_uni_bi_tier_a,
+            "uni_bi_tier_a_edges_naive": naive_uni_bi_tier_a,
+            "safe_plan_clean_alarms": safe_plan_alarms,
+            "naive_plan_clean_alarms": naive_plan_alarms,
+        },
+        "clean_control": {
+            "alarms": clean_alarms,
+            "alarm_rate": float(clean_alarms / n_trials),
+            "median_max_hol_z": float(np.median(clean_hols)),
+            "max_max_hol_z": float(np.max(clean_hols)),
+        },
+        "smc_edge_mode_drop": {
+            "mean_abs_real_bias_nats": float(np.mean([abs(r["real_smc_bias_nats"]) for r in rows_1a])),
+            "mean_smc_neg_mode_occ": float(np.mean([r["smc_neg_mode_occ"] for r in rows_1a])),
+            "total_smc_neg_particles": int(sum(r["smc_neg_particles"] for r in rows_1a)),
+            "alarms": sum(r["alarm"] for r in rows_1a),
+            "loeo_unique_top1": sum(r["loeo_unique_top1"] for r in rows_1a),
+            "loeo_shortlist_hit": sum(r["loeo_shortlist_hit"] for r in rows_1a),
+            "audit_unique_top1": sum(r["audit_unique_top1"] for r in rows_1a),
+        },
+        "nuts_vertex_mode_drop": {
+            "mean_nuts_neg_mode_occ": float(np.mean([r["nuts_neg_mode_occ"] for r in rows_1b])),
+            "mean_nuts_rhat": float(np.mean([r["nuts_max_rhat"] for r in rows_1b])),
+            "max_nuts_rhat": float(np.max([r["nuts_max_rhat"] for r in rows_1b])),
+            "n_unsplit_rhat_gt_101": int(sum(1 for r in rows_1b if r["nuts_max_rhat"] > 1.01)),
+            "mean_nuts_split_rhat": float(np.mean([r["nuts_max_split_rhat"] for r in rows_1b])),
+            "min_nuts_split_rhat": float(np.min([r["nuts_max_split_rhat"] for r in rows_1b])),
+            "max_nuts_split_rhat": float(np.max([r["nuts_max_split_rhat"] for r in rows_1b])),
+            "n_split_rhat_gt_101": int(sum(1 for r in rows_1b if r["nuts_max_split_rhat"] > 1.01)),
+            "n_silent_split_rhat_caught_by_holonomy": int(
+                sum(1 for r in rows_1b if r["nuts_max_split_rhat"] <= 1.01 and r["alarm"] == 1)
+            ),
+            "total_nuts_divergences": sum(r["nuts_divs"] for r in rows_1b),
+            "alarms": sum(r["alarm"] for r in rows_1b),
+            "incident_edge_in_top3": sum(r["incident_edge_in_top3"] for r in rows_1b),
+            "vertex_top1_loeo_mean_all": sum(r["vertex_top1_loeo_mean"] for r in rows_1b),
+            "vertex_top1_loeo_mean_non_hub": sum(r["vertex_top1_loeo_mean"] for r in non_hub_1b),
+            "n_non_hub_trials": len(non_hub_1b),
+        },
+    }
+    return csv_rows, summary
 
 
 # =============================================================================
@@ -1972,7 +2573,39 @@ def main() -> None:
                 }
             )
 
-            # 3b) Factored Independent Bridge Sampling (analytically removes known normalized 10D block)
+            # 3b) Independent Warp-III Bridge Sampling per model (matched total eval budget)
+            n_prop_w3 = max(n_draws // 2, evals_per_model_target // 2 - n_draws)
+            t0 = time.perf_counter()
+            lz_w3, evals_w3 = run_independent_warp3_bridge_sampling(
+                family, pilot_draws, exec_draws, seed=55000 + 100 * n_draws + seed, n_prop_draws=n_prop_w3
+            )
+            dt_w3 = time.perf_counter() - t0
+            w3_metrics = evaluate_log_evidences(lz_w3, true_log_z)
+
+            bench_rows.append(
+                {
+                    "method": "Independent Warp-III Bridge",
+                    "method_key": "indep_warp3_bridge",
+                    "n_draws": n_draws,
+                    "seed": seed,
+                    "total_evals": evals_w3,
+                    "exec_evals": evals_w3,
+                    "wall_time_s": dt_w3,
+                    "n_edges": 0,
+                    "n_cycles": 0,
+                    "tier_a_edges": 0,
+                    "tier_b_edges": 0,
+                    "tier_c_edges": 0,
+                    "max_holonomy_z": 0.0,
+                    "global_chi2": 0.0,
+                    "cycle_df": 0,
+                    "chi2_per_df": float("nan"),
+                    "max_abs_edge_corr": 0.0,
+                    **w3_metrics,
+                }
+            )
+
+            # 3c) Factored Independent Bridge Sampling (analytically removes known normalized 10D block)
             t0 = time.perf_counter()
             lz_brf, evals_brf = run_factored_independent_bridge_sampling(
                 family, pilot_draws, exec_draws, seed=60000 + 100 * n_draws + seed, n_prop_draws=n_prop_draws
@@ -2043,11 +2676,17 @@ def main() -> None:
             )
         print(f"Completed budget N={n_draws} ({time.perf_counter() - t_global_start:.1f}s elapsed)", flush=True)
 
+    blackjax_smc_16model_summary = run_blackjax_adaptive_smc_16model(family, n_particles=512, n_seeds=5)
+    print(f"Completed 16-model BlackJAX Adaptive SMC baseline ({time.perf_counter() - t_global_start:.1f}s elapsed)", flush=True)
+
     tier_c_rows, tier_c_summary = run_bidirectional_tier_c_benchmark(family, n_draws=512, n_seeds=12)
     print(f"Completed Bidirectional Tier C benchmark ({time.perf_counter() - t_global_start:.1f}s elapsed)", flush=True)
 
     fault_rows, fault_summary = run_fault_localization_stress_test(family, n_draws=512)
     print(f"Completed Fault Localization stress test ({time.perf_counter() - t_global_start:.1f}s elapsed)", flush=True)
+
+    real_md_rows, real_md_summary = run_real_mode_drop_localization(n_draws=512, n_trials=24)
+    print(f"Completed Real Un-Injected Mode-Drop Localization ({time.perf_counter() - t_global_start:.1f}s elapsed)", flush=True)
 
     bimodal_rows, bimodal_summary = run_bimodal_pseudo_prior_ablation(family, n_draws=512, n_seeds=8)
     print(f"Completed Bimodal Pseudo-Prior ablation ({time.perf_counter() - t_global_start:.1f}s elapsed)", flush=True)
@@ -2065,6 +2704,7 @@ def main() -> None:
     write_results_csv(edge_audit_rows, results_dir / "edge_audit_log.csv")
     write_results_csv(tier_c_rows, results_dir / "tier_c_bidirectional.csv")
     write_results_csv(fault_rows, results_dir / "fault_localization.csv")
+    write_results_csv(real_md_rows, results_dir / "real_mode_drop_localization.csv")
     write_results_csv(bimodal_rows, results_dir / "bimodal_ablation.csv")
     write_results_csv(inc_rows, results_dir / "incremental_attachment.csv")
 
@@ -2073,6 +2713,7 @@ def main() -> None:
         "fep_diag_gls",
         "spanning_tree",
         "indep_bridge",
+        "indep_warp3_bridge",
         "indep_bridge_factored",
         "indep_smc",
     )
@@ -2127,11 +2768,13 @@ def main() -> None:
         "n_seeds": n_seeds,
         "fep_tier_counts_total": tier_counts_agg,
         "summary_by_method": summary_by_method,
+        "blackjax_smc_16model_512": blackjax_smc_16model_summary,
         "paired_gen_vs_diag": paired_gen_vs_diag,
         "coupled_nuisance_control": coupled_summary,
         "calibration_and_hac": calib_summary,
         "tier_c_bidirectional": tier_c_summary,
         "fault_localization": fault_summary,
+        "real_mode_drop_localization": real_md_summary,
         "bimodal_pseudo_prior": bimodal_summary,
         "incremental_attachment": inc_summary,
         "total_benchmark_wall_time_s": total_runtime,

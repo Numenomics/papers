@@ -1,4 +1,4 @@
-PAPERS := 01-jet-sheaf-atlas 02-spatial-jit-km 03-bayes-afl 04-levy-curl-transport 05-crown-os-star 06-fep-model-graph
+PAPERS := 01-jet-sheaf-atlas 02-spatial-jit-km 03-bayes-afl 04-levy-curl-transport 05-crown-os-star 06-fep-model-graph 07-compiler-reparam-hmc 08-polished-blackbox-inla 09-stein-sos-moments 10-coalescence-unbiased-hmc
 
 .PHONY: all pdf analyze bench clean $(PAPERS)
 

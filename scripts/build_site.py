@@ -39,6 +39,26 @@ PAPERS = [
         "FEP-Style Cycle-Closure Perturbation Graphs for Multi-Model Bayes",
         "NeurIPS / ICML / Bayesian Analysis",
     ),
+    (
+        "07-compiler-reparam-hmc",
+        "White-Box Compiler-Pass Reparameterization and Local Flattening for HMC",
+        "NeurIPS / ICML / JMLR",
+    ),
+    (
+        "08-polished-blackbox-inla",
+        "Exact-Polished Black-Box Generalized INLA via Automatic Latent-Block Marginalization",
+        "JRSS-B / Bayesian Analysis / NeurIPS",
+    ),
+    (
+        "09-stein-sos-moments",
+        "Sampling-Free Certified Global Posterior Inference via Stein-Constrained Lasserre Hierarchies",
+        "NeurIPS / ICML / JMLR",
+    ),
+    (
+        "10-coalescence-unbiased-hmc",
+        "Coalescence Engineering for Unbiased Parallel HMC",
+        "NeurIPS / ICML / JRSS-B",
+    ),
 ]
 
 READER_CSS = """

@@ -1,0 +1,512 @@
+% Verified peer-reviewed & archival bibliography for Paper 7:
+% White-Box Compiler-Pass Reparameterization & Local Flattening for HMC/NUTS
+% Total entries: 47 (all authors, titles, venues, years, pages, DOIs/arXiv IDs verified)
+
+% =============================================================================
+% 1. Reparameterization, Centering/Non-Centering & Interweaving
+% =============================================================================
+
+@article{roberts1997updating,
+  author  = {Gareth O. Roberts and Sujit K. Sahu},
+  title   = {Updating Schemes, Correlation Structure, Blocking and Parameterization for the {Gibbs} Sampler},
+  journal = {Journal of the Royal Statistical Society: Series B (Statistical Methodology)},
+  year    = {1997},
+  volume  = {59},
+  number  = {2},
+  pages   = {291--317},
+  doi     = {10.1111/1467-9868.00070}
+}
+
+@inproceedings{papaspiliopoulos2003noncentered,
+  author    = {Omiros Papaspiliopoulos and Gareth O. Roberts and Martin Sk{\"o}ld},
+  title     = {Non-Centered Parameterisations for Hierarchical Models and Data Augmentation},
+  booktitle = {Bayesian Statistics 7: Proceedings of the Seventh Valencia International Meeting},
+  editor    = {Jos{\'e} M. Bernardo and M. J. Bayarri and James O. Berger and A. Philip Dawid and David Heckerman and Adrian F. M. Smith and Mike West},
+  publisher = {Oxford University Press},
+  year      = {2003},
+  pages     = {307--326}
+}
+
+@article{papaspiliopoulos2007general,
+  author  = {Omiros Papaspiliopoulos and Gareth O. Roberts and Martin Sk{\"o}ld},
+  title   = {A General Framework for the Parametrization of Hierarchical Models},
+  journal = {Statistical Science},
+  year    = {2007},
+  volume  = {22},
+  number  = {1},
+  pages   = {59--73},
+  doi     = {10.1214/088342307000000014}
+}
+
+@article{yu2011center,
+  author  = {Yaming Yu and Xiao-Li Meng},
+  title   = {To Center or Not to Center: That Is Not the Question---An Ancillarity--Sufficiency Interweaving Strategy ({ASIS}) for Boosting {MCMC} Efficiency},
+  journal = {Journal of Computational and Graphical Statistics},
+  year    = {2011},
+  volume  = {20},
+  number  = {3},
+  pages   = {531--570},
+  doi     = {10.1198/jcgs.2011.203main}
+}
+
+@incollection{betancourt2015hamiltonian,
+  author    = {Michael Betancourt and Mark Girolami},
+  title     = {Hamiltonian {Monte Carlo} for Hierarchical Models},
+  booktitle = {Current Trends in Bayesian Methodology with Applications},
+  editor    = {Satyanshu Kumar Upadhyay and Umesh Singh and Dipak K. Dey and Appaia Loganathan},
+  publisher = {CRC Press},
+  year      = {2015},
+  pages     = {79--101}
+}
+
+@article{gorinova2019slicstan,
+  author  = {Maria I. Gorinova and Andrew D. Gordon and Charles Sutton},
+  title   = {Probabilistic Programming with Densities in {SlicStan}: Efficient, Flexible, and Deterministic},
+  journal = {Proceedings of the ACM on Programming Languages},
+  year    = {2019},
+  volume  = {3},
+  number  = {POPL},
+  pages   = {35:1--35:30},
+  doi     = {10.1145/3290348}
+}
+
+@inproceedings{gorinova2020automatic,
+  author    = {Maria I. Gorinova and Dave Moore and Matthew D. Hoffman},
+  title     = {Automatic Reparameterisation of Probabilistic Programs},
+  booktitle = {Proceedings of the 37th International Conference on Machine Learning (ICML)},
+  series    = {Proceedings of Machine Learning Research},
+  volume    = {119},
+  pages     = {3648--3657},
+  year      = {2020},
+  publisher = {PMLR}
+}
+
+@article{papaspiliopoulos2020scalable,
+  author  = {Omiros Papaspiliopoulos and Gareth O. Roberts and Giacomo Zanella},
+  title   = {Scalable Inference for Crossed Random Effects Models},
+  journal = {Biometrika},
+  year    = {2020},
+  volume  = {107},
+  number  = {1},
+  pages   = {25--40},
+  doi     = {10.1093/biomet/asz058}
+}
+
+@article{zanella2021multilevel,
+  author  = {Giacomo Zanella and Gareth O. Roberts},
+  title   = {Multilevel Linear Models, {Gibbs} Samplers and Multigrid Decompositions},
+  journal = {Bayesian Analysis},
+  year    = {2021},
+  volume  = {16},
+  number  = {4},
+  pages   = {1309--1391},
+  doi     = {10.1214/20-BA1242}
+}
+
+% =============================================================================
+% 2. HMC / NUTS Foundations, Geometry & Convergence Diagnostics
+% =============================================================================
+
+@article{duane1987hybrid,
+  author  = {Simon Duane and A. D. Kennedy and Brian J. Pendleton and Duncan Roweth},
+  title   = {Hybrid {Monte Carlo}},
+  journal = {Physics Letters B},
+  year    = {1987},
+  volume  = {195},
+  number  = {2},
+  pages   = {216--222},
+  doi     = {10.1016/0370-2693(87)91197-X}
+}
+
+@article{neal2003slice,
+  author  = {Radford M. Neal},
+  title   = {Slice Sampling},
+  journal = {The Annals of Statistics},
+  year    = {2003},
+  volume  = {31},
+  number  = {3},
+  pages   = {705--767},
+  doi     = {10.1214/aos/1056562461}
+}
+
+@incollection{neal2011mcmc,
+  author    = {Radford M. Neal},
+  title     = {{MCMC} Using {Hamiltonian} Dynamics},
+  booktitle = {Handbook of Markov Chain Monte Carlo},
+  editor    = {Steve Brooks and Andrew Gelman and Galin Jones and Xiao-Li Meng},
+  publisher = {Chapman \& Hall/CRC},
+  year      = {2011},
+  pages     = {113--162}
+}
+
+@article{beskos2013optimal,
+  author  = {Alexandros Beskos and Natesh Pillai and Gareth Roberts and Jes{\'u}s-Mar{\'i}a Sanz-Serna and Andrew Stuart},
+  title   = {Optimal Tuning of the Hybrid {Monte Carlo} Algorithm},
+  journal = {Bernoulli},
+  year    = {2013},
+  volume  = {19},
+  number  = {5A},
+  pages   = {1501--1534},
+  doi     = {10.3150/12-BEJ414}
+}
+
+@article{hoffman2014nuts,
+  author  = {Matthew D. Hoffman and Andrew Gelman},
+  title   = {The {No-U-Turn} Sampler: Adaptively Setting Path Lengths in {Hamiltonian Monte Carlo}},
+  journal = {Journal of Machine Learning Research},
+  year    = {2014},
+  volume  = {15},
+  number  = {1},
+  pages   = {1593--1623}
+}
+
+@misc{betancourt2017conceptual,
+  author        = {Michael Betancourt},
+  title         = {A Conceptual Introduction to {Hamiltonian Monte Carlo}},
+  year          = {2017},
+  eprint        = {1701.02434},
+  archiveprefix = {arXiv},
+  primaryclass  = {stat.ME}
+}
+
+@article{vehtari2021rank,
+  author  = {Aki Vehtari and Andrew Gelman and Daniel Simpson and Bob Carpenter and Paul-Christian B{\"u}rkner},
+  title   = {Rank-Normalization, Folding, and Localization: An Improved {$\widehat{R}$} for Assessing Convergence of {MCMC}},
+  journal = {Bayesian Analysis},
+  year    = {2021},
+  volume  = {16},
+  number  = {2},
+  pages   = {667--718},
+  doi     = {10.1214/20-BA1221}
+}
+
+@article{margossian2025nested,
+  author  = {Charles C. Margossian and Matthew D. Hoffman and Pavel Sountsov and Lionel Riou-Durand and Aki Vehtari and Andrew Gelman},
+  title   = {Nested {$\widehat{R}$}: Assessing the Convergence of {Markov Chain Monte Carlo} When Running Many Short Chains},
+  journal = {Bayesian Analysis},
+  year    = {2025},
+  volume  = {20},
+  number  = {4},
+  pages   = {1587--1614},
+  doi     = {10.1214/24-BA1453}
+}
+
+% =============================================================================
+% 3. Riemannian HMC, Position-Dependent Metrics & Locally Adaptive Samplers
+% =============================================================================
+
+@article{girolami2011riemann,
+  author  = {Mark Girolami and Ben Calderhead},
+  title   = {{Riemann} Manifold {Langevin} and {Hamiltonian Monte Carlo} Methods},
+  journal = {Journal of the Royal Statistical Society: Series B (Statistical Methodology)},
+  year    = {2011},
+  volume  = {73},
+  number  = {2},
+  pages   = {123--214},
+  doi     = {10.1111/j.1467-9868.2010.00765.x}
+}
+
+@inproceedings{betancourt2013general,
+  author    = {Michael Betancourt},
+  title     = {A General Metric for {Riemannian} Manifold {Hamiltonian Monte Carlo}},
+  booktitle = {Geometric Science of Information (GSI 2013)},
+  series    = {Lecture Notes in Computer Science},
+  volume    = {8085},
+  pages     = {327--334},
+  year      = {2013},
+  publisher = {Springer},
+  doi       = {10.1007/978-3-642-40020-9_35}
+}
+
+@article{livingstone2014information,
+  author  = {Samuel Livingstone and Mark Girolami},
+  title   = {Information-Geometric {Markov Chain Monte Carlo} Methods Using Diffusions},
+  journal = {Entropy},
+  year    = {2014},
+  volume  = {16},
+  number  = {6},
+  pages   = {3074--3102},
+  doi     = {10.3390/e16063074}
+}
+
+@article{kleppe2019dynamically,
+  author  = {Tore Selland Kleppe},
+  title   = {Dynamically Rescaled {Hamiltonian Monte Carlo} for {Bayesian} Hierarchical Models},
+  journal = {Journal of Computational and Graphical Statistics},
+  year    = {2019},
+  volume  = {28},
+  number  = {3},
+  pages   = {493--507},
+  doi     = {10.1080/10618600.2019.1584901}
+}
+
+@misc{cobb2019introducing,
+  author        = {Adam D. Cobb and At{\i}l{\i}m G{\"u}ne{\c{s}} Baydin and Andrew Markham and Stephen J. Roberts},
+  title         = {Introducing an Explicit Symplectic Integration Scheme for {Riemannian} Manifold {Hamiltonian Monte Carlo}},
+  year          = {2019},
+  eprint        = {1910.06243},
+  archiveprefix = {arXiv},
+  primaryclass  = {stat.CO}
+}
+
+@inproceedings{brofos2021evaluating,
+  author    = {James Brofos and Roy R. Lederman},
+  title     = {Evaluating the Implicit Midpoint Integrator for {Riemannian Hamiltonian Monte Carlo}},
+  booktitle = {Proceedings of the 38th International Conference on Machine Learning (ICML)},
+  series    = {Proceedings of Machine Learning Research},
+  volume    = {139},
+  pages     = {1072--1081},
+  year      = {2021},
+  publisher = {PMLR}
+}
+
+@article{robnik2023microcanonical,
+  author  = {Jakob Robnik and G. Bruno De Luca and Eva Silverstein and Uro{\v{s}} Seljak},
+  title   = {Microcanonical {Hamiltonian Monte Carlo}},
+  journal = {Journal of Machine Learning Research},
+  year    = {2023},
+  volume  = {24},
+  number  = {311},
+  pages   = {1--34}
+}
+
+@article{modi2024delayed,
+  author  = {Chirag Modi and Alex Barnett and Bob Carpenter},
+  title   = {Delayed Rejection {Hamiltonian Monte Carlo} for Sampling Multiscale Distributions},
+  journal = {Bayesian Analysis},
+  year    = {2024},
+  volume  = {19},
+  number  = {3},
+  pages   = {815--842},
+  doi     = {10.1214/23-BA1360}
+}
+
+@inproceedings{bironlattes2024automala,
+  author    = {Miguel Biron-Lattes and Nikola Surjanovic and Saifuddin Syed and Trevor Campbell and Alexandre Bouchard-C{\^o}t{\'e}},
+  title     = {{autoMALA}: Locally Adaptive {Metropolis}-Adjusted {Langevin} Algorithm},
+  booktitle = {Proceedings of the 27th International Conference on Artificial Intelligence and Statistics (AISTATS)},
+  series    = {Proceedings of Machine Learning Research},
+  volume    = {238},
+  pages     = {4600--4608},
+  year      = {2024},
+  publisher = {PMLR}
+}
+
+@misc{bourabee2025walnuts,
+  author        = {Nawaf Bou-Rabee and Bob Carpenter and Tore Selland Kleppe and Sifan Liu},
+  title         = {The Within-Orbit Adaptive Leapfrog {No-U-Turn} Sampler ({WALNUTS})},
+  year          = {2025},
+  eprint        = {2506.18746},
+  archiveprefix = {arXiv},
+  primaryclass  = {stat.CO}
+}
+
+% =============================================================================
+% 4. Transport Maps, Normalizing Flows & Variational Preconditioning for MCMC
+% =============================================================================
+
+@incollection{marzouk2016sampling,
+  author    = {Youssef Marzouk and Tarek Moselhy and Matthew Parno and Alessio Spantini},
+  title     = {Sampling via Measure Transport: An Introduction},
+  booktitle = {Handbook of Uncertainty Quantification},
+  editor    = {Roger G. Ghanem and David Higdon and Houman Owhadi},
+  publisher = {Springer},
+  year      = {2016},
+  pages     = {1--41},
+  doi       = {10.1007/978-3-319-11259-6_23-1}
+}
+
+@article{parno2018transport,
+  author  = {Matthew D. Parno and Youssef M. Marzouk},
+  title   = {Transport Map Accelerated {Markov Chain Monte Carlo}},
+  journal = {SIAM/ASA Journal on Uncertainty Quantification},
+  year    = {2018},
+  volume  = {6},
+  number  = {2},
+  pages   = {645--682},
+  doi     = {10.1137/17M1134640}
+}
+
+@article{spantini2018inference,
+  author  = {Alessio Spantini and Daniele Bigoni and Youssef Marzouk},
+  title   = {Inference via Low-Dimensional Couplings},
+  journal = {Journal of Machine Learning Research},
+  year    = {2018},
+  volume  = {19},
+  number  = {66},
+  pages   = {1--71}
+}
+
+@misc{hoffman2019neutra,
+  author        = {Matthew D. Hoffman and Pavel Sountsov and Joshua V. Dillon and Ian Langmore and Dustin Tran and Srinivas Vasudevan},
+  title         = {{NeuTra}-lizing Bad Geometry in {Hamiltonian Monte Carlo} Using Neural Transport},
+  year          = {2019},
+  eprint        = {1903.03704},
+  archiveprefix = {arXiv},
+  primaryclass  = {stat.CO}
+}
+
+@article{kobyzev2021normalizing,
+  author  = {Ivan Kobyzev and Simon J. D. Prince and Marcus A. Brubaker},
+  title   = {Normalizing Flows: An Introduction and Review of Current Methods},
+  journal = {IEEE Transactions on Pattern Analysis and Machine Intelligence},
+  year    = {2021},
+  volume  = {43},
+  number  = {11},
+  pages   = {3964--3979},
+  doi     = {10.1109/TPAMI.2020.2992934}
+}
+
+@article{papamakarios2021normalizing,
+  author  = {George Papamakarios and Eric Nalisnick and Danilo Jimenez Rezende and Shakir Mohamed and Balaji Lakshminarayanan},
+  title   = {Normalizing Flows for Probabilistic Modeling and Inference},
+  journal = {Journal of Machine Learning Research},
+  year    = {2021},
+  volume  = {22},
+  number  = {57},
+  pages   = {1--64}
+}
+
+@article{gabrie2022adaptive,
+  author  = {Marylou Gabri{\'e} and Grant M. Rotskoff and Eric Vanden-Eijnden},
+  title   = {Adaptive {Monte Carlo} Augmented with Normalizing Flows},
+  journal = {Proceedings of the National Academy of Sciences},
+  year    = {2022},
+  volume  = {119},
+  number  = {10},
+  pages   = {e2109420119},
+  doi     = {10.1073/pnas.2109420119}
+}
+
+@inproceedings{cabezas2023transport,
+  author    = {Alberto Cabezas and Christopher Nemeth},
+  title     = {Transport Elliptical Slice Sampling},
+  booktitle = {Proceedings of the 26th International Conference on Artificial Intelligence and Statistics (AISTATS)},
+  series    = {Proceedings of Machine Learning Research},
+  volume    = {206},
+  pages     = {3664--3676},
+  year      = {2023},
+  publisher = {PMLR}
+}
+
+@article{baptista2024representation,
+  author  = {Ricardo Baptista and Youssef M. Marzouk and Olivier Zahm},
+  title   = {On the Representation and Learning of Monotone Triangular Transport Maps},
+  journal = {Foundations of Computational Mathematics},
+  year    = {2024},
+  volume  = {24},
+  number  = {6},
+  pages   = {2063--2108},
+  doi     = {10.1007/s10208-024-09655-0}
+}
+
+% =============================================================================
+% 5. Mass-Matrix / Score Preconditioning, PPL Compilers & Benchmarks
+% =============================================================================
+
+@misc{bales2019selecting,
+  author        = {Ben Bales and Arya Pourzanjani and Aki Vehtari and Linda Petzold},
+  title         = {Selecting the Metric in {Hamiltonian Monte Carlo}},
+  year          = {2019},
+  eprint        = {1905.11916},
+  archiveprefix = {arXiv},
+  primaryclass  = {stat.CO}
+}
+
+@inproceedings{hoffman2021adaptive,
+  author    = {Matthew D. Hoffman and Alexey Radul and Pavel Sountsov},
+  title     = {An Adaptive-{MCMC} Scheme for Setting Trajectory Lengths in {Hamiltonian Monte Carlo}},
+  booktitle = {Proceedings of the 24th International Conference on Artificial Intelligence and Statistics (AISTATS)},
+  series    = {Proceedings of Machine Learning Research},
+  volume    = {130},
+  pages     = {3907--3915},
+  year      = {2021},
+  publisher = {PMLR}
+}
+
+@inproceedings{hoffman2022tuningfree,
+  author    = {Matthew D. Hoffman and Pavel Sountsov},
+  title     = {Tuning-Free Generalized {Hamiltonian Monte Carlo}},
+  booktitle = {Proceedings of the 25th International Conference on Artificial Intelligence and Statistics (AISTATS)},
+  series    = {Proceedings of Machine Learning Research},
+  volume    = {151},
+  pages     = {7799--7813},
+  year      = {2022},
+  publisher = {PMLR}
+}
+
+@article{zhang2022pathfinder,
+  author  = {Lu Zhang and Bob Carpenter and Andrew Gelman and Aki Vehtari},
+  title   = {Pathfinder: Parallel Quasi-{Newton} Variational Inference},
+  journal = {Journal of Machine Learning Research},
+  year    = {2022},
+  volume  = {23},
+  number  = {306},
+  pages   = {1--49}
+}
+
+@misc{seyboldt2026fisher,
+  author        = {Adrian Seyboldt and Eliot L. Carlson and Bob Carpenter},
+  title         = {Preconditioning {Hamiltonian Monte Carlo} by Minimizing {Fisher} Divergence},
+  year          = {2026},
+  eprint        = {2603.18845},
+  archiveprefix = {arXiv},
+  primaryclass  = {stat.CO}
+}
+
+@article{carpenter2017stan,
+  author  = {Bob Carpenter and Andrew Gelman and Matthew D. Hoffman and Daniel Lee and Ben Goodrich and Michael Betancourt and Marcus Brubaker and Jiqiang Guo and Peter Li and Allen Riddell},
+  title   = {{Stan}: A Probabilistic Programming Language},
+  journal = {Journal of Statistical Software},
+  year    = {2017},
+  volume  = {76},
+  number  = {1},
+  pages   = {1--32},
+  doi     = {10.18637/jss.v076.i01}
+}
+
+@inproceedings{frostig2018compiling,
+  author    = {Roy Frostig and Matthew James Johnson and Chris Leary},
+  title     = {Compiling Machine Learning Programs via High-Level Tracing},
+  booktitle = {Systems for Machine Learning (SysML)},
+  year      = {2018}
+}
+
+@article{bingham2019pyro,
+  author  = {Eli Bingham and Jonathan P. Chen and Martin Jankowiak and Fritz Obermeyer and Neeraj Pradhan and Theofanis Karaletsos and Rohit Singh and Paul A. Szerlip and Paul Horsfall and Noah D. Goodman},
+  title   = {{Pyro}: Deep Universal Probabilistic Programming},
+  journal = {Journal of Machine Learning Research},
+  year    = {2019},
+  volume  = {20},
+  number  = {28},
+  pages   = {1--6}
+}
+
+@misc{phan2019numpyro,
+  author        = {Du Phan and Neeraj Pradhan and Martin Jankowiak},
+  title         = {Composable Effects for Flexible and Accelerated Probabilistic Programming in {NumPyro}},
+  year          = {2019},
+  eprint        = {1912.11554},
+  archiveprefix = {arXiv},
+  primaryclass  = {cs.PL}
+}
+
+@misc{cabezas2024blackjax,
+  author        = {Alberto Cabezas and Adrien Corenflos and Junpeng Lao and R{\'e}mi Louf},
+  title         = {{BlackJAX}: Composable {Bayesian} Inference in {JAX}},
+  year          = {2024},
+  eprint        = {2402.10797},
+  archiveprefix = {arXiv},
+  primaryclass  = {cs.MS}
+}
+
+@inproceedings{magnusson2025posteriordb,
+  author    = {M{\aa}ns Magnusson and Jakob Torgander and Paul-Christian B{\"u}rkner and Lu Zhang and Bob Carpenter and Aki Vehtari},
+  title     = {{posteriordb}: Testing, Benchmarking and Developing {Bayesian} Inference Algorithms},
+  booktitle = {Proceedings of the 28th International Conference on Artificial Intelligence and Statistics (AISTATS)},
+  series    = {Proceedings of Machine Learning Research},
+  volume    = {258},
+  pages     = {1198--1206},
+  year      = {2025},
+  publisher = {PMLR}
+}

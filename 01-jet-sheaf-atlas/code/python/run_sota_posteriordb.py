@@ -10,6 +10,7 @@ BlackJAX Multi-Path Pathfinder on:
      - blr
      - low_dim_gauss_mix
      - eight_schools_noncentered
+     - eight_schools_centered
 
 Outputs:
   - results/sota_posteriordb.csv
@@ -61,6 +62,7 @@ POSTERIORDB_MODELS = [
     "blr",
     "low_dim_gauss_mix",
     "eight_schools_noncentered",
+    "eight_schools_centered",
 ]
 
 SEEDS = [0, 1, 2]
@@ -135,6 +137,7 @@ def _run_jet_sheaf_pair(
         holonomy_split=True,
         ridge_spawn=True,
         use_rqmc=True,
+        enable_curved=True,
     )
     t_plan = time.perf_counter() - t0
 

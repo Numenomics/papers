@@ -914,7 +914,8 @@ def estimate_edge_smc_bridge(
     n_rejuv: int = 3,
     rw_scale: float = 0.35,
     step_std: jax.Array | None = None,
-) -> EdgeEstimate:
+    return_particles: bool = False,
+) -> EdgeEstimate | tuple[EdgeEstimate, jax.Array]:
     """Tier C: Replicated Model-Tempering SMC Bridge from P_i^{(ij)} -> P_j^{(ij)}.
 
     Uses a fixed temperature schedule and R parallel replicates. When `step_std`
@@ -978,18 +979,18 @@ def estimate_edge_smc_bridge(
                 )
                 return (x, lpi, lpj, log_z), ess_frac
 
-            (_, _, _, log_z_final), ess_hist = jax.lax.scan(
+            (x_final, _, _, log_z_final), ess_hist = jax.lax.scan(
                 _smc_step,
                 (x0, lp_i0, lp_j0, jnp.asarray(0.0, dtype=jnp.float64)),
                 (b_grid[:-1], b_grid[1:], step_keys),
             )
-            return log_z_final, jnp.min(ess_hist)
+            return log_z_final, jnp.min(ess_hist), x_final
 
         runner = jax.jit(jax.vmap(_run_one_rep, in_axes=(0, 0, None, None)))
         _SMC_RUNNER_CACHE[cache_key] = runner
 
     rep_keys = jax.random.split(rng_key, n_reps)
-    log_zs, min_esses = runner(init_draws_i, rep_keys, step_std_use, betas)
+    log_zs, min_esses, x_finals = runner(init_draws_i, rep_keys, step_std_use, betas)
     delta_pool = float(logsumexp(log_zs) - jnp.log(n_reps))
     # Delta-method variance on the ratio scale for log-mean-exp of R replicates,
     # floored by replicate log-variance / R when weights are degenerate.
@@ -1001,13 +1002,16 @@ def estimate_edge_smc_bridge(
     else:
         var_rep = 1e-2
     n_evals = 2 * n_reps * n_sub * (1 + n_betas * n_rejuv)
-    return EdgeEstimate(
+    est = EdgeEstimate(
         delta=delta_pool,
         var=max(var_rep, 1e-6),
         overlap=float(jnp.mean(min_esses)),
         tier_used="tier_c_smc",
         n_evals=n_evals,
     )
+    if return_particles:
+        return est, x_finals
+    return est
 
 
 def estimate_edge_smc_bridge_bidirectional(
@@ -1084,6 +1088,526 @@ def estimate_edge_smc_bridge_bidirectional(
         var=max(var_pool, 1e-6),
         overlap=min(est_fwd.overlap, est_rev.overlap),
         tier_used="tier_c_smc_bi",
+        n_evals=est_fwd.n_evals + est_rev.n_evals,
+        delta_fwd=est_fwd.delta,
+        delta_rev=est_rev.delta,
+        var_fwd=v_fwd,
+        var_rev=v_rev,
+        bi_discrepancy_z=bi_z,
+    )
+
+
+@dataclass(frozen=True)
+class FrozenAdaptiveTierCLadder:
+    """Immutable Phase-1 ESS-adaptive temperature ladder and per-step proposals for Tier C SMC.
+
+    Discovered strictly on Phase-1 pilot draws and frozen for Phase-2 execution (zero adaptation
+    during execution). Supports both Cholesky-preconditioned RMH (`kernel="rmh"`) and
+    whitened-coordinate preconditioned HMC (`kernel="hmc"`).
+    """
+
+    betas: np.ndarray                     # shape (K+1,), 0.0 ... 1.0
+    chols: np.ndarray                     # shape (K, d, d), per-step Cholesky at beta_{k+1}
+    kernel: str = "rmh"                   # "rmh" or "hmc"
+    n_rejuv: int = 16
+    step_sizes: np.ndarray | None = None  # shape (K,) frozen HMC step sizes
+    n_leapfrog: int = 4
+    reached_target: bool = True           # False if max_steps bound before reaching beta=1.0
+    min_ess_frac: float = float("nan")    # minimum observed ESS fraction across pilot steps
+
+
+def _ess_frac_from_logw(log_w: np.ndarray) -> float:
+    m = float(np.max(log_w))
+    w = np.exp(log_w - m)
+    s = float(np.sum(w))
+    if s <= 0.0 or not np.isfinite(s):
+        return 0.0
+    w /= s
+    return float(1.0 / (len(w) * np.sum(w * w)))
+
+
+def _bisect_next_beta(
+    diff: np.ndarray, beta_cur: float, target_ess: float, min_db: float = 1e-6
+) -> float:
+    rem = 1.0 - beta_cur
+    if rem <= min_db:
+        return 1.0
+    if _ess_frac_from_logw(rem * diff) >= target_ess:
+        return 1.0
+    lo, hi = 0.0, rem
+    for _ in range(36):
+        mid = 0.5 * (lo + hi)
+        if _ess_frac_from_logw(mid * diff) >= target_ess:
+            lo = mid
+        else:
+            hi = mid
+    db = max(lo, min_db)
+    return min(1.0, beta_cur + db)
+
+
+def _particles_chol(x: np.ndarray, scale_mult: float | None = 2.38) -> np.ndarray:
+    """Compute regularized Cholesky factor of particle covariance.
+
+    When `scale_mult` is a float (RMH), scales covariance by `(scale_mult^2) / d`.
+    When `scale_mult` is None (preconditioned HMC), returns the unscaled covariance Cholesky.
+    """
+    _, d = x.shape
+    cov = np.cov(x, rowvar=False)
+    if cov.ndim == 0:
+        cov = np.array([[float(cov)]], dtype=np.float64)
+    scale = (scale_mult**2) / max(d, 1) if scale_mult is not None else 1.0
+    diag_floor = np.maximum(np.diag(cov) * 1e-4, 1e-10)
+    cov_reg = scale * cov + np.diag(diag_floor)
+    cov_reg = 0.5 * (cov_reg + cov_reg.T)
+    try:
+        return np.linalg.cholesky(cov_reg)
+    except np.linalg.LinAlgError:
+        eigvals, eigvecs = np.linalg.eigh(cov_reg)
+        eigvals = np.maximum(eigvals, 1e-10)
+        return np.linalg.cholesky((eigvecs * eigvals) @ eigvecs.T)
+
+
+def _make_precond_hmc_block(
+    log_P_i: Callable[[jax.Array], jax.Array],
+    log_P_j: Callable[[jax.Array], jax.Array],
+    n_rejuv: int,
+    n_leapfrog: int,
+):
+    """Preconditioned HMC in whitened coordinates q = L^{-1} x (unit mass matrix)."""
+    vg_i = jax.vmap(jax.value_and_grad(log_P_i))
+    vg_j = jax.vmap(jax.value_and_grad(log_P_j))
+
+    def _hmc_block(x, lpi, lpj, beta_next, chol, eps, key):
+        n_p, d = x.shape
+
+        def _val_and_grad_t(pos):
+            vi, gi = vg_i(pos)
+            vj, gj = vg_j(pos)
+            vt = (1.0 - beta_next) * vi + beta_next * vj
+            gt = (1.0 - beta_next) * gi + beta_next * gj
+            return vi, vj, vt, gt
+
+        def _one_hmc(carry, rk):
+            xr, lpi_r, lpj_r = carry
+            k_p, k_u = jax.random.split(rk)
+            p0 = jax.random.normal(k_p, (n_p, d), dtype=jnp.float64)
+            _, _, cur_t, g0 = _val_and_grad_t(xr)
+            g_w = g0 @ chol  # (n_p, d): L^T g
+
+            p = p0 + 0.5 * eps * g_w
+            q = xr
+
+            def _lf_step(lf_carry, _):
+                q_c, p_c = lf_carry
+                q_n = q_c + eps * (p_c @ chol.T)
+                _, _, _, g_n = _val_and_grad_t(q_n)
+                p_n = p_c + eps * (g_n @ chol)
+                return (q_n, p_n), None
+
+            if n_leapfrog > 1:
+                (q, p), _ = jax.lax.scan(_lf_step, (q, p), None, length=n_leapfrog - 1)
+            q_prop = q + eps * (p @ chol.T)
+            lpi_p, lpj_p, prop_t, g_end = _val_and_grad_t(q_prop)
+            p_prop = p + 0.5 * eps * (g_end @ chol)
+
+            kin0 = 0.5 * jnp.sum(p0**2, axis=-1)
+            kin1 = 0.5 * jnp.sum(p_prop**2, axis=-1)
+            log_alpha = (prop_t - kin1) - (cur_t - kin0)
+            valid = jnp.isfinite(log_alpha)
+            acc = valid & (
+                jnp.log(jax.random.uniform(k_u, (n_p,), dtype=jnp.float64)) < log_alpha
+            )
+            return (
+                jnp.where(acc[:, None], q_prop, xr),
+                jnp.where(acc, lpi_p, lpi_r),
+                jnp.where(acc, lpj_p, lpj_r),
+            ), jnp.mean(acc.astype(jnp.float64))
+
+        (xf, lpif, lpjf), acc_hist = jax.lax.scan(
+            _one_hmc, (x, lpi, lpj), jax.random.split(key, n_rejuv)
+        )
+        return xf, lpif, lpjf, jnp.mean(acc_hist)
+
+    return jax.jit(_hmc_block)
+
+
+def discover_phase1_adaptive_tier_c_ladder(
+    log_P_i: Callable[[jax.Array], jax.Array],
+    log_P_j: Callable[[jax.Array], jax.Array],
+    pilot_lifted_i: jax.Array,
+    rng_key: jax.Array,
+    kernel: str = "rmh",
+    target_ess: float = 0.85,
+    n_rejuv: int | None = None,
+    n_leapfrog: int = 4,
+    init_eps: float = 0.35,
+    max_steps: int = 350,
+) -> tuple[FrozenAdaptiveTierCLadder, int, float]:
+    """Phase 1 ONLY: discover ESS-adaptive beta ladder and per-step Cholesky proposals.
+
+    Returns `(frozen_ladder, n_evals, log_z_pilot)`. All adaptation (ESS bisection,
+    per-step empirical Cholesky covariance, and HMC step-size tuning) occurs strictly
+    inside Phase 1 on pilot draws.
+    """
+    if kernel not in {"rmh", "hmc"}:
+        raise ValueError(f"Unknown adaptive Tier C kernel={kernel!r}; expected 'rmh' or 'hmc'.")
+    n_rejuv_use = (16 if kernel == "rmh" else 4) if n_rejuv is None else int(n_rejuv)
+
+    vg_i = jax.jit(jax.vmap(log_P_i))
+    vg_j = jax.jit(jax.vmap(log_P_j))
+
+    if kernel == "rmh":
+        @jax.jit
+        def _rejuv_rmh(x, lpi, lpj, beta_next, chol, key):
+            n_p = x.shape[0]
+
+            def _one_mh(carry, rk):
+                xr, lpi_r, lpj_r = carry
+                k_prop, k_u = jax.random.split(rk)
+                eps = jax.random.normal(k_prop, xr.shape, dtype=jnp.float64)
+                x_prop = xr + eps @ chol.T
+                lpi_p = vg_i(x_prop)
+                lpj_p = vg_j(x_prop)
+                cur_t = (1.0 - beta_next) * lpi_r + beta_next * lpj_r
+                prop_t = (1.0 - beta_next) * lpi_p + beta_next * lpj_p
+                acc = jnp.log(jax.random.uniform(k_u, (n_p,), dtype=jnp.float64)) < (
+                    prop_t - cur_t
+                )
+                return (
+                    jnp.where(acc[:, None], x_prop, xr),
+                    jnp.where(acc, lpi_p, lpi_r),
+                    jnp.where(acc, lpj_p, lpj_r),
+                ), jnp.mean(acc.astype(jnp.float64))
+
+            (xf, lpif, lpjf), acc_hist = jax.lax.scan(
+                _one_mh, (x, lpi, lpj), jax.random.split(key, n_rejuv_use)
+            )
+            return xf, lpif, lpjf, jnp.mean(acc_hist)
+
+        hmc_block = None
+    else:
+        _rejuv_rmh = None
+        hmc_block = _make_precond_hmc_block(
+            log_P_i, log_P_j, n_rejuv=n_rejuv_use, n_leapfrog=n_leapfrog
+        )
+
+    x = jnp.asarray(pilot_lifted_i, dtype=jnp.float64)
+    n_p = int(x.shape[0])
+    lpi = vg_i(x)
+    lpj = vg_j(x)
+    n_evals = 2 * n_p
+
+    betas = [0.0]
+    chols: list[np.ndarray] = []
+    step_sizes: list[float] = []
+    beta_cur = 0.0
+    eps_cur = float(init_eps)
+    k_cur = rng_key
+    log_z_pilot = 0.0
+    min_ess_frac = 1.0
+
+    def _execute_step(
+        x_in: jax.Array,
+        lpi_in: jax.Array,
+        lpj_in: jax.Array,
+        b_cur: float,
+        b_next: float,
+        eps_in: float,
+        key_in: jax.Array,
+    ) -> tuple[jax.Array, jax.Array, jax.Array, float, float, float, np.ndarray, float | None, int, jax.Array]:
+        db = b_next - b_cur
+        log_w = db * (lpj_in - lpi_in)
+        obs_ess = _ess_frac_from_logw(np.asarray(log_w, dtype=np.float64))
+        lz_inc = float(logsumexp(log_w) - jnp.log(n_p))
+        w_norm = jax.nn.softmax(log_w)
+
+        key_out, k_res, k_mh = jax.random.split(key_in, 3)
+        cdf = jnp.cumsum(w_norm)
+        u = (jax.random.uniform(k_res, dtype=jnp.float64) + jnp.arange(n_p)) / n_p
+        anc = jnp.clip(jnp.searchsorted(cdf, u), 0, n_p - 1)
+        x_s, lpi_s, lpj_s = x_in[anc], lpi_in[anc], lpj_in[anc]
+
+        if kernel == "rmh":
+            chol_np = _particles_chol(np.asarray(x_s, dtype=np.float64), scale_mult=2.38)
+            x_s, lpi_s, lpj_s, _ = _rejuv_rmh(  # type: ignore[misc]
+                x_s,
+                lpi_s,
+                lpj_s,
+                jnp.asarray(b_next, dtype=jnp.float64),
+                jnp.asarray(chol_np, dtype=jnp.float64),
+                k_mh,
+            )
+            step_ev = 2 * n_p * n_rejuv_use
+            return x_s, lpi_s, lpj_s, lz_inc, obs_ess, eps_in, chol_np, None, step_ev, key_out
+
+        chol_np = _particles_chol(np.asarray(x_s, dtype=np.float64), scale_mult=None)
+        x_s, lpi_s, lpj_s, acc_rate = hmc_block(  # type: ignore[misc]
+            x_s,
+            lpi_s,
+            lpj_s,
+            jnp.asarray(b_next, dtype=jnp.float64),
+            jnp.asarray(chol_np, dtype=jnp.float64),
+            jnp.asarray(eps_in, dtype=jnp.float64),
+            k_mh,
+        )
+        step_ev = 2 * n_p * n_rejuv_use * (n_leapfrog + 1)
+        eps_used = eps_in
+        acc_f = float(acc_rate)
+        eps_next = eps_in
+        if acc_f < 0.55:
+            eps_next = max(eps_in * 0.75, 0.02)
+        elif acc_f > 0.85:
+            eps_next = min(eps_in * 1.20, 0.90)
+        return x_s, lpi_s, lpj_s, lz_inc, obs_ess, eps_next, chol_np, eps_used, step_ev, key_out
+
+    for _ in range(max_steps):
+        if beta_cur >= 1.0 - 1e-12:
+            break
+        diff_np = np.asarray(lpj - lpi, dtype=np.float64)
+        beta_next = _bisect_next_beta(diff_np, beta_cur, target_ess)
+        x, lpi, lpj, lz_inc, obs_ess, eps_cur, chol_np, eps_used, step_ev, k_cur = _execute_step(
+            x, lpi, lpj, beta_cur, beta_next, eps_cur, k_cur
+        )
+        log_z_pilot += lz_inc
+        min_ess_frac = min(min_ess_frac, obs_ess)
+        n_evals += step_ev
+        betas.append(beta_next)
+        chols.append(chol_np)
+        if eps_used is not None:
+            step_sizes.append(eps_used)
+        beta_cur = beta_next
+
+    reached_target = bool(beta_cur >= 1.0 - 1e-12)
+    if not reached_target:
+        # Step limit bound before reaching beta=1.0: explicitly execute the final jump
+        # to beta=1.0 so log_z_pilot, chols, step_sizes, and min_ess_frac remain exact,
+        # while signaling exhaustion via reached_target=False.
+        x, lpi, lpj, lz_inc, obs_ess, eps_cur, chol_np, eps_used, step_ev, k_cur = _execute_step(
+            x, lpi, lpj, beta_cur, 1.0, eps_cur, k_cur
+        )
+        log_z_pilot += lz_inc
+        min_ess_frac = min(min_ess_frac, obs_ess)
+        n_evals += step_ev
+        betas.append(1.0)
+        chols.append(chol_np)
+        if eps_used is not None:
+            step_sizes.append(eps_used)
+        beta_cur = 1.0
+
+    ladder = FrozenAdaptiveTierCLadder(
+        betas=np.asarray(betas, dtype=np.float64),
+        chols=np.asarray(chols, dtype=np.float64),
+        kernel=kernel,
+        n_rejuv=n_rejuv_use,
+        step_sizes=np.asarray(step_sizes, dtype=np.float64) if kernel == "hmc" else None,
+        n_leapfrog=n_leapfrog,
+        reached_target=reached_target,
+        min_ess_frac=float(min_ess_frac),
+    )
+    return ladder, n_evals, log_z_pilot
+
+
+def estimate_edge_adaptive_smc_unidir(
+    log_P_i: Callable[[jax.Array], jax.Array],
+    log_P_j: Callable[[jax.Array], jax.Array],
+    init_draws: jax.Array,
+    ladder: FrozenAdaptiveTierCLadder,
+    rng_key: jax.Array,
+    reverse: bool = False,
+) -> EdgeEstimate:
+    """Phase-2 execution of a frozen Phase-1 ESS-adaptive SMC ladder (zero adaptation)."""
+    n_reps, n_sub, _ = init_draws.shape
+    if not reverse:
+        b_grid = jnp.asarray(ladder.betas, dtype=jnp.float64)
+        c_grid = jnp.asarray(ladder.chols, dtype=jnp.float64)
+        e_grid = (
+            jnp.asarray(ladder.step_sizes, dtype=jnp.float64)
+            if ladder.step_sizes is not None
+            else None
+        )
+        fn_i, fn_j = log_P_i, log_P_j
+    else:
+        b_grid = jnp.asarray(1.0 - ladder.betas[::-1], dtype=jnp.float64)
+        c_grid = jnp.asarray(ladder.chols[::-1], dtype=jnp.float64)
+        e_grid = (
+            jnp.asarray(ladder.step_sizes[::-1], dtype=jnp.float64)
+            if ladder.step_sizes is not None
+            else None
+        )
+        fn_i, fn_j = log_P_j, log_P_i
+
+    n_betas = int(b_grid.shape[0] - 1)
+    n_rejuv = int(ladder.n_rejuv)
+    vg_i = jax.vmap(fn_i)
+    vg_j = jax.vmap(fn_j)
+
+    if ladder.kernel == "hmc":
+        if e_grid is None:
+            raise ValueError("FrozenAdaptiveTierCLadder with kernel='hmc' requires step_sizes.")
+        hmc_block = _make_precond_hmc_block(
+            fn_i, fn_j, n_rejuv=n_rejuv, n_leapfrog=ladder.n_leapfrog
+        )
+
+        def _run_one_rep(x0, rep_key):
+            n_p = x0.shape[0]
+            lpi0 = vg_i(x0)
+            lpj0 = vg_j(x0)
+            step_keys = jax.random.split(rep_key, n_betas)
+
+            def _smc_step(carry, inp):
+                x, lpi, lpj, log_z = carry
+                b_prev, b_next, chol, eps, sk = inp
+                db = b_next - b_prev
+                log_w = db * (lpj - lpi)
+                log_z = log_z + (logsumexp(log_w) - jnp.log(n_p))
+                w_norm = jax.nn.softmax(log_w)
+                ess_frac = 1.0 / (n_p * jnp.sum(w_norm**2))
+
+                k_res, k_mh = jax.random.split(sk)
+                cdf = jnp.cumsum(w_norm)
+                u = (jax.random.uniform(k_res, dtype=jnp.float64) + jnp.arange(n_p)) / n_p
+                anc = jnp.clip(jnp.searchsorted(cdf, u), 0, n_p - 1)
+                x, lpi, lpj = x[anc], lpi[anc], lpj[anc]
+
+                x, lpi, lpj, _ = hmc_block(x, lpi, lpj, b_next, chol, eps, k_mh)
+                return (x, lpi, lpj, log_z), ess_frac
+
+            (_, _, _, log_z_final), ess_hist = jax.lax.scan(
+                _smc_step,
+                (x0, lpi0, lpj0, jnp.asarray(0.0, dtype=jnp.float64)),
+                (b_grid[:-1], b_grid[1:], c_grid, e_grid, step_keys),
+            )
+            return log_z_final, jnp.min(ess_hist)
+
+        n_evals = 2 * n_reps * n_sub * (1 + n_betas * n_rejuv * (ladder.n_leapfrog + 1))
+        tier_label = "tier_c_adaptive_hmc"
+    else:
+
+        def _run_one_rep(x0, rep_key):
+            n_p = x0.shape[0]
+            lpi0 = vg_i(x0)
+            lpj0 = vg_j(x0)
+            step_keys = jax.random.split(rep_key, n_betas)
+
+            def _smc_step(carry, inp):
+                x, lpi, lpj, log_z = carry
+                b_prev, b_next, chol, sk = inp
+                db = b_next - b_prev
+                log_w = db * (lpj - lpi)
+                log_z = log_z + (logsumexp(log_w) - jnp.log(n_p))
+                w_norm = jax.nn.softmax(log_w)
+                ess_frac = 1.0 / (n_p * jnp.sum(w_norm**2))
+
+                k_res, k_mh = jax.random.split(sk)
+                cdf = jnp.cumsum(w_norm)
+                u = (jax.random.uniform(k_res, dtype=jnp.float64) + jnp.arange(n_p)) / n_p
+                anc = jnp.clip(jnp.searchsorted(cdf, u), 0, n_p - 1)
+                x, lpi, lpj = x[anc], lpi[anc], lpj[anc]
+
+                def _rejuv(rcarry, rk):
+                    xr, lpi_r, lpj_r = rcarry
+                    k_prop, k_u = jax.random.split(rk)
+                    eps = jax.random.normal(k_prop, xr.shape, dtype=jnp.float64)
+                    x_prop = xr + eps @ chol.T
+                    lpi_p, lpj_p = vg_i(x_prop), vg_j(x_prop)
+                    cur_t = (1.0 - b_next) * lpi_r + b_next * lpj_r
+                    prop_t = (1.0 - b_next) * lpi_p + b_next * lpj_p
+                    acc = jnp.log(jax.random.uniform(k_u, (n_p,), dtype=jnp.float64)) < (
+                        prop_t - cur_t
+                    )
+                    return (
+                        jnp.where(acc[:, None], x_prop, xr),
+                        jnp.where(acc, lpi_p, lpi_r),
+                        jnp.where(acc, lpj_p, lpj_r),
+                    ), None
+
+                (x, lpi, lpj), _ = jax.lax.scan(
+                    _rejuv, (x, lpi, lpj), jax.random.split(k_mh, n_rejuv)
+                )
+                return (x, lpi, lpj, log_z), ess_frac
+
+            (_, _, _, log_z_final), ess_hist = jax.lax.scan(
+                _smc_step,
+                (x0, lpi0, lpj0, jnp.asarray(0.0, dtype=jnp.float64)),
+                (b_grid[:-1], b_grid[1:], c_grid, step_keys),
+            )
+            return log_z_final, jnp.min(ess_hist)
+
+        n_evals = 2 * n_reps * n_sub * (1 + n_betas * n_rejuv)
+        tier_label = "tier_c_adaptive_smc"
+
+    runner = jax.jit(jax.vmap(_run_one_rep))
+    rep_keys = jax.random.split(rng_key, n_reps)
+    log_zs, min_esses = runner(init_draws, rep_keys)
+    delta_pool = float(logsumexp(log_zs) - jnp.log(n_reps))
+    if n_reps > 1:
+        w_rep = jax.nn.softmax(log_zs)
+        var_delta_ratio = float(
+            jnp.sum((n_reps * w_rep - 1.0) ** 2) / (n_reps * (n_reps - 1))
+        )
+        var_log_rep = float(jnp.var(log_zs, ddof=1) / n_reps)
+        var_rep = max(var_delta_ratio, var_log_rep)
+    else:
+        var_rep = 1e-2
+    return EdgeEstimate(
+        delta=delta_pool,
+        var=max(var_rep, 1e-6),
+        overlap=float(jnp.mean(min_esses)),
+        tier_used=tier_label,
+        n_evals=n_evals,
+    )
+
+
+def estimate_edge_adaptive_smc_bidirectional(
+    log_P_i: Callable[[jax.Array], jax.Array],
+    log_P_j: Callable[[jax.Array], jax.Array],
+    draws_i_lifted: jax.Array,
+    draws_j_lifted: jax.Array,
+    ladder: FrozenAdaptiveTierCLadder,
+    rng_key: jax.Array,
+    n_reps: int = 4,
+    pooling: str = "equal",
+) -> EdgeEstimate:
+    """Tier C (ESS-Adaptive Bidirectional): 50/50 forward & reversed frozen-ladder SMC."""
+    n_avail = min(draws_i_lifted.shape[0], draws_j_lifted.shape[0])
+    if n_avail < 2 * n_reps:
+        raise ValueError(
+            f"Bidirectional Adaptive Tier C SMC requires at least 2 * n_reps = {2 * n_reps} draws per endpoint; got {n_avail}."
+        )
+    n_sub_dir = n_avail // (2 * n_reps)
+    k_fwd, k_rev = jax.random.split(rng_key)
+    init_fwd = draws_i_lifted[: n_reps * n_sub_dir].reshape(n_reps, n_sub_dir, -1)
+    init_rev = draws_j_lifted[: n_reps * n_sub_dir].reshape(n_reps, n_sub_dir, -1)
+
+    est_fwd = estimate_edge_adaptive_smc_unidir(
+        log_P_i, log_P_j, init_fwd, ladder, k_fwd, reverse=False
+    )
+    est_rev = estimate_edge_adaptive_smc_unidir(
+        log_P_i, log_P_j, init_rev, ladder, k_rev, reverse=True
+    )
+
+    v_fwd = max(est_fwd.var, 1e-6)
+    v_rev = max(est_rev.var, 1e-6)
+    if pooling == "equal":
+        delta_pool = float(0.5 * (est_fwd.delta - est_rev.delta))
+        var_pool = float(0.25 * (v_fwd + v_rev))
+    elif pooling == "ivw":
+        w_fwd, w_rev = 1.0 / v_fwd, 1.0 / v_rev
+        delta_pool = float(
+            (w_fwd * est_fwd.delta + w_rev * (-est_rev.delta)) / (w_fwd + w_rev)
+        )
+        var_pool = float(1.0 / (w_fwd + w_rev))
+    else:
+        raise ValueError(f"Unknown bidirectional pooling mode: {pooling!r}")
+    bi_z = float(abs(est_fwd.delta + est_rev.delta) / np.sqrt(v_fwd + v_rev))
+    tier_label = (
+        "tier_c_adaptive_hmc_bi" if ladder.kernel == "hmc" else "tier_c_adaptive_smc_bi"
+    )
+    return EdgeEstimate(
+        delta=delta_pool,
+        var=max(var_pool, 1e-6),
+        overlap=min(est_fwd.overlap, est_rev.overlap),
+        tier_used=tier_label,
         n_evals=est_fwd.n_evals + est_rev.n_evals,
         delta_fwd=est_fwd.delta,
         delta_rev=est_rev.delta,
@@ -1172,9 +1696,11 @@ def assemble_edge_covariance(
             gram = (psi_mat @ psi_mat.T) / float(n_m * max(n_m - 1, 1))
         sigma[np.ix_(e_idxs, e_idxs)] += gram
 
-    # Ensure every edge diagonal is at least est.var (covers Tier C SMC & variance floors)
+    # Ensure every edge diagonal is at least est.var (covers Tier C SMC & variance floors).
+    # If an edge variance is unavailable (NaN, e.g., single-run pilot adaptive ladder),
+    # use a finite working fallback (1.0) inside GLS without mutating est.var.
     for e_idx, est in enumerate(estimates):
-        v_target = max(float(est.var), 1e-8)
+        v_target = max(float(est.var), 1e-8) if np.isfinite(est.var) else 1.0
         if sigma[e_idx, e_idx] < v_target:
             sigma[e_idx, e_idx] = v_target
 
@@ -1368,7 +1894,10 @@ def solve_cycle_closure_laplacian(
     n_edges = len(edges)
     B = np.zeros((n_edges, n_models), dtype=np.float64)
     deltas = np.array([est.delta for est in estimates], dtype=np.float64)
-    variances = np.array([max(est.var, 1e-8) for est in estimates], dtype=np.float64)
+    variances = np.array(
+        [max(float(est.var), 1e-8) if np.isfinite(est.var) else 1.0 for est in estimates],
+        dtype=np.float64,
+    )
     bi_z_arr = np.array([est.bi_discrepancy_z for est in estimates], dtype=np.float64)
 
     for e_idx, (i, j) in enumerate(edges):
@@ -1480,6 +2009,200 @@ def solve_cycle_closure_laplacian(
 
 
 @dataclass(frozen=True)
+class WhiteningTransform:
+    """Affine whitening map theta = mu + L @ psi, psi = L_inv @ (theta - mu)."""
+
+    mu: np.ndarray
+    L: np.ndarray
+    L_inv: np.ndarray
+    log_det_L: float
+
+
+def fit_whitening_transform(
+    pilot_draws: np.ndarray,
+    cov_inflate: float = 1.0,
+    jitter: float = 1e-10,
+) -> WhiteningTransform:
+    """Fit location and Cholesky scale strictly from Phase-1 pilot draws.
+
+    Uses the unregularized empirical Cholesky factor whenever the sample covariance is
+    numerically positive definite, falling back to a scale-aware ridge only on Cholesky failure.
+    """
+    x = np.asarray(pilot_draws, dtype=np.float64)
+    n, d = x.shape
+    mu = np.mean(x, axis=0)
+    centered = x - mu[None, :]
+    cov = (centered.T @ centered) / max(n - 1, 1)
+    cov = 0.5 * (cov + cov.T) * cov_inflate
+    try:
+        L = np.linalg.cholesky(cov)
+    except np.linalg.LinAlgError:
+        pos_diag = np.diag(cov)[np.diag(cov) > 0.0]
+        diag_scale = float(np.min(pos_diag)) if pos_diag.size > 0 else 1.0
+        reg = max(jitter * diag_scale, 1e-15)
+        for _ in range(12):
+            try:
+                L = np.linalg.cholesky(cov + reg * np.eye(d, dtype=np.float64))
+                break
+            except np.linalg.LinAlgError:
+                reg *= 10.0
+        else:
+            eigvals, eigvecs = np.linalg.eigh(cov)
+            eig_floor = max(float(np.max(eigvals)) * 1e-12, 1e-15)
+            eigvals = np.maximum(eigvals, eig_floor)
+            L = np.linalg.cholesky((eigvecs * eigvals) @ eigvecs.T)
+    L_inv = np.linalg.inv(L)
+    log_det_L = float(np.sum(np.log(np.diag(L))))
+    return WhiteningTransform(mu=mu, L=L, L_inv=L_inv, log_det_L=log_det_L)
+
+
+def estimate_independent_warp3_single(
+    log_prob_batch_np: Callable[[np.ndarray], np.ndarray],
+    pilot_draws: np.ndarray,
+    exec_draws: np.ndarray,
+    rng: np.random.Generator,
+    n_prop_draws: int,
+    cov_inflate: float = 1.0,
+    max_iters: int = 200,
+    tol: float = 1e-10,
+) -> dict[str, float | int | bool]:
+    """Single-model Warp-III Bridge Sampling (Meng & Schilling 2002; Gronau et al. 2017).
+
+    Transforms the target into whitened coordinates psi = L^{-1}(theta - mu) and
+    symmetrizes via mirror-whitening against N(0, I_d), with strict pilot/exec split.
+    Exact target evaluations: 2 * (n_post + n_prop_draws).
+    """
+    p_np = np.asarray(pilot_draws, dtype=np.float64)
+    e_np = np.asarray(exec_draws, dtype=np.float64)
+    n_post, d = e_np.shape
+
+    wt = fit_whitening_transform(p_np, cov_inflate=cov_inflate)
+    g_const = -0.5 * d * np.log(2.0 * np.pi)
+    log2 = float(np.log(2.0))
+
+    psi_prop = rng.normal(0.0, 1.0, size=(n_prop_draws, d))
+    step_prop = psi_prop @ wt.L.T
+    lp_prop_plus = np.asarray(log_prob_batch_np(wt.mu[None, :] + step_prop), dtype=np.float64)
+    lp_prop_minus = np.asarray(log_prob_batch_np(wt.mu[None, :] - step_prop), dtype=np.float64)
+    log_pw3_prop = wt.log_det_L - log2 + np.logaddexp(lp_prop_plus, lp_prop_minus)
+    log_g_prop = g_const - 0.5 * np.sum(psi_prop**2, axis=-1)
+    l_prop = log_pw3_prop - log_g_prop
+
+    psi_post = (e_np - wt.mu[None, :]) @ wt.L_inv.T
+    lp_post_plus = np.asarray(log_prob_batch_np(e_np), dtype=np.float64)
+    lp_post_minus = np.asarray(log_prob_batch_np(2.0 * wt.mu[None, :] - e_np), dtype=np.float64)
+    log_pw3_post = wt.log_det_L - log2 + np.logaddexp(lp_post_plus, lp_post_minus)
+    log_g_post = g_const - 0.5 * np.sum(psi_post**2, axis=-1)
+    l_post = log_pw3_post - log_g_post
+
+    r_hat, _, _, mf1, mf2, vf1, vf2, bar_res, conv = solve_meng_wong_np(
+        l_prop, l_post, max_iters=max_iters, tol=tol
+    )
+    overlap = float(0.5 * (mf1 + mf2))
+    var_hat = float(
+        vf1 / (max(n_prop_draws, 2) * (mf1**2 + 1e-24))
+        + vf2 / (max(n_post, 2) * (mf2**2 + 1e-24))
+    )
+    return {
+        "log_z": float(r_hat),
+        "var": var_hat,
+        "overlap": overlap,
+        "n_evals": int(2 * (n_post + n_prop_draws)),
+        "bar_residual": float(bar_res),
+        "bar_converged": bool(conv),
+    }
+
+
+def estimate_edge_warp3_bridge(
+    log_P_i: Callable[[jax.Array], jax.Array],
+    log_P_j: Callable[[jax.Array], jax.Array],
+    draws_i_lifted: jax.Array,
+    draws_j_lifted: jax.Array,
+    wt_i: WhiteningTransform,
+    wt_j: WhiteningTransform,
+    n_iters: int = 200,
+    tol: float = 1e-10,
+    ess_ratio_i: float = 1.0,
+    ess_ratio_j: float = 1.0,
+) -> EdgeEstimate:
+    """Upgraded Tier B: Two-sample Warp-III Bridge Sampling with frozen pilot whitening.
+
+    Maps both lifted densities P_i, P_j into a common standardized space via frozen
+    Phase-1 whitening transforms (mu_i, L_i) and (mu_j, L_j), then applies symmetric
+    mirror-whitening to both. Exact target evaluations: 4 * (n1 + n2).
+    """
+    xi = np.asarray(draws_i_lifted, dtype=np.float64)
+    xj = np.asarray(draws_j_lifted, dtype=np.float64)
+    n1, n2 = xi.shape[0], xj.shape[0]
+    log2 = float(np.log(2.0))
+
+    psi_1 = (xi - wt_i.mu[None, :]) @ wt_i.L_inv.T
+    psi_2 = (xj - wt_j.mu[None, :]) @ wt_j.L_inv.T
+
+    def _log_P_w3(
+        log_P: Callable[[jax.Array], jax.Array],
+        wt: WhiteningTransform,
+        psi: np.ndarray,
+    ) -> np.ndarray:
+        step = psi @ wt.L.T
+        x_plus = jnp.asarray(wt.mu[None, :] + step, dtype=jnp.float64)
+        x_minus = jnp.asarray(wt.mu[None, :] - step, dtype=jnp.float64)
+        lp_plus = np.asarray(_eval_batched(log_P, x_plus), dtype=np.float64)
+        lp_minus = np.asarray(_eval_batched(log_P, x_minus), dtype=np.float64)
+        return wt.log_det_L - log2 + np.logaddexp(lp_plus, lp_minus)
+
+    l1 = _log_P_w3(log_P_j, wt_j, psi_1) - _log_P_w3(log_P_i, wt_i, psi_1)
+    l2 = _log_P_w3(log_P_j, wt_j, psi_2) - _log_P_w3(log_P_i, wt_i, psi_2)
+
+    r_hat, f1, f2, mf1, mf2, var_f1, var_f2, bar_res, bar_conv = solve_meng_wong_np(
+        l1, l2, max_iters=n_iters, tol=tol
+    )
+    overlap = float(0.5 * (mf1 + mf2))
+
+    psi_src = np.asarray((f1 - mf1) / max(mf1, 1e-15), dtype=np.float64)
+    psi_dst = np.asarray(-(f2 - mf2) / max(mf2, 1e-15), dtype=np.float64)
+
+    n1_eff = max(n1 * ess_ratio_i, 2.0)
+    n2_eff = max(n2 * ess_ratio_j, 2.0)
+    var_hat = float(
+        var_f1 / (n1_eff * (mf1**2 + 1e-24))
+        + var_f2 / (n2_eff * (mf2**2 + 1e-24))
+    )
+    return EdgeEstimate(
+        delta=float(r_hat),
+        var=max(var_hat, 1e-6),
+        overlap=overlap,
+        tier_used="tier_b_warp3",
+        n_evals=4 * (n1 + n2),
+        psi_src=psi_src,
+        psi_dst=psi_dst,
+        bar_residual=bar_res,
+        bar_converged=bar_conv,
+    )
+
+
+def _tier_a_passes_bidirectional_check(
+    models: list[ModelSpec],
+    ep: FrozenEdgePlan,
+    est_fwd: EdgeEstimate,
+    lifted_j: jax.Array,
+    bi_z_thresh: float = 3.0,
+) -> tuple[bool, int]:
+    """Verify Tier A Direct IS in reverse direction to prevent silent mode-drop routing."""
+    m_i, m_j = models[ep.schema.src], models[ep.schema.dst]
+    log_P_i, log_P_j = make_lifted_pair(m_i, m_j, ep.schema, ep.q_priv_j, ep.q_priv_i)
+    est_rev = estimate_edge_direct_is(log_P_j, log_P_i, lifted_j)
+    rev_ok = (
+        est_rev.overlap >= 0.25
+        and np.isfinite(est_rev.khat)
+        and est_rev.khat <= 0.5
+    )
+    denom = float(np.sqrt(max(est_fwd.var + est_rev.var, 1e-12)))
+    bi_z = float(abs(est_fwd.delta + est_rev.delta) / denom)
+    return bool(rev_ok and np.isfinite(bi_z) and bi_z <= bi_z_thresh), est_rev.n_evals
+
+
+@dataclass(frozen=True)
 class FrozenEdgePlan:
     """Immutable Phase 1 plan for a single directed edge."""
 
@@ -1490,6 +2213,9 @@ class FrozenEdgePlan:
     smc_betas: int
     step_std_fwd: jax.Array | None = None
     step_std_rev: jax.Array | None = None
+    wt_i: WhiteningTransform | None = None
+    wt_j: WhiteningTransform | None = None
+    adaptive_ladder: FrozenAdaptiveTierCLadder | None = None
 
 
 @dataclass(frozen=True)
@@ -1539,6 +2265,49 @@ def _run_edge_with_plan(
                 f"(residual={est.bar_residual:.3e})."
             )
         return est
+    if ep.tier == "tier_b_warp3":
+        if ep.wt_i is None or ep.wt_j is None:
+            raise ValueError(
+                f"Frozen Tier B Warp-III edge {m_i.name}->{m_j.name} requires pilot whitening transforms."
+            )
+        lifted_j = lift_node_draws(k_lj, draws_j, ep.schema, ep.q_priv_i, is_src=False)
+        est = estimate_edge_warp3_bridge(
+            log_P_i, log_P_j, lifted_i, lifted_j, ep.wt_i, ep.wt_j
+        )
+        if require_bar_convergence and not est.bar_converged:
+            raise RuntimeError(
+                f"Frozen Tier B Warp-III failed to converge on edge {m_i.name}->{m_j.name} "
+                f"(residual={est.bar_residual:.3e})."
+            )
+        return est
+
+    if ep.adaptive_ladder is not None:
+        if use_bidirectional_tier_c:
+            lifted_j = lift_node_draws(k_lj, draws_j, ep.schema, ep.q_priv_i, is_src=False)
+            return estimate_edge_adaptive_smc_bidirectional(
+                log_P_i,
+                log_P_j,
+                lifted_i,
+                lifted_j,
+                ep.adaptive_ladder,
+                k_smc,
+                n_reps=n_smc_reps,
+                pooling=tier_c_pooling,
+            )
+        if lifted_i.shape[0] < n_smc_reps:
+            raise ValueError(
+                f"Unidirectional Adaptive Tier C SMC requires at least n_smc_reps={n_smc_reps} draws; got {lifted_i.shape[0]}."
+            )
+        n_sub = lifted_i.shape[0] // n_smc_reps
+        init_pools = lifted_i[: n_smc_reps * n_sub].reshape(n_smc_reps, n_sub, -1)
+        return estimate_edge_adaptive_smc_unidir(
+            log_P_i,
+            log_P_j,
+            init_pools,
+            ep.adaptive_ladder,
+            k_smc,
+            reverse=False,
+        )
 
     if use_bidirectional_tier_c:
         lifted_j = lift_node_draws(k_lj, draws_j, ep.schema, ep.q_priv_i, is_src=False)
@@ -1583,8 +2352,62 @@ def plan_and_refine_fep_graph(
     use_bidirectional_tier_c: bool = True,
     n_mix_components: int = 1,
     pilot_chain_ids: list[np.ndarray] | None = None,
+    tier_b_mode: str = "standard",
+    adaptive_overlap_trigger: float = 0.50,
+    verify_tier_a_bidirectional: bool = True,
+    tier_c_mode: str = "linear",
+    tier_c_target_ess: float = 0.85,
+    tier_c_rejuv: int | None = None,
+    tier_c_leapfrog: int = 4,
+    tier_c_max_steps: int = 350,
 ) -> FrozenFEPGraphPlan:
     """Phase 1 (uses plan_key ONLY): plan graph, fit pseudo-priors, and refine via holonomy."""
+    if tier_b_mode not in {"standard", "warp3_all", "warp3_adaptive"}:
+        raise ValueError(f"Unknown tier_b_mode={tier_b_mode!r}.")
+    if tier_c_mode not in {"linear", "adaptive_rmh", "adaptive_hmc"}:
+        raise ValueError(f"Unknown tier_c_mode={tier_c_mode!r}.")
+    tier_c_kernel = "hmc" if tier_c_mode == "adaptive_hmc" else "rmh"
+
+    def _fit_adaptive_tier_c_edge(
+        ep_cur: FrozenEdgePlan,
+        p_draws_i: jax.Array,
+        rk: jax.Array,
+    ) -> tuple[FrozenEdgePlan, EdgeEstimate, int]:
+        m_i, m_j = models[ep_cur.schema.src], models[ep_cur.schema.dst]
+        log_P_i, log_P_j = make_lifted_pair(
+            m_i, m_j, ep_cur.schema, ep_cur.q_priv_j, ep_cur.q_priv_i
+        )
+        k_li, k_lad = jax.random.split(rk)
+        p_li = lift_node_draws(k_li, p_draws_i, ep_cur.schema, ep_cur.q_priv_j, is_src=True)
+        ladder, lad_evals, lz_pilot = discover_phase1_adaptive_tier_c_ladder(
+            log_P_i,
+            log_P_j,
+            p_li,
+            k_lad,
+            kernel=tier_c_kernel,
+            target_ess=tier_c_target_ess,
+            n_rejuv=tier_c_rejuv,
+            n_leapfrog=tier_c_leapfrog,
+            max_steps=tier_c_max_steps,
+        )
+        ep_out = replace(
+            ep_cur,
+            tier="tier_c_smc",
+            smc_betas=int(len(ladder.betas) - 1),
+            adaptive_ladder=ladder,
+        )
+        pilot_est = EdgeEstimate(
+            delta=float(lz_pilot),
+            var=float("nan"),
+            overlap=float(ladder.min_ess_frac),
+            tier_used=(
+                "tier_c_adaptive_hmc_pilot_fwd"
+                if tier_c_kernel == "hmc"
+                else "tier_c_adaptive_smc_pilot_fwd"
+            ),
+            n_evals=int(lad_evals),
+        )
+        return ep_out, pilot_est, int(lad_evals)
     edges, _, cycles = build_2connected_perturbation_graph(
         models,
         pilot_draws,
@@ -1595,6 +2418,7 @@ def plan_and_refine_fep_graph(
     pilot_ests: list[EdgeEstimate] = []
     k_run = plan_key
     plan_evals = 0
+    default_tier_b = "tier_b_warp3" if tier_b_mode == "warp3_all" else "tier_b_bridge"
 
     for i, j in edges:
         sch = build_edge_schema(models[i], models[j], i, j)
@@ -1612,19 +2436,20 @@ def plan_and_refine_fep_graph(
             q_pi = fit_conditional_pseudo_prior(
                 pilot_draws[i], sch.shared_src_idx, sch.priv_src_idx
             )
-        # Fit frozen SMC proposal scales from Phase 1 lifted pilot draws
+        # Fit frozen SMC proposal scales (and optional Warp-III whitening) from Phase 1 lifted pilot draws
         k_run, k_si, k_sj, ke = jax.random.split(k_run, 4)
         lifted_pi = lift_node_draws(k_si, pilot_draws[i], sch, q_pj, is_src=True)
         lifted_pj = lift_node_draws(k_sj, pilot_draws[j], sch, q_pi, is_src=False)
         step_std_fwd = _fit_smc_step_std(lifted_pi)
         step_std_rev = _fit_smc_step_std(lifted_pj)
+        wt_i = fit_whitening_transform(np.asarray(lifted_pi)) if tier_b_mode != "standard" else None
+        wt_j = fit_whitening_transform(np.asarray(lifted_pj)) if tier_b_mode != "standard" else None
 
         # Tier A Direct IS is only eligible when BOTH endpoints share the exact same
-        # coordinate space (d_priv_dst == 0 and d_priv_src == 0); dropping a source-private
-        # coordinate replaces it with a heavy-tailed Student-t pseudo-prior in the numerator,
-        # which can yield infinite importance-weight variance over lighter-tailed posteriors.
+        # coordinate space (d_priv_dst == 0 and d_priv_src == 0) AND passes bidirectional
+        # forward/reverse agreement to guard against silent mode-drop blindness.
         init_tier = (
-            "tier_a_is" if (sch.d_priv_dst == 0 and sch.d_priv_src == 0) else "tier_b_bridge"
+            "tier_a_is" if (sch.d_priv_dst == 0 and sch.d_priv_src == 0) else default_tier_b
         )
         ep = FrozenEdgePlan(
             sch,
@@ -1634,6 +2459,8 @@ def plan_and_refine_fep_graph(
             smc_betas=16,
             step_std_fwd=step_std_fwd,
             step_std_rev=step_std_rev,
+            wt_i=wt_i,
+            wt_j=wt_j,
         )
         est = _run_edge_with_plan(
             models, ep, pilot_draws[i], pilot_draws[j], ke,
@@ -1641,24 +2468,61 @@ def plan_and_refine_fep_graph(
         )
         plan_evals += est.n_evals
 
-        if ep.tier == "tier_a_is" and (
-            est.overlap < 0.25 or (not np.isfinite(est.khat)) or est.khat > 0.5
+        if ep.tier == "tier_a_is":
+            fwd_ok = (
+                est.overlap >= 0.25
+                and np.isfinite(est.khat)
+                and est.khat <= 0.5
+            )
+            bi_ok = True
+            if fwd_ok and verify_tier_a_bidirectional:
+                bi_ok, rev_evals = _tier_a_passes_bidirectional_check(
+                    models, ep, est, lifted_pj
+                )
+                plan_evals += rev_evals
+            if not (fwd_ok and bi_ok):
+                ep = replace(ep, tier=default_tier_b)
+                k_run, ke = jax.random.split(k_run)
+                est = _run_edge_with_plan(
+                    models, ep, pilot_draws[i], pilot_draws[j], ke,
+                    use_bidirectional_tier_c=use_bidirectional_tier_c,
+                )
+                plan_evals += est.n_evals
+
+        if (
+            tier_b_mode == "warp3_adaptive"
+            and ep.tier == "tier_b_bridge"
+            and (est.overlap < adaptive_overlap_trigger or not est.bar_converged)
         ):
-            ep = replace(ep, tier="tier_b_bridge")
+            ep_w3 = replace(ep, tier="tier_b_warp3")
             k_run, ke = jax.random.split(k_run)
-            est = _run_edge_with_plan(
-                models, ep, pilot_draws[i], pilot_draws[j], ke,
+            est_w3 = _run_edge_with_plan(
+                models, ep_w3, pilot_draws[i], pilot_draws[j], ke,
                 use_bidirectional_tier_c=use_bidirectional_tier_c,
             )
-            plan_evals += est.n_evals
-        if est.overlap < 0.05 or (ep.tier == "tier_b_bridge" and not est.bar_converged):
-            ep = replace(ep, tier="tier_c_smc", smc_betas=16)
+            plan_evals += est_w3.n_evals
+            eff_std = est.var * est.n_evals if est.bar_converged else float("inf")
+            eff_w3 = est_w3.var * est_w3.n_evals if est_w3.bar_converged else float("inf")
+            if est_w3.bar_converged and (
+                (not est.bar_converged) or (eff_w3 < eff_std and est_w3.overlap > est.overlap)
+            ):
+                ep = ep_w3
+                est = est_w3
+
+        if est.overlap < 0.05 or (
+            ep.tier in {"tier_b_bridge", "tier_b_warp3"} and not est.bar_converged
+        ):
             k_run, ke = jax.random.split(k_run)
-            est = _run_edge_with_plan(
-                models, ep, pilot_draws[i], pilot_draws[j], ke,
-                use_bidirectional_tier_c=use_bidirectional_tier_c,
-            )
-            plan_evals += est.n_evals
+            if tier_c_mode != "linear":
+                ep, est, lad_ev = _fit_adaptive_tier_c_edge(ep, pilot_draws[i], ke)
+                plan_evals += lad_ev
+            else:
+                ep = replace(ep, tier="tier_c_smc", smc_betas=16)
+                est = _run_edge_with_plan(
+                    models, ep, pilot_draws[i], pilot_draws[j], ke,
+                    use_bidirectional_tier_c=use_bidirectional_tier_c,
+                )
+                plan_evals += est.n_evals
 
         edge_plans.append(ep)
         pilot_ests.append(est)
@@ -1678,20 +2542,56 @@ def plan_and_refine_fep_graph(
         rounds_used += 1
         e_star = int(jnp.argmax(sol.edge_blame_z))
         ep_old = edge_plans[e_star]
-        if ep_old.tier == "tier_a_is":
-            ep_new = replace(ep_old, tier="tier_b_bridge")
-        elif ep_old.tier == "tier_b_bridge":
-            ep_new = replace(ep_old, tier="tier_c_smc", smc_betas=20)
-        else:
-            ep_new = replace(ep_old, smc_betas=min(ep_old.smc_betas * 2, 128))
-        edge_plans[e_star] = ep_new
         i, j = edges[e_star]
         k_run, ke = jax.random.split(k_run)
-        est_new = _run_edge_with_plan(
-            models, ep_new, pilot_draws[i], pilot_draws[j], ke,
-            use_bidirectional_tier_c=use_bidirectional_tier_c,
-        )
-        plan_evals += est_new.n_evals
+        if ep_old.tier == "tier_a_is":
+            ep_new = replace(ep_old, tier=default_tier_b)
+            est_new = _run_edge_with_plan(
+                models, ep_new, pilot_draws[i], pilot_draws[j], ke,
+                use_bidirectional_tier_c=use_bidirectional_tier_c,
+            )
+            plan_evals += est_new.n_evals
+        elif ep_old.tier == "tier_b_bridge":
+            if tier_b_mode == "warp3_adaptive" and ep_old.wt_i is not None and ep_old.wt_j is not None:
+                ep_new = replace(ep_old, tier="tier_b_warp3")
+                est_new = _run_edge_with_plan(
+                    models, ep_new, pilot_draws[i], pilot_draws[j], ke,
+                    use_bidirectional_tier_c=use_bidirectional_tier_c,
+                )
+                plan_evals += est_new.n_evals
+            elif tier_c_mode != "linear":
+                ep_new, est_new, lad_ev = _fit_adaptive_tier_c_edge(ep_old, pilot_draws[i], ke)
+                plan_evals += lad_ev
+            else:
+                ep_new = replace(ep_old, tier="tier_c_smc", smc_betas=20)
+                est_new = _run_edge_with_plan(
+                    models, ep_new, pilot_draws[i], pilot_draws[j], ke,
+                    use_bidirectional_tier_c=use_bidirectional_tier_c,
+                )
+                plan_evals += est_new.n_evals
+        elif ep_old.tier == "tier_b_warp3":
+            if tier_c_mode != "linear":
+                ep_new, est_new, lad_ev = _fit_adaptive_tier_c_edge(ep_old, pilot_draws[i], ke)
+                plan_evals += lad_ev
+            else:
+                ep_new = replace(ep_old, tier="tier_c_smc", smc_betas=20)
+                est_new = _run_edge_with_plan(
+                    models, ep_new, pilot_draws[i], pilot_draws[j], ke,
+                    use_bidirectional_tier_c=use_bidirectional_tier_c,
+                )
+                plan_evals += est_new.n_evals
+        else:
+            if tier_c_mode != "linear":
+                ep_new, est_new, lad_ev = _fit_adaptive_tier_c_edge(ep_old, pilot_draws[i], ke)
+                plan_evals += lad_ev
+            else:
+                ep_new = replace(ep_old, smc_betas=min(ep_old.smc_betas * 2, 128))
+                est_new = _run_edge_with_plan(
+                    models, ep_new, pilot_draws[i], pilot_draws[j], ke,
+                    use_bidirectional_tier_c=use_bidirectional_tier_c,
+                )
+                plan_evals += est_new.n_evals
+        edge_plans[e_star] = ep_new
         pilot_ests[e_star] = est_new
         sol = solve_cycle_closure_laplacian(
             len(models), edges, pilot_ests, cycles,
@@ -1744,7 +2644,7 @@ def execute_frozen_fep_graph(
         for ep, ek in zip(plan.edge_plans, edge_keys)
     ]
     for ep, est in zip(plan.edge_plans, estimates):
-        if est.tier_used == "tier_b_bridge" and not est.bar_converged:
+        if est.tier_used in {"tier_b_bridge", "tier_b_warp3"} and not est.bar_converged:
             raise RuntimeError(
                 f"Frozen execution BAR failed to converge on edge "
                 f"{models[ep.schema.src].name}->{models[ep.schema.dst].name} "
@@ -1932,16 +2832,26 @@ def attach_model_to_fep_graph(
         )
         attach_plan_evals += est.n_evals
 
-        if ep.tier == "tier_a_is" and (
-            est.overlap < 0.25 or (not np.isfinite(est.khat)) or est.khat > 0.5
-        ):
-            ep = replace(ep, tier="tier_b_bridge")
-            k_run, ke = jax.random.split(k_run)
-            est = _run_edge_with_plan(
-                all_models, ep, all_pilot[u], all_pilot[v], ke,
-                use_bidirectional_tier_c=bi_flag,
+        if ep.tier == "tier_a_is":
+            fwd_ok = (
+                est.overlap >= 0.25
+                and np.isfinite(est.khat)
+                and est.khat <= 0.5
             )
-            attach_plan_evals += est.n_evals
+            bi_ok = True
+            if fwd_ok:
+                bi_ok, rev_evals = _tier_a_passes_bidirectional_check(
+                    all_models, ep, est, lifted_pj
+                )
+                attach_plan_evals += rev_evals
+            if not (fwd_ok and bi_ok):
+                ep = replace(ep, tier="tier_b_bridge")
+                k_run, ke = jax.random.split(k_run)
+                est = _run_edge_with_plan(
+                    all_models, ep, all_pilot[u], all_pilot[v], ke,
+                    use_bidirectional_tier_c=bi_flag,
+                )
+                attach_plan_evals += est.n_evals
         if est.overlap < 0.05 or (ep.tier == "tier_b_bridge" and not est.bar_converged):
             ep = replace(ep, tier="tier_c_smc", smc_betas=16)
             k_run, ke = jax.random.split(k_run)
@@ -2099,11 +3009,19 @@ __all__ = [
     "lift_node_draws",
     "build_2connected_perturbation_graph",
     "EdgeEstimate",
+    "WhiteningTransform",
+    "fit_whitening_transform",
     "solve_meng_wong_np",
+    "estimate_independent_warp3_single",
     "estimate_edge_direct_is",
     "estimate_edge_meng_wong",
+    "estimate_edge_warp3_bridge",
     "estimate_edge_smc_bridge",
     "estimate_edge_smc_bridge_bidirectional",
+    "FrozenAdaptiveTierCLadder",
+    "discover_phase1_adaptive_tier_c_ladder",
+    "estimate_edge_adaptive_smc_unidir",
+    "estimate_edge_adaptive_smc_bidirectional",
     "assemble_edge_covariance",
     "compute_edge_equivalence_classes",
     "rank_edges_with_ties",

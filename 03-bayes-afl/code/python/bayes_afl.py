@@ -445,7 +445,280 @@ class OrthogonalMix:
         return x, ld_fwd, pullback
 
 
-Warp = FunnelWarp | RosenbrockShear | SinhArcsinh | PlanarPinch | OrthogonalMix
+def _softplus_np(v: np.ndarray) -> np.ndarray:
+    return np.maximum(v, 0.0) + np.log1p(np.exp(-np.abs(v)))
+
+
+def _sigmoid_np(v: np.ndarray) -> np.ndarray:
+    return np.where(v >= 0.0, 1.0 / (1.0 + np.exp(-v)), np.exp(v) / (1.0 + np.exp(v)))
+
+
+def _corr_cholesky(dim: int, rho: float, corr_type: str = "ar1") -> tuple[np.ndarray, np.ndarray, float]:
+    """Return (L, L_inv, log_det_L) for an AR(1) or equicorrelated correlation matrix."""
+    idx = np.arange(dim)
+    if corr_type == "ar1":
+        r = float(np.clip(rho, -0.95, 0.95))
+        sigma = r ** np.abs(idx[:, None] - idx[None, :])
+    elif corr_type == "equicorr":
+        lo = -1.0 / max(dim - 1, 1)
+        if not (lo < rho < 1.0):
+            raise ValueError(
+                f"Equicorrelation rho={rho} violates positive-definiteness (-1/(D-1) < rho < 1) for dim={dim}"
+            )
+        r = float(rho)
+        sigma = np.full((dim, dim), r, dtype=np.float64)
+        np.fill_diagonal(sigma, 1.0)
+    else:
+        raise ValueError(f"Unknown corr_type: {corr_type}")
+    L = np.linalg.cholesky(sigma)
+    L_inv = np.linalg.inv(L)
+    log_det_L = float(np.sum(np.log(np.diag(L))))
+    return L, L_inv, log_det_L
+
+
+@dataclass(frozen=True)
+class PartiallyCenteredGroupFunnel:
+    """Stan-like hierarchical group-scale funnel with partial centering.
+
+    For hyper-location axis a_mu, hyper-log-scale axis a_tau, and group axes G:
+        log_sigma(x_{a_tau}) = alpha * cap * tanh(x_{a_tau} / cap) + log_sigma0
+        y_j = gamma * x_{a_mu} + exp(log_sigma(x_{a_tau})) * x_j    for j in G
+        y_k = x_k                                                    otherwise.
+    Globally linearly bounded with asymptotic growth exponent p(T_k) = 1.0.
+    """
+
+    mu_axis: int
+    tau_axis: int
+    group_axes: tuple[int, ...]
+    alpha: float = 0.75
+    gamma: float = 0.65
+    log_sigma0: float = 0.0
+    cap: float = 3.5
+
+    def _validated_axes(self, dim: int) -> tuple[int, int, np.ndarray]:
+        a_mu = int(self.mu_axis) % dim
+        a_tau = int(self.tau_axis) % dim
+        if a_mu == a_tau:
+            a_tau = (a_mu + 1) % dim
+        g = tuple(sorted({int(ax) % dim for ax in self.group_axes} - {a_mu, a_tau}))
+        if not g:
+            g = tuple(ax for ax in range(dim) if ax not in (a_mu, a_tau))
+        return a_mu, a_tau, np.asarray(g, dtype=np.int64)
+
+    def forward_and_log_det_batch(self, x: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+        x2 = np.atleast_2d(np.asarray(x, dtype=np.float64))
+        d = x2.shape[1]
+        a_mu, a_tau, g_idx = self._validated_axes(d)
+        c = float(self.cap)
+        s = c * np.tanh(x2[:, a_tau] / c)
+        log_sig = float(self.alpha) * s + float(self.log_sigma0)
+        sig = np.exp(log_sig)
+        y = x2.copy()
+        y[:, g_idx] = float(self.gamma) * x2[:, a_mu : a_mu + 1] + sig[:, None] * x2[:, g_idx]
+        ld = float(len(g_idx)) * log_sig
+        return y, ld
+
+    def inverse_with_vjp_batch(
+        self, y: np.ndarray
+    ) -> tuple[np.ndarray, np.ndarray, Callable[[np.ndarray, np.ndarray], np.ndarray]]:
+        y2 = np.atleast_2d(np.asarray(y, dtype=np.float64))
+        d = y2.shape[1]
+        a_mu, a_tau, g_idx = self._validated_axes(d)
+        c = float(self.cap)
+        t = np.tanh(y2[:, a_tau] / c)
+        s = c * t
+        dls_dtau = float(self.alpha) * (1.0 - t**2)
+        log_sig = float(self.alpha) * s + float(self.log_sigma0)
+        inv_sig = np.exp(-log_sig)
+        x = y2.copy()
+        x[:, g_idx] = inv_sig[:, None] * (y2[:, g_idx] - float(self.gamma) * y2[:, a_mu : a_mu + 1])
+        ld_fwd = float(len(g_idx)) * log_sig
+        gamma = float(self.gamma)
+        n_g = float(len(g_idx))
+
+        def pullback(gx: np.ndarray, g_ld: np.ndarray) -> np.ndarray:
+            gy = gx.copy()
+            gx_g = gx[:, g_idx]
+            gy[:, g_idx] = gx_g * inv_sig[:, None]
+            gy[:, a_mu] = gx[:, a_mu] - gamma * inv_sig * np.sum(gx_g, axis=1)
+            cross = -np.sum(gx_g * x[:, g_idx], axis=1)
+            gy[:, a_tau] = gx[:, a_tau] + dls_dtau * (cross + n_g * g_ld)
+            return gy
+
+        return x, ld_fwd, pullback
+
+
+@dataclass(frozen=True)
+class LocalGlobalHorseshoeWarp:
+    """Regularized Horseshoe local-global shrinkage warp (Piironen & Vehtari 2017).
+
+    Partition coordinates into global log-scale a_tau, and M pairs (a_lam_m, a_beta_m):
+        u_tau = alpha_tau * cap * tanh(x_{a_tau} / cap) + shift_tau
+        u_lam_m = alpha_lam * cap * tanh(x_{a_lam_m} / cap)
+        u_m = u_tau + u_lam_m
+        log_tilde_sigma_m = u_m - 0.5 * softplus(2 * (u_m - log_slab))
+        y_{a_beta_m} = exp(log_tilde_sigma_m) * x_{a_beta_m}
+    Globally linearly bounded with asymptotic growth exponent p(T_k) = 1.0.
+    """
+
+    tau_axis: int
+    local_axes: tuple[int, ...]
+    beta_axes: tuple[int, ...]
+    alpha_tau: float = 0.85
+    alpha_lam: float = 0.85
+    log_slab: float = 1.2
+    shift_tau: float = -0.6
+    cap: float = 3.5
+
+    def _validated_axes(self, dim: int) -> tuple[int, np.ndarray, np.ndarray]:
+        a_tau = int(self.tau_axis) % dim
+        used = {a_tau}
+        lams: list[int] = []
+        betas: list[int] = []
+        for la, ba in zip(self.local_axes, self.beta_axes):
+            li = int(la) % dim
+            bi = int(ba) % dim
+            if li not in used and bi not in used and li != bi:
+                used.add(li)
+                used.add(bi)
+                lams.append(li)
+                betas.append(bi)
+        if not lams:
+            rem = [i for i in range(dim) if i != a_tau]
+            m = len(rem) // 2
+            lams = rem[:m]
+            betas = rem[m : 2 * m]
+        return a_tau, np.asarray(lams, dtype=np.int64), np.asarray(betas, dtype=np.int64)
+
+    def forward_and_log_det_batch(self, x: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+        x2 = np.atleast_2d(np.asarray(x, dtype=np.float64))
+        d = x2.shape[1]
+        a_tau, l_idx, b_idx = self._validated_axes(d)
+        if len(l_idx) == 0:
+            return x2.copy(), np.zeros(len(x2), dtype=np.float64)
+        c = float(self.cap)
+        u_tau = float(self.alpha_tau) * c * np.tanh(x2[:, a_tau : a_tau + 1] / c) + float(self.shift_tau)
+        u_lam = float(self.alpha_lam) * c * np.tanh(x2[:, l_idx] / c)
+        u = u_tau + u_lam
+        v = 2.0 * (u - float(self.log_slab))
+        log_sig = u - 0.5 * _softplus_np(v)
+        y = x2.copy()
+        y[:, b_idx] = np.exp(log_sig) * x2[:, b_idx]
+        ld = np.sum(log_sig, axis=1)
+        return y, ld
+
+    def inverse_with_vjp_batch(
+        self, y: np.ndarray
+    ) -> tuple[np.ndarray, np.ndarray, Callable[[np.ndarray, np.ndarray], np.ndarray]]:
+        y2 = np.atleast_2d(np.asarray(y, dtype=np.float64))
+        d = y2.shape[1]
+        a_tau, l_idx, b_idx = self._validated_axes(d)
+        if len(l_idx) == 0:
+            return y2.copy(), np.zeros(len(y2), dtype=np.float64), lambda gx, g_ld: gx.copy()
+        c = float(self.cap)
+        t_tau = np.tanh(y2[:, a_tau] / c)
+        t_lam = np.tanh(y2[:, l_idx] / c)
+        u_tau = float(self.alpha_tau) * c * t_tau[:, None] + float(self.shift_tau)
+        u_lam = float(self.alpha_lam) * c * t_lam
+        u = u_tau + u_lam
+        v = 2.0 * (u - float(self.log_slab))
+        log_sig = u - 0.5 * _softplus_np(v)
+        inv_sig = np.exp(-log_sig)
+        x = y2.copy()
+        x[:, b_idx] = y2[:, b_idx] * inv_sig
+        ld_fwd = np.sum(log_sig, axis=1)
+
+        r = _sigmoid_np(-v)
+        alpha_tau = float(self.alpha_tau)
+        alpha_lam = float(self.alpha_lam)
+        sech2_tau = 1.0 - t_tau**2
+        sech2_lam = 1.0 - t_lam**2
+
+        def pullback(gx: np.ndarray, g_ld: np.ndarray) -> np.ndarray:
+            gy = gx.copy()
+            gx_b = gx[:, b_idx]
+            gy[:, b_idx] = gx_b * inv_sig
+            q = (-gx_b * x[:, b_idx] + g_ld[:, None]) * r
+            gy[:, l_idx] = gx[:, l_idx] + q * (alpha_lam * sech2_lam)
+            gy[:, a_tau] = gx[:, a_tau] + np.sum(q, axis=1) * (alpha_tau * sech2_tau)
+            return gy
+
+        return x, ld_fwd, pullback
+
+
+@dataclass(frozen=True)
+class CorrelatedLogisticSkewBlock:
+    """Collinear Cholesky correlation + exact invertible smooth barrier-skew map.
+
+    Elementwise bent-linear hyperbola:
+        u_j = a_j x_j + b_j (sqrt(x_j^2 + eps^2) - eps),
+        a_j = 0.5 * (s_pos_j + s_neg_j),  b_j = 0.5 * (s_pos_j - s_neg_j)
+    followed by collinear correlation mixing:
+        y = u @ L(rho)^T.
+    Globally bi-Lipschitz with asymptotic growth exponent p(T_k) = 1.0.
+    """
+
+    skew_pos: np.ndarray  # (D,), > 0
+    skew_neg: np.ndarray  # (D,), > 0
+    rho: float = 0.75
+    eps: float = 0.5
+    corr_type: str = "ar1"
+
+    def forward_and_log_det_batch(self, x: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+        x2 = np.atleast_2d(np.asarray(x, dtype=np.float64))
+        d = x2.shape[1]
+        sp = np.broadcast_to(np.asarray(self.skew_pos, dtype=np.float64), (d,))[None, :]
+        sn = np.broadcast_to(np.asarray(self.skew_neg, dtype=np.float64), (d,))[None, :]
+        a = 0.5 * (sp + sn)
+        b = 0.5 * (sp - sn)
+        eps = float(self.eps)
+        rx = np.sqrt(x2**2 + eps**2)
+        u = a * x2 + b * (rx - eps)
+        phi_p = a + b * (x2 / rx)
+        L, _, log_det_L = _corr_cholesky(d, self.rho, self.corr_type)
+        y = u @ L.T
+        ld = np.sum(np.log(phi_p), axis=1) + log_det_L
+        return y, ld
+
+    def inverse_with_vjp_batch(
+        self, y: np.ndarray
+    ) -> tuple[np.ndarray, np.ndarray, Callable[[np.ndarray, np.ndarray], np.ndarray]]:
+        y2 = np.atleast_2d(np.asarray(y, dtype=np.float64))
+        d = y2.shape[1]
+        sp = np.broadcast_to(np.asarray(self.skew_pos, dtype=np.float64), (d,))[None, :]
+        sn = np.broadcast_to(np.asarray(self.skew_neg, dtype=np.float64), (d,))[None, :]
+        a = 0.5 * (sp + sn)
+        b = 0.5 * (sp - sn)
+        p = sp * sn
+        eps = float(self.eps)
+
+        _, L_inv, log_det_L = _corr_cholesky(d, self.rho, self.corr_type)
+        u = y2 @ L_inv.T
+        w = u + b * eps
+        rw = np.sqrt(w**2 + p * (eps**2))
+        x = (a * w - b * rw) / p
+        rx = np.sqrt(x**2 + eps**2)
+        phi_p = a + b * (x / rx)
+        phi_pp = b * (eps**2) / (rx**3)
+        ld_fwd = np.sum(np.log(phi_p), axis=1) + log_det_L
+
+        def pullback(gx: np.ndarray, g_ld: np.ndarray) -> np.ndarray:
+            gu = gx / phi_p + g_ld[:, None] * (phi_pp / (phi_p**2))
+            return gu @ L_inv
+
+        return x, ld_fwd, pullback
+
+
+Warp = (
+    FunnelWarp
+    | RosenbrockShear
+    | SinhArcsinh
+    | PlanarPinch
+    | OrthogonalMix
+    | PartiallyCenteredGroupFunnel
+    | LocalGlobalHorseshoeWarp
+    | CorrelatedLogisticSkewBlock
+)
 
 
 @dataclass(frozen=True)
@@ -477,6 +750,14 @@ class PushforwardProgram:
                 total += float(np.mean(np.abs(w.skew)) + np.mean(np.abs(w.tail - 1.0)))
             elif isinstance(w, PlanarPinch):
                 total += abs(float(w.alpha))
+            elif isinstance(w, PartiallyCenteredGroupFunnel):
+                total += abs(float(w.alpha)) + abs(float(w.gamma))
+            elif isinstance(w, LocalGlobalHorseshoeWarp):
+                total += abs(float(w.alpha_tau)) + abs(float(w.alpha_lam))
+            elif isinstance(w, CorrelatedLogisticSkewBlock):
+                sp = np.asarray(w.skew_pos, dtype=np.float64)
+                sn = np.asarray(w.skew_neg, dtype=np.float64)
+                total += abs(float(w.rho)) + float(np.mean(np.abs(sp - sn)))
         return float(total)
 
     def forward_and_log_det_batch(self, z: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
@@ -585,6 +866,44 @@ def program_to_dict(prog: PushforwardProgram) -> dict[str, Any]:
                     "shift": None if w.shift is None else np.asarray(w.shift, dtype=np.float64).tolist(),
                 }
             )
+        elif isinstance(w, PartiallyCenteredGroupFunnel):
+            warps_out.append(
+                {
+                    "type": "PartiallyCenteredGroupFunnel",
+                    "mu_axis": int(w.mu_axis),
+                    "tau_axis": int(w.tau_axis),
+                    "group_axes": [int(ax) for ax in w.group_axes],
+                    "alpha": float(w.alpha),
+                    "gamma": float(w.gamma),
+                    "log_sigma0": float(w.log_sigma0),
+                    "cap": float(w.cap),
+                }
+            )
+        elif isinstance(w, LocalGlobalHorseshoeWarp):
+            warps_out.append(
+                {
+                    "type": "LocalGlobalHorseshoeWarp",
+                    "tau_axis": int(w.tau_axis),
+                    "local_axes": [int(ax) for ax in w.local_axes],
+                    "beta_axes": [int(ax) for ax in w.beta_axes],
+                    "alpha_tau": float(w.alpha_tau),
+                    "alpha_lam": float(w.alpha_lam),
+                    "log_slab": float(w.log_slab),
+                    "shift_tau": float(w.shift_tau),
+                    "cap": float(w.cap),
+                }
+            )
+        elif isinstance(w, CorrelatedLogisticSkewBlock):
+            warps_out.append(
+                {
+                    "type": "CorrelatedLogisticSkewBlock",
+                    "skew_pos": np.asarray(w.skew_pos, dtype=np.float64).tolist(),
+                    "skew_neg": np.asarray(w.skew_neg, dtype=np.float64).tolist(),
+                    "rho": float(w.rho),
+                    "eps": float(w.eps),
+                    "corr_type": str(w.corr_type),
+                }
+            )
         else:
             raise TypeError(f"Unsupported warp type: {type(w)}")
     return {
@@ -646,6 +965,41 @@ def program_from_dict(data: dict[str, Any]) -> PushforwardProgram:
                     shift=None if sh is None else np.asarray(sh, dtype=np.float64),
                 )
             )
+        elif t == "PartiallyCenteredGroupFunnel":
+            warps.append(
+                PartiallyCenteredGroupFunnel(
+                    mu_axis=int(wd["mu_axis"]),
+                    tau_axis=int(wd["tau_axis"]),
+                    group_axes=tuple(int(ax) for ax in wd["group_axes"]),
+                    alpha=float(wd.get("alpha", 0.75)),
+                    gamma=float(wd.get("gamma", 0.65)),
+                    log_sigma0=float(wd.get("log_sigma0", 0.0)),
+                    cap=float(wd.get("cap", 3.5)),
+                )
+            )
+        elif t == "LocalGlobalHorseshoeWarp":
+            warps.append(
+                LocalGlobalHorseshoeWarp(
+                    tau_axis=int(wd["tau_axis"]),
+                    local_axes=tuple(int(ax) for ax in wd["local_axes"]),
+                    beta_axes=tuple(int(ax) for ax in wd["beta_axes"]),
+                    alpha_tau=float(wd.get("alpha_tau", 0.85)),
+                    alpha_lam=float(wd.get("alpha_lam", 0.85)),
+                    log_slab=float(wd.get("log_slab", 1.2)),
+                    shift_tau=float(wd.get("shift_tau", -0.6)),
+                    cap=float(wd.get("cap", 3.5)),
+                )
+            )
+        elif t == "CorrelatedLogisticSkewBlock":
+            warps.append(
+                CorrelatedLogisticSkewBlock(
+                    skew_pos=np.asarray(wd["skew_pos"], dtype=np.float64),
+                    skew_neg=np.asarray(wd["skew_neg"], dtype=np.float64),
+                    rho=float(wd.get("rho", 0.75)),
+                    eps=float(wd.get("eps", 0.5)),
+                    corr_type=str(wd.get("corr_type", "ar1")),
+                )
+            )
         else:
             raise ValueError(f"Unknown warp type: {t}")
     return PushforwardProgram(
@@ -654,6 +1008,47 @@ def program_from_dict(data: dict[str, Any]) -> PushforwardProgram:
         name=str(data.get("name", "fuzz_target")),
         hidden_log_z=float(data.get("hidden_log_z", 0.0)),
     )
+
+
+def warp_growth_exponent(w: Warp) -> float:
+    """Upper bound on asymptotic polynomial growth exponent p(T_k) of warp w."""
+    if isinstance(
+        w,
+        (
+            PartiallyCenteredGroupFunnel,
+            LocalGlobalHorseshoeWarp,
+            CorrelatedLogisticSkewBlock,
+            OrthogonalMix,
+            FunnelWarp,
+            PlanarPinch,
+        ),
+    ):
+        return 1.0
+    if isinstance(w, RosenbrockShear):
+        return 2.0 if abs(float(w.alpha)) > 0.0 else 1.0
+    if isinstance(w, SinhArcsinh):
+        return float(max(1.0, float(np.max(np.asarray(w.tail, dtype=np.float64)))))
+    raise TypeError(f"Unknown warp type: {type(w)}")
+
+
+def compositional_growth_exponent(prog: PushforwardProgram) -> float:
+    """Product upper bound p(T) <= prod_k p(T_k) on compositional tail growth."""
+    p = 1.0
+    for w in prog.warps:
+        p *= warp_growth_exponent(w)
+    return float(p)
+
+
+def has_guaranteed_finite_variance(prog: PushforwardProgram) -> tuple[bool, float, str]:
+    """Certify E[||T(Z)||^2] < inf via exact compositional growth-exponent bound."""
+    p = compositional_growth_exponent(prog)
+    if prog.base.kind == "normal":
+        return True, p, f"normal base, p(T)={p:.3f} -> finite all moments"
+    if prog.base.kind == "student_t":
+        nu = float(prog.base.df)
+        ok = (2.0 * p) < nu
+        return ok, p, f"student_t(nu={nu:.2f}), 2*p(T)={2.0 * p:.3f} {'<' if ok else '>='} nu"
+    return False, p, f"unknown base {prog.base.kind}"
 
 
 # ---------------------------------------------------------------------------
@@ -767,6 +1162,25 @@ def check_grammar_bounds(program: PushforwardProgram) -> tuple[bool, str]:
             q = np.asarray(w.matrix, dtype=np.float64)
             if q.shape != (dim, dim) or np.max(np.abs(q.T @ q - np.eye(dim))) > 1e-4:
                 return False, "OrthogonalMix not orthogonal"
+        if isinstance(w, PartiallyCenteredGroupFunnel):
+            if abs(w.alpha) > 1.35 or abs(w.gamma) > 1.35 or abs(w.log_sigma0) > 1.5:
+                return False, "PartiallyCenteredGroupFunnel params out of bounds"
+        if isinstance(w, LocalGlobalHorseshoeWarp):
+            if not (0.0 <= w.alpha_tau <= 1.35) or not (0.0 <= w.alpha_lam <= 1.35):
+                return False, "LocalGlobalHorseshoeWarp alphas out of bounds"
+            if not (-0.5 <= w.log_slab <= 3.0) or abs(w.shift_tau) > 2.0:
+                return False, "LocalGlobalHorseshoeWarp slab/shift out of bounds"
+        if isinstance(w, CorrelatedLogisticSkewBlock):
+            sp = np.asarray(w.skew_pos, dtype=np.float64)
+            sn = np.asarray(w.skew_neg, dtype=np.float64)
+            if np.any(sp < 0.2) or np.any(sp > 3.5) or np.any(sn < 0.2) or np.any(sn > 3.5):
+                return False, "CorrelatedLogisticSkewBlock skew out of bounds"
+            if w.corr_type == "equicorr":
+                lo_eq = -1.0 / max(dim - 1, 1)
+                if not (lo_eq < w.rho <= 0.95) or w.eps < 0.1:
+                    return False, "CorrelatedLogisticSkewBlock equicorr rho/eps out of bounds"
+            elif abs(w.rho) > 0.95 or w.eps < 0.1:
+                return False, "CorrelatedLogisticSkewBlock rho/eps out of bounds"
     return True, "ok"
 
 

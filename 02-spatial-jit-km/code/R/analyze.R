@@ -473,12 +473,17 @@ if (file.exists(sota_path)) {
 
   sota_method_labels <- c(
     "spatial_jit_km_mp"   = "3-Tier KM-MP",
+    "km_chees_multiseg"   = "KM-ChEES-MultiSeg",
     "blackjax_nuts"       = "NUTS (Diag.)",
     "blackjax_nuts_dense" = "NUTS (Dense)"
   )
 
   fmt_opt <- function(x, digits = 3) {
     ifelse(is.na(x) | !is.finite(x), NA_character_, sprintf(paste0("%.", digits, "f"), x))
+  }
+
+  fmt_rhat <- function(x) {
+    ifelse(is.na(x), NA_character_, ifelse(is.infinite(x), "inf", sprintf("%.2f", x)))
   }
 
   sota_summary <- sota_df %>%
@@ -504,16 +509,16 @@ if (file.exists(sota_path)) {
 
   table4_df <- sota_summary %>%
     transmute(
-      Target       = as.character(target_label),
-      Sampler      = as.character(method_label),
-      SWD          = fmt_opt(swd_m, 3),
-      `Max z`      = fmt_opt(max_z_m, 3),
-      `RMS z`      = fmt_opt(rms_z_m, 3),
-      `Max SD Err` = fmt_opt(max_sd_m, 3),
-      `Div.`       = ifelse(is.na(div_m), NA_character_, sprintf("%.1f", div_m)),
-      `R-hat`      = sprintf("%.2f", rhat_m),
-      `Min-ESS`    = sprintf("%.1f", ess_m),
-      `ESS/1kG`    = sprintf("%.2f", ess_g_m),
+      Target         = as.character(target_label),
+      Sampler        = as.character(method_label),
+      SWD            = fmt_opt(swd_m, 3),
+      `Max z`        = fmt_opt(max_z_m, 3),
+      `RMS z`        = fmt_opt(rms_z_m, 3),
+      `Max SD Err`   = fmt_opt(max_sd_m, 3),
+      `Div.`         = ifelse(is.na(div_m), NA_character_, sprintf("%.1f", div_m)),
+      `R-hat`        = fmt_rhat(rhat_m),
+      `Min-ESS`      = sprintf("%.1f", ess_m),
+      `ESS/1kG`      = sprintf("%.2f", ess_g_m),
       `Samp/Tot (s)` = sprintf("%.2f/%.2f", samp_s_m, tot_s_m)
     )
 
@@ -521,6 +526,161 @@ if (file.exists(sota_path)) {
     table4_df,
     "results/tables/table4_sota_posteriordb.typ",
     align = c("left", "left", "right", "right", "right", "right", "right", "right", "right", "right", "right"),
+    inset_x = "2.1pt",
+    inset_y = "2.4pt"
+  )
+
+  # Figure 5a: KM-ChEES-MultiSeg vs 3-Tier KM-MP vs NUTS (Diag.) Min-ESS
+  p5_df <- sota_summary %>%
+    filter(method %in% c("spatial_jit_km_mp", "km_chees_multiseg", "blackjax_nuts")) %>%
+    mutate(
+      method_label = factor(
+        method_label,
+        levels = c("3-Tier KM-MP", "KM-ChEES-MultiSeg", "NUTS (Diag.)")
+      )
+    )
+
+  p5 <- ggplot(p5_df, aes(x = target_label, y = pmax(ess_m, 0.5), fill = method_label)) +
+    geom_col(position = position_dodge(width = 0.76), width = 0.68, alpha = 0.92) +
+    scale_y_log10(labels = label_number(accuracy = 1)) +
+    scale_fill_manual(
+      values = c(
+        "3-Tier KM-MP"      = unname(numenomics_palette["teal"]),
+        "KM-ChEES-MultiSeg" = unname(numenomics_palette["primary"]),
+        "NUTS (Diag.)"      = unname(numenomics_palette["slate"])
+      ),
+      name = NULL
+    ) +
+    labs(
+      title = "Dynamic Trajectory Adaptation: KM-ChEES-MultiSeg vs. Baseline & NUTS",
+      subtitle = "3-seed mean worst-coordinate Min-ESS (4 chains x 480 draws, matched cold starts, log scale)",
+      x = NULL,
+      y = "Min-ESS (log scale)"
+    ) +
+    theme_numenomics(base_size = 9.2) +
+    theme(
+      axis.text.x = element_text(angle = 18, hjust = 1),
+      legend.position = "bottom",
+      plot.margin = margin(6, 8, 6, 18)
+    )
+
+  save_fig(p5, "results/figures/fig5_chees_multiseg", width = 6.3, height = 3.5)
+}
+
+# =============================================================================
+# Table 5: High-Dimensional Locally Stiff Scale-Up Benchmark (d = 256, 300)
+# =============================================================================
+
+hd_path <- "results/high_d_stiff.csv"
+if (file.exists(hd_path)) {
+  hd_df <- read_csv(hd_path, show_col_types = FALSE)
+
+  hd_target_labels <- c(
+    "high_d_rotated_oscillator_256d" = "Rotated Osc. (256D)",
+    "rotated_stiff_wall_300d"        = "Rotated Stiff Wall (300D)"
+  )
+
+  hd_method_labels <- c(
+    "3tier_km_mp"              = "3-Tier KM-MP (Per-Chain)",
+    "3tier_km_mp_vmap"         = "3-Tier KM-MP (vmap, s=0)",
+    "blackjax_diag_nuts"       = "NUTS (Diag.)",
+    "blackjax_dense_nuts"      = "NUTS (Dense, s=0)",
+    "pure_bf16_hmc"            = "Pure bf16 HMC",
+    "pure_bf16_hmc_gd_relaxed" = "Pure bf16 (fp64-GD ctrl)"
+  )
+
+  hd_summary <- hd_df %>%
+    mutate(
+      target_label = factor(hd_target_labels[target], levels = unname(hd_target_labels)),
+      method_label = factor(hd_method_labels[method], levels = unname(hd_method_labels))
+    ) %>%
+    group_by(target_label, method, method_label) %>%
+    summarise(
+      t1_m     = if (all(is.na(t1_pct))) NA_real_ else mean(t1_pct, na.rm = TRUE),
+      t2_m     = if (all(is.na(t2_pct))) NA_real_ else mean(t2_pct, na.rm = TRUE),
+      t3_m     = if (all(is.na(t3_pct))) NA_real_ else mean(t3_pct, na.rm = TRUE),
+      div_m    = if (all(is.na(divergences))) NA_real_ else mean(divergences, na.rm = TRUE),
+      stuck_m  = if (all(is.na(stuck_chains))) NA_real_ else mean(stuck_chains, na.rm = TRUE),
+      rhat_m   = mean(max_rhat),
+      ess_m    = mean(min_ess),
+      samp_m   = if (all(is.na(sample_wall_s))) NA_real_ else mean(sample_wall_s, na.rm = TRUE),
+      ess_s_m  = mean(ess_per_sec_sample),
+      ess_t_m  = if (all(is.na(ess_per_sec_total))) NA_real_ else mean(ess_per_sec_total, na.rm = TRUE),
+      any_to   = any(timed_out),
+      .groups  = "drop"
+    ) %>%
+    arrange(target_label, method_label)
+
+  table5_df <- hd_summary %>%
+    transmute(
+      Target         = as.character(target_label),
+      Sampler        = as.character(method_label),
+      `T1/T2/T3 %`   = ifelse(is.na(t1_m), NA_character_, sprintf("%.0f/%.0f/%.0f", t1_m, t2_m, t3_m)),
+      `Div.`         = ifelse(any_to, "TIMEOUT", ifelse(is.na(div_m), NA_character_, sprintf("%.0f", div_m))),
+      `Stuck`        = ifelse(
+        any_to | is.na(stuck_m),
+        NA_character_,
+        ifelse(abs(stuck_m - round(stuck_m)) < 1e-6, sprintf("%d/4", as.integer(round(stuck_m))), sprintf("%.1f/4", stuck_m))
+      ),
+      `R-hat`        = ifelse(any_to, NA_character_, ifelse(is.infinite(rhat_m), "inf", sprintf("%.3f", rhat_m))),
+      `Min-ESS`      = ifelse(any_to, NA_character_, sprintf("%.1f", ess_m)),
+      `Samp (s)`     = ifelse(any_to, NA_character_, sprintf("%.3f", samp_m)),
+      `ESS/s (S)`    = ifelse(any_to, NA_character_, sprintf("%.1f", ess_s_m)),
+      `ESS/s (Tot)`  = ifelse(any_to, NA_character_, ifelse(is.na(ess_t_m), NA_character_, sprintf("%.1f", ess_t_m)))
+    )
+
+  write_compact_typst_table(
+    table5_df,
+    "results/tables/table5_high_d_stiff.typ",
+    align = c("left", "left", "right", "right", "right", "right", "right", "right", "right", "right"),
+    inset_x = "2.2pt",
+    inset_y = "2.5pt"
+  )
+}
+
+# =============================================================================
+# Table 6: 128D Multiplicative Rotated Funnel (Opt-In HANRA-v2 Tier-3 Mode)
+# =============================================================================
+
+mf_path <- "results/mult_rotated_funnel_128d.csv"
+if (file.exists(mf_path)) {
+  mf_df <- read_csv(mf_path, show_col_types = FALSE)
+
+  mf_regime_labels <- c(
+    "smooth_gate" = "Smooth Gate (beta=4, z0=0.5)",
+    "sharp_gate"  = "Sharp Gate (beta=20, z0=0.8)"
+  )
+
+  mf_method_labels <- c(
+    "blackjax_diag_nuts" = "NUTS (Diag.)",
+    "km_isotropic"       = "3-Tier KM (Isotropic)",
+    "hanra2_km"          = "3-Tier KM + HANRA-v2",
+    "hanra2_fg_km"       = "3-Tier FG-KM + HANRA-v2"
+  )
+
+  table6_df <- mf_df %>%
+    mutate(
+      regime_label = factor(mf_regime_labels[regime], levels = unname(mf_regime_labels)),
+      method_label = factor(mf_method_labels[method], levels = unname(mf_method_labels))
+    ) %>%
+    arrange(regime_label, method_label) %>%
+    transmute(
+      Regime       = as.character(regime_label),
+      Sampler      = as.character(method_label),
+      `Acc.`       = ifelse(is.na(accept_rate), NA_character_, sprintf("%.3f", accept_rate)),
+      `Div.`       = ifelse(is.na(divergences), NA_character_, sprintf("%d", as.integer(divergences))),
+      `z mean`     = sprintf("%+.3f", z_mean),
+      `P(z > z0)`  = sprintf("%.3f", p_gt_z0),
+      `Cross.`     = sprintf("%d", as.integer(gate_crossings_total)),
+      `R-hat`      = ifelse(is.infinite(max_rhat), "inf", sprintf("%.2f", max_rhat)),
+      `Min-ESS`    = sprintf("%.1f", min_ess),
+      `Samp (s)`   = sprintf("%.2f", sample_wall_s)
+    )
+
+  write_compact_typst_table(
+    table6_df,
+    "results/tables/table6_mult_funnel_128d.typ",
+    align = c("left", "left", "right", "right", "right", "right", "right", "right", "right", "right"),
     inset_x = "2.2pt",
     inset_y = "2.5pt"
   )

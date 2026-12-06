@@ -187,6 +187,111 @@ def make_extreme_stiff_oscillator_12d() -> Target:
     )
 
 
+def make_high_d_rotated_oscillator_256d(
+    dim: int = 256,
+    kappas: tuple[float, ...] = (1e6, 2.5e5, 4e4),
+    seed: int = 202612,
+) -> tuple[Callable[[jax.Array], jax.Array], Callable[[jax.Array], jax.Array], np.ndarray]:
+    """High-dimensional (d=256) generalization of extreme_stiff_oscillator_12d.
+
+    Combines a rank-3 dense rotated stiff subspace (kappas = (1e6, 2.5e5, 4e4))
+    with smooth nonlinear quadratic shears on coordinates (0, 1) and (2, 3).
+    Returns ``(log_prob_fp64, log_prob_bf16, V_np)`` where ``V_np`` has shape ``(3, dim)``.
+    """
+    rank = len(kappas)
+    rng = np.random.default_rng(seed)
+    raw = rng.standard_normal((dim, rank))
+    q_mat, _ = np.linalg.qr(raw)
+    V_np = q_mat.T.copy()
+    V64 = jnp.asarray(V_np, dtype=jnp.float64)
+    V16 = jnp.asarray(V_np, dtype=jnp.bfloat16)
+    k64 = jnp.asarray(kappas, dtype=jnp.float64)
+    k16 = jnp.asarray(kappas, dtype=jnp.bfloat16)
+
+    def lp64(q: jax.Array) -> jax.Array:
+        proj = V64 @ q
+        s0 = q[0] - 0.35 * (q[1] ** 2 - 1.0)
+        s2 = q[2] - 0.25 * (q[3] ** 2 - 1.0)
+        q_nl = q.at[0].set(s0).at[2].set(s2)
+        return -0.5 * (jnp.sum(q_nl**2) + jnp.sum((k64 - 1.0) * (proj**2)))
+
+    def lp16(q: jax.Array) -> jax.Array:
+        proj = V16 @ q
+        s0 = q[0] - jnp.asarray(0.35, dtype=jnp.bfloat16) * (
+            q[1] ** 2 - jnp.asarray(1.0, dtype=jnp.bfloat16)
+        )
+        s2 = q[2] - jnp.asarray(0.25, dtype=jnp.bfloat16) * (
+            q[3] ** 2 - jnp.asarray(1.0, dtype=jnp.bfloat16)
+        )
+        q_nl = q.at[0].set(s0).at[2].set(s2)
+        return jnp.asarray(-0.5, dtype=jnp.bfloat16) * (
+            jnp.sum(q_nl**2) + jnp.sum((k16 - jnp.asarray(1.0, dtype=jnp.bfloat16)) * (proj**2))
+        )
+
+    return lp64, lp16, V_np
+
+
+def make_rotated_stiff_wall_300d(
+    dim: int = 300,
+    kappas: tuple[float, ...] = (1e6, 3e5, 1e5),
+    wall_r: float = 0.8,
+    beta: float = 100.0,
+    seed: int = 42,
+) -> tuple[Callable[[jax.Array], jax.Array], Callable[[jax.Array], jax.Array], np.ndarray]:
+    """High-dimensional (d=300) locally stiff rotated softplus-wall posterior.
+
+    Smooth standard-normal interior for u_j = v_j^T q < R, transitioning across
+    an O(1/beta) boundary layer to stiff one-sided quadratic walls with curvature
+    kappas = (1e6, 3e5, 1e5) along 3 dense orthonormal rotated directions V.
+    Log-concave with independent 1D marginals along V (exact 1D quadrature moments).
+    """
+    rank = len(kappas)
+    rng = np.random.default_rng(seed)
+    raw = rng.standard_normal((dim, rank))
+    q_mat, _ = np.linalg.qr(raw)
+    V_np = q_mat.T.copy()
+    V64 = jnp.asarray(V_np, dtype=jnp.float64)
+    V16 = jnp.asarray(V_np, dtype=jnp.bfloat16)
+    k64 = jnp.asarray(kappas, dtype=jnp.float64)
+    k16 = jnp.asarray(kappas, dtype=jnp.bfloat16)
+
+    def lp64(q: jax.Array) -> jax.Array:
+        u = V64 @ q
+        w = jax.nn.softplus(beta * (u - wall_r)) / beta
+        return -0.5 * (jnp.sum(q * q) + jnp.sum(k64 * (w * w)))
+
+    def lp16(q: jax.Array) -> jax.Array:
+        u = V16 @ q
+        b16 = jnp.asarray(beta, dtype=jnp.bfloat16)
+        r16 = jnp.asarray(wall_r, dtype=jnp.bfloat16)
+        w = jax.nn.softplus(b16 * (u - r16)) / b16
+        return jnp.asarray(-0.5, dtype=jnp.bfloat16) * (
+            jnp.sum(q * q) + jnp.sum(k16 * (w * w))
+        )
+
+    return lp64, lp16, V_np
+
+
+def exact_1d_wall_moments(
+    kappa: float, wall_r: float = 0.8, beta: float = 100.0
+) -> tuple[float, float, float]:
+    """Exact (mean, std, P(u > R - 0.05)) for 1D softplus stiff-wall marginal via Gauss-Kronrod."""
+    from scipy import integrate
+
+    def log_p(u: float) -> float:
+        x = beta * (u - wall_r)
+        sp = x if x > 30.0 else float(np.log1p(np.exp(np.clip(x, -50.0, 30.0))))
+        w = sp / beta
+        return -0.5 * (u * u + kappa * w * w)
+
+    hi = wall_r + 0.5
+    z, _ = integrate.quad(lambda u: np.exp(log_p(u)), -8.0, hi, limit=200)
+    mu, _ = integrate.quad(lambda u: u * np.exp(log_p(u)) / z, -8.0, hi, limit=200)
+    var, _ = integrate.quad(lambda u: ((u - mu) ** 2) * np.exp(log_p(u)) / z, -8.0, hi, limit=200)
+    p_near, _ = integrate.quad(lambda u: np.exp(log_p(u)) / z, wall_r - 0.05, hi, limit=200)
+    return float(mu), float(np.sqrt(var)), float(p_near)
+
+
 def make_bf16_log_prob(target: Target) -> Callable[[jax.Array], jax.Array]:
     """Wrap target.log_prob so input is quantized to bf16 before evaluation."""
     raw_lp = target.log_prob

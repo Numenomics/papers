@@ -1453,6 +1453,8 @@ class TiltedPartition:
     build_time_s: float = float("nan")
     lower_a: jax.Array | None = None
     lower_c: jax.Array | None = None
+    src_ls: jax.Array | None = None  # (K, d) ancestor box lower corner for winning upper plane
+    src_us: jax.Array | None = None  # (K, d) ancestor box upper corner for winning upper plane
     _target_id: int | None = None
     _target_fn: Callable[[jax.Array], jax.Array] | None = None
     _bounder: Any = None
@@ -1478,8 +1480,95 @@ def _validate_target_match(
         )
 
 
+def gaussian_tail_log_mass(
+    L0: jax.Array | np.ndarray,
+    U0: jax.Array | np.ndarray,
+    mu0: jax.Array | np.ndarray,
+    sigma0: jax.Array | np.ndarray,
+    m_global: float = 0.0,
+) -> float:
+    """
+    Exact float64 exterior tail log-mass m_global + log P(X not in [L0, U0])
+    computed via disjoint log-slab probabilities (avoids catastrophic cancellation
+    in log(-expm1(log_p_in)) at large radii such as R = 11.5 or 13.5).
+    """
+    a0_std = (jnp.asarray(L0, dtype=jnp.float64) - jnp.asarray(mu0, dtype=jnp.float64)) / jnp.asarray(
+        sigma0, dtype=jnp.float64
+    )
+    b0_std = (jnp.asarray(U0, dtype=jnp.float64) - jnp.asarray(mu0, dtype=jnp.float64)) / jnp.asarray(
+        sigma0, dtype=jnp.float64
+    )
+    log_in_vec = log_std_normal_interval_prob(a0_std, b0_std)
+    log_out_vec = jnp.logaddexp(log_ndtr(a0_std), log_ndtr(-b0_std))
+    prefix_log_in = jnp.concatenate([jnp.array([0.0], dtype=jnp.float64), jnp.cumsum(log_in_vec[:-1])])
+    return float(float(m_global) + jax.scipy.special.logsumexp(prefix_log_in + log_out_vec))
+
+
+def _verify_exact_partition_coverage(
+    ls: np.ndarray, us: np.ndarray, L0: np.ndarray, U0: np.ndarray
+) -> None:
+    """
+    Verify using exact float64 comparisons (zero volume tolerance) that boxes [ls_k, us_k]
+    form a pairwise interior-disjoint, exact covering partition of [L0, U0].
+    """
+    K, d = ls.shape
+    if K == 0:
+        raise ValueError("Partition has zero boxes.")
+    if np.any(ls < L0[None, :]) or np.any(us > U0[None, :]):
+        raise ValueError("Partition boxes extend outside core [L0, U0].")
+
+    # 1. Exact pairwise interior disjointness (chunked for O(K*d) memory)
+    chunk = 64
+    for i0 in range(0, K, chunk):
+        i1 = min(K, i0 + chunk)
+        li = ls[i0:i1, None, :]
+        ui = us[i0:i1, None, :]
+        lj = ls[None, i0:, :]
+        uj = us[None, i0:, :]
+        overlap = np.all((li < uj) & (lj < ui), axis=-1)
+        for local_i in range(i1 - i0):
+            overlap[local_i, : local_i + 1] = False
+        if np.any(overlap):
+            raise ValueError("Partition boxes have overlapping interiors.")
+
+    # 2. Exact recursive guillotine-tree coverage check (zero float arithmetic)
+    def _check_guillotine(idxs: np.ndarray, L: np.ndarray, U: np.ndarray) -> bool:
+        m = idxs.size
+        if m == 0:
+            return False
+        if m == 1:
+            k = int(idxs[0])
+            return bool(np.array_equal(ls[k], L) and np.array_equal(us[k], U))
+        sub_l = ls[idxs]
+        sub_u = us[idxs]
+        for ax in range(d):
+            order = np.argsort(sub_l[:, ax], kind="mergesort")
+            sl_s = sub_l[order, ax]
+            su_s = sub_u[order, ax]
+            run_max_u = np.maximum.accumulate(su_s)
+            cut_pos = np.where(run_max_u[:-1] == sl_s[1:])[0]
+            if cut_pos.size > 0:
+                p = int(cut_pos[0])
+                c = float(sl_s[p + 1])
+                left_idxs = idxs[order[: p + 1]]
+                right_idxs = idxs[order[p + 1 :]]
+                U_left = U.copy()
+                U_left[ax] = c
+                L_right = L.copy()
+                L_right[ax] = c
+                return _check_guillotine(left_idxs, L, U_left) and _check_guillotine(
+                    right_idxs, L_right, U
+                )
+        return False
+
+    if not _check_guillotine(np.arange(K, dtype=np.int64), L0, U0):
+        raise ValueError(
+            "Partition boxes do not form an exact disjoint guillotine covering of core [L0, U0]."
+        )
+
+
 def _validate_partition(part: TiltedPartition) -> None:
-    """Validate partition geometry, base scales, finite bounds, and volume coverage."""
+    """Validate partition geometry, base scales, finite bounds, and exact disjoint coverage."""
     mu0 = np.asarray(part.mu0, dtype=np.float64)
     sigma0 = np.asarray(part.sigma0, dtype=np.float64)
     L0 = np.asarray(part.L0, dtype=np.float64)
@@ -1504,8 +1593,6 @@ def _validate_partition(part: TiltedPartition) -> None:
         raise ValueError("Partition box bounds ls, us must be finite.")
     if np.any(us <= ls):
         raise ValueError("All partition boxes must satisfy ls < us elementwise.")
-    if np.any(ls < L0[None, :] - 1e-12) or np.any(us > U0[None, :] + 1e-12):
-        raise ValueError("Partition boxes extend outside core [L0, U0].")
     if not (
         np.all(np.isfinite(a_tilts))
         and np.all(np.isfinite(c_tilts))
@@ -1514,15 +1601,8 @@ def _validate_partition(part: TiltedPartition) -> None:
         raise ValueError("Partition tilts or log_masses contain non-finite values.")
     if math.isnan(float(part.log_mass_tail)) or math.isinf(float(part.log_mass_tail)) and part.log_mass_tail > 0:
         raise ValueError("Partition log_mass_tail must be finite or -inf.")
-    # Verify box log-volumes sum to core log-volume
-    core_log_vol = float(np.sum(np.log(U0 - L0)))
-    box_log_vols = np.sum(np.log(us - ls), axis=-1)
-    m_v = float(np.max(box_log_vols))
-    sum_log_vol = m_v + math.log(float(np.sum(np.exp(box_log_vols - m_v))))
-    if abs(sum_log_vol - core_log_vol) > 1e-7 * max(1.0, abs(core_log_vol)):
-        raise ValueError(
-            f"Partition volume mismatch: sum_log_vol={sum_log_vol} vs core_log_vol={core_log_vol}"
-        )
+    # Exact pairwise interior disjointness and exact guillotine covering of [L0, U0]
+    _verify_exact_partition_coverage(ls, us, L0, U0)
 
 
 def _optimize_alpha_boxes_batch(
@@ -1656,6 +1736,15 @@ def optimize_alpha_crown_partition(
         sign=1.0,
     )
 
+    improved_mask = lm_opt < part.log_masses[top_idx]
+    new_src_ls = part.src_ls
+    new_src_us = part.src_us
+    if new_src_ls is not None and new_src_us is not None:
+        upd_sl = jnp.where(improved_mask[:, None], part.ls[top_idx], new_src_ls[top_idx])
+        upd_su = jnp.where(improved_mask[:, None], part.us[top_idx], new_src_us[top_idx])
+        new_src_ls = new_src_ls.at[top_idx].set(upd_sl)
+        new_src_us = new_src_us.at[top_idx].set(upd_su)
+
     return TiltedPartition(
         ls=part.ls,
         us=part.us,
@@ -1673,6 +1762,8 @@ def optimize_alpha_crown_partition(
         snapshot_times=part.snapshot_times,
         use_ibp_only=part.use_ibp_only,
         build_time_s=part.build_time_s,
+        src_ls=new_src_ls,
+        src_us=new_src_us,
         _target_id=part._target_id,
         _target_fn=part._target_fn,
         _bounder=part._bounder,
@@ -1813,7 +1904,12 @@ def build_refined_crown_partition(
 
     @jax.jit
     def _eval_split(
-        l_k: jax.Array, u_k: jax.Array, a_k: jax.Array, c_k: jax.Array
+        l_k: jax.Array,
+        u_k: jax.Array,
+        a_k: jax.Array,
+        c_k: jax.Array,
+        src_l_k: jax.Array,
+        src_u_k: jax.Array,
     ):
         width = u_k - l_k
         if use_variance_split:
@@ -1841,7 +1937,9 @@ def build_refined_crown_partition(
             a_out = jnp.where(use_new, a_new, a_k)
             c_out = jnp.where(use_new, c_new, c_k)
             lm_out = jnp.where(use_new, lm_new, lm_inh)
-            return l_c, u_c, a_out, c_out, lm_out
+            src_l_out = jnp.where(use_new, l_c, src_l_k)
+            src_u_out = jnp.where(use_new, u_c, src_u_k)
+            return l_c, u_c, a_out, c_out, lm_out, src_l_out, src_u_out
 
         if use_adaptive_cut:
             if x_mean is None:
@@ -1859,7 +1957,7 @@ def build_refined_crown_partition(
                 [u_k.at[j_star].set(cut_mid), u_k, u_k.at[j_star].set(cut_tm), u_k],
                 axis=0,
             )
-            l_q, u_q, a_q, c_q, lm_q = jax.vmap(_best_child)(l_quad, u_quad)
+            l_q, u_q, a_q, c_q, lm_q, sl_q, su_q = jax.vmap(_best_child)(l_quad, u_quad)
             tot_mid = jnp.logaddexp(lm_q[0], lm_q[1])
             tot_tm = jnp.logaddexp(lm_q[2], lm_q[3])
             # Prefer tilted-mean cut when it strictly reduces child log-mass by > 0.15 nats
@@ -1870,6 +1968,8 @@ def build_refined_crown_partition(
                 jnp.where(use_tm, a_q[2:4], a_q[0:2]),
                 jnp.where(use_tm, c_q[2:4], c_q[0:2]),
                 jnp.where(use_tm, lm_q[2:4], lm_q[0:2]),
+                jnp.where(use_tm, sl_q[2:4], sl_q[0:2]),
+                jnp.where(use_tm, su_q[2:4], su_q[0:2]),
             )
 
         if use_tilted_mean_cut:
@@ -1921,6 +2021,14 @@ def build_refined_crown_partition(
             part.c_tilts[top_idx],
             part.log_masses[top_idx],
         )
+        improved_mask = lm_opt < part.log_masses[top_idx]
+        new_src_ls = part.src_ls
+        new_src_us = part.src_us
+        if new_src_ls is not None and new_src_us is not None:
+            upd_sl = jnp.where(improved_mask[:, None], part.ls[top_idx], new_src_ls[top_idx])
+            upd_su = jnp.where(improved_mask[:, None], part.us[top_idx], new_src_us[top_idx])
+            new_src_ls = new_src_ls.at[top_idx].set(upd_sl)
+            new_src_us = new_src_us.at[top_idx].set(upd_su)
         return TiltedPartition(
             ls=part.ls,
             us=part.us,
@@ -1938,6 +2046,8 @@ def build_refined_crown_partition(
             snapshot_times=part.snapshot_times,
             use_ibp_only=part.use_ibp_only,
             build_time_s=part.build_time_s,
+            src_ls=new_src_ls,
+            src_us=new_src_us,
             _target_id=part._target_id,
             _target_fn=part._target_fn,
             _bounder=part._bounder,
@@ -1952,6 +2062,8 @@ def build_refined_crown_partition(
     a0, c0, lm0 = jax.jit(_fresh_box_bound)(L0, U0)
     ls_list = [L0]
     us_list = [U0]
+    src_ls_list = [L0]
+    src_us_list = [U0]
     a_list = [a0]
     c_list = [c0]
     lm_list = [float(lm0)]
@@ -1981,6 +2093,8 @@ def build_refined_crown_partition(
             m_global=float(m_global),
             use_ibp_only=bool(use_ibp_only),
             build_time_s=float(elapsed_s),
+            src_ls=jnp.stack(src_ls_list),
+            src_us=jnp.stack(src_us_list),
             _target_id=target_id,
             _target_fn=o_fn,
             _bounder=cached_b,
@@ -2027,14 +2141,23 @@ def build_refined_crown_partition(
         )
         lmo.block_until_ready()
         for pos, bi in enumerate(top_i):
+            new_lm = float(lmo[pos])
+            if new_lm < lm_list[bi]:
+                src_ls_list[bi] = ls_list[bi]
+                src_us_list[bi] = us_list[bi]
             a_list[bi] = ao[pos]
             c_list[bi] = co[pos]
-            lm_list[bi] = float(lmo[pos])
+            lm_list[bi] = new_lm
 
     for step_idx in range(max_boxes - 1):
         k_star = max(range(len(lm_list)), key=lm_list.__getitem__)
-        l_p, u_p, a_p, c_p, lm_p = _eval_split(
-            ls_list[k_star], us_list[k_star], a_list[k_star], c_list[k_star]
+        l_p, u_p, a_p, c_p, lm_p, sl_p, su_p = _eval_split(
+            ls_list[k_star],
+            us_list[k_star],
+            a_list[k_star],
+            c_list[k_star],
+            src_ls_list[k_star],
+            src_us_list[k_star],
         )
         ls_list[k_star], us_list[k_star], a_list[k_star], c_list[k_star] = (
             l_p[0],
@@ -2042,9 +2165,12 @@ def build_refined_crown_partition(
             a_p[0],
             c_p[0],
         )
+        src_ls_list[k_star], src_us_list[k_star] = sl_p[0], su_p[0]
         lm_list[k_star] = float(lm_p[0])
         ls_list.append(l_p[1])
         us_list.append(u_p[1])
+        src_ls_list.append(sl_p[1])
+        src_us_list.append(su_p[1])
         a_list.append(a_p[1])
         c_list.append(c_p[1])
         lm_list.append(float(lm_p[1]))

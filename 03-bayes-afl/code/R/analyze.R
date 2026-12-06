@@ -503,7 +503,7 @@ write_typst_table(
 )
 
 # ---------------------------------------------------------------------------
-# Table 6: BlackJAX SOTA Reference Points & posteriordb Static Comparison
+# Table 6: 5-Sampler Cross-Library Benchmark (Frozen Panel & posteriordb)
 # ---------------------------------------------------------------------------
 
 sota_csv_path <- file.path(results_dir, "sota_posteriordb.csv")
@@ -521,79 +521,204 @@ agg_pdb <- sota_json$aggregates$posteriordb
 gen3_ref <- bench_df %>%
   filter(suite == "bayes_afl_shrunk", solver == "bayessort_gen3")
 
-pdb_models <- c("eight_schools_centered", "low_dim_gauss_mix", "blr")
-pdb_labels <- c("  eight-schools (10D)", "  gauss-mix (5D)", "  blr (6D)")
+solver_order_5 <- c(
+  "blackjax_nuts_diag",
+  "blackjax_nuts_dense",
+  "numpyro_nuts_diag",
+  "blackjax_adaptive_smc",
+  "blackjax_multipathfinder"
+)
+solver_labels_5 <- c(
+  "blackjax_nuts_diag" = "BlackJAX NUTS (diag)",
+  "blackjax_nuts_dense" = "BlackJAX NUTS (dense)",
+  "numpyro_nuts_diag" = "NumPyro NUTS (diag)",
+  "blackjax_adaptive_smc" = "BlackJAX Adaptive SMC",
+  "blackjax_multipathfinder" = "BlackJAX MPF (raw IS)"
+)
 
-pdb_detail_rows <- bind_rows(lapply(seq_along(pdb_models), function(i) {
-  sub_n <- sota_df %>% filter(suite == "posteriordb", target == pdb_models[i], solver == "blackjax_nuts")
-  sub_p <- sota_df %>% filter(suite == "posteriordb", target == pdb_models[i], solver == "blackjax_multipathfinder")
-  out_n <- ifelse(sub_n$silent_fail == 1, "Silent", ifelse(sub_n$flagged_fail == 1, "Flagged fail", ifelse(sub_n$flagged_pass == 1, "Flagged pass", "Strict pass")))
-  out_p <- ifelse(sub_p$silent_fail == 1, "Silent", ifelse(sub_p$flagged_fail == 1, "Flagged fail", ifelse(sub_p$flagged_pass == 1, "Flagged pass", "Strict pass")))
-  diag_n <- ifelse(!is.na(sub_n$divergences) & sub_n$divergences > 0,
-                   sprintf("$hat(R) = %.3f$ (%d div)", sub_n$rhat, sub_n$divergences),
-                   sprintf("$hat(R) = %.3f$", sub_n$rhat))
+fmt_k <- function(x) format(round(x), big.mark = ",", trim = TRUE)
+
+shrunk_rows <- bind_rows(lapply(solver_order_5, function(sv) {
+  m <- agg_shrunk[[sv]]
   tibble(
-    `Benchmark / Target` = pdb_labels[i],
-    Solver = "NUTS / MPF",
-    `Outcome (Silent / Acc. / Strict)` = paste0(out_n, " / ", out_p),
-    Error = sprintf("%.3f / %.3f", sub_n$e_true, sub_p$e_true),
-    TVD = "--",
-    Diagnostic = sprintf("%s / $hat(k) = %.3f$", diag_n, sub_p$k_hat)
+    Suite = "Frozen 3D (10)",
+    Solver = unname(solver_labels_5[sv]),
+    `Silent / Acc. / Strict` = sprintf("%d/10 / %d/10 / %d/10", m$silent_fail_count, m$accuracy_pass_count, m$strict_pass_count),
+    `Mean Err` = sprintf("%.3f", m$mean_err),
+    `Mean TVD` = sprintf("%.3f", m$mean_tvd),
+    `Med. Grads (W+S)` = ifelse(m$median_total_grad == 0, "0", sprintf("%s (%s+%s)", fmt_k(m$median_total_grad), fmt_k(m$median_warmup_grad), fmt_k(m$median_sample_grad))),
+    `Med. log_p` = fmt_k(m$median_total_val)
   )
 }))
 
-tab6_out <- bind_rows(
-  tibble(
-    `Benchmark / Target` = c(
-      "Bayes-AFL Shrunk (10, 3D)",
-      "Bayes-AFL Shrunk (10, 3D)",
-      "Bayes-AFL Shrunk (10, 3D)",
-      "posteriordb Static (3)",
-      "posteriordb Static (3)"
-    ),
-    Solver = c(
-      "BlackJAX NUTS",
-      "BlackJAX MPF",
-      "BayesSort Gen-3",
-      "BlackJAX NUTS",
-      "BlackJAX MPF"
-    ),
-    `Outcome (Silent / Acc. / Strict)` = c(
-      sprintf("%.0f%% / %.0f%% / %.0f%%", 100 * agg_shrunk$blackjax_nuts$silent_fail_rate, 100 * agg_shrunk$blackjax_nuts$accuracy_pass_rate, 100 * agg_shrunk$blackjax_nuts$strict_pass_rate),
-      sprintf("%.0f%% / %.0f%% / %.0f%%", 100 * agg_shrunk$blackjax_multipathfinder$silent_fail_rate, 100 * agg_shrunk$blackjax_multipathfinder$accuracy_pass_rate, 100 * agg_shrunk$blackjax_multipathfinder$strict_pass_rate),
-      sprintf("%.0f%% / %.0f%% / %.0f%%", 100 * mean(gen3_ref$silent_fail), 100 * mean(gen3_ref$accuracy_pass), 100 * mean(gen3_ref$strict_pass)),
-      sprintf("%.0f%% / %.0f%% / %.1f%%", 100 * agg_pdb$blackjax_nuts$silent_fail_rate, 100 * agg_pdb$blackjax_nuts$accuracy_pass_rate, 100 * agg_pdb$blackjax_nuts$strict_pass_rate),
-      sprintf("%.0f%% / %.0f%% / %.0f%%", 100 * agg_pdb$blackjax_multipathfinder$silent_fail_rate, 100 * agg_pdb$blackjax_multipathfinder$accuracy_pass_rate, 100 * agg_pdb$blackjax_multipathfinder$strict_pass_rate)
-    ),
-    Error = c(
-      sprintf("%.3f", agg_shrunk$blackjax_nuts$mean_err),
-      sprintf("%.3f", agg_shrunk$blackjax_multipathfinder$mean_err),
-      sprintf("%.3f", mean(gen3_ref$e_true)),
-      sprintf("%.3f", agg_pdb$blackjax_nuts$mean_err),
-      sprintf("%.3f", agg_pdb$blackjax_multipathfinder$mean_err)
-    ),
-    TVD = c(
-      sprintf("%.3f", agg_shrunk$blackjax_nuts$mean_tvd),
-      sprintf("%.3f", agg_shrunk$blackjax_multipathfinder$mean_tvd),
-      sprintf("%.3f", mean(gen3_ref$tvd)),
-      "--",
-      "--"
-    ),
-    Diagnostic = c(
-      sprintf("med $hat(R) = %.3f$", agg_shrunk$blackjax_nuts$median_rhat),
-      sprintf("med $hat(k) = %.3f$", agg_shrunk$blackjax_multipathfinder$median_khat),
-      sprintf("med $hat(k) = %.3f$", median(gen3_ref$k_hat, na.rm = TRUE)),
-      sprintf("med $hat(R) = %.3f$", agg_pdb$blackjax_nuts$median_rhat),
-      sprintf("med $hat(k) = %.3f$", agg_pdb$blackjax_multipathfinder$median_khat)
-    )
-  ),
-  pdb_detail_rows
+gen3_row <- tibble(
+  Suite = "Frozen 3D (10)",
+  Solver = "BayesSort Gen-3 (ours)",
+  `Silent / Acc. / Strict` = sprintf("%d/10 / %d/10 / %d/10", sum(gen3_ref$silent_fail), sum(gen3_ref$accuracy_pass), sum(gen3_ref$strict_pass)),
+  `Mean Err` = sprintf("%.3f", mean(gen3_ref$e_true)),
+  `Mean TVD` = sprintf("%.3f", mean(gen3_ref$tvd)),
+  `Med. Grads (W+S)` = "--",
+  `Med. log_p` = fmt_k(median(gen3_ref$evals))
 )
+
+pdb_rows <- bind_rows(lapply(c("blackjax_nuts_diag", "blackjax_multipathfinder"), function(sv) {
+  m <- agg_pdb[[sv]]
+  tibble(
+    Suite = "posteriordb (3)",
+    Solver = unname(solver_labels_5[sv]),
+    `Silent / Acc. / Strict` = sprintf("%d/3 / %d/3 / %d/3", m$silent_fail_count, m$accuracy_pass_count, m$strict_pass_count),
+    `Mean Err` = sprintf("%.3f", m$mean_err),
+    `Mean TVD` = "--",
+    `Med. Grads (W+S)` = sprintf("%s (%s+%s)", fmt_k(m$median_total_grad), fmt_k(m$median_warmup_grad), fmt_k(m$median_sample_grad)),
+    `Med. log_p` = fmt_k(m$median_total_val)
+  )
+}))
+
+tab6_out <- bind_rows(shrunk_rows, gen3_row, pdb_rows)
 
 write_typst_table(
   tab6_out,
   file.path(tab_dir, "tab6_sota_posteriordb.typ"),
-  align = c("left", "left", "left", "right", "right", "right")
+  align = c("left", "left", "right", "right", "right", "right", "right")
 )
 
-cat("[ok] Generated 4 vector figures and 6 Typst tables in results/\n")
+# ---------------------------------------------------------------------------
+# Table 7: Cross-Library Red-Team Suites (Oracle-Solvable, Hier. LC, 4D-8D Stress)
+# ---------------------------------------------------------------------------
+
+rt_suites <- c("oracle_solvable_redteam", "hierarchical_latent_class", "stress_redteam")
+rt_suite_labels <- c(
+  "oracle_solvable_redteam" = "Oracle-Solvable (4, 3D-4D)",
+  "hierarchical_latent_class" = "Stan-Like Hier. LC (3, 4D-5D)",
+  "stress_redteam" = "Stress Red-Team (6, 4D-8D)"
+)
+
+tab7_out <- bind_rows(lapply(rt_suites, function(sn) {
+  agg_s <- sota_json$aggregates[[sn]]
+  bind_rows(lapply(solver_order_5, function(sv) {
+    m <- agg_s[[sv]]
+    tibble(
+      Suite = unname(rt_suite_labels[sn]),
+      Solver = unname(solver_labels_5[sv]),
+      `Silent Fail` = sprintf("%d/%d (%.0f%%)", m$silent_fail_count, m$n_targets, 100 * m$silent_fail_rate),
+      `Strict / Flagged` = sprintf("%d / %d", m$strict_pass_count, m$flagged_pass_count + m$flagged_fail_count),
+      `Mean Err` = sprintf("%.3f", m$mean_err),
+      `Mean TVD` = sprintf("%.3f", m$mean_tvd),
+      `Med. Total Grads` = fmt_k(m$median_total_grad),
+      `Med. Total log_p` = fmt_k(m$median_total_val)
+    )
+  }))
+}))
+
+write_typst_table(
+  tab7_out,
+  file.path(tab_dir, "tab7_cross_library_redteam.typ"),
+  align = c("left", "left", "right", "right", "right", "right", "right", "right")
+)
+
+# ---------------------------------------------------------------------------
+# Figure 5: Cross-Library Silent-Failure Rates & Exact Evaluation Budgets
+# ---------------------------------------------------------------------------
+
+fig5_suites <- c("bayes_afl_shrunk", "oracle_solvable_redteam", "hierarchical_latent_class", "stress_redteam")
+fig5_suite_labels <- c(
+  "bayes_afl_shrunk" = "Frozen 3D\n(10 targets)",
+  "oracle_solvable_redteam" = "Oracle-Solvable\n(4 targets)",
+  "hierarchical_latent_class" = "Stan Hier. LC\n(3 targets)",
+  "stress_redteam" = "4D-8D Stress\n(6 targets)"
+)
+
+sf_plot_df <- sota_df %>%
+  filter(suite %in% fig5_suites) %>%
+  group_by(suite, solver) %>%
+  summarise(sf_rate = mean(silent_fail), .groups = "drop") %>%
+  mutate(
+    suite_label = factor(suite, levels = fig5_suites, labels = unname(fig5_suite_labels[fig5_suites])),
+    solver_label = factor(
+      solver,
+      levels = solver_order_5,
+      labels = c("BJ NUTS\n(diag)", "BJ NUTS\n(dense)", "NumPyro\nNUTS", "BJ Adapt.\nSMC", "BJ MPF\n(raw IS)")
+    )
+  )
+
+p5a <- ggplot(sf_plot_df, aes(x = solver_label, y = sf_rate, fill = suite_label)) +
+  geom_col(position = position_dodge(width = 0.76), width = 0.68, color = "white", linewidth = 0.25) +
+  scale_y_continuous(labels = percent_format(accuracy = 1), limits = c(0, 1.08), expand = c(0, 0.01)) +
+  scale_fill_manual(
+    values = c(
+      "Frozen 3D\n(10 targets)" = unname(numenomics_palette["primary"]),
+      "Oracle-Solvable\n(4 targets)" = unname(numenomics_palette["accent"]),
+      "Stan Hier. LC\n(3 targets)" = unname(numenomics_palette["gold"]),
+      "4D-8D Stress\n(6 targets)" = unname(numenomics_palette["purple"])
+    )
+  ) +
+  labs(
+    title = "A. Silent-Failure Rate Across 5 Production Samplers",
+    x = NULL,
+    y = "Silent-failure rate",
+    fill = NULL
+  ) +
+  theme_numenomics(base_size = 8.4) +
+  theme(
+    plot.title = element_text(size = 8.9, face = "bold"),
+    legend.position = "bottom",
+    legend.key.size = unit(0.32, "cm"),
+    axis.text.x = element_text(size = 7.4)
+  )
+
+budget_df <- sota_df %>%
+  filter(suite == "bayes_afl_shrunk") %>%
+  mutate(forward_only = pmax(0, total_val_evals - total_grad_evals)) %>%
+  group_by(solver) %>%
+  summarise(
+    `Warmup / fit grads` = mean(warmup_grad_evals) / 1000,
+    `Sampling grads` = mean(sample_grad_evals) / 1000,
+    `Forward-only log_p` = mean(forward_only) / 1000,
+    .groups = "drop"
+  ) %>%
+  pivot_longer(cols = -solver, names_to = "component", values_to = "k_evals") %>%
+  mutate(
+    solver_label = factor(
+      solver,
+      levels = rev(solver_order_5),
+      labels = rev(c("BJ NUTS (diag)", "BJ NUTS (dense)", "NumPyro NUTS", "BJ Adapt. SMC", "BJ MPF (raw IS)"))
+    ),
+    component = factor(component, levels = c("Forward-only log_p", "Sampling grads", "Warmup / fit grads"))
+  )
+
+p5b <- ggplot(budget_df, aes(x = solver_label, y = k_evals, fill = component)) +
+  geom_col(width = 0.62, color = "white", linewidth = 0.25) +
+  coord_flip() +
+  scale_y_continuous(expand = c(0, 0.5)) +
+  scale_fill_manual(
+    values = c(
+      "Warmup / fit grads" = unname(numenomics_palette["gold"]),
+      "Sampling grads" = unname(numenomics_palette["primary"]),
+      "Forward-only log_p" = unname(numenomics_palette["teal"])
+    )
+  ) +
+  labs(
+    title = "B. Mean Reported Eval Budget (Frozen 3D)",
+    x = NULL,
+    y = "Mean reported evaluations (thousands)",
+    fill = NULL
+  ) +
+  theme_numenomics(base_size = 8.4) +
+  theme(
+    plot.title = element_text(size = 8.9, face = "bold"),
+    legend.position = "bottom",
+    legend.key.size = unit(0.32, "cm"),
+    panel.grid.major.y = element_blank()
+  )
+
+pdf(NULL)
+g5 <- arrangeGrob(p5a, p5b, ncol = 2, widths = c(1.15, 1.0))
+invisible(dev.off())
+cairo_pdf(file.path(fig_dir, "fig5_cross_library_silent.pdf"), width = 6.8, height = 3.45)
+grid.draw(g5)
+invisible(dev.off())
+grDevices::svg(file.path(fig_dir, "fig5_cross_library_silent.svg"), width = 6.8, height = 3.45)
+grid.draw(g5)
+invisible(dev.off())
+
+cat("[ok] Generated 5 vector figures and 7 Typst tables in results/\n")

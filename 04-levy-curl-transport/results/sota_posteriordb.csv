@@ -1,22 +1,31 @@
 suite,target,dim,method,method_label,seed,log_z_hat,log_z_ref,abs_log_z_err,sw1,mode_tvd,ess_ratio,pareto_khat,pareto_khat_status,rms_mean_z,max_mean_z,rms_sd_rel_err,max_sd_rel_err,min_ess,max_rhat,divergences,smc_steps,smc_completed,wall_time_s
-analytical,student_t_10d,10,adaptive_levy_curl,Adaptive Lévy-Curl,0,-0.03354,0.0,0.03354,0.13292,,0.39667,0.2482,ok,,,,,,,,,,11.9242
-analytical,student_t_10d,10,blackjax_smc,BlackJAX Adaptive SMC,0,-1.24812,0.0,1.24812,0.75646,,0.9723,,,,,,,,,,4,True,4.0267
-analytical,student_t_10d,10,blackjax_nuts,BlackJAX NUTS,0,,0.0,,0.13266,,,,,,,,,493.9,1.005,0,,,4.4889
-analytical,student_t_mix_10d,10,adaptive_levy_curl,Adaptive Lévy-Curl,0,-0.0457,0.0,0.0457,0.70612,0.21625,0.07678,0.6166,ok,,,,,,,,,,7.5379
-analytical,student_t_mix_10d,10,blackjax_smc,BlackJAX Adaptive SMC,0,0.6788,0.0,0.6788,1.67973,0.59509,0.9991,,,,,,,,,,6,True,2.0071
-analytical,student_t_mix_10d,10,blackjax_nuts,BlackJAX NUTS,0,,0.0,,0.5984,0.11824,,,,,,,,33.1,1.021,0,,,6.1086
-analytical,gmm_4mode_10d,10,adaptive_levy_curl,Adaptive Lévy-Curl,0,-0.3975,0.0,0.3975,0.15062,0.05927,0.40256,0.4523,ok,,,,,,,,,,7.4592
-analytical,gmm_4mode_10d,10,blackjax_smc,BlackJAX Adaptive SMC,0,0.73108,0.0,0.73108,1.34041,0.69138,0.80721,,,,,,,,,,13,True,2.1532
-analytical,gmm_4mode_10d,10,blackjax_nuts,BlackJAX NUTS,0,,0.0,,0.49398,0.24805,,,,,,,,2.0,6.976,0,,,5.4316
-analytical,neals_funnel_10d,10,adaptive_levy_curl,Adaptive Lévy-Curl,0,-1.73876,0.0,1.73876,6.43924,,0.51498,-0.0699,ok,,,,,,,,,,7.7971
-analytical,neals_funnel_10d,10,blackjax_smc,BlackJAX Adaptive SMC,0,-1.11005,0.0,1.11005,1.93352,,0.94946,,,,,,,,,,7,True,2.0565
-analytical,neals_funnel_10d,10,blackjax_nuts,BlackJAX NUTS,0,,0.0,,1.08111,,,,,,,,,22.7,1.112,5,,,6.2416
-posteriordb,low_dim_gauss_mix,5,adaptive_levy_curl,Adaptive Lévy-Curl,0,-2125.88403,,,,,0.09519,0.6102,ok,0.1988,0.3118,0.0674,0.1055,,,,,,11.6251
-posteriordb,low_dim_gauss_mix,5,blackjax_smc,BlackJAX Adaptive SMC,0,-2125.55587,,,,,0.99248,,,0.4136,0.7668,0.1713,0.2602,,,,27,True,2.7272
-posteriordb,low_dim_gauss_mix,5,blackjax_nuts,BlackJAX NUTS,0,,,,,,,,,0.018,0.0339,0.0376,0.0719,1496.4,1.001,0,,,7.7125
-posteriordb,eight_schools_noncentered,10,adaptive_levy_curl,Adaptive Lévy-Curl,0,-32.6914,-32.004495,0.68691,,,0.52537,0.1646,ok,0.069,0.1297,0.0733,0.152,,,,,,7.3322
-posteriordb,eight_schools_noncentered,10,blackjax_smc,BlackJAX Adaptive SMC,0,-31.56938,-32.004495,0.43512,,,0.82537,,,0.2659,0.5904,0.3771,0.4685,,,,9,True,1.8891
-posteriordb,eight_schools_noncentered,10,blackjax_nuts,BlackJAX NUTS,0,,-32.004495,,,,,,,0.0189,0.0409,0.0239,0.0436,643.1,1.003,0,,,8.0446
-posteriordb,blr,6,adaptive_levy_curl,Adaptive Lévy-Curl,0,-454.19512,-195.660736,258.53438,,,0.00322,4.664,ok,71.1732,173.9949,5.9366,9.0197,,,,,,9.7214
-posteriordb,blr,6,blackjax_smc,BlackJAX Adaptive SMC,0,-446.43982,-195.660736,250.77908,,,0.9186,,,101.6019,229.7209,11.6551,19.2597,,,,41,True,3.1733
-posteriordb,blr,6,blackjax_nuts,BlackJAX NUTS,0,,-195.660736,,,,,,,0.0336,0.0751,0.0112,0.0195,253.0,1.014,0,,,5.0159
+analytical,student_t_10d,10,adaptive_levy_curl,Adaptive Lévy-Curl,0,-0.03354,0.0,0.03354,0.13292,,0.39667,0.2482,ok,,,,,,,,,,10.2889
+analytical,student_t_10d,10,blackjax_smc,BlackJAX Adaptive SMC,0,-1.24812,0.0,1.24812,0.75646,,0.9723,,,,,,,,,,4,True,3.2504
+analytical,student_t_10d,10,blackjax_nuts,BlackJAX NUTS,0,,0.0,,0.13266,,,,,,,,,493.9,1.005,0,,,4.0372
+analytical,student_t_mix_10d,10,adaptive_levy_curl,Adaptive Lévy-Curl,0,-0.0457,0.0,0.0457,0.70612,0.21625,0.07678,0.6166,ok,,,,,,,,,,6.1964
+analytical,student_t_mix_10d,10,blackjax_smc,BlackJAX Adaptive SMC,0,0.6788,0.0,0.6788,1.67973,0.59509,0.9991,,,,,,,,,,6,True,1.7439
+analytical,student_t_mix_10d,10,blackjax_nuts,BlackJAX NUTS,0,,0.0,,0.5984,0.11824,,,,,,,,33.1,1.021,0,,,5.2746
+analytical,gmm_4mode_10d,10,adaptive_levy_curl,Adaptive Lévy-Curl,0,-0.3975,0.0,0.3975,0.15062,0.05927,0.40256,0.4523,ok,,,,,,,,,,6.0494
+analytical,gmm_4mode_10d,10,blackjax_smc,BlackJAX Adaptive SMC,0,0.73108,0.0,0.73108,1.34041,0.69138,0.80721,,,,,,,,,,13,True,1.7376
+analytical,gmm_4mode_10d,10,blackjax_nuts,BlackJAX NUTS,0,,0.0,,0.49398,0.24805,,,,,,,,2.0,6.976,0,,,4.502
+analytical,neals_funnel_10d,10,adaptive_levy_curl,Adaptive Lévy-Curl,0,-1.73876,0.0,1.73876,6.43924,,0.51498,-0.0699,ok,,,,,,,,,,6.2786
+analytical,neals_funnel_10d,10,blackjax_smc,BlackJAX Adaptive SMC,0,-1.11005,0.0,1.11005,1.93352,,0.94946,,,,,,,,,,7,True,1.7477
+analytical,neals_funnel_10d,10,blackjax_nuts,BlackJAX NUTS,0,,0.0,,1.08111,,,,,,,,,22.7,1.112,5,,,5.3251
+posteriordb,low_dim_gauss_mix,5,adaptive_levy_curl,Adaptive Lévy-Curl,0,-2125.88403,,,,,0.09519,0.6102,ok,0.1988,0.3118,0.0674,0.1055,,,,,,10.0534
+posteriordb,low_dim_gauss_mix,5,blackjax_smc,BlackJAX Adaptive SMC,0,-2125.55587,,,,,0.99248,,,0.4136,0.7668,0.1713,0.2602,,,,27,True,2.3152
+posteriordb,low_dim_gauss_mix,5,blackjax_nuts,BlackJAX NUTS,0,,,,,,,,,0.018,0.0339,0.0376,0.0719,1496.4,1.001,0,,,6.4954
+posteriordb,low_dim_gauss_mix,5,laplace_t5_is,Laplace t5 IS (K=0),0,-2123.50268,,,,,0.84029,-0.2579,ok,0.0169,0.0267,0.0301,0.0415,,,,,,3.8843
+posteriordb,low_dim_gauss_mix,5,laplace_adaptive_gauss,Laplace + Adapt. Gauss,0,-2123.25562,,,,,0.45056,0.0801,ok,0.1135,0.2116,0.0268,0.0371,,,,,,8.3743
+posteriordb,low_dim_gauss_mix,5,laplace_adaptive_levy_curl,Laplace + Lévy-Curl,0,-2123.44898,,,,,0.52291,0.2354,ok,0.0141,0.0307,0.0177,0.0329,,,,,,1.0785
+posteriordb,eight_schools_noncentered,10,adaptive_levy_curl,Adaptive Lévy-Curl,0,-32.6914,-32.004495,0.68691,,,0.52537,0.1646,ok,0.069,0.1297,0.0733,0.152,,,,,,6.4402
+posteriordb,eight_schools_noncentered,10,blackjax_smc,BlackJAX Adaptive SMC,0,-31.56938,-32.004495,0.43512,,,0.82537,,,0.2659,0.5904,0.3771,0.4685,,,,9,True,1.8758
+posteriordb,eight_schools_noncentered,10,blackjax_nuts,BlackJAX NUTS,0,,-32.004495,,,,,,,0.0189,0.0409,0.0239,0.0436,643.1,1.003,0,,,5.3033
+posteriordb,eight_schools_noncentered,10,laplace_t5_is,Laplace t5 IS (K=0),0,-32.69566,-32.004495,0.69117,,,0.00598,1.3374,ok,0.3157,0.5374,0.1626,0.3506,,,,,,3.817
+posteriordb,eight_schools_noncentered,10,laplace_adaptive_gauss,Laplace + Adapt. Gauss,0,-31.9428,-32.004495,0.0617,,,0.53256,0.0157,ok,0.2415,0.3742,0.1032,0.1747,,,,,,8.9906
+posteriordb,eight_schools_noncentered,10,laplace_adaptive_levy_curl,Laplace + Lévy-Curl,0,-31.97708,-32.004495,0.02742,,,0.23496,0.2849,ok,0.1547,0.2694,0.1003,0.2075,,,,,,0.5756
+posteriordb,blr,6,adaptive_levy_curl,Adaptive Lévy-Curl,0,-454.19512,-195.660736,258.53438,,,0.00322,4.664,ok,71.1732,173.9949,5.9366,9.0197,,,,,,9.6082
+posteriordb,blr,6,blackjax_smc,BlackJAX Adaptive SMC,0,-446.43982,-195.660736,250.77908,,,0.9186,,,101.6019,229.7209,11.6551,19.2597,,,,41,True,2.5404
+posteriordb,blr,6,blackjax_nuts,BlackJAX NUTS,0,,-195.660736,,,,,,,0.0336,0.0751,0.0112,0.0195,253.0,1.014,0,,,4.136
+posteriordb,blr,6,laplace_t5_is,Laplace t5 IS (K=0),0,-195.64895,-195.660736,0.01178,,,0.72934,-0.773,ok,0.0208,0.0335,0.0345,0.0579,,,,,,3.8744
+posteriordb,blr,6,laplace_adaptive_gauss,Laplace + Adapt. Gauss,0,-195.6603,-195.660736,0.00043,,,0.49765,0.1777,ok,0.0629,0.0816,0.0203,0.0326,,,,,,7.816
+posteriordb,blr,6,laplace_adaptive_levy_curl,Laplace + Lévy-Curl,0,-195.73497,-195.660736,0.07423,,,0.89522,0.1442,ok,0.0423,0.0727,0.0479,0.0909,,,,,,0.6719
