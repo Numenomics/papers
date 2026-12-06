@@ -33,6 +33,8 @@ jax.config.update("jax_enable_x64", True)
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from unbiased_hmc import (  # noqa: E402
+    CoupledResult,
+    FunctionalCoupledResult,
     KernelConfig,
     PilotParams,
     _reflection_maximal_proposal,
@@ -50,6 +52,7 @@ from unbiased_hmc import (  # noqa: E402
     run_unbiased_hmc_batch_functional,
     step_coupled,
     step_single,
+    summarize_coupled_diagnostics,
 )
 
 
@@ -730,11 +733,90 @@ def test_rare_initialization_exact_and_budgeted():
     )
 
 
+def test_coupled_diagnostics_leverage_and_overdispersed_init():
+    """Verify summarize_coupled_diagnostics flags stragglers and passes on healthy Gaussian replicates."""
+    # 1. Synthetic straggler spike in CoupledResult (high met_rate & low median_tau, 1 blowing-up pair)
+    rng = np.random.default_rng(2026)
+    n_rep, dim = 64, 4
+    est_spike = rng.normal(0.0, 1.0, size=(n_rep, dim))
+    est_spike[0, 2] = 150.0  # single heavy-tailed Glynn-Rhee straggler
+    tau_spike = np.full(n_rep, 10, dtype=np.int32)
+    tau_spike[0] = 650
+    res_spike = CoupledResult(
+        est_mean=jnp.asarray(est_spike, dtype=jnp.float64),
+        est_sq=jnp.asarray(est_spike**2, dtype=jnp.float64),
+        tau=jnp.asarray(tau_spike, dtype=jnp.int32),
+        grad_evals=jnp.full(n_rep, 200, dtype=jnp.int32),
+        met=jnp.ones(n_rep, dtype=bool),
+    )
+    diag_spike = summarize_coupled_diagnostics(res_spike)
+    assert diag_spike["met_rate"] == 1.0
+    assert diag_spike["median_tau"] == 10.0
+    assert diag_spike["max_tau"] == 650.0
+    assert diag_spike["p95_tau"] >= 10.0
+    assert diag_spike["replicate_mcse"].shape == (dim,)
+    assert diag_spike["max_mcse"] == float(np.max(diag_spike["replicate_mcse"]))
+    assert diag_spike["max_replicate_leverage"] > 0.5, (
+        f"Expected straggler leverage > 0.5, got {diag_spike['max_replicate_leverage']:.3f}"
+    )
+
+    # Also verify FunctionalCoupledResult support
+    res_fn_spike = FunctionalCoupledResult(
+        est=jnp.asarray(est_spike, dtype=jnp.float64),
+        tau=jnp.asarray(tau_spike, dtype=jnp.int32),
+        grad_evals=jnp.full(n_rep, 200, dtype=jnp.int32),
+        met=jnp.ones(n_rep, dtype=bool),
+    )
+    diag_fn_spike = summarize_coupled_diagnostics(res_fn_spike)
+    assert abs(diag_fn_spike["max_replicate_leverage"] - diag_spike["max_replicate_leverage"]) < 1e-12
+
+    # 2. Healthy Gaussian replicates with overdispersed init_scale_factor=1.0
+    log_prob, _, _ = _make_rotated_gaussian(dim=4, kappa=20.0, seed=404)
+    pilot_overdisp = run_pilot(
+        log_prob,
+        dim=4,
+        key=jax.random.PRNGKey(404),
+        n_chains=4,
+        n_steps=80,
+        n_burn=25,
+        init_scale_factor=1.0,
+    )
+    assert abs(float(pilot_overdisp.init_scale) - 1.0) < 1e-12, (
+        f"Expected init_scale=1.0, got {float(pilot_overdisp.init_scale)}"
+    )
+    cfg = KernelConfig(hmc_steps=4, randomize_steps=True, p_hmc=0.5, p_big_mala=0.35)
+    res_healthy = run_unbiased_hmc_batch(
+        log_prob,
+        pilot_overdisp,
+        cfg,
+        jax.random.PRNGKey(405),
+        n_replicates=128,
+        k=15,
+        m=60,
+        lag=5,
+        safety_cap=None,
+    )
+    diag_healthy = summarize_coupled_diagnostics(res_healthy)
+    assert diag_healthy["met_rate"] == 1.0
+    assert diag_healthy["median_tau"] <= diag_healthy["p95_tau"] <= diag_healthy["max_tau"]
+    assert np.all(np.isfinite(diag_healthy["replicate_mcse"])) and diag_healthy["max_mcse"] > 0.0
+    assert diag_healthy["max_replicate_leverage"] < 0.5, (
+        f"Unexpected high leverage on healthy Gaussian replicates: {diag_healthy['max_replicate_leverage']:.3f}"
+    )
+    print(
+        f"[PASS] test_coupled_diagnostics_leverage_and_overdispersed_init "
+        f"(spike_lev={diag_spike['max_replicate_leverage']:.3f}, "
+        f"healthy_lev={diag_healthy['max_replicate_leverage']:.3f}, "
+        f"healthy_p95_tau={diag_healthy['p95_tau']:.1f}, max_tau={diag_healthy['max_tau']:.1f})"
+    )
+
+
 if __name__ == "__main__":
     test_l_lag_streaming_exactness()
     test_exact_reflection_maximal_small_gap()
     test_nonfinite_initialization_handling()
     test_rare_initialization_exact_and_budgeted()
+    test_coupled_diagnostics_leverage_and_overdispersed_init()
     test_marginal_faithfulness()
     test_exact_unbiasedness_gaussian()
     test_deliberately_misspecified_pilot_still_unbiased()

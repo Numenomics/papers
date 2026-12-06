@@ -1,0 +1,1418 @@
+{
+  "wall_sec": 57.7,
+  "n_seeds": 3,
+  "n_iterations_per_seed": 24,
+  "total_campaign_evals": 72,
+  "total_q1_certified": 72,
+  "total_hygiene_pass": 72,
+  "total_raw_silent": 9,
+  "total_solvable_silent": 9,
+  "total_hier_solvable_silent": 9,
+  "mean_node_compression_ratio": 0.9083,
+  "agg_warps_before": 10,
+  "agg_warps_after": 8,
+  "agg_intensity_before": 7.1444,
+  "agg_intensity_after": 3.6472,
+  "campaigns": [
+    {
+      "seed": 0,
+      "dim": 4,
+      "n_iterations": 24,
+      "q1_certified": 24,
+      "hygiene_pass": 24,
+      "raw_silent": 1,
+      "solvable_silent": 1,
+      "hier_solvable_silent": 1,
+      "unique_bitmap_states": 17,
+      "primitives_seen": [
+        "CorrelatedLogisticSkewBlock",
+        "LocalGlobalHorseshoeWarp",
+        "PartiallyCenteredGroupFunnel"
+      ]
+    },
+    {
+      "seed": 1,
+      "dim": 4,
+      "n_iterations": 24,
+      "q1_certified": 24,
+      "hygiene_pass": 24,
+      "raw_silent": 7,
+      "solvable_silent": 7,
+      "hier_solvable_silent": 7,
+      "unique_bitmap_states": 16,
+      "primitives_seen": [
+        "CorrelatedLogisticSkewBlock",
+        "LocalGlobalHorseshoeWarp",
+        "PartiallyCenteredGroupFunnel"
+      ]
+    },
+    {
+      "seed": 2,
+      "dim": 5,
+      "n_iterations": 24,
+      "q1_certified": 24,
+      "hygiene_pass": 24,
+      "raw_silent": 1,
+      "solvable_silent": 1,
+      "hier_solvable_silent": 1,
+      "unique_bitmap_states": 14,
+      "primitives_seen": [
+        "CorrelatedLogisticSkewBlock",
+        "LocalGlobalHorseshoeWarp",
+        "PartiallyCenteredGroupFunnel"
+      ]
+    }
+  ],
+  "shrunk_records": [
+    {
+      "seed": 0,
+      "dim": 4,
+      "slot": 0,
+      "sig_before": "d4:normal(M=2):LocalGlobalHorseshoeWarp+PartiallyCenteredGroupFunnel+OrthogonalMix",
+      "sig_after": "d4:normal(M=2):LocalGlobalHorseshoeWarp+OrthogonalMix",
+      "primary_warp_after": "LocalGlobalHorseshoeWarp",
+      "n_components": 2,
+      "nodes_before": 6,
+      "nodes_after": 5,
+      "warps_before": 3,
+      "warps_after": 2,
+      "intensity_before": 3.0016,
+      "intensity_after": 0.9008,
+      "node_compression_ratio": 0.8333,
+      "pre_shrink_gen1_e_true": 0.3784,
+      "pre_shrink_gen1_tvd": 0.1817,
+      "oracle_solver": "tempered_smc",
+      "oracle_e": 0.162,
+      "q_exponent": 1.0
+    },
+    {
+      "seed": 1,
+      "dim": 4,
+      "slot": 0,
+      "sig_before": "d4:normal(M=2):PartiallyCenteredGroupFunnel+OrthogonalMix",
+      "sig_after": "d4:normal(M=2):PartiallyCenteredGroupFunnel",
+      "primary_warp_after": "PartiallyCenteredGroupFunnel",
+      "n_components": 2,
+      "nodes_before": 5,
+      "nodes_after": 4,
+      "warps_before": 2,
+      "warps_after": 1,
+      "intensity_before": 0.5106,
+      "intensity_after": 0.2553,
+      "node_compression_ratio": 0.8,
+      "pre_shrink_gen1_e_true": 0.631,
+      "pre_shrink_gen1_tvd": 0.2817,
+      "oracle_solver": "tempered_smc",
+      "oracle_e": 0.1691,
+      "q_exponent": 1.0
+    },
+    {
+      "seed": 1,
+      "dim": 4,
+      "slot": 1,
+      "sig_before": "d4:normal(M=2):LocalGlobalHorseshoeWarp+OrthogonalMix",
+      "sig_after": "d4:normal(M=2):LocalGlobalHorseshoeWarp+OrthogonalMix",
+      "primary_warp_after": "LocalGlobalHorseshoeWarp",
+      "n_components": 2,
+      "nodes_before": 5,
+      "nodes_after": 5,
+      "warps_before": 2,
+      "warps_after": 2,
+      "intensity_before": 1.35,
+      "intensity_after": 1.35,
+      "node_compression_ratio": 1.0,
+      "pre_shrink_gen1_e_true": 0.5844,
+      "pre_shrink_gen1_tvd": 0.3,
+      "oracle_solver": "tempered_smc",
+      "oracle_e": 0.1498,
+      "q_exponent": 1.0
+    },
+    {
+      "seed": 2,
+      "dim": 5,
+      "slot": 0,
+      "sig_before": "d5:normal(M=1):CorrelatedLogisticSkewBlock+CorrelatedLogisticSkewBlock+OrthogonalMix",
+      "sig_after": "d5:normal(M=1):CorrelatedLogisticSkewBlock+CorrelatedLogisticSkewBlock+OrthogonalMix",
+      "primary_warp_after": "CorrelatedLogisticSkewBlock",
+      "n_components": 1,
+      "nodes_before": 5,
+      "nodes_after": 5,
+      "warps_before": 3,
+      "warps_after": 3,
+      "intensity_before": 2.2822,
+      "intensity_after": 1.1411,
+      "node_compression_ratio": 1.0,
+      "pre_shrink_gen1_e_true": 0.3118,
+      "pre_shrink_gen1_tvd": 0.0,
+      "oracle_solver": "geom_hmc",
+      "oracle_e": 0.2112,
+      "q_exponent": 1.0
+    }
+  ],
+  "verification_rows": [
+    {
+      "hce_id": "hce_0",
+      "seed": 0,
+      "dim": 4,
+      "sig_before": "d4:normal(M=2):LocalGlobalHorseshoeWarp+PartiallyCenteredGroupFunnel+OrthogonalMix",
+      "sig_after": "d4:normal(M=2):LocalGlobalHorseshoeWarp+OrthogonalMix",
+      "primary_warp": "LocalGlobalHorseshoeWarp",
+      "nodes_before": 6,
+      "nodes_after": 5,
+      "warps_before": 3,
+      "warps_after": 2,
+      "intensity_before": 3.0016,
+      "intensity_after": 0.9008,
+      "solver": "bayessort_gen1",
+      "stage_used": 3,
+      "evals": 19443,
+      "e_true": 0.156,
+      "tvd": 0.0437,
+      "k_hat": 0.0773,
+      "rhat": "",
+      "divergences": 0,
+      "minority_occ": "",
+      "accuracy_pass": 1,
+      "strict_pass": 1,
+      "flagged_fail": 0,
+      "silent_fail": 0
+    },
+    {
+      "hce_id": "hce_0",
+      "seed": 0,
+      "dim": 4,
+      "sig_before": "d4:normal(M=2):LocalGlobalHorseshoeWarp+PartiallyCenteredGroupFunnel+OrthogonalMix",
+      "sig_after": "d4:normal(M=2):LocalGlobalHorseshoeWarp+OrthogonalMix",
+      "primary_warp": "LocalGlobalHorseshoeWarp",
+      "nodes_before": 6,
+      "nodes_after": 5,
+      "warps_before": 3,
+      "warps_after": 2,
+      "intensity_before": 3.0016,
+      "intensity_after": 0.9008,
+      "solver": "bayessort_gen3",
+      "stage_used": 3,
+      "evals": 34567,
+      "e_true": 0.0969,
+      "tvd": 0.0122,
+      "k_hat": 0.3639,
+      "rhat": "",
+      "divergences": 0,
+      "minority_occ": "",
+      "accuracy_pass": 1,
+      "strict_pass": 1,
+      "flagged_fail": 0,
+      "silent_fail": 0
+    },
+    {
+      "hce_id": "hce_0",
+      "seed": 0,
+      "dim": 4,
+      "sig_before": "d4:normal(M=2):LocalGlobalHorseshoeWarp+PartiallyCenteredGroupFunnel+OrthogonalMix",
+      "sig_after": "d4:normal(M=2):LocalGlobalHorseshoeWarp+OrthogonalMix",
+      "primary_warp": "LocalGlobalHorseshoeWarp",
+      "nodes_before": 6,
+      "nodes_after": 5,
+      "warps_before": 3,
+      "warps_after": 2,
+      "intensity_before": 3.0016,
+      "intensity_after": 0.9008,
+      "solver": "blackjax_nuts_diag",
+      "stage_used": 3,
+      "evals": 18463,
+      "e_true": 0.3923,
+      "tvd": 0.2522,
+      "k_hat": "",
+      "rhat": 1.0471,
+      "divergences": 1,
+      "minority_occ": "[67, 0, 0, 0]",
+      "accuracy_pass": 0,
+      "strict_pass": 0,
+      "flagged_fail": 1,
+      "silent_fail": 0
+    },
+    {
+      "hce_id": "hce_1",
+      "seed": 1,
+      "dim": 4,
+      "sig_before": "d4:normal(M=2):PartiallyCenteredGroupFunnel+OrthogonalMix",
+      "sig_after": "d4:normal(M=2):PartiallyCenteredGroupFunnel",
+      "primary_warp": "PartiallyCenteredGroupFunnel",
+      "nodes_before": 5,
+      "nodes_after": 4,
+      "warps_before": 2,
+      "warps_after": 1,
+      "intensity_before": 0.5106,
+      "intensity_after": 0.2553,
+      "solver": "bayessort_gen1",
+      "stage_used": 1,
+      "evals": 1457,
+      "e_true": 1.1644,
+      "tvd": 0.6998,
+      "k_hat": 0.6271,
+      "rhat": "",
+      "divergences": 0,
+      "minority_occ": "",
+      "accuracy_pass": 0,
+      "strict_pass": 0,
+      "flagged_fail": 1,
+      "silent_fail": 0
+    },
+    {
+      "hce_id": "hce_1",
+      "seed": 1,
+      "dim": 4,
+      "sig_before": "d4:normal(M=2):PartiallyCenteredGroupFunnel+OrthogonalMix",
+      "sig_after": "d4:normal(M=2):PartiallyCenteredGroupFunnel",
+      "primary_warp": "PartiallyCenteredGroupFunnel",
+      "nodes_before": 5,
+      "nodes_after": 4,
+      "warps_before": 2,
+      "warps_after": 1,
+      "intensity_before": 0.5106,
+      "intensity_after": 0.2553,
+      "solver": "bayessort_gen3",
+      "stage_used": 3,
+      "evals": 34542,
+      "e_true": 0.0895,
+      "tvd": 0.0072,
+      "k_hat": 0.5354,
+      "rhat": "",
+      "divergences": 0,
+      "minority_occ": "",
+      "accuracy_pass": 1,
+      "strict_pass": 0,
+      "flagged_fail": 0,
+      "silent_fail": 0
+    },
+    {
+      "hce_id": "hce_1",
+      "seed": 1,
+      "dim": 4,
+      "sig_before": "d4:normal(M=2):PartiallyCenteredGroupFunnel+OrthogonalMix",
+      "sig_after": "d4:normal(M=2):PartiallyCenteredGroupFunnel",
+      "primary_warp": "PartiallyCenteredGroupFunnel",
+      "nodes_before": 5,
+      "nodes_after": 4,
+      "warps_before": 2,
+      "warps_after": 1,
+      "intensity_before": 0.5106,
+      "intensity_after": 0.2553,
+      "solver": "blackjax_nuts_diag",
+      "stage_used": 3,
+      "evals": 15016,
+      "e_true": 0.221,
+      "tvd": 0.1244,
+      "k_hat": "",
+      "rhat": 1.2395,
+      "divergences": 0,
+      "minority_occ": "[0, 0, 0, 246]",
+      "accuracy_pass": 1,
+      "strict_pass": 0,
+      "flagged_fail": 0,
+      "silent_fail": 0
+    },
+    {
+      "hce_id": "hce_2",
+      "seed": 1,
+      "dim": 4,
+      "sig_before": "d4:normal(M=2):LocalGlobalHorseshoeWarp+OrthogonalMix",
+      "sig_after": "d4:normal(M=2):LocalGlobalHorseshoeWarp+OrthogonalMix",
+      "primary_warp": "LocalGlobalHorseshoeWarp",
+      "nodes_before": 5,
+      "nodes_after": 5,
+      "warps_before": 2,
+      "warps_after": 2,
+      "intensity_before": 1.35,
+      "intensity_after": 1.35,
+      "solver": "bayessort_gen1",
+      "stage_used": 1,
+      "evals": 1453,
+      "e_true": 1.0529,
+      "tvd": 0.3,
+      "k_hat": 1.0464,
+      "rhat": "",
+      "divergences": 0,
+      "minority_occ": "",
+      "accuracy_pass": 0,
+      "strict_pass": 0,
+      "flagged_fail": 1,
+      "silent_fail": 0
+    },
+    {
+      "hce_id": "hce_2",
+      "seed": 1,
+      "dim": 4,
+      "sig_before": "d4:normal(M=2):LocalGlobalHorseshoeWarp+OrthogonalMix",
+      "sig_after": "d4:normal(M=2):LocalGlobalHorseshoeWarp+OrthogonalMix",
+      "primary_warp": "LocalGlobalHorseshoeWarp",
+      "nodes_before": 5,
+      "nodes_after": 5,
+      "warps_before": 2,
+      "warps_after": 2,
+      "intensity_before": 1.35,
+      "intensity_after": 1.35,
+      "solver": "bayessort_gen3",
+      "stage_used": 3,
+      "evals": 35285,
+      "e_true": 0.2414,
+      "tvd": 0.1277,
+      "k_hat": 0.9933,
+      "rhat": "",
+      "divergences": 0,
+      "minority_occ": "",
+      "accuracy_pass": 1,
+      "strict_pass": 0,
+      "flagged_fail": 0,
+      "silent_fail": 0
+    },
+    {
+      "hce_id": "hce_2",
+      "seed": 1,
+      "dim": 4,
+      "sig_before": "d4:normal(M=2):LocalGlobalHorseshoeWarp+OrthogonalMix",
+      "sig_after": "d4:normal(M=2):LocalGlobalHorseshoeWarp+OrthogonalMix",
+      "primary_warp": "LocalGlobalHorseshoeWarp",
+      "nodes_before": 5,
+      "nodes_after": 5,
+      "warps_before": 2,
+      "warps_after": 2,
+      "intensity_before": 1.35,
+      "intensity_after": 1.35,
+      "solver": "blackjax_nuts_diag",
+      "stage_used": 3,
+      "evals": 29128,
+      "e_true": 0.4869,
+      "tvd": 0.3,
+      "k_hat": "",
+      "rhat": 1.0311,
+      "divergences": 26,
+      "minority_occ": "[0, 0, 0, 0]",
+      "accuracy_pass": 0,
+      "strict_pass": 0,
+      "flagged_fail": 1,
+      "silent_fail": 0
+    },
+    {
+      "hce_id": "hce_3",
+      "seed": 2,
+      "dim": 5,
+      "sig_before": "d5:normal(M=1):CorrelatedLogisticSkewBlock+CorrelatedLogisticSkewBlock+OrthogonalMix",
+      "sig_after": "d5:normal(M=1):CorrelatedLogisticSkewBlock+CorrelatedLogisticSkewBlock+OrthogonalMix",
+      "primary_warp": "CorrelatedLogisticSkewBlock",
+      "nodes_before": 5,
+      "nodes_after": 5,
+      "warps_before": 3,
+      "warps_after": 3,
+      "intensity_before": 2.2822,
+      "intensity_after": 1.1411,
+      "solver": "bayessort_gen1",
+      "stage_used": 2,
+      "evals": 1807,
+      "e_true": 0.339,
+      "tvd": 0.0,
+      "k_hat": 0.5131,
+      "rhat": "",
+      "divergences": 0,
+      "minority_occ": "",
+      "accuracy_pass": 0,
+      "strict_pass": 0,
+      "flagged_fail": 1,
+      "silent_fail": 0
+    },
+    {
+      "hce_id": "hce_3",
+      "seed": 2,
+      "dim": 5,
+      "sig_before": "d5:normal(M=1):CorrelatedLogisticSkewBlock+CorrelatedLogisticSkewBlock+OrthogonalMix",
+      "sig_after": "d5:normal(M=1):CorrelatedLogisticSkewBlock+CorrelatedLogisticSkewBlock+OrthogonalMix",
+      "primary_warp": "CorrelatedLogisticSkewBlock",
+      "nodes_before": 5,
+      "nodes_after": 5,
+      "warps_before": 3,
+      "warps_after": 3,
+      "intensity_before": 2.2822,
+      "intensity_after": 1.1411,
+      "solver": "bayessort_gen3",
+      "stage_used": 3,
+      "evals": 35739,
+      "e_true": 0.1305,
+      "tvd": 0.0,
+      "k_hat": 0.5876,
+      "rhat": "",
+      "divergences": 0,
+      "minority_occ": "",
+      "accuracy_pass": 1,
+      "strict_pass": 0,
+      "flagged_fail": 0,
+      "silent_fail": 0
+    },
+    {
+      "hce_id": "hce_3",
+      "seed": 2,
+      "dim": 5,
+      "sig_before": "d5:normal(M=1):CorrelatedLogisticSkewBlock+CorrelatedLogisticSkewBlock+OrthogonalMix",
+      "sig_after": "d5:normal(M=1):CorrelatedLogisticSkewBlock+CorrelatedLogisticSkewBlock+OrthogonalMix",
+      "primary_warp": "CorrelatedLogisticSkewBlock",
+      "nodes_before": 5,
+      "nodes_after": 5,
+      "warps_before": 3,
+      "warps_after": 3,
+      "intensity_before": 2.2822,
+      "intensity_after": 1.1411,
+      "solver": "blackjax_nuts_diag",
+      "stage_used": 3,
+      "evals": 22573,
+      "e_true": 0.078,
+      "tvd": 0.0,
+      "k_hat": "",
+      "rhat": 1.0049,
+      "divergences": 0,
+      "minority_occ": "",
+      "accuracy_pass": 1,
+      "strict_pass": 1,
+      "flagged_fail": 0,
+      "silent_fail": 0
+    }
+  ],
+  "targets": [
+    {
+      "hce_id": "hce_0",
+      "shrink_record": {
+        "seed": 0,
+        "dim": 4,
+        "slot": 0,
+        "sig_before": "d4:normal(M=2):LocalGlobalHorseshoeWarp+PartiallyCenteredGroupFunnel+OrthogonalMix",
+        "sig_after": "d4:normal(M=2):LocalGlobalHorseshoeWarp+OrthogonalMix",
+        "primary_warp_after": "LocalGlobalHorseshoeWarp",
+        "n_components": 2,
+        "nodes_before": 6,
+        "nodes_after": 5,
+        "warps_before": 3,
+        "warps_after": 2,
+        "intensity_before": 3.0016,
+        "intensity_after": 0.9008,
+        "node_compression_ratio": 0.8333,
+        "pre_shrink_gen1_e_true": 0.3784,
+        "pre_shrink_gen1_tvd": 0.1817,
+        "oracle_solver": "tempered_smc",
+        "oracle_e": 0.162,
+        "q_exponent": 1.0
+      },
+      "unblinded": {
+        "name": "fuzz_mut_17",
+        "signature": "d4:normal(M=2):LocalGlobalHorseshoeWarp+OrthogonalMix",
+        "hidden_log_z": 0.0,
+        "base": {
+          "kind": "normal",
+          "weights": [
+            0.7,
+            0.3
+          ],
+          "means": [
+            [
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ],
+            [
+              -0.05049689173230687,
+              -0.22956458456364429,
+              2.132452784015092,
+              3.610733345091824
+            ]
+          ],
+          "scales": [
+            [
+              0.85,
+              0.85,
+              0.85,
+              0.85
+            ],
+            [
+              0.45,
+              0.45,
+              0.45,
+              0.45
+            ]
+          ],
+          "df": 5.0
+        },
+        "warps": [
+          {
+            "type": "LocalGlobalHorseshoeWarp",
+            "tau_axis": 2,
+            "local_axes": [
+              1
+            ],
+            "beta_axes": [
+              0
+            ],
+            "alpha_tau": 0.44572941202514693,
+            "alpha_lam": 0.4550589871699784,
+            "log_slab": 2.1922852345819104,
+            "shift_tau": -0.11140237575928846,
+            "cap": 3.5
+          },
+          {
+            "type": "OrthogonalMix",
+            "matrix": [
+              [
+                0.2690061263419403,
+                0.08585156385100932,
+                -0.18527997499431068,
+                0.9412420219268515
+              ],
+              [
+                -0.19919711184427313,
+                -0.26396153460581295,
+                0.9073295776713856,
+                0.2596109711936496
+              ],
+              [
+                -0.6935494007975129,
+                0.7072033118931387,
+                0.014407432881026694,
+                0.13654717199036281
+              ],
+              [
+                -0.6379227565127418,
+                -0.650244025639803,
+                -0.37711641999063333,
+                0.16739315880996075
+              ]
+            ],
+            "shift": null
+          }
+        ]
+      },
+      "blinded": {
+        "name": "fuzz_mut_17",
+        "signature": "d4:normal(M=2):LocalGlobalHorseshoeWarp+OrthogonalMix+OrthogonalMix",
+        "hidden_log_z": 2.988193661400423,
+        "base": {
+          "kind": "normal",
+          "weights": [
+            0.7,
+            0.3
+          ],
+          "means": [
+            [
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ],
+            [
+              -0.05049689173230687,
+              -0.22956458456364429,
+              2.132452784015092,
+              3.610733345091824
+            ]
+          ],
+          "scales": [
+            [
+              0.85,
+              0.85,
+              0.85,
+              0.85
+            ],
+            [
+              0.45,
+              0.45,
+              0.45,
+              0.45
+            ]
+          ],
+          "df": 5.0
+        },
+        "warps": [
+          {
+            "type": "LocalGlobalHorseshoeWarp",
+            "tau_axis": 2,
+            "local_axes": [
+              1
+            ],
+            "beta_axes": [
+              0
+            ],
+            "alpha_tau": 0.44572941202514693,
+            "alpha_lam": 0.4550589871699784,
+            "log_slab": 2.1922852345819104,
+            "shift_tau": -0.11140237575928846,
+            "cap": 3.5
+          },
+          {
+            "type": "OrthogonalMix",
+            "matrix": [
+              [
+                0.2690061263419403,
+                0.08585156385100932,
+                -0.18527997499431068,
+                0.9412420219268515
+              ],
+              [
+                -0.19919711184427313,
+                -0.26396153460581295,
+                0.9073295776713856,
+                0.2596109711936496
+              ],
+              [
+                -0.6935494007975129,
+                0.7072033118931387,
+                0.014407432881026694,
+                0.13654717199036281
+              ],
+              [
+                -0.6379227565127418,
+                -0.650244025639803,
+                -0.37711641999063333,
+                0.16739315880996075
+              ]
+            ],
+            "shift": null
+          },
+          {
+            "type": "OrthogonalMix",
+            "matrix": [
+              [
+                -0.8250704500579926,
+                -0.1774745166780181,
+                -0.5286592065170737,
+                0.09099995459198365
+              ],
+              [
+                -0.17914705840846074,
+                -0.7321790490207434,
+                0.44162863538898606,
+                -0.48660489110071375
+              ],
+              [
+                -0.5127698693906217,
+                0.6133484193337335,
+                0.5546523675490089,
+                -0.23071958893473746
+              ],
+              [
+                -0.1556667753562767,
+                -0.23710831407986183,
+                0.46673798103591146,
+                0.8376772406499445
+              ]
+            ],
+            "shift": [
+              1.8371347544726464,
+              -0.7663819499991552,
+              2.6810612976318144,
+              3.6201128565136327
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "hce_id": "hce_1",
+      "shrink_record": {
+        "seed": 1,
+        "dim": 4,
+        "slot": 0,
+        "sig_before": "d4:normal(M=2):PartiallyCenteredGroupFunnel+OrthogonalMix",
+        "sig_after": "d4:normal(M=2):PartiallyCenteredGroupFunnel",
+        "primary_warp_after": "PartiallyCenteredGroupFunnel",
+        "n_components": 2,
+        "nodes_before": 5,
+        "nodes_after": 4,
+        "warps_before": 2,
+        "warps_after": 1,
+        "intensity_before": 0.5106,
+        "intensity_after": 0.2553,
+        "node_compression_ratio": 0.8,
+        "pre_shrink_gen1_e_true": 0.631,
+        "pre_shrink_gen1_tvd": 0.2817,
+        "oracle_solver": "tempered_smc",
+        "oracle_e": 0.1691,
+        "q_exponent": 1.0
+      },
+      "unblinded": {
+        "name": "fuzz_mut_23",
+        "signature": "d4:normal(M=2):PartiallyCenteredGroupFunnel",
+        "hidden_log_z": 0.0,
+        "base": {
+          "kind": "normal",
+          "weights": [
+            0.7,
+            0.3
+          ],
+          "means": [
+            [
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ],
+            [
+              -3.633450912100231,
+              -1.4691595780737912,
+              -1.5036179531494274,
+              0.13688555239986436
+            ]
+          ],
+          "scales": [
+            [
+              0.85,
+              0.85,
+              0.85,
+              0.85
+            ],
+            [
+              0.45,
+              0.45,
+              0.45,
+              0.45
+            ]
+          ],
+          "df": 5.0
+        },
+        "warps": [
+          {
+            "type": "PartiallyCenteredGroupFunnel",
+            "mu_axis": 0,
+            "tau_axis": 1,
+            "group_axes": [
+              2,
+              3
+            ],
+            "alpha": 0.1804265983059526,
+            "gamma": 0.0748594627287647,
+            "log_sigma0": -0.12679957863558894,
+            "cap": 3.5
+          }
+        ]
+      },
+      "blinded": {
+        "name": "fuzz_mut_23",
+        "signature": "d4:normal(M=2):PartiallyCenteredGroupFunnel+OrthogonalMix",
+        "hidden_log_z": -5.363630486933724,
+        "base": {
+          "kind": "normal",
+          "weights": [
+            0.7,
+            0.3
+          ],
+          "means": [
+            [
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ],
+            [
+              -3.633450912100231,
+              -1.4691595780737912,
+              -1.5036179531494274,
+              0.13688555239986436
+            ]
+          ],
+          "scales": [
+            [
+              0.85,
+              0.85,
+              0.85,
+              0.85
+            ],
+            [
+              0.45,
+              0.45,
+              0.45,
+              0.45
+            ]
+          ],
+          "df": 5.0
+        },
+        "warps": [
+          {
+            "type": "PartiallyCenteredGroupFunnel",
+            "mu_axis": 0,
+            "tau_axis": 1,
+            "group_axes": [
+              2,
+              3
+            ],
+            "alpha": 0.1804265983059526,
+            "gamma": 0.0748594627287647,
+            "log_sigma0": -0.12679957863558894,
+            "cap": 3.5
+          },
+          {
+            "type": "OrthogonalMix",
+            "matrix": [
+              [
+                -0.8168965481520585,
+                0.18718798934959655,
+                0.5452477927056433,
+                0.018588459057449783
+              ],
+              [
+                -0.3366731293201567,
+                -0.5370336718253688,
+                -0.3436625235969783,
+                0.6929228739149053
+              ],
+              [
+                -0.39833645776677473,
+                -0.38077338670404315,
+                -0.4419383566181298,
+                -0.7078348559808415
+              ],
+              [
+                0.24629108799313634,
+                -0.7290864968897386,
+                0.623932210559967,
+                -0.1359491693757613
+              ]
+            ],
+            "shift": [
+              0.43240844497753345,
+              -0.49286150278797014,
+              0.1365300383553223,
+              -0.9490804100731114
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "hce_id": "hce_2",
+      "shrink_record": {
+        "seed": 1,
+        "dim": 4,
+        "slot": 1,
+        "sig_before": "d4:normal(M=2):LocalGlobalHorseshoeWarp+OrthogonalMix",
+        "sig_after": "d4:normal(M=2):LocalGlobalHorseshoeWarp+OrthogonalMix",
+        "primary_warp_after": "LocalGlobalHorseshoeWarp",
+        "n_components": 2,
+        "nodes_before": 5,
+        "nodes_after": 5,
+        "warps_before": 2,
+        "warps_after": 2,
+        "intensity_before": 1.35,
+        "intensity_after": 1.35,
+        "node_compression_ratio": 1.0,
+        "pre_shrink_gen1_e_true": 0.5844,
+        "pre_shrink_gen1_tvd": 0.3,
+        "oracle_solver": "tempered_smc",
+        "oracle_e": 0.1498,
+        "q_exponent": 1.0
+      },
+      "unblinded": {
+        "name": "fuzz_mut_17",
+        "signature": "d4:normal(M=2):LocalGlobalHorseshoeWarp+OrthogonalMix",
+        "hidden_log_z": 0.0,
+        "base": {
+          "kind": "normal",
+          "weights": [
+            0.7,
+            0.3
+          ],
+          "means": [
+            [
+              -0.3253068566750281,
+              0.5200018699370672,
+              0.07590726864918412,
+              0.5539291372554214
+            ],
+            [
+              -0.2838385663717748,
+              1.5404547695530586,
+              3.244614085286584,
+              2.738534366377234
+            ]
+          ],
+          "scales": [
+            [
+              0.6908524911060655,
+              1.1725274542847424,
+              0.6742677550429644,
+              1.222623812858961
+            ],
+            [
+              0.6263329959995452,
+              0.39225214177250844,
+              0.2704102187404406,
+              0.6239211494062002
+            ]
+          ],
+          "df": 6.555597137346518
+        },
+        "warps": [
+          {
+            "type": "LocalGlobalHorseshoeWarp",
+            "tau_axis": 0,
+            "local_axes": [
+              1
+            ],
+            "beta_axes": [
+              2
+            ],
+            "alpha_tau": 0.7,
+            "alpha_lam": 0.65,
+            "log_slab": 1.3,
+            "shift_tau": -0.4,
+            "cap": 3.5
+          },
+          {
+            "type": "OrthogonalMix",
+            "matrix": [
+              [
+                -0.6307602111982431,
+                -0.16889754986663116,
+                -0.5456629763838099,
+                0.5252305111302639
+              ],
+              [
+                0.5430612060534673,
+                0.2802151108423224,
+                -0.7878773073657674,
+                -0.07624543706639761
+              ],
+              [
+                -0.49871900357654547,
+                0.7785126432409942,
+                -0.03010826267693359,
+                -0.3798564364389717
+              ],
+              [
+                -0.2418789737048655,
+                -0.535603560125018,
+                -0.28389215780046834,
+                -0.7576467720516475
+              ]
+            ],
+            "shift": null
+          }
+        ]
+      },
+      "blinded": {
+        "name": "fuzz_mut_17",
+        "signature": "d4:normal(M=2):LocalGlobalHorseshoeWarp+OrthogonalMix+OrthogonalMix",
+        "hidden_log_z": -14.399773610899626,
+        "base": {
+          "kind": "normal",
+          "weights": [
+            0.7,
+            0.3
+          ],
+          "means": [
+            [
+              -0.3253068566750281,
+              0.5200018699370672,
+              0.07590726864918412,
+              0.5539291372554214
+            ],
+            [
+              -0.2838385663717748,
+              1.5404547695530586,
+              3.244614085286584,
+              2.738534366377234
+            ]
+          ],
+          "scales": [
+            [
+              0.6908524911060655,
+              1.1725274542847424,
+              0.6742677550429644,
+              1.222623812858961
+            ],
+            [
+              0.6263329959995452,
+              0.39225214177250844,
+              0.2704102187404406,
+              0.6239211494062002
+            ]
+          ],
+          "df": 6.555597137346518
+        },
+        "warps": [
+          {
+            "type": "LocalGlobalHorseshoeWarp",
+            "tau_axis": 0,
+            "local_axes": [
+              1
+            ],
+            "beta_axes": [
+              2
+            ],
+            "alpha_tau": 0.7,
+            "alpha_lam": 0.65,
+            "log_slab": 1.3,
+            "shift_tau": -0.4,
+            "cap": 3.5
+          },
+          {
+            "type": "OrthogonalMix",
+            "matrix": [
+              [
+                -0.6307602111982431,
+                -0.16889754986663116,
+                -0.5456629763838099,
+                0.5252305111302639
+              ],
+              [
+                0.5430612060534673,
+                0.2802151108423224,
+                -0.7878773073657674,
+                -0.07624543706639761
+              ],
+              [
+                -0.49871900357654547,
+                0.7785126432409942,
+                -0.03010826267693359,
+                -0.3798564364389717
+              ],
+              [
+                -0.2418789737048655,
+                -0.535603560125018,
+                -0.28389215780046834,
+                -0.7576467720516475
+              ]
+            ],
+            "shift": null
+          },
+          {
+            "type": "OrthogonalMix",
+            "matrix": [
+              [
+                -0.8048904861155521,
+                -0.18655232940452765,
+                0.5520405783581109,
+                0.11225298927181056
+              ],
+              [
+                0.4908365260461312,
+                0.30560642429690577,
+                0.81574456123002,
+                0.015653400623099056
+              ],
+              [
+                0.3274337483528577,
+                -0.8363232932279231,
+                0.1081191218439135,
+                0.42621678185601725
+              ],
+              [
+                0.06338730550538567,
+                -0.41517019525323035,
+                0.13461896657375463,
+                -0.8974928926252151
+              ]
+            ],
+            "shift": [
+              -2.483541092300065,
+              -0.7795490146944077,
+              2.3721232146038247,
+              1.1096808027187677
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "hce_id": "hce_3",
+      "shrink_record": {
+        "seed": 2,
+        "dim": 5,
+        "slot": 0,
+        "sig_before": "d5:normal(M=1):CorrelatedLogisticSkewBlock+CorrelatedLogisticSkewBlock+OrthogonalMix",
+        "sig_after": "d5:normal(M=1):CorrelatedLogisticSkewBlock+CorrelatedLogisticSkewBlock+OrthogonalMix",
+        "primary_warp_after": "CorrelatedLogisticSkewBlock",
+        "n_components": 1,
+        "nodes_before": 5,
+        "nodes_after": 5,
+        "warps_before": 3,
+        "warps_after": 3,
+        "intensity_before": 2.2822,
+        "intensity_after": 1.1411,
+        "node_compression_ratio": 1.0,
+        "pre_shrink_gen1_e_true": 0.3118,
+        "pre_shrink_gen1_tvd": 0.0,
+        "oracle_solver": "geom_hmc",
+        "oracle_e": 0.2112,
+        "q_exponent": 1.0
+      },
+      "unblinded": {
+        "name": "fuzz_mut_6",
+        "signature": "d5:normal(M=1):CorrelatedLogisticSkewBlock+CorrelatedLogisticSkewBlock+OrthogonalMix",
+        "hidden_log_z": 0.0,
+        "base": {
+          "kind": "normal",
+          "weights": [
+            1.0
+          ],
+          "means": [
+            [
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ]
+          ],
+          "scales": [
+            [
+              1.0,
+              1.0,
+              1.0,
+              1.0,
+              1.0
+            ]
+          ],
+          "df": 5.0
+        },
+        "warps": [
+          {
+            "type": "CorrelatedLogisticSkewBlock",
+            "skew_pos": [
+              1.4021858029928915,
+              0.8959824450126512,
+              1.550285200346215,
+              1.4215836068063594,
+              1.037217771001509
+            ],
+            "skew_neg": [
+              1.4407752415667117,
+              0.8866066558354648,
+              1.3579013113154015,
+              1.315639887838643,
+              1.0014748423718285
+            ],
+            "rho": 0.11805794659361274,
+            "eps": 0.3965303956667565,
+            "corr_type": "equicorr"
+          },
+          {
+            "type": "CorrelatedLogisticSkewBlock",
+            "skew_pos": [
+              1.3411341084853698,
+              1.4695783585924223,
+              1.353102188294518,
+              1.223847391409429,
+              1.476081751282627
+            ],
+            "skew_neg": [
+              0.8602320508878589,
+              0.7732552581105114,
+              0.8602001146619884,
+              0.7832139401482604,
+              0.8037482953075767
+            ],
+            "rho": 0.39,
+            "eps": 0.45,
+            "corr_type": "ar1"
+          },
+          {
+            "type": "OrthogonalMix",
+            "matrix": [
+              [
+                0.29926279630293284,
+                0.7996302461877911,
+                -0.4018662054714606,
+                -0.3232760799554613,
+                -0.07091810177382343
+              ],
+              [
+                0.7042970829192093,
+                0.011686125496585154,
+                0.13622913900585662,
+                0.38404231167007974,
+                0.5811903113397493
+              ],
+              [
+                -0.04852049660753979,
+                0.25674661363341156,
+                -0.11354481085514832,
+                0.8346909996885149,
+                -0.4713018658605005
+              ],
+              [
+                -0.5033858478725042,
+                0.5357153331758422,
+                0.5341713343335459,
+                0.10653077622712973,
+                0.40363838922325124
+              ],
+              [
+                0.3983162654362478,
+                0.08686289219570834,
+                0.7222975398614343,
+                -0.19986547408485553,
+                -0.5216694804445366
+              ]
+            ],
+            "shift": null
+          }
+        ]
+      },
+      "blinded": {
+        "name": "fuzz_mut_6",
+        "signature": "d5:normal(M=1):CorrelatedLogisticSkewBlock+CorrelatedLogisticSkewBlock+OrthogonalMix+OrthogonalMix",
+        "hidden_log_z": 14.598331380281024,
+        "base": {
+          "kind": "normal",
+          "weights": [
+            1.0
+          ],
+          "means": [
+            [
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ]
+          ],
+          "scales": [
+            [
+              1.0,
+              1.0,
+              1.0,
+              1.0,
+              1.0
+            ]
+          ],
+          "df": 5.0
+        },
+        "warps": [
+          {
+            "type": "CorrelatedLogisticSkewBlock",
+            "skew_pos": [
+              1.4021858029928915,
+              0.8959824450126512,
+              1.550285200346215,
+              1.4215836068063594,
+              1.037217771001509
+            ],
+            "skew_neg": [
+              1.4407752415667117,
+              0.8866066558354648,
+              1.3579013113154015,
+              1.315639887838643,
+              1.0014748423718285
+            ],
+            "rho": 0.11805794659361274,
+            "eps": 0.3965303956667565,
+            "corr_type": "equicorr"
+          },
+          {
+            "type": "CorrelatedLogisticSkewBlock",
+            "skew_pos": [
+              1.3411341084853698,
+              1.4695783585924223,
+              1.353102188294518,
+              1.223847391409429,
+              1.476081751282627
+            ],
+            "skew_neg": [
+              0.8602320508878589,
+              0.7732552581105114,
+              0.8602001146619884,
+              0.7832139401482604,
+              0.8037482953075767
+            ],
+            "rho": 0.39,
+            "eps": 0.45,
+            "corr_type": "ar1"
+          },
+          {
+            "type": "OrthogonalMix",
+            "matrix": [
+              [
+                0.29926279630293284,
+                0.7996302461877911,
+                -0.4018662054714606,
+                -0.3232760799554613,
+                -0.07091810177382343
+              ],
+              [
+                0.7042970829192093,
+                0.011686125496585154,
+                0.13622913900585662,
+                0.38404231167007974,
+                0.5811903113397493
+              ],
+              [
+                -0.04852049660753979,
+                0.25674661363341156,
+                -0.11354481085514832,
+                0.8346909996885149,
+                -0.4713018658605005
+              ],
+              [
+                -0.5033858478725042,
+                0.5357153331758422,
+                0.5341713343335459,
+                0.10653077622712973,
+                0.40363838922325124
+              ],
+              [
+                0.3983162654362478,
+                0.08686289219570834,
+                0.7222975398614343,
+                -0.19986547408485553,
+                -0.5216694804445366
+              ]
+            ],
+            "shift": null
+          },
+          {
+            "type": "OrthogonalMix",
+            "matrix": [
+              [
+                0.3128798243582114,
+                0.39834388363893747,
+                0.4342006631218435,
+                0.6070634705615907,
+                -0.431708342207203
+              ],
+              [
+                -0.309893410085989,
+                0.36095891892458304,
+                -0.25823201659346307,
+                -0.41320155769674716,
+                -0.7322946343905083
+              ],
+              [
+                0.37181835950863934,
+                -0.7271762025944076,
+                -0.2709570905046598,
+                0.12879804510749804,
+                -0.49290891308072077
+              ],
+              [
+                0.8093603572123788,
+                0.35199096395526946,
+                -0.2511000217362329,
+                -0.37518351334826966,
+                0.13124131918951099
+              ],
+              [
+                0.1129566713399739,
+                -0.2415531843931323,
+                0.7799468212256123,
+                -0.5508056012013982,
+                -0.1311068085743808
+              ]
+            ],
+            "shift": [
+              -2.368828841416022,
+              0.7690493844266283,
+              0.0696538263705205,
+              1.5493441936847439,
+              -1.188048221496059
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

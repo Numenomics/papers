@@ -1,4 +1,4 @@
-"""External descriptive pilot (BlackJAX Adaptive Tempered SMC & Window-Adapted NUTS)
+"""Multi-seed (4 seeds) external comparison (BlackJAX Adaptive Tempered SMC & Window-Adapted NUTS)
 and domain-matched posteriordb validation for Paper 4: Lévy-Curl Transport.
 
 Uses:
@@ -290,7 +290,7 @@ def _nuts_chain_mode_counts(chains: np.ndarray, centers: np.ndarray) -> list[lis
 
 def main() -> None:
     t_start = time.perf_counter()
-    seeds = [0]
+    seeds = [0, 1, 2, 3]
     n_exec = 1024
 
     analytical_targets: list[Target] = [
@@ -437,7 +437,7 @@ def main() -> None:
             if tgt.name in ("gmm_4mode_10d", "student_t_mix_10d"):
                 nuts_tvd = float(responsibility_mode_tvd(nuts_sub, tgt.name))
                 assert tgt.mode_centers is not None
-                nuts_chain_modes[tgt.name] = _nuts_chain_mode_counts(
+                nuts_chain_modes.setdefault(tgt.name, {})[f"seed_{seed}"] = _nuts_chain_mode_counts(
                     nuts["chains"], tgt.mode_centers
                 )
             else:

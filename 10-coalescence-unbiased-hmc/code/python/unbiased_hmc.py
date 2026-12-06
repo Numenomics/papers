@@ -274,6 +274,12 @@ def run_pilot(
     Stage 1b runs a short 40-step Robbins-Monro calibration directly in the frozen
     L-whitened coordinates to tune hmc_eps to `target_acc`, guaranteeing high
     acceptance in Phase 2. All parameters are strictly frozen before Phase 2.
+
+    The frozen Phase-2 initial law is `pi_0 = N(mu_0, init_scale_factor^2 * L L^T)`.
+    The default `init_scale_factor = 0.20` preserves backward compatibility with
+    archived unimodal benchmarks; when screening potentially multimodal targets,
+    set `init_scale_factor = 1.0` for overdispersed starts so opposite-mode
+    stragglers are not masked by tightly concentrated initializations.
     """
     k_s1, k_s2 = jax.random.split(key)
 
@@ -1187,3 +1193,58 @@ def run_unbiased_hmc_batch_functional(
         )
     )
     return vmapped(keys)
+
+
+def summarize_coupled_diagnostics(
+    res: CoupledResult | FunctionalCoupledResult,
+) -> dict[str, float | np.ndarray]:
+    """Compute replicate-level meeting-time, MCSE, and leverage diagnostics.
+
+    Accepts a batched `CoupledResult` (using `est_mean`) or `FunctionalCoupledResult`
+    (using `est`) across `R` independent pairs. Returns a dict with:
+      - `met_rate`: fraction of pairs that coalesced (`met == True`)
+      - `median_tau`, `p95_tau`, `max_tau`: meeting-time quantiles and maximum
+      - `replicate_mcse`: coordinatewise `std(est, ddof=1) / sqrt(R)`
+      - `max_mcse`: maximum coordinatewise MCSE
+      - `max_replicate_leverage`: maximum single-replicate absolute deviation
+        `|est_r - mean(est)| / (R * mcse)` across replicates and coordinates;
+        values `> 0.5` flag heavy-tailed Glynn-Rhee straggler dominance.
+    """
+    if isinstance(res, CoupledResult):
+        est = np.asarray(res.est_mean, dtype=np.float64)
+    elif isinstance(res, FunctionalCoupledResult):
+        est = np.asarray(res.est, dtype=np.float64)
+    else:
+        raise TypeError(
+            f"Expected CoupledResult or FunctionalCoupledResult, got {type(res).__name__}"
+        )
+
+    tau = np.asarray(res.tau, dtype=np.float64).reshape(-1)
+    met = np.asarray(res.met, dtype=bool).reshape(-1)
+    n_rep = int(met.shape[0])
+
+    if est.ndim == 1:
+        est = est.reshape(1, -1) if n_rep == 1 else est.reshape(n_rep, -1)
+
+    if n_rep > 1:
+        mean_est = np.mean(est, axis=0, keepdims=True)
+        replicate_mcse = np.std(est, axis=0, ddof=1) / np.sqrt(float(n_rep))
+        denom = float(n_rep) * replicate_mcse
+        safe_denom = np.where(denom == 0.0, 1.0, denom)
+        leverage = np.where(denom == 0.0, 0.0, np.abs(est - mean_est) / safe_denom)
+        max_mcse = float(np.max(replicate_mcse))
+        max_replicate_leverage = float(np.max(leverage))
+    else:
+        replicate_mcse = np.full((est.shape[1],), np.nan, dtype=np.float64)
+        max_mcse = float("nan")
+        max_replicate_leverage = float("nan")
+
+    return {
+        "met_rate": float(np.mean(met)),
+        "median_tau": float(np.median(tau)),
+        "p95_tau": float(np.percentile(tau, 95)),
+        "max_tau": float(np.max(tau)),
+        "replicate_mcse": replicate_mcse,
+        "max_mcse": max_mcse,
+        "max_replicate_leverage": max_replicate_leverage,
+    }

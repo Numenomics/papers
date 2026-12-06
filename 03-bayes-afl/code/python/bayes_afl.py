@@ -1720,6 +1720,102 @@ def _dispersed_basin_audit(
     return bool(np.any(competing) or np.any(denser))
 
 
+def _spectral_hessian_cov(
+    oracle: MeteredOracle, mode: np.ndarray, delta: float = 1e-3
+) -> tuple[np.ndarray, np.ndarray, np.ndarray, float, np.ndarray]:
+    """Compute PSD inverse-Hessian covariance and spectral square-root V_scale from 2*d FD grads."""
+    d = oracle.dim
+    pts = np.vstack([mode + delta * np.eye(d), mode - delta * np.eye(d)])
+    _, gp = oracle.eval_batch(pts)
+    h_raw = (gp[:d, :].T - gp[d:, :].T) / (2.0 * delta)
+    h_sym = 0.5 * (h_raw + h_raw.T)
+    eigvals, eigvecs = np.linalg.eigh(-h_sym)
+    eigvals_clipped = np.clip(eigvals, 1e-2, 1e3)
+    inv_eigvals = np.clip(1.0 / eigvals_clipped, 1e-3, 25.0)
+    sqrt_inv = np.sqrt(inv_eigvals)
+    v_scale = eigvecs * sqrt_inv[None, :]
+    v_inv = (1.0 / sqrt_inv)[:, None] * eigvecs.T
+    log_det_v = float(np.sum(np.log(sqrt_inv)))
+    cov = v_scale @ v_scale.T
+    inv_hess_diag = np.clip(np.diag(cov), 1e-3, 25.0)
+    return cov, v_scale, v_inv, log_det_v, inv_hess_diag
+
+
+def run_fullcov_laplace_is(
+    oracle: MeteredOracle,
+    rng: np.random.Generator,
+    mode: np.ndarray,
+    v_scale: np.ndarray,
+    log_det_v: float,
+    n_draws: int = 400,
+) -> dict[str, Any]:
+    """Full-covariance spectral-aligned Gaussian Laplace Importance Sampling (Gen-3 Stage 1)."""
+    d = oracle.dim
+    loc = np.asarray(mode, dtype=np.float64).ravel()
+    z = rng.standard_normal((n_draws, d))
+    draws = loc[None, :] + z @ v_scale.T
+    log_q = -0.5 * np.sum(z**2, axis=1) - 0.5 * d * np.log(2.0 * np.pi) - float(log_det_v)
+    log_p, _ = oracle.eval_batch(draws)
+    log_w = np.where(np.isfinite(log_p), log_p - log_q, -1e12)
+    k_hat = float(pareto_khat(log_w))
+    ess = float(is_ess(log_w))
+    mean, var = _weighted_mean_var(draws, log_w)
+    return {
+        "draws": draws,
+        "log_w": log_w,
+        "k_hat": k_hat,
+        "ess": ess,
+        "ess_frac": ess / n_draws,
+        "mean": mean,
+        "var": var,
+        "rhat": float("nan"),
+        "divergences": 0,
+        "div_rate": 0.0,
+        "route": "is",
+    }
+
+
+def run_spectral_indep_t_is(
+    oracle: MeteredOracle,
+    rng: np.random.Generator,
+    loc: np.ndarray,
+    v_scale: np.ndarray,
+    log_det_v: float,
+    n_draws: int = 500,
+    df: float = 2.5,
+    scale_mult: float = 1.35,
+) -> dict[str, Any]:
+    """Principal-axis whitened independent-1D Student-t IS (Gen-3 Stage 2)."""
+    d = oracle.dim
+    loc_v = np.asarray(loc, dtype=np.float64).ravel()
+    v_s = float(scale_mult) * v_scale
+    log_det_vs = float(log_det_v) + d * np.log(float(scale_mult))
+    z = rng.standard_normal((n_draws, d))
+    chi2 = rng.chisquare(df, size=(n_draws, d))
+    t_draw = z / np.sqrt(chi2 / df)
+    draws = loc_v[None, :] + t_draw @ v_s.T
+    c_1d = gammaln(0.5 * (df + 1.0)) - gammaln(0.5 * df) - 0.5 * np.log(df * np.pi)
+    log_q = d * c_1d - log_det_vs - 0.5 * (df + 1.0) * np.sum(np.log1p((t_draw**2) / df), axis=1)
+    log_p, _ = oracle.eval_batch(draws)
+    log_w = np.where(np.isfinite(log_p), log_p - log_q, -1e12)
+    k_hat = float(pareto_khat(log_w))
+    ess = float(is_ess(log_w))
+    mean, var = _weighted_mean_var(draws, log_w)
+    return {
+        "draws": draws,
+        "log_w": log_w,
+        "k_hat": k_hat,
+        "ess": ess,
+        "ess_frac": ess / n_draws,
+        "mean": mean,
+        "var": var,
+        "rhat": float("nan"),
+        "divergences": 0,
+        "div_rate": 0.0,
+        "route": "is",
+    }
+
+
 def run_overdispersed_mode_probe(
     oracle: MeteredOracle,
     rng: np.random.Generator,
@@ -1730,8 +1826,10 @@ def run_overdispersed_mode_probe(
     """Phase-0 overdispersed multi-start MAP/gradient-basin probe for BayesSort Gen-3.
 
     Combines multiscale Gaussian + heavy-tailed Student-t starts to catch shifted
-    or minority basins under arbitrary isometries, detects density valleys along
-    3-point chords, and measures endpoint score-dispersion and tail-index mismatch.
+    or minority basins under arbitrary isometries, computes full spectral inverse
+    Hessian at the best mode (zero extra evals beyond diagonal FD), detects density
+    valleys along 5-point chords, and measures whitened stationary-point dispersion
+    and directional asymmetry/Laplace-residual mismatch.
     """
     d = oracle.dim
     n1 = n_starts // 3
@@ -1765,35 +1863,37 @@ def run_overdispersed_mode_probe(
         return {
             "modes": np.zeros((1, d)),
             "n_basins": 1,
+            "cov": np.eye(d),
+            "v_scale": np.eye(d),
+            "v_inv": np.eye(d),
+            "log_det_v": 0.0,
             "inv_hess_diag": np.ones(d),
             "grad_norm": 100.0,
             "basin_disagreement": True,
             "score_dispersion": float("inf"),
             "tail_mismatch": True,
+            "asym_max": 100.0,
         }
     xv, lpv, gv = x[valid], lps[valid], grads[valid]
     order = np.argsort(-lpv)
     xv, lpv, gv = xv[order], lpv[order], gv[order]
 
-    # Finite-difference diagonal Hessian at best endpoint first for scale-aware clustering
+    # Full spectral inverse Hessian at best endpoint (reuses 2*d FD gradient batch)
     best_mode = xv[0]
-    delta = 1e-3
-    pts = np.vstack([best_mode + delta * np.eye(d), best_mode - delta * np.eye(d)])
-    _, gp = oracle.eval_batch(pts)
-    h_diag = np.array([(gp[j, j] - gp[d + j, j]) / (2.0 * delta) for j in range(d)])
-    neg_h = np.clip(-h_diag, 1e-2, 1e3)
-    inv_hess_diag = np.clip(1.0 / neg_h, 1e-3, 25.0)
+    best_lp = float(lpv[0])
+    cov, v_scale, v_inv, log_det_v, inv_hess_diag = _spectral_hessian_cov(oracle, best_mode)
     sd_mode = np.sqrt(inv_hess_diag)
 
-    # Deduplicate basins using 3-point chord valley test and 14-nat retention window
-    modes = [xv[0]]
-    mode_lps = [lpv[0]]
+    # Deduplicate basins using 5-point chord valley test and 14-nat retention window
+    modes = [best_mode]
+    mode_lps = [best_lp]
     for i in range(1, len(xv)):
-        if lpv[i] < lpv[0] - 14.0:
+        if lpv[i] < best_lp - 14.0:
             continue
         is_new = True
         for m_pt, m_lp in zip(modes, mode_lps):
-            wdist = float(np.sqrt(np.mean(((xv[i] - m_pt) / sd_mode) ** 2)))
+            wh = (xv[i] - m_pt) @ v_inv.T
+            wdist = float(np.sqrt(np.mean(wh**2)))
             if np.linalg.norm(xv[i] - m_pt) < 0.75 and wdist < 1.2:
                 is_new = False
                 break
@@ -1802,7 +1902,6 @@ def run_overdispersed_mode_probe(
             ])
             lp_c, _ = oracle.eval_batch(chord)
             min_lp_c = float(np.min(lp_c)) if np.all(np.isfinite(lp_c)) else -1e9
-            # Merge only if no density barrier (valley < 0.35 nats below lower peak)
             if min_lp_c > min(lpv[i], m_lp) - 0.35:
                 is_new = False
                 break
@@ -1812,8 +1911,7 @@ def run_overdispersed_mode_probe(
             if len(modes) >= 6:
                 break
 
-    # If only 1 basin found from origin-centered starts, run a cheap 16-start antipodal
-    # radial sweep around best_mode (translation-invariant) to catch shifted minority modes
+    # Translation-invariant antipodal radial sweep if only 1 basin found
     if len(modes) == 1:
         u_sw = rng.standard_normal((8, d))
         u_sw /= np.linalg.norm(u_sw, axis=1, keepdims=True) + 1e-12
@@ -1842,11 +1940,12 @@ def run_overdispersed_mode_probe(
             ord_sw = np.argsort(-lps_v)
             xs_v, lps_v = xs_v[ord_sw], lps_v[ord_sw]
             for i in range(len(xs_v)):
-                if lps_v[i] < lpv[0] - 14.0:
+                if lps_v[i] < best_lp - 14.0:
                     continue
                 is_new = True
                 for m_pt, m_lp in zip(modes, mode_lps):
-                    wdist = float(np.sqrt(np.mean(((xs_v[i] - m_pt) / sd_mode) ** 2)))
+                    wh = (xs_v[i] - m_pt) @ v_inv.T
+                    wdist = float(np.sqrt(np.mean(wh**2)))
                     if np.linalg.norm(xs_v[i] - m_pt) < 0.75 and wdist < 1.2:
                         is_new = False
                         break
@@ -1864,41 +1963,40 @@ def run_overdispersed_mode_probe(
                     if len(modes) >= 6:
                         break
 
-    # Score-dispersion & endpoint spread among low-gradient high-density scouts
-    wgrad = np.linalg.norm(gv * sd_mode[None, :], axis=1)
-    stat_mask = (lpv >= lpv[0] - 12.0) & (wgrad < 3.5)
+    # Whitened stationary-point score dispersion using full spectral metric
+    wgrad = np.linalg.norm(gv @ v_scale, axis=1)
+    stat_mask = (lpv >= best_lp - 12.0) & (wgrad < 0.5)
     if np.sum(stat_mask) >= 2:
-        w_spread = np.sqrt(np.mean(((xv[stat_mask] - best_mode[None, :]) / sd_mode[None, :]) ** 2, axis=1))
-        score_dispersion = float(np.max(w_spread))
+        wh_stat = (xv[stat_mask] - best_mode[None, :]) @ v_inv.T
+        score_dispersion = float(np.max(np.sqrt(np.mean(wh_stat**2, axis=1))))
     else:
         score_dispersion = 0.0
 
-    # Tail-index & asymmetry mismatch probe along 12 whitened directions at radii 3.0 & 6.0
+    # Full-whitened directional tail & asymmetry probe
     u_dir = rng.standard_normal((12, d))
     u_dir /= np.linalg.norm(u_dir, axis=1, keepdims=True) + 1e-12
-    p_pos3 = best_mode[None, :] + 3.0 * u_dir * sd_mode[None, :]
-    p_neg3 = best_mode[None, :] - 3.0 * u_dir * sd_mode[None, :]
-    p_pos6 = best_mode[None, :] + 6.0 * u_dir * sd_mode[None, :]
+    p_pos3 = best_mode[None, :] + 3.0 * (u_dir @ v_scale.T)
+    p_neg3 = best_mode[None, :] - 3.0 * (u_dir @ v_scale.T)
+    p_pos6 = best_mode[None, :] + 6.0 * (u_dir @ v_scale.T)
     lp_probe, _ = oracle.eval_batch(np.vstack([p_pos3, p_neg3, p_pos6]))
     lp_p3, lp_n3, lp_p6 = lp_probe[:12], lp_probe[12:24], lp_probe[24:]
     fin6 = np.isfinite(lp_p6)
-    tail_excess = float(np.max(lp_p6[fin6] - (lpv[0] - 0.5 * 36.0))) if np.any(fin6) else 100.0
+    tail_excess = float(np.max(lp_p6[fin6] - (best_lp - 0.5 * 36.0))) if np.any(fin6) else 100.0
     fin3 = np.isfinite(lp_p3) & np.isfinite(lp_n3)
     asym_max = float(np.max(np.abs(lp_p3[fin3] - lp_n3[fin3]))) if np.any(fin3) else 100.0
-    # Overdispersed Laplace-residual probe (48 cheap batched evals around best_mode)
-    # Catches compact hidden secondary modes or unmodeled lobes where lp_true >> lp_laplace
-    eff_sd_p = np.maximum(sd_mode, 0.85)
+
+    # Overdispersed Laplace-residual probe (chord-verified before promoting a secondary basin)
     z_mc = rng.standard_normal((48, d))
     chi2_mc = rng.chisquare(4.0, size=(48, 1))
-    x_mc = best_mode[None, :] + 2.8 * (z_mc / np.sqrt(chi2_mc / 4.0)) * eff_sd_p[None, :]
+    t_mc = 2.8 * (z_mc / np.sqrt(chi2_mc / 4.0))
+    x_mc = best_mode[None, :] + t_mc @ v_scale.T
     lp_mc, _ = oracle.eval_batch(x_mc)
-    quad_mc = np.sum(((x_mc - best_mode[None, :]) / sd_mode[None, :]) ** 2, axis=1)
-    lp_laplace_mc = lpv[0] - 0.5 * quad_mc
+    quad_mc = np.sum(t_mc**2, axis=1)
+    lp_laplace_mc = best_lp - 0.5 * quad_mc
     wdist_mc = np.sqrt(quad_mc / d)
     fin_mc = np.isfinite(lp_mc) & (wdist_mc > 2.2)
     laplace_excess = float(np.max(lp_mc[fin_mc] - lp_laplace_mc[fin_mc])) if np.any(fin_mc) else 0.0
     if laplace_excess > 6.0 and len(modes) == 1:
-        # Refine top excess point as a candidate secondary basin seed
         cand_idx = int(np.argmax(np.where(fin_mc, lp_mc - lp_laplace_mc, -1e9)))
         x_ref = x_mc[cand_idx : cand_idx + 1].copy()
         for _ in range(12):
@@ -1909,23 +2007,80 @@ def run_overdispersed_mode_probe(
                 g_ref = g_ref * (20.0 / gn_r)
             x_ref = x_ref + 0.15 * g_ref
         lp_ref, _ = oracle.eval_batch(x_ref)
-        if np.isfinite(lp_ref[0]) and lp_ref[0] >= lpv[0] - 14.0 and np.linalg.norm(x_ref[0] - best_mode) > 1.0:
-            modes.append(x_ref[0])
-            mode_lps.append(float(lp_ref[0]))
+        if np.isfinite(lp_ref[0]) and lp_ref[0] >= best_lp - 14.0:
+            chord = np.vstack([
+                (1.0 - t_c) * x_ref[0] + t_c * best_mode for t_c in (0.20, 0.35, 0.50, 0.65, 0.80)
+            ])
+            lp_c, _ = oracle.eval_batch(chord)
+            min_lp_c = float(np.min(lp_c)) if np.all(np.isfinite(lp_c)) else -1e9
+            if min_lp_c <= min(float(lp_ref[0]), best_lp) - 0.35:
+                modes.append(x_ref[0])
+                mode_lps.append(float(lp_ref[0]))
 
     tail_mismatch = bool((tail_excess > 5.0) or (asym_max > 5.0) or (laplace_excess > 6.0))
-
     basin_disagreement = bool((len(modes) > 1) or (score_dispersion > 2.5))
     grad_norm = float(np.linalg.norm(gv[0]))
 
     return {
         "modes": np.asarray(modes, dtype=np.float64),
         "n_basins": len(modes),
+        "cov": cov,
+        "v_scale": v_scale,
+        "v_inv": v_inv,
+        "log_det_v": log_det_v,
         "inv_hess_diag": inv_hess_diag,
         "grad_norm": grad_norm,
         "basin_disagreement": basin_disagreement,
         "score_dispersion": score_dispersion,
         "tail_mismatch": tail_mismatch,
+        "asym_max": asym_max,
+    }
+
+
+def run_fullcov_spherical_t_is(
+    oracle: MeteredOracle,
+    rng: np.random.Generator,
+    loc: np.ndarray,
+    v_scale: np.ndarray,
+    log_det_v: float,
+    n_draws: int = 250,
+    df: float = 3.0,
+    scale_mult: float = 1.25,
+) -> dict[str, Any]:
+    """Full-covariance spherical multivariate Student-t IS probe (Gen-3 disagreement check)."""
+    d = oracle.dim
+    loc_v = np.asarray(loc, dtype=np.float64).ravel()
+    v_s = float(scale_mult) * v_scale
+    log_det_vs = float(log_det_v) + d * np.log(float(scale_mult))
+    z = rng.standard_normal((n_draws, d))
+    chi2 = rng.chisquare(df, size=(n_draws, 1))
+    t_draw = z / np.sqrt(chi2 / df)
+    draws = loc_v[None, :] + t_draw @ v_s.T
+    quad = np.sum(t_draw**2, axis=1)
+    c = (
+        gammaln(0.5 * (df + d))
+        - gammaln(0.5 * df)
+        - 0.5 * d * np.log(df * np.pi)
+        - log_det_vs
+    )
+    log_q = c - 0.5 * (df + d) * np.log1p(quad / df)
+    log_p, _ = oracle.eval_batch(draws)
+    log_w = np.where(np.isfinite(log_p), log_p - log_q, -1e12)
+    k_hat = float(pareto_khat(log_w))
+    ess = float(is_ess(log_w))
+    mean, var = _weighted_mean_var(draws, log_w)
+    return {
+        "draws": draws,
+        "log_w": log_w,
+        "k_hat": k_hat,
+        "ess": ess,
+        "ess_frac": ess / n_draws,
+        "mean": mean,
+        "var": var,
+        "rhat": float("nan"),
+        "divergences": 0,
+        "div_rate": 0.0,
+        "route": "is",
     }
 
 
@@ -1935,13 +2090,20 @@ def _multi_diagnostic_disagreement(
     mode: np.ndarray,
     inv_hess_diag: np.ndarray,
     pf_plan: dict[str, Any],
+    v_scale: np.ndarray | None = None,
+    log_det_v: float | None = None,
 ) -> bool:
     """Compare Gaussian Laplace IS against defensive heavy-tailed Student-t IS.
 
     Flags silent mismatch when the two proposals disagree on posterior mean/scale
     or when the defensive proposal exhibits elevated Pareto k-hat.
     """
-    tr_probe = run_tail_repair_is(oracle, rng, pf_plan["mean"], pf_plan["var"], n_draws=250, df=3.0)
+    if v_scale is not None and log_det_v is not None:
+        tr_probe = run_fullcov_spherical_t_is(
+            oracle, rng, pf_plan["mean"], v_scale, log_det_v, n_draws=250, df=3.0, scale_mult=1.25
+        )
+    else:
+        tr_probe = run_tail_repair_is(oracle, rng, pf_plan["mean"], pf_plan["var"], n_draws=250, df=3.0)
     k1 = float(pf_plan["k_hat"])
     k2 = float(tr_probe["k_hat"])
     if (not np.isfinite(k1)) or (not np.isfinite(k2)) or max(k1, k2) >= 0.50:
@@ -1975,7 +2137,7 @@ def solve_bayessort(
     exec_rng = np.random.default_rng(int(rng.integers(0, 2**31 - 1)))
 
     if gen >= 3:
-        # Phase-0 Overdispersed Mode-Probe
+        # Phase-0 Overdispersed Mode-Probe (with full spectral inverse Hessian at best mode)
         probe = run_overdispersed_mode_probe(oracle, plan_rng, n_starts=24, n_steps=45)
         n_basins = int(probe["n_basins"])
         if probe["basin_disagreement"]:
@@ -1995,65 +2157,123 @@ def solve_bayessort(
             res["n_basins"] = n_basins
             return res
 
-        # Unimodal in Phase-0: check Pathfinder IS + multi-diagnostic disagreement
-        pf_plan = run_pathfinder_is(
-            oracle, plan_rng, probe["modes"][0], probe["inv_hess_diag"], n_draws=300
+        # Stage 1: Full-covariance spectral Laplace IS fast-accept gate
+        pf_plan = run_fullcov_laplace_is(
+            oracle,
+            plan_rng,
+            probe["modes"][0],
+            probe["v_scale"],
+            probe["log_det_v"],
+            n_draws=300,
         )
-        ok_s1 = np.isfinite(pf_plan["k_hat"]) and pf_plan["k_hat"] < 0.50 and pf_plan["ess_frac"] >= 0.05
+        ok_s1 = np.isfinite(pf_plan["k_hat"]) and pf_plan["k_hat"] < 0.35 and pf_plan["ess_frac"] >= 0.08
         disagree = False
         if ok_s1:
             disagree = (
-                bool(probe["tail_mismatch"])
+                (float(probe["asym_max"]) > 5.0)
                 or _multi_diagnostic_disagreement(
-                    oracle, plan_rng, probe["modes"][0], probe["inv_hess_diag"], pf_plan
+                    oracle,
+                    plan_rng,
+                    probe["modes"][0],
+                    probe["inv_hess_diag"],
+                    pf_plan,
+                    v_scale=probe["v_scale"],
+                    log_det_v=probe["log_det_v"],
                 )
                 or _dispersed_basin_audit(oracle, plan_rng, probe["modes"][0], probe["inv_hess_diag"])
             )
-        if ok_s1 and not disagree:
-            pf_exec = run_pathfinder_is(
-                oracle, exec_rng, probe["modes"][0], probe["inv_hess_diag"], n_draws=400
-            )
-            pf_exec["stage_used"] = 1
-            pf_exec["evals"] = oracle.calls
-            pf_exec["n_basins"] = n_basins
-            return pf_exec
-
-        # Stage 2: heavy-tail Student-t repair only if tail_mismatch without basin disagreement
-        if (not disagree) and np.isfinite(pf_plan["k_hat"]) and pf_plan["k_hat"] >= 0.50:
-            tr_plan = run_tail_repair_is(
-                oracle, plan_rng, pf_plan["mean"], pf_plan["var"], n_draws=320, df=3.5
-            )
-            ok_s2 = np.isfinite(tr_plan["k_hat"]) and tr_plan["k_hat"] < 0.50 and tr_plan["ess_frac"] >= 0.05
-            if ok_s2:
-                suspect_s2 = _tail_envelope_audit(oracle, plan_rng, tr_plan["mean"], tr_plan["var"]) or (
-                    _dispersed_basin_audit(oracle, plan_rng, probe["modes"][0], probe["inv_hess_diag"])
+            if not disagree:
+                pf_exec = run_fullcov_laplace_is(
+                    oracle,
+                    exec_rng,
+                    probe["modes"][0],
+                    probe["v_scale"],
+                    probe["log_det_v"],
+                    n_draws=400,
                 )
-                if not suspect_s2:
-                    tr_exec = run_tail_repair_is(
-                        oracle, exec_rng, pf_plan["mean"], pf_plan["var"], n_draws=450, df=3.5
+                pf_exec["stage_used"] = 1
+                pf_exec["evals"] = oracle.calls
+                pf_exec["n_basins"] = n_basins
+                return pf_exec
+
+        # Stage 2: Spectral-aligned independent-1D Student-t IS for unimodal heavy-tailed /
+        # correlated / skewed targets (never entered if Stage 1 passed and then disagreed!)
+        if not disagree:
+            s2_loc = (
+                pf_plan["mean"]
+                if (np.isfinite(pf_plan["k_hat"]) and pf_plan["k_hat"] < 0.65)
+                else probe["modes"][0]
+            )
+            tr_plan = run_spectral_indep_t_is(
+                oracle,
+                plan_rng,
+                s2_loc,
+                probe["v_scale"],
+                probe["log_det_v"],
+                n_draws=360,
+                df=2.5,
+                scale_mult=1.35,
+            )
+            ok_s2 = np.isfinite(tr_plan["k_hat"]) and tr_plan["k_hat"] < 0.45 and tr_plan["ess_frac"] >= 0.08
+            if ok_s2:
+                bas_flag = _dispersed_basin_audit(
+                    oracle, plan_rng, probe["modes"][0], probe["inv_hess_diag"]
+                )
+                tr_wide = run_spectral_indep_t_is(
+                    oracle,
+                    plan_rng,
+                    tr_plan["mean"],
+                    probe["v_scale"],
+                    probe["log_det_v"],
+                    n_draws=300,
+                    df=3.0,
+                    scale_mult=1.55,
+                )
+                sd_tr = np.sqrt(np.clip(tr_plan["var"], 1e-4, 1e3))
+                m_shift = float(np.sqrt(np.mean(((tr_wide["mean"] - tr_plan["mean"]) / sd_tr) ** 2)))
+                lv_diff = float(
+                    np.max(
+                        np.abs(
+                            np.log(
+                                np.clip(tr_wide["var"], 1e-5, 1e4)
+                                / np.clip(tr_plan["var"], 1e-5, 1e4)
+                            )
+                        )
+                    )
+                )
+                wide_dis = (
+                    (not np.isfinite(tr_wide["k_hat"]))
+                    or (tr_wide["k_hat"] >= 0.50)
+                    or (m_shift > 0.35)
+                    or (lv_diff > 0.75)
+                )
+                if (not bas_flag) and (not wide_dis):
+                    tr_exec = run_spectral_indep_t_is(
+                        oracle,
+                        exec_rng,
+                        tr_plan["mean"],
+                        probe["v_scale"],
+                        probe["log_det_v"],
+                        n_draws=550,
+                        df=2.5,
+                        scale_mult=1.35,
                     )
                     tr_exec["stage_used"] = 2
                     tr_exec["evals"] = oracle.calls
                     tr_exec["n_basins"] = n_basins
                     return tr_exec
 
-        # Stage 3: if disagreement or tail_mismatch triggered, escalate to higher-step SMC;
-        # else run preconditioned 4-chain HMC (which reports honest split R-hat on funnels)
-        if disagree or bool(probe["tail_mismatch"]):
-            res = run_tempered_smc(
-                oracle,
-                exec_rng,
-                init_modes=probe["modes"],
-                n_particles=260,
-                n_temps=15,
-                n_rejuv=2,
-                center_prior=True,
-                track_max_khat=True,
-            )
-        else:
-            res = run_local_hmc(
-                oracle, exec_rng, probe["modes"][0], probe["inv_hess_diag"], n_warmup=70, n_samples=90
-            )
+        # Stage 3: Escalate to higher-step centered-prior Tempered SMC
+        res = run_tempered_smc(
+            oracle,
+            exec_rng,
+            init_modes=probe["modes"],
+            n_particles=300,
+            n_temps=18,
+            n_rejuv=2,
+            center_prior=True,
+            track_max_khat=True,
+        )
         res["stage_used"] = 3
         res["evals"] = oracle.calls
         res["n_basins"] = n_basins
@@ -2170,7 +2390,71 @@ def _rotation_matrix(dim: int, rng: np.random.Generator) -> np.ndarray:
     return q * s[None, :]
 
 
-def _random_warp(dim: int, rng: np.random.Generator) -> Warp:
+HIERARCHICAL_WARP_TYPES = (
+    PartiallyCenteredGroupFunnel,
+    LocalGlobalHorseshoeWarp,
+    CorrelatedLogisticSkewBlock,
+)
+
+
+def has_hierarchical_warp(prog: PushforwardProgram) -> bool:
+    """Return True if the program contains at least one Stan-like hierarchical warp."""
+    return any(isinstance(w, HIERARCHICAL_WARP_TYPES) for w in prog.warps)
+
+
+def _random_hierarchical_warp(dim: int, rng: np.random.Generator) -> Warp:
+    """Sample one of the three q=1 Stan-like hierarchical primitives with disjoint axes
+    and valid positive-definite correlation bounds (-1/(D-1) < rho <= 0.95)."""
+    kind = int(rng.integers(0, 3)) if dim >= 3 else 2
+    if kind == 0:
+        perm = rng.permutation(dim)
+        return PartiallyCenteredGroupFunnel(
+            mu_axis=int(perm[0]),
+            tau_axis=int(perm[1]),
+            group_axes=tuple(sorted(int(x) for x in perm[2:])),
+            alpha=float(rng.uniform(0.35, 1.05)),
+            gamma=float(rng.uniform(-0.90, 0.90)),
+            log_sigma0=float(rng.uniform(-0.5, 0.5)),
+            cap=3.5,
+        )
+    if kind == 1:
+        perm = rng.permutation(dim)
+        m = (dim - 1) // 2
+        return LocalGlobalHorseshoeWarp(
+            tau_axis=int(perm[0]),
+            local_axes=tuple(sorted(int(x) for x in perm[1 : 1 + m])),
+            beta_axes=tuple(sorted(int(x) for x in perm[1 + m : 1 + 2 * m])),
+            alpha_tau=float(rng.uniform(0.35, 1.05)),
+            alpha_lam=float(rng.uniform(0.35, 1.05)),
+            log_slab=float(rng.uniform(0.5, 2.2)),
+            shift_tau=float(rng.uniform(-0.9, 0.2)),
+            cap=3.5,
+        )
+    ctype = "equicorr" if rng.random() < 0.5 else "ar1"
+    if ctype == "equicorr":
+        lo = -1.0 / max(dim - 1, 1) + 0.05
+        rho = float(rng.uniform(lo, 0.88))
+    else:
+        rho = float(rng.uniform(-0.88, 0.88))
+    return CorrelatedLogisticSkewBlock(
+        skew_pos=rng.uniform(0.45, 2.3, size=dim),
+        skew_neg=rng.uniform(0.45, 2.3, size=dim),
+        rho=rho,
+        eps=float(rng.uniform(0.25, 0.85)),
+        corr_type=ctype,
+    )
+
+
+def _random_warp(
+    dim: int,
+    rng: np.random.Generator,
+    include_hierarchical: bool = False,
+    hierarchical_only: bool = False,
+) -> Warp:
+    if hierarchical_only:
+        return _random_hierarchical_warp(dim, rng)
+    if include_hierarchical and rng.random() < 0.45:
+        return _random_hierarchical_warp(dim, rng)
     kind = int(rng.integers(0, 5))
     if kind == 0:
         return FunnelWarp(axis=int(rng.integers(0, dim)), alpha=float(rng.uniform(-0.95, 0.95)))
@@ -2217,10 +2501,54 @@ def _clip_warp(w: Warp, dim: int) -> Warp:
             alpha=float(np.clip(w.alpha, -PINCH_ALPHA_MAX, PINCH_ALPHA_MAX)),
             bias=float(np.clip(w.bias, -1.2, 1.2)),
         )
+    if isinstance(w, PartiallyCenteredGroupFunnel):
+        a_mu, a_tau, g_idx = w._validated_axes(dim)
+        return replace(
+            w,
+            mu_axis=a_mu,
+            tau_axis=a_tau,
+            group_axes=tuple(int(x) for x in g_idx),
+            alpha=float(np.clip(w.alpha, -1.25, 1.25)),
+            gamma=float(np.clip(w.gamma, -1.25, 1.25)),
+            log_sigma0=float(np.clip(w.log_sigma0, -1.2, 1.2)),
+        )
+    if isinstance(w, LocalGlobalHorseshoeWarp):
+        a_tau, l_idx, b_idx = w._validated_axes(dim)
+        return replace(
+            w,
+            tau_axis=a_tau,
+            local_axes=tuple(int(x) for x in l_idx),
+            beta_axes=tuple(int(x) for x in b_idx),
+            alpha_tau=float(np.clip(w.alpha_tau, 0.0, 1.25)),
+            alpha_lam=float(np.clip(w.alpha_lam, 0.0, 1.25)),
+            log_slab=float(np.clip(w.log_slab, -0.3, 2.8)),
+            shift_tau=float(np.clip(w.shift_tau, -1.8, 1.8)),
+        )
+    if isinstance(w, CorrelatedLogisticSkewBlock):
+        sp = np.clip(np.broadcast_to(np.asarray(w.skew_pos, float), (dim,)), 0.25, 3.2)
+        sn = np.clip(np.broadcast_to(np.asarray(w.skew_neg, float), (dim,)), 0.25, 3.2)
+        if w.corr_type == "equicorr":
+            lo = -1.0 / max(dim - 1, 1) + 1e-3
+            rho = float(np.clip(w.rho, lo, 0.92))
+        else:
+            rho = float(np.clip(w.rho, -0.92, 0.92))
+        return replace(
+            w,
+            skew_pos=sp.astype(np.float64),
+            skew_neg=sn.astype(np.float64),
+            rho=rho,
+            eps=float(np.clip(w.eps, 0.15, 2.0)),
+        )
     return w
 
 
-def random_program(rng: np.random.Generator, idx: int, dim: int = 3) -> PushforwardProgram:
+def random_program(
+    rng: np.random.Generator,
+    idx: int,
+    dim: int = 3,
+    include_hierarchical: bool = False,
+    hierarchical_only: bool = False,
+) -> PushforwardProgram:
     """Sample an unguided random valid Tier-A PushforwardProgram (ablation baseline)."""
     kind = "student_t" if rng.random() < 0.4 else "normal"
     k = int(rng.choice([1, 2, 3], p=[0.45, 0.40, 0.15]))
@@ -2230,8 +2558,98 @@ def random_program(rng: np.random.Generator, idx: int, dim: int = 3) -> Pushforw
     scales = rng.uniform(0.35, 1.35, size=(k, dim))
     base = MixBase(kind=kind, weights=weights, means=means, scales=scales, df=float(rng.uniform(3.0, 8.0)))
     n_warps = int(rng.integers(1, 4))
-    warps = tuple(_clip_warp(_random_warp(dim, rng), dim) for _ in range(n_warps))
+    warps = tuple(
+        _clip_warp(
+            _random_warp(
+                dim,
+                rng,
+                include_hierarchical=include_hierarchical,
+                hierarchical_only=hierarchical_only,
+            ),
+            dim,
+        )
+        for _ in range(n_warps)
+    )
     return PushforwardProgram(base=base, warps=warps, name=f"rand_{idx}")
+
+
+def make_hierarchical_seeds(rng: np.random.Generator, dim: int = 4) -> list[PushforwardProgram]:
+    """3 lightweight q=1 Stan-like hierarchical seeds (one per hierarchical primitive)."""
+    seeds: list[PushforwardProgram] = []
+
+    dir0 = rng.standard_normal(dim)
+    dir0 /= np.linalg.norm(dir0) + 1e-12
+    b0 = MixBase(
+        kind="normal",
+        weights=np.array([0.70, 0.30], dtype=np.float64),
+        means=np.vstack([np.zeros(dim), 4.2 * dir0]),
+        scales=np.vstack([np.full(dim, 0.85), np.full(dim, 0.45)]),
+        df=5.0,
+    )
+    w0 = PartiallyCenteredGroupFunnel(
+        mu_axis=0,
+        tau_axis=1,
+        group_axes=tuple(range(2, dim)),
+        alpha=0.65,
+        gamma=0.55,
+    )
+    seeds.append(
+        PushforwardProgram(
+            base=b0,
+            warps=(w0, OrthogonalMix(_rotation_matrix(dim, rng))),
+            name=f"hier_seed_pcgf_d{dim}",
+        )
+    )
+
+    dir1 = rng.standard_normal(dim)
+    dir1 /= np.linalg.norm(dir1) + 1e-12
+    b1 = MixBase(
+        kind="student_t",
+        weights=np.array([0.70, 0.30], dtype=np.float64),
+        means=np.vstack([np.zeros(dim), 4.2 * dir1]),
+        scales=np.vstack([np.full(dim, 0.85), np.full(dim, 0.45)]),
+        df=4.5,
+    )
+    m = (dim - 1) // 2
+    w1 = LocalGlobalHorseshoeWarp(
+        tau_axis=0,
+        local_axes=tuple(range(1, 1 + m)),
+        beta_axes=tuple(range(1 + m, 1 + 2 * m)),
+        alpha_tau=0.70,
+        alpha_lam=0.65,
+        log_slab=1.3,
+        shift_tau=-0.4,
+    )
+    seeds.append(
+        PushforwardProgram(
+            base=b1,
+            warps=(w1, OrthogonalMix(_rotation_matrix(dim, rng))),
+            name=f"hier_seed_hs_d{dim}",
+        )
+    )
+
+    b2 = MixBase(
+        kind="normal",
+        weights=np.array([1.0], dtype=np.float64),
+        means=np.zeros((1, dim), dtype=np.float64),
+        scales=np.ones((1, dim), dtype=np.float64),
+        df=5.0,
+    )
+    w2 = CorrelatedLogisticSkewBlock(
+        skew_pos=rng.uniform(1.3, 2.1, size=dim),
+        skew_neg=rng.uniform(0.45, 0.75, size=dim),
+        rho=0.78,
+        eps=0.45,
+        corr_type="ar1",
+    )
+    seeds.append(
+        PushforwardProgram(
+            base=b2,
+            warps=(w2, OrthogonalMix(_rotation_matrix(dim, rng))),
+            name=f"hier_seed_cls_d{dim}",
+        )
+    )
+    return seeds
 
 
 def make_initial_seeds(rng: np.random.Generator, dim: int = 3) -> list[PushforwardProgram]:
@@ -2298,8 +2716,14 @@ def make_redteam_seeds(rng: np.random.Generator, dim: int = 8) -> list[Pushforwa
     return [seed0, seed1]
 
 
-def mutate_program(prog: PushforwardProgram, rng: np.random.Generator, idx: int) -> PushforwardProgram:
-    """Apply one of 8 structured Tier-A AST mutation operators."""
+def mutate_program(
+    prog: PushforwardProgram,
+    rng: np.random.Generator,
+    idx: int,
+    include_hierarchical: bool = False,
+    hierarchical_only: bool = False,
+) -> PushforwardProgram:
+    """Apply one of 8 structured Tier-A AST mutation operators (supporting all 8 warp primitives)."""
     dim = prog.dim
     warps = list(prog.warps)
     op = int(rng.integers(0, 8))
@@ -2319,17 +2743,53 @@ def mutate_program(prog: PushforwardProgram, rng: np.random.Generator, idx: int)
             )
         elif isinstance(w, PlanarPinch):
             warps[wi] = replace(w, alpha=float(w.alpha + rng.normal(0.0, 0.18)), bias=float(w.bias + rng.normal(0.0, 0.25)))
+        elif isinstance(w, PartiallyCenteredGroupFunnel):
+            warps[wi] = replace(
+                w,
+                alpha=float(w.alpha + rng.normal(0.0, 0.22)),
+                gamma=float(w.gamma + rng.normal(0.0, 0.22)),
+                log_sigma0=float(w.log_sigma0 + rng.normal(0.0, 0.18)),
+            )
+        elif isinstance(w, LocalGlobalHorseshoeWarp):
+            warps[wi] = replace(
+                w,
+                alpha_tau=float(w.alpha_tau + rng.normal(0.0, 0.20)),
+                alpha_lam=float(w.alpha_lam + rng.normal(0.0, 0.20)),
+                log_slab=float(w.log_slab + rng.normal(0.0, 0.25)),
+                shift_tau=float(w.shift_tau + rng.normal(0.0, 0.20)),
+            )
+        elif isinstance(w, CorrelatedLogisticSkewBlock):
+            warps[wi] = replace(
+                w,
+                skew_pos=np.asarray(w.skew_pos, float) + rng.normal(0.0, 0.25, size=dim),
+                skew_neg=np.asarray(w.skew_neg, float) + rng.normal(0.0, 0.20, size=dim),
+                rho=float(w.rho + rng.normal(0.0, 0.15)),
+            )
         elif isinstance(w, OrthogonalMix):
             warps[wi] = OrthogonalMix(matrix=_rotation_matrix(dim, rng))
     elif op == 1 and len(warps) < MAX_WARPS:
-        warps.insert(0, _random_warp(dim, rng))
+        warps.insert(
+            0,
+            _random_warp(
+                dim,
+                rng,
+                include_hierarchical=include_hierarchical,
+                hierarchical_only=hierarchical_only,
+            ),
+        )
     elif op == 2 and len(warps) > 1:
         del warps[int(rng.integers(0, len(warps)))]
     elif op == 3:
+        w_rep = _random_warp(
+            dim,
+            rng,
+            include_hierarchical=include_hierarchical,
+            hierarchical_only=hierarchical_only,
+        )
         if warps:
-            warps[0] = _random_warp(dim, rng)
+            warps[0] = w_rep
         else:
-            warps.append(_random_warp(dim, rng))
+            warps.append(w_rep)
     elif op == 4:
         b = prog.base
         new_kind = "student_t" if b.kind == "normal" else "normal"
@@ -2366,11 +2826,14 @@ def mutate_program(prog: PushforwardProgram, rng: np.random.Generator, idx: int)
             scales=np.clip(b.scales[:1], 0.5, 1.5).copy(),
             df=float(np.clip(b.df, 3.0, 10.0)),
         )
-        w_new = (
-            FunnelWarp(axis=int(rng.integers(0, dim)), alpha=float(rng.uniform(0.55, 1.05)))
-            if rng.random() < 0.5
-            else RosenbrockShear(axis=int(rng.integers(0, dim)), alpha=float(rng.uniform(0.25, 0.45)), offset=1.0)
-        )
+        if hierarchical_only:
+            w_new = _random_hierarchical_warp(dim, rng)
+        else:
+            w_new = (
+                FunnelWarp(axis=int(rng.integers(0, dim)), alpha=float(rng.uniform(0.55, 1.05)))
+                if rng.random() < 0.5
+                else RosenbrockShear(axis=int(rng.integers(0, dim)), alpha=float(rng.uniform(0.25, 0.45)), offset=1.0)
+            )
         warps = [w_new, OrthogonalMix(matrix=_rotation_matrix(dim, rng))]
         prog = replace(prog, base=base_k1)
     else:
@@ -2400,6 +2863,24 @@ def _shrink_warp_toward_identity(w: Warp, factor: float) -> Warp:
         )
     if isinstance(w, PlanarPinch):
         return replace(w, alpha=float(w.alpha * factor))
+    if isinstance(w, PartiallyCenteredGroupFunnel):
+        return replace(
+            w,
+            alpha=float(w.alpha * factor),
+            gamma=float(w.gamma * factor),
+            log_sigma0=float(w.log_sigma0 * factor),
+        )
+    if isinstance(w, LocalGlobalHorseshoeWarp):
+        return replace(
+            w,
+            alpha_tau=float(w.alpha_tau * factor),
+            alpha_lam=float(w.alpha_lam * factor),
+            shift_tau=float(w.shift_tau * factor),
+        )
+    if isinstance(w, CorrelatedLogisticSkewBlock):
+        sp = 1.0 + (np.asarray(w.skew_pos, dtype=np.float64) - 1.0) * factor
+        sn = 1.0 + (np.asarray(w.skew_neg, dtype=np.float64) - 1.0) * factor
+        return replace(w, skew_pos=sp, skew_neg=sn, rho=float(w.rho * factor))
     return w
 
 

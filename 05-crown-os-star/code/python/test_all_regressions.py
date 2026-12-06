@@ -33,6 +33,7 @@ import crown_os_star as cos
 import certified_ieee754 as cert
 import active_subspace_crown as asc
 import nongaussian_prior_crown as ngp
+import sparse_hub_crown as shc
 import run_bench as rb
 import run_scaleup_bench as rsb
 import test_round3_regressions as r3
@@ -519,6 +520,302 @@ def test_astra_7_student_t_cauchy_scale_1e14_and_small_slope() -> None:
     print(f"PASS test_astra_7_student_t_cauchy_scale_1e14_and_small_slope ([{lm_lo:.9f}, {lm_hi:.9f}] contains {exact_lm:.9f})")
 
 
+def test_sparse_hub_analytic_exact_truth() -> None:
+    """Wave-3 Sparse-Hub: analytic exact-truth containment log_z_lo_cert <= exact_log_z <= log_z_hi_cert."""
+    res = shc.build_and_certify_sparse_hub(
+        label="test_hier_gauss_d22",
+        model_type="gaussian",
+        M=20,
+        d_g=2,
+        n_m=4,
+        K_g=96,
+        K_loc=32,
+        n_proposals=2048,
+        seed=7,
+        sigma_y=2.0,
+        verbose=False,
+    )
+    lo = res["log_z_lower_cert"]
+    hi = res["log_z_upper_cert"]
+    exact = res["exact_log_z"]
+    assert math.isfinite(lo) and math.isfinite(hi) and math.isfinite(exact)
+    assert lo <= exact <= hi, f"Analytic exact_log_z={exact:.6f} outside [{lo:.6f}, {hi:.6f}]"
+    assert res["n_upper_viol"] == 0 and res["n_lower_viol"] == 0, (
+        f"Violations: {res['n_upper_viol']}/{res['n_lower_viol']}"
+    )
+    assert res["accept_rate"] > 0.15, f"Low acceptance rate on d=22 Gaussian: {res['accept_rate']:.3f}"
+    print(
+        f"PASS test_sparse_hub_analytic_exact_truth "
+        f"([{lo:.4f}, {hi:.4f}] contains exact {exact:.4f}, acc={100*res['accept_rate']:.1f}%)"
+    )
+
+
+def test_sparse_hub_d202_zero_violations_and_ieee754() -> None:
+    """Wave-3 Sparse-Hub: d=202 hierarchical logistic regression has 0/0 violations and valid IEEE-754 enclosure."""
+    res = shc.build_and_certify_sparse_hub(
+        label="test_hier_logreg_d202",
+        model_type="logistic",
+        M=200,
+        d_g=2,
+        n_m=4,
+        K_g=96,
+        K_loc=24,
+        n_proposals=2048,
+        seed=0,
+        verbose=False,
+    )
+    lo = res["log_z_lower_cert"]
+    hi = res["log_z_upper_cert"]
+    assert res["d_total"] == 202
+    assert math.isfinite(lo) and math.isfinite(hi) and lo < hi
+    assert res["n_upper_viol"] == 0 and res["n_lower_viol"] == 0
+    assert res["width_cert"] < 8.0, f"Width too large at d=202: {res['width_cert']:.2f}"
+    assert res["accept_rate"] > 0.05, f"Acceptance too low at d=202: {res['accept_rate']:.3f}"
+    # Outward-rounded IEEE-754 bounds must enclose or match float64 bounds up to tie-break
+    assert lo <= res["log_z_lower_fp64"] + 1e-6 and hi >= res["log_z_upper_fp64"] - 1e-6
+    print(
+        f"PASS test_sparse_hub_d202_zero_violations_and_ieee754 "
+        f"(d=202, [{lo:.3f}, {hi:.3f}], w={res['width_cert']:.2f}, acc={100*res['accept_rate']:.1f}%)"
+    )
+
+
+def test_sparse_hub_student_t_d102_zero_violations() -> None:
+    """Wave-3 Sparse-Hub: d=102 non-log-concave hierarchical Student-t has 0/0 violations and valid IEEE-754 enclosure."""
+    res = shc.build_and_certify_sparse_hub(
+        label="test_hier_student_t_d102",
+        model_type="student_t",
+        M=100,
+        d_g=2,
+        n_m=4,
+        K_g=128,
+        K_loc=32,
+        n_proposals=2048,
+        seed=0,
+        verbose=False,
+    )
+    lo = res["log_z_lower_cert"]
+    hi = res["log_z_upper_cert"]
+    assert res["d_total"] == 102
+    assert math.isfinite(lo) and math.isfinite(hi) and lo < hi
+    assert res["n_upper_viol"] == 0 and res["n_lower_viol"] == 0
+    assert res["width_cert"] < 20.0, f"Width too large on Student-t d=102: {res['width_cert']:.2f}"
+    print(
+        f"PASS test_sparse_hub_student_t_d102_zero_violations "
+        f"(d=102, [{lo:.3f}, {hi:.3f}], w={res['width_cert']:.2f}, acc={100*res['accept_rate']:.1f}%)"
+    )
+
+
+def test_astra_w3_1_2_proposal_alignment_and_gumbel_tail() -> None:
+    """
+    Wave-3 Astra Findings 1 & 2:
+      (a) Accepted cell probabilities match exact posterior cell probabilities on a
+          tractable 2-cell target even when outward-rounded upper mixture weights w_j
+          are artificially inflated relative to actual cell masses z_j.
+      (b) Log-space Gumbel-max categorical sampling matches exact softmax on moderate
+          weights and does NOT distort a ~1.56e-44 (log_w ~ -100.9) tail to 2^-53.
+    """
+    rng = np.random.default_rng(2026)
+
+    # (a) Tractable 2x2 target: o(theta, x) = 0, prior = N(0,1) x N(0,1).
+    # Two global cells [-2, 0], [0, 2] and two local cells [-2, 0], [0, 2].
+    l_th = np.array([[-2.0], [0.0]], dtype=np.float64)
+    u_th = np.array([[0.0], [2.0]], dtype=np.float64)
+    L0_g = np.array([-2.0], dtype=np.float64)
+    U0_g = np.array([2.0], dtype=np.float64)
+    l_x = np.array([[[-2.0], [0.0]]], dtype=np.float64)  # (M=1, K_loc=2, d_loc=1)
+    u_x = np.array([[[0.0], [2.0]]], dtype=np.float64)
+    L_loc = np.array([[-2.0]], dtype=np.float64)
+    U_loc = np.array([[2.0]], dtype=np.float64)
+    mu_g = np.array([0.0], dtype=np.float64)
+    sigma_g = np.array([1.0], dtype=np.float64)
+    mu_m = np.array([[0.0]], dtype=np.float64)
+    sigma_m = np.array([[1.0]], dtype=np.float64)
+    m_local = np.array([0.0], dtype=np.float64)
+
+    def zero_fb(lt, ut, lx, ux):
+        kc, dg = lt.shape
+        m_cnt, kl, dl = lx.shape
+        return {
+            "a_hi": np.zeros((kc, m_cnt, kl, dg), dtype=np.float64),
+            "b_hi": np.zeros((kc, m_cnt, kl, dl), dtype=np.float64),
+            "c_hi": np.zeros((kc, m_cnt, kl), dtype=np.float64),
+            "a_lo": np.zeros((kc, m_cnt, kl, dg), dtype=np.float64),
+            "b_lo": np.zeros((kc, m_cnt, kl, dl), dtype=np.float64),
+            "c_lo": np.zeros((kc, m_cnt, kl), dtype=np.float64),
+        }
+
+    ev = shc.evaluate_global_boxes_ieee754(
+        l_th, u_th, l_x, u_x, L_loc, U_loc, mu_g, sigma_g, mu_m, sigma_m, m_local, zero_fb
+    )
+    # Artificially inflate local cell 0 weight by +1.2 nats and global box 0 weight by +1.5 nats
+    # while keeping valid upper bounds W_k >= Z_{th,k} * S_{k,0} and w_j >= z_j.
+    ev["use_zero_tilt"][:] = False
+    ev["c0_err_hi"][:] = 0.0
+    ev["lm_loc_all_hi"][:, 0, 0] += 1.2
+    log_S_new = shc._fast_logsumexp(ev["lm_loc_all_hi"], axis=-1)[:, 0]
+    _, log_z_th_hi = cert.certified_tilted_gaussian_box_log_mass(
+        l_th, u_th, np.zeros_like(l_th), np.zeros(2), mu_g, sigma_g
+    )
+    ev["log_U_box_hi"] = log_z_th_hi + log_S_new
+    ev["log_U_box_hi"][0] += 1.5
+
+    tail_g_lo, tail_g_hi = cert.certified_tail_log_mass(L0_g, U0_g, mu_g, sigma_g, 0.0)
+    all_u_hi = np.concatenate([ev["log_U_box_hi"], np.array([tail_g_hi], dtype=np.float64)])
+
+    samp = shc.sample_sparse_hub_rejection(
+        ev=ev,
+        all_u_hi=all_u_hi,
+        tail_g_lo=tail_g_lo,
+        tail_g_hi=tail_g_hi,
+        l_th=l_th,
+        u_th=u_th,
+        L0_g=L0_g,
+        U0_g=U0_g,
+        l_x=l_x,
+        u_x=u_x,
+        L_loc=L_loc,
+        U_loc=U_loc,
+        mu_g=mu_g,
+        sigma_g=sigma_g,
+        mu_m=mu_m,
+        sigma_m=sigma_m,
+        eval_exact_ll=lambda th, x: np.zeros(th.shape[0], dtype=np.float64),
+        n_proposals=40000,
+        rng=rng,
+    )
+    assert samp["n_upper_viol"] == 0 and samp["n_lower_viol"] == 0
+    acc = samp["accepted"]
+    th_acc = samp["th_prop"][acc, 0]
+    x_acc = samp["x_prop"][acc, 0, 0]
+    assert th_acc.shape[0] > 4000, f"Too few accepted draws: {th_acc.shape[0]}"
+    p_th_neg = float(np.mean(th_acc < 0.0))
+    p_x_neg = float(np.mean(x_acc < 0.0))
+    assert abs(p_th_neg - 0.5) < 0.025, f"Global cell bias detected: P(theta<0)={p_th_neg:.4f}"
+    assert abs(p_x_neg - 0.5) < 0.025, f"Local cell bias detected: P(x<0)={p_x_neg:.4f}"
+
+    # (b) Gumbel-max categorical accuracy & tiny tail (1.56e-44) non-distortion
+    lw_mod = np.array([0.0, -1.0, -2.0], dtype=np.float64)
+    p_true = np.exp(lw_mod) / np.sum(np.exp(lw_mod))
+    draws_mod = shc.gumbel_max_categorical(lw_mod, rng, size=50000)
+    emp = np.bincount(draws_mod, minlength=3) / 50000.0
+    assert np.max(np.abs(emp - p_true)) < 0.01, f"Gumbel-max mismatch: {emp} vs {p_true}"
+
+    # Production 32-cell grid with N(0, 0.5^2), zero tilt/intercept -> tail prob ~1.56e-44
+    mu_loc_b = np.array([[0.0]], dtype=np.float64)
+    sig_loc_b = np.array([[0.5]], dtype=np.float64)
+    lx_32, ux_32 = shc.make_local_1d_grid(mu_loc_b, sig_loc_b, R_loc=14.0, K_loc=32)
+    _, lm_int_hi = cert.certified_tilted_gaussian_box_log_mass(
+        lx_32[0], ux_32[0], np.zeros((32, 1)), np.zeros(32), mu_loc_b[0], sig_loc_b[0]
+    )
+    _, lm_tail_hi = cert.certified_tail_log_mass(
+        np.array([-7.0]), np.array([7.0]), mu_loc_b[0], sig_loc_b[0], 0.0
+    )
+    lw_33 = np.concatenate([lm_int_hi, np.array([lm_tail_hi], dtype=np.float64)])
+    p_tail_norm = float(np.exp(lm_tail_hi - shc._fast_logsumexp(lw_33)))
+    assert 1e-45 < p_tail_norm < 1e-43, f"Unexpected tail prob: {p_tail_norm}"
+    draws_tail = shc.gumbel_max_categorical(lw_33, rng, size=200000)
+    assert int(np.sum(draws_tail == 32)) == 0, "Tiny 1.56e-44 tail was spuriously selected!"
+    # Verify Gumbel variates have no -inf spikes that would cause 2^-53 tail distortion
+    g_test = shc._sample_gumbel_log_space((200000,), rng)
+    assert np.all(np.isfinite(g_test)) and float(np.min(g_test)) > -4.0
+
+    print(
+        f"PASS test_astra_w3_1_2_proposal_alignment_and_gumbel_tail "
+        f"(P(th<0)={p_th_neg:.4f}, P(x<0)={p_x_neg:.4f}, tail_p={p_tail_norm:.2e}, 0 spurious tail draws)"
+    )
+
+
+def test_astra_w3_3_per_block_local_prior() -> None:
+    """
+    Wave-3 Astra Finding 3: each local block m integrates under its own (mu_m[m], sigma_m[m])
+    and (L_loc[m], U_loc[m]), never reusing block 0's prior.
+    Counterexample: global [-1, 1] with N(0, 1), two local N(0, 1) and N(10, 1) with cells
+    [-1, 1] and [9, 11], zero factors -> exact log mass = log P(|N(0,1)| <= 1) = -0.38171515.
+    """
+    l_th = np.array([[-1.0]], dtype=np.float64)
+    u_th = np.array([[1.0]], dtype=np.float64)
+    mu_g = np.array([0.0], dtype=np.float64)
+    sigma_g = np.array([1.0], dtype=np.float64)
+
+    mu_m = np.array([[0.0], [10.0]], dtype=np.float64)
+    sigma_m = np.array([[1.0], [1.0]], dtype=np.float64)
+    l_x = np.array([[[-1.0]], [[9.0]]], dtype=np.float64)
+    u_x = np.array([[[1.0]], [[11.0]]], dtype=np.float64)
+    L_loc = np.array([[-1.0], [9.0]], dtype=np.float64)
+    U_loc = np.array([[1.0], [11.0]], dtype=np.float64)
+    m_local = np.zeros(2, dtype=np.float64)
+
+    def zero_fb(lt, ut, lx, ux):
+        kc, dg = lt.shape
+        m_cnt, kl, dl = lx.shape
+        return {
+            "a_hi": np.zeros((kc, m_cnt, kl, dg), dtype=np.float64),
+            "b_hi": np.zeros((kc, m_cnt, kl, dl), dtype=np.float64),
+            "c_hi": np.zeros((kc, m_cnt, kl), dtype=np.float64),
+            "a_lo": np.zeros((kc, m_cnt, kl, dg), dtype=np.float64),
+            "b_lo": np.zeros((kc, m_cnt, kl, dl), dtype=np.float64),
+            "c_lo": np.zeros((kc, m_cnt, kl), dtype=np.float64),
+        }
+
+    exact_log_mass = math.log(math.erf(1.0 / math.sqrt(2.0)))  # -0.38171515...
+    ev = shc.evaluate_global_boxes_ieee754(
+        l_th, u_th, l_x, u_x, L_loc, U_loc, mu_g, sigma_g, mu_m, sigma_m, m_local, zero_fb
+    )
+    log_u_cert = float(ev["log_U_box_hi"][0])
+    assert log_u_cert >= exact_log_mass, (
+        f"Inward bound! log_U={log_u_cert:.8f} < exact {exact_log_mass:.8f}"
+    )
+    assert abs(log_u_cert - exact_log_mass) < 1e-10, (
+        f"Unexpected slack: log_U={log_u_cert:.8f} vs exact {exact_log_mass:.8f}"
+    )
+
+    log_p_tail = np.array([
+        cert.certified_tail_log_mass(L_loc[m], U_loc[m], mu_m[m], sigma_m[m], 0.0)[1]
+        for m in range(2)
+    ])
+    log_u_fast, _, _ = shc.evaluate_global_boxes_fast(
+        l_th, u_th, l_x, u_x, mu_g, sigma_g, mu_m, sigma_m, m_local, log_p_tail, zero_fb
+    )
+    assert abs(float(log_u_fast[0]) - exact_log_mass) < 1e-10
+    print(
+        f"PASS test_astra_w3_3_per_block_local_prior "
+        f"(log_U={log_u_cert:.8f} >= exact {exact_log_mass:.8f})"
+    )
+
+
+def test_astra_w3_4_student_t_nonnegative_secant_slope() -> None:
+    """
+    Wave-3 Astra Finding 4: Student-t log1p secant slope must remain nonnegative
+    even when enclosures overlap on narrow intervals at large y = 1e4, preventing
+    reversed negative-slope intervals and preserving pointwise soundness.
+    """
+    # Zero predictors at y = 1e4 AND narrow predictor box triggering fu_lo - fl_hi < 0
+    for z_val, th_hi in [(0.0, 0.0), (0.0, 1e-12), (1.0, 1e-12)]:
+        l_th = np.array([[0.0]], dtype=np.float64)
+        u_th = np.array([[th_hi]], dtype=np.float64)
+        l_x = np.array([[[0.0]]], dtype=np.float64)
+        u_x = np.array([[[0.0]]], dtype=np.float64)
+        Z = np.array([[[z_val]]], dtype=np.float64)
+        W = np.array([[[0.0]]], dtype=np.float64)
+        y = np.array([[1e4]], dtype=np.float64)
+        nu, scale = 4.0, 1.0
+
+        fb = shc._student_t_crown_bounds_ieee754(l_th, u_th, l_x, u_x, Z, W, y, nu=nu, scale=scale)
+        for key in ("a_hi", "b_hi", "c_hi", "a_lo", "b_lo", "c_lo"):
+            assert np.all(np.isfinite(fb[key])), f"Non-finite {key} for z={z_val}, th_hi={th_hi}"
+
+        # Pointwise soundness check on endpoints and midpoint
+        for th_pt in [0.0, 0.5 * th_hi, th_hi]:
+            eta = z_val * th_pt
+            exact = -0.5 * (nu + 1.0) * math.log1p(((eta - 1e4) ** 2) / (nu * scale * scale))
+            ub = float(fb["a_hi"][0, 0, 0, 0]) * th_pt + float(fb["c_hi"][0, 0, 0])
+            lb = float(fb["a_lo"][0, 0, 0, 0]) * th_pt + float(fb["c_lo"][0, 0, 0])
+            assert lb <= exact <= ub, (
+                f"Pointwise violation at z={z_val}, th={th_pt}: [{lb:.12f}, {ub:.12f}] vs {exact:.12f}"
+            )
+    print("PASS test_astra_w3_4_student_t_nonnegative_secant_slope (y=1e4 narrow-interval invariant)")
+
+
 if __name__ == "__main__":
     print("=== Round 3/4 Regressions (9 tests) ===")
     r3.test_1_exterior_rng_independence()
@@ -550,4 +847,12 @@ if __name__ == "__main__":
     test_astra_6_100d_mixture_weight_consistency()
     test_astra_7_student_t_cauchy_scale_1e14_and_small_slope()
 
-    print("\nALL 29 UNIFIED REGRESSION & CERTIFICATION TESTS PASSED WITH 0 VIOLATIONS!")
+    print("\n=== Wave-3 Global-Hub + Local-Block Sparse CROWN-OS* Tests (6 tests) ===")
+    test_sparse_hub_analytic_exact_truth()
+    test_sparse_hub_d202_zero_violations_and_ieee754()
+    test_sparse_hub_student_t_d102_zero_violations()
+    test_astra_w3_1_2_proposal_alignment_and_gumbel_tail()
+    test_astra_w3_3_per_block_local_prior()
+    test_astra_w3_4_student_t_nonnegative_secant_slope()
+
+    print("\nALL 35 UNIFIED REGRESSION & CERTIFICATION TESTS PASSED WITH 0 VIOLATIONS!")

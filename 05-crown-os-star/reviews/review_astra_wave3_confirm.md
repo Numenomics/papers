@@ -1,0 +1,9 @@
+# Wave-3 sparse-hub confirmation
+
+**Verdict — Minor Revision.** All three requested regressions passed with the supplied Harlequin interpreter.
+
+1. The rejection ratio subtracts the nonnegative proposal excess. With deliberately inflated weights, the accepted global and local left-cell frequencies were 0.5031 and 0.4991 against an expected 0.5. Qualify “cancels any outward-rounding mixture-weight slack” in the sparse-hub subsection. Cancellation is exact with the true component masses. The implementation uses fast interior mass estimates and interval midpoints for exterior log masses, so a cell-dependent numerical residual can remain.
+2. Global and local draws use log-space Gumbel-max. Refining zero uniforms lets the sampler reach the Gumbel values needed for a component of weight 1.56e-44 and removes the original cumulative-sum error. The regression's zero observed tail draws alone cannot distinguish that probability from 2^-53. A deterministic test that supplies successive zero uniforms and then selects the rare component would exercise the fix directly.
+3. With local means 0 and 10, the certified upper log mass covers the analytic value and agrees to eight decimal places (−0.38171515).
+4. The Student-t relaxation clamps the lower secant slope to zero before recomputing the intercept. The endpoint and midpoint checks passed at response 10,000.
+5. The eight archived CSV and JSON rows agree on every shared field. The table, four SVG traces, and manuscript summaries agree at display precision. The 502D Student-t row records 5 of 4,096 accepted draws (0.1221%, displayed as 0.1%). The captions identify empirical float64 acceptance and explain that the fast upper diagnostic in delta_width omits the global exterior. I checked the archived outputs without rerunning the timed benchmarks.

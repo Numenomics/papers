@@ -584,4 +584,69 @@ if (file.exists("results/nongaussian_prior_results.csv")) {
   )
 }
 
-cat("R analysis complete: generated 4 figures (.svg/.pdf) and 8 Typst tables.\n")
+# ---------------------------------------------------------------------------
+# Figure 5 & Table 9: Lossless Global-Hub + Local-Block Sparse CROWN-OS* (d = 52..502)
+# ---------------------------------------------------------------------------
+if (file.exists("results/sparse_hub_results.csv")) {
+  sh_df <- read_csv("results/sparse_hub_results.csv", show_col_types = FALSE) |>
+    mutate(
+      family_label = ifelse(
+        model_type == "logistic",
+        "Hier. Logistic Regression",
+        "Hier. Student-t (nu=4, 5% outliers)"
+      ),
+      family_label = factor(
+        family_label,
+        levels = c("Hier. Logistic Regression", "Hier. Student-t (nu=4, 5% outliers)")
+      )
+    )
+
+  t9 <- sh_df |>
+    transmute(
+      Model = label,
+      d = as.character(d_total),
+      `K_g / K_loc` = sprintf("%d / %d", K_g, K_loc),
+      `IEEE-754 [log L, log U]` = fmt_interval_out(log_z_lower_cert, log_z_upper_cert, 2, 2),
+      `Width` = sprintf("%.2f", width_cert),
+      `Accept (%)` = sprintf("%.1f", 100 * accept_rate),
+      `Bld / Cert (s)` = sprintf("%.1f / %.1f", t_build_s, t_cert_s),
+      `Viol.` = sprintf("%d/%d", n_upper_viol, n_lower_viol)
+    )
+
+  write_typst_table_safe(
+    t9,
+    "results/tables/table_sparse_hub.typ",
+    align = c("left", "right", "right", "right", "right", "right", "right", "right")
+  )
+
+  sh_long <- bind_rows(
+    sh_df |> transmute(d_total, family_label, panel = "Empirical float64 Acceptance (%)", value = 100 * accept_rate),
+    sh_df |> transmute(d_total, family_label, panel = "IEEE-754 Certified Width (nats)", value = width_cert)
+  ) |>
+    mutate(panel = factor(panel, levels = c("Empirical float64 Acceptance (%)", "IEEE-754 Certified Width (nats)")))
+
+  sh_colors <- c(
+    "Hier. Logistic Regression"           = unname(numenomics_palette["teal"]),
+    "Hier. Student-t (nu=4, 5% outliers)" = unname(numenomics_palette["primary"])
+  )
+
+  p5 <- ggplot(sh_long, aes(x = d_total, y = value, color = family_label, shape = family_label)) +
+    geom_line(linewidth = 0.95) +
+    geom_point(size = 2.6) +
+    facet_wrap(~ panel, scales = "free_y", ncol = 2) +
+    scale_x_continuous(breaks = c(52, 102, 202, 502)) +
+    scale_color_manual(values = sh_colors, name = NULL) +
+    scale_shape_manual(values = c(16, 17), name = NULL) +
+    labs(
+      title = "Global-Hub + Local-Block Sparse CROWN-OS* Scaling (d = 52 to 502)",
+      subtitle = "Outward-rounded IEEE-754 evidence enclosures and empirical float64 acceptance (0/0 violations)",
+      x = "Total Posterior Dimension (d = d_g + M d_loc)",
+      y = NULL
+    ) +
+    theme_numenomics(base_size = 9.4) +
+    theme(legend.position = "bottom")
+
+  save_fig_safe(p5, "results/figures/fig5_sparse_hub_scaling", width = 6.5, height = 3.3)
+}
+
+cat("R analysis complete: generated 5 figures (.svg/.pdf) and 9 Typst tables.\n")

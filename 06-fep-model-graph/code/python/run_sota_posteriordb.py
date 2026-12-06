@@ -971,13 +971,13 @@ def run_sblrc_20model_chasm_benchmark(results_dir: Path) -> None:
             "max_bi_z": max_bi_rmh,
         })
 
-        # 3. ESS-Adaptive Bidirectional Tier C (Precond-HMC, ESS=0.85, R=4x4)
+        # 3. ESS-Adaptive Bidirectional Tier C (Precond-HMC, ESS=0.92, R=6x4)
         t0 = time.perf_counter()
         plan_hmc = plan_and_refine_fep_graph(
             specs, pilots, jax.random.PRNGKey(1000 + rep),
             extra_chords_ratio=0.85, use_full_covariance=True, use_bidirectional_tier_c=True,
             pilot_chain_ids=chain_ids_list, tier_b_mode="warp3_adaptive",
-            tier_c_mode="adaptive_hmc", tier_c_target_ess=0.85, tier_c_rejuv=4, tier_c_leapfrog=4,
+            tier_c_mode="adaptive_hmc", tier_c_target_ess=0.92, tier_c_rejuv=6, tier_c_leapfrog=4,
             max_refine_rounds=0,
         )
         sol_hmc, ests_hmc = execute_frozen_fep_graph(

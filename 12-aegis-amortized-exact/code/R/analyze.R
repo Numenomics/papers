@@ -753,4 +753,171 @@ write_typst_table_compact(
   inset_x = "3.2pt", inset_y = "2.8pt"
 )
 
-cat("[analyze.R] Successfully generated 5 SVG/PDF figures and 7 Typst tables.\n")
+# =============================================================================
+# FIGURE 6 & TABLE 8: BayesFlow 2.x Standard sbibm Direct Comparison Suite
+# =============================================================================
+
+sbibm_sum_path  <- file.path(paper_root, "results/sbibm_bayesflow_eval.csv")
+sbibm_obs_path  <- file.path(paper_root, "results/sbibm_bayesflow_per_obs.csv")
+sbibm_ecdf_path <- file.path(paper_root, "results/sbibm_bayesflow_ecdf.csv")
+
+if (file.exists(sbibm_sum_path) && file.exists(sbibm_obs_path) && file.exists(sbibm_ecdf_path)) {
+  sbibm_sum  <- read_csv(sbibm_sum_path, show_col_types = FALSE)
+  sbibm_obs  <- read_csv(sbibm_obs_path, show_col_types = FALSE)
+  sbibm_ecdf <- read_csv(sbibm_ecdf_path, show_col_types = FALSE)
+
+  task_labels <- c(
+    "two_moons"       = "two_moons\n(d=2)",
+    "slcp"            = "slcp\n(d=5)",
+    "gaussian_linear" = "gaussian_lin\n(d=10)",
+    "bernoulli_glm"   = "bernoulli_glm\n(d=10)"
+  )
+  method_levels <- c("BF-CouplingFlow", "BF-OT-CFM", "Aegis-ABI")
+  method_colors <- c(
+    "BF-CouplingFlow" = unname(numenomics_palette["accent"]),
+    "BF-OT-CFM"       = unname(numenomics_palette["slate"]),
+    "Aegis-ABI"       = unname(numenomics_palette["primary"])
+  )
+
+  # Panel (A): C2ST across 4 canonical sbibm tasks (mean +/- SD + per-obs points)
+  sbibm_sum_p <- sbibm_sum %>%
+    mutate(
+      task_lab = factor(task_labels[task], levels = unname(task_labels)),
+      method_f = factor(method, levels = method_levels)
+    )
+  sbibm_obs_p <- sbibm_obs %>%
+    mutate(
+      task_lab = factor(task_labels[task], levels = unname(task_labels)),
+      method_f = factor(method, levels = method_levels)
+    )
+
+  p6a <- ggplot(sbibm_sum_p, aes(x = task_lab, y = c2st_mean, fill = method_f, color = method_f)) +
+    geom_hline(yintercept = 0.50, linetype = "dashed", color = "#333333", linewidth = 0.45) +
+    geom_col(position = position_dodge(width = 0.72), width = 0.64, alpha = 0.82, color = NA) +
+    geom_errorbar(
+      aes(ymin = pmax(0.48, c2st_mean - c2st_sd), ymax = pmin(1.0, c2st_mean + c2st_sd)),
+      position = position_dodge(width = 0.72), width = 0.22, linewidth = 0.45, color = "#222222"
+    ) +
+    geom_point(
+      data = sbibm_obs_p,
+      aes(x = task_lab, y = c2st, group = method_f),
+      position = position_jitterdodge(jitter.width = 0.08, dodge.width = 0.72),
+      size = 0.75, alpha = 0.42, color = "#1a1a1a", inherit.aes = FALSE
+    ) +
+    scale_fill_manual(values = method_colors, name = NULL) +
+    scale_color_manual(values = method_colors, guide = "none") +
+    coord_cartesian(ylim = c(0.46, 0.96)) +
+    labs(
+      title = "(A) C2ST on Canonical sbibm (15 Obs)",
+      subtitle = "Ideal = 0.50 (dashed); matched N_sim = 10,000",
+      x = NULL,
+      y = "5-Fold MLP C2ST Accuracy"
+    ) +
+    theme_numenomics(base_size = 8.0) +
+    theme(
+      legend.position = "top",
+      legend.margin = margin(0, 0, -4, 0),
+      axis.text.x = element_text(size = 7.0)
+    )
+
+  # Panel (B): SBC Rank ECDF-diff with Sailynoja et al. (2022) simultaneous 95% bands
+  # Plot worst-case marginal coordinate per (task, method) on the two challenging tasks: slcp & bernoulli_glm
+  ecdf_hard <- sbibm_ecdf %>%
+    filter(task %in% c("slcp", "bernoulli_glm")) %>%
+    group_by(task, method, dim_idx) %>%
+    mutate(max_abs = max(abs(ecdf_diff))) %>%
+    ungroup() %>%
+    group_by(task, method) %>%
+    filter(dim_idx == dim_idx[which.max(max_abs)][1]) %>%
+    ungroup() %>%
+    mutate(
+      task_lab = factor(
+        ifelse(task == "slcp", "slcp (d=5, 4-mode)", "bernoulli_glm (d=10)"),
+        levels = c("slcp (d=5, 4-mode)", "bernoulli_glm (d=10)")
+      ),
+      method_f = factor(method, levels = method_levels)
+    )
+
+  p6b <- ggplot(ecdf_hard, aes(x = u, y = ecdf_diff, color = method_f)) +
+    geom_ribbon(aes(ymin = band_lo, ymax = band_hi), fill = "#dfe8f5", color = NA, alpha = 0.75) +
+    geom_hline(yintercept = 0, linetype = "dashed", color = "#666666", linewidth = 0.35) +
+    geom_line(linewidth = 0.85) +
+    facet_wrap(~ task_lab, ncol = 1) +
+    scale_color_manual(values = method_colors, name = NULL) +
+    coord_cartesian(ylim = c(-0.25, 0.25)) +
+    labs(
+      title = "(B) SBC Rank ECDF-Diff (Worst Coord.)",
+      subtitle = "Shaded: within-coord 95% MC ECDF band",
+      x = "Normalized Rank u (N = 200 SBC Trials)",
+      y = "ECDF(u) - u"
+    ) +
+    theme_numenomics(base_size = 8.0) +
+    theme(
+      legend.position = "none",
+      strip.text = element_text(size = 7.4, face = "bold")
+    )
+
+  # Panel (C): BayesFlow Posterior Contraction vs. Posterior |z|-score
+  p6c <- ggplot(sbibm_sum_p, aes(x = contraction, y = z_score_mean, color = method_f, shape = task_lab)) +
+    geom_hline(yintercept = sqrt(2 / pi), linetype = "dashed", color = "#333333", linewidth = 0.45) +
+    annotate("text", x = 0.20, y = sqrt(2 / pi) + 0.025, label = "Gaussian E|Z| = 0.798", size = 2.4, color = "#333333", hjust = 0) +
+    geom_point(size = 2.9, alpha = 0.92) +
+    scale_color_manual(values = method_colors, guide = "none") +
+    scale_shape_manual(
+      values = c(16, 17, 15, 18),
+      labels = c("two_moons", "slcp", "gaussian_lin", "bernoulli_glm"),
+      name = "Task"
+    ) +
+    coord_cartesian(xlim = c(0.12, 0.95), ylim = c(0.66, 1.02)) +
+    labs(
+      title = "(C) Contraction vs. |z|-Score",
+      subtitle = "Mean over 200 calibration datasets",
+      x = "Posterior Contraction (1 - Var_post / Var_prior)",
+      y = "Mean Posterior |z|-Score"
+    ) +
+    theme_numenomics(base_size = 8.0) +
+    theme(
+      legend.position = c(0.28, 0.22),
+      legend.background = element_rect(fill = alpha("white", 0.8), color = NA),
+      legend.key.height = unit(0.32, "cm"),
+      legend.text = element_text(size = 6.8),
+      legend.title = element_text(size = 7.0, face = "bold")
+    )
+
+  fig_sbibm <- gridExtra::arrangeGrob(p6a, p6b, p6c, ncol = 3, widths = c(1.18, 0.98, 0.98))
+  save_fig_safe(fig_sbibm, file.path(fig_dir, "fig_sbibm_bayesflow"), width = 10.6, height = 3.7)
+
+  # Typst Table: tab_sbibm_bayesflow.typ
+  task_pretty <- c(
+    "two_moons"       = "two_moons (d=2)",
+    "slcp"            = "slcp (d=5)",
+    "gaussian_linear" = "gaussian_lin (d=10)",
+    "bernoulli_glm"   = "bernoulli_glm (d=10)"
+  )
+  tab_sbibm_df <- sbibm_sum %>%
+    mutate(
+      Task = task_pretty[task],
+      Method = method,
+      `C2ST` = sprintf("%.3f +- %.3f", c2st_mean, c2st_sd),
+      `MMD` = sprintf("%.4f", mmd_mean),
+      `NRMSE` = sprintf("%.3f", nrmse),
+      `Contr.` = sprintf("%.3f", contraction),
+      `|z|` = sprintf("%.3f", z_score_mean),
+      `SBC KS (Bonf.)` = sprintf("%.3f (%s)", sbc_max_ecdf_diff, ifelse(sbc_simultaneous_pass == 1, "Pass", "Fail")),
+      `L2 k-hat / Esc` = ifelse(
+        method == "Aegis-ABI",
+        sprintf("%.2f / %.0f%%", psis_khat_mean, 100 * escalation_rate_obs),
+        "--"
+      )
+    ) %>%
+    select(Task, Method, `C2ST`, `MMD`, `NRMSE`, `Contr.`, `|z|`, `SBC KS (Bonf.)`, `L2 k-hat / Esc`)
+
+  write_typst_table_compact(
+    tab_sbibm_df, file.path(tab_dir, "tab_sbibm_bayesflow.typ"),
+    align = c("left", "left", rep("right", 7)),
+    inset_x = "3.0pt", inset_y = "2.7pt"
+  )
+  cat("[analyze.R] Successfully generated 6 SVG/PDF figures (including fig_sbibm_bayesflow) and 8 Typst tables (including tab_sbibm_bayesflow).\n")
+} else {
+  cat("[analyze.R] Successfully generated 5 SVG/PDF figures and 7 Typst tables.\n")
+}

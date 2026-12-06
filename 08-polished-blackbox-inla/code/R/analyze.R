@@ -27,6 +27,7 @@ summ <- read_csv("results/bench_summary.csv", show_col_types = FALSE)
 target_order <- c(
   "Linear-Gaussian (d=52)",
   "Poisson GLMM (d=42)",
+  "Poisson GLMM (d=202)",
   "Eight Schools (Centered, d=10)",
   "Eight Schools (Non-Centered, d=10)",
   "Bayesian Linear Reg. (d=6)",
@@ -87,7 +88,7 @@ p_acc <- ggplot(df_acc, aes(x = err_mean, y = target_label, color = method, shap
   scale_color_manual(values = method_colors, name = "Method") +
   scale_shape_manual(values = c(16, 17, 15, 18), name = "Method") +
   labs(
-    title = "Posterior Mean Accuracy Across Six Benchmarks",
+    title = "Posterior Mean Accuracy Across Seven Benchmarks",
     subtitle = "RMS standardized mean error (log scale; mean +/- 1 SD over 3 seeds; Stein CV on unconstrained targets, PSIS on posteriordb)",
     x = "RMS Standardized Mean Error (log scale)",
     y = NULL
@@ -95,7 +96,7 @@ p_acc <- ggplot(df_acc, aes(x = err_mean, y = target_label, color = method, shap
   theme_numenomics(base_size = 9.5) +
   theme(legend.position = "bottom")
 
-save_fig_vec(p_acc, "results/figures/fig_accuracy_overview", width = 6.4, height = 3.7)
+save_fig_vec(p_acc, "results/figures/fig_accuracy_overview", width = 6.4, height = 4.0)
 
 # Figure 1B: PSIS Pareto k-hat diagnostic comparison (Polished INLA vs Pathfinder)
 df_k <- summ %>%
@@ -121,7 +122,7 @@ p_k <- ggplot(df_k, aes(x = pareto_k_mean, y = target_label, color = method, sha
   scale_color_manual(values = method_colors[c("Polished INLA", "Pathfinder (8-path)")], name = "Method") +
   scale_shape_manual(values = c(16, 18), name = "Method") +
   labs(
-    title = "PSIS Pareto k-hat Diagnostics Across Six Benchmarks",
+    title = "PSIS Pareto k-hat Diagnostics Across Seven Benchmarks",
     subtitle = "Empirical tail index (mean +/- 1 SD over 3 seeds): k = 0.5 finite-variance threshold vs. k = 0.7 IMH policy gate",
     x = "PSIS Pareto k-hat (lower is better)",
     y = NULL
@@ -129,19 +130,19 @@ p_k <- ggplot(df_k, aes(x = pareto_k_mean, y = target_label, color = method, sha
   theme_numenomics(base_size = 9.5) +
   theme(legend.position = "bottom")
 
-save_fig_vec(p_k, "results/figures/fig_pareto_k", width = 6.4, height = 3.5)
+save_fig_vec(p_k, "results/figures/fig_pareto_k", width = 6.4, height = 3.8)
 
 # --------------------------------------------------------------------------- #
 # Figure 2: Exact Polishing & Stein CV Ablation on Exact-Truth Targets
 # --------------------------------------------------------------------------- #
 
-exact_targets <- c("Linear-Gaussian (d=52)", "Poisson GLMM (d=42)")
+exact_targets <- c("Linear-Gaussian (d=52)", "Poisson GLMM (d=42)", "Poisson GLMM (d=202)")
 df_ab_lz <- summ %>%
   filter(as.character(target_label) %in% exact_targets, !is.na(log_z_err_mean)) %>%
   mutate(target_label = factor(as.character(target_label), levels = exact_targets))
 
-pois_unp_lz <- summ %>% filter(target == "poisson_glmm_d42", method == "Unpolished INLA") %>% pull(log_z_err_mean)
-pois_pol_lz <- summ %>% filter(target == "poisson_glmm_d42", method == "Polished INLA") %>% pull(log_z_err_mean)
+pois_unp_lz <- summ %>% filter(target == "poisson_glmm_d202", method == "Unpolished INLA") %>% pull(log_z_err_mean)
+pois_pol_lz <- summ %>% filter(target == "poisson_glmm_d202", method == "Polished INLA") %>% pull(log_z_err_mean)
 pois_lz_ratio <- pois_unp_lz / pmax(pois_pol_lz, 1e-9)
 
 p_lz <- ggplot(df_ab_lz, aes(x = method, y = log_z_err_mean, fill = method)) +
@@ -151,19 +152,19 @@ p_lz <- ggplot(df_ab_lz, aes(x = method, y = log_z_err_mean, fill = method)) +
     width = 0.18,
     linewidth = 0.5
   ) +
-  facet_wrap(~target_label, scales = "free_y") +
+  facet_wrap(~target_label, scales = "free_y", nrow = 1) +
   scale_y_log10(labels = label_number(accuracy = 0.001)) +
   scale_fill_manual(values = method_colors, guide = "none") +
   labs(
     title = "Marginal Likelihood Error Against Exact Ground Truth",
-    subtitle = sprintf("Full joint polishing cuts Poisson GLMM |d log Z| by %.1fx (%.3f to %.3f nats)", pois_lz_ratio, pois_unp_lz, pois_pol_lz),
+    subtitle = sprintf("Full joint polishing cuts Poisson (d=202) |d log Z| by %.1fx (%.3f to %.3f nats)", pois_lz_ratio, pois_unp_lz, pois_pol_lz),
     x = NULL,
     y = "|log Z_hat - log Z*| (log scale)"
   ) +
-  theme_numenomics(base_size = 9.5) +
-  theme(axis.text.x = element_text(angle = 15, hjust = 1))
+  theme_numenomics(base_size = 9.0) +
+  theme(axis.text.x = element_text(angle = 20, hjust = 1))
 
-save_fig_vec(p_lz, "results/figures/fig_logz_ablation", width = 6.4, height = 3.4)
+save_fig_vec(p_lz, "results/figures/fig_logz_ablation", width = 6.8, height = 3.4)
 
 # Figure 2B: Stein CV variance reduction & polishing ablation on mean error
 df_stein <- bind_rows(
@@ -204,22 +205,22 @@ p_stein <- ggplot(df_stein, aes(x = variant, y = err, fill = variant)) +
     width = 0.18,
     linewidth = 0.5
   ) +
-  facet_wrap(~target_label, scales = "free_y") +
+  facet_wrap(~target_label, scales = "free_y", nrow = 1) +
   scale_fill_manual(values = variant_cols, guide = "none") +
   labs(
     title = "Joint Polishing and Stein Control Variates on Exact-Truth Targets",
     subtitle = sprintf(
-      "Empirical error reduction: Linear-Gaussian %.1fx (%.3f to %.3f); Poisson GLMM %.1fx (%.3f to %.3f)",
+      "Empirical error reduction: Linear-Gaussian %.1fx (%.3f to %.3f); Poisson (d=42) %.1fx (%.3f to %.3f)",
       lg_raw_m / pmax(lg_st_m, 1e-9), lg_raw_m, lg_st_m,
       p_unp_m / pmax(p_st_m, 1e-9), p_unp_m, p_st_m
     ),
     x = NULL,
     y = "RMS Standardized Mean Error"
   ) +
-  theme_numenomics(base_size = 9.5) +
-  theme(axis.text.x = element_text(angle = 18, hjust = 1))
+  theme_numenomics(base_size = 8.8) +
+  theme(axis.text.x = element_text(angle = 22, hjust = 1))
 
-save_fig_vec(p_stein, "results/figures/fig_stein_ablation", width = 6.4, height = 3.4)
+save_fig_vec(p_stein, "results/figures/fig_stein_ablation", width = 6.8, height = 3.5)
 
 # --------------------------------------------------------------------------- #
 # Figure 3: Matched-Observable Accuracy & Synchronized Wall-Clock Time
@@ -276,7 +277,7 @@ p_eff <- ggplot(df_eff_panel, aes(x = val, y = target_label, fill = method)) +
   theme_numenomics(base_size = 9.0) +
   theme(legend.position = "bottom")
 
-save_fig_vec(p_eff, "results/figures/fig_efficiency", width = 6.8, height = 3.7)
+save_fig_vec(p_eff, "results/figures/fig_efficiency", width = 6.8, height = 4.0)
 
 # --------------------------------------------------------------------------- #
 # Typst Tables
@@ -334,18 +335,18 @@ tab2 <- summ %>%
   transmute(
     Target = as.character(target_label),
     `d` = as.character(dim),
-    `Auto (d_theta, d_x)` = sprintf("(%d, %d)", d_theta, d_x),
+    `(d_th, d_x)` = sprintf("(%d, %d)", d_theta, d_x),
+    `Chi / d_x` = ifelse(used_sparse_hessian == 1, sprintf("%d / %d", chromatic_number, d_x), sprintf("%d (dense)", d_x)),
     `Schur` = ifelse(is_quadratic_x == 1, "Yes", "No"),
     `Pareto k` = sprintf("%.2f +/- %.2f", pareto_k_mean, pareto_k_sd),
     `IMH` = sprintf("%d/3", imh_triggered_count),
-    `IS Divs` = "--",
     `NUTS Divs` = nuts_divs
   )
 
 write_typst_table(
   tab2,
   "results/tables/tab_partition_diagnostics.typ",
-  align = c("left", "right", "center", "center", "right", "center", "center", "right")
+  align = c("left", "right", "center", "center", "center", "right", "center", "right")
 )
 
 # Table 3: Separate raw operation counts (logp, grad, HVP) and synchronized wall times

@@ -1,37 +1,37 @@
 suite,target,dim,method,method_label,seed,log_z_hat,log_z_ref,abs_log_z_err,sw1,mode_tvd,ess_ratio,pareto_khat,pareto_khat_status,rms_mean_z,max_mean_z,rms_sd_rel_err,max_sd_rel_err,min_ess,max_rhat,divergences,smc_steps,smc_completed,wall_time_s
-posteriordb,low_dim_gauss_mix,5,laplace_t5_is,Laplace t5 IS (K=0),0,-2123.50268,,,,,0.84029,-0.2579,ok,0.0169,0.0267,0.0301,0.0415,,,,,,3.8843
-posteriordb,low_dim_gauss_mix,5,laplace_adaptive_gauss,Laplace + Adapt. Gauss,0,-2123.25562,,,,,0.45056,0.0801,ok,0.1135,0.2116,0.0268,0.0371,,,,,,8.3743
-posteriordb,low_dim_gauss_mix,5,laplace_adaptive_levy_curl,Laplace + Lévy-Curl,0,-2123.44898,,,,,0.52291,0.2354,ok,0.0141,0.0307,0.0177,0.0329,,,,,,1.0785
-posteriordb,low_dim_gauss_mix,5,laplace_t5_is,Laplace t5 IS (K=0),1,-2123.52032,,,,,0.83094,-0.2787,ok,0.0129,0.0193,0.039,0.0695,,,,,,2.7784
-posteriordb,low_dim_gauss_mix,5,laplace_adaptive_gauss,Laplace + Adapt. Gauss,1,-2123.56496,,,,,0.46898,0.0155,ok,0.0356,0.055,0.049,0.0778,,,,,,1.0138
-posteriordb,low_dim_gauss_mix,5,laplace_adaptive_levy_curl,Laplace + Lévy-Curl,1,-2123.5422,,,,,0.44437,-0.0895,ok,0.0523,0.0752,0.0354,0.0648,,,,,,0.9978
-posteriordb,low_dim_gauss_mix,5,laplace_t5_is,Laplace t5 IS (K=0),2,-2123.52581,,,,,0.82698,-0.1038,ok,0.0115,0.0158,0.0328,0.0541,,,,,,2.9917
-posteriordb,low_dim_gauss_mix,5,laplace_adaptive_gauss,Laplace + Adapt. Gauss,2,-2123.39272,,,,,0.11173,0.7368,ok,0.1125,0.2127,0.0617,0.0971,,,,,,0.9905
-posteriordb,low_dim_gauss_mix,5,laplace_adaptive_levy_curl,Laplace + Lévy-Curl,2,-2123.4609,,,,,0.44269,0.4859,ok,0.0668,0.1157,0.0731,0.127,,,,,,0.9935
-posteriordb,low_dim_gauss_mix,5,laplace_t5_is,Laplace t5 IS (K=0),3,-2123.53502,,,,,0.82201,-0.4147,ok,0.0161,0.0259,0.031,0.0495,,,,,,2.8034
-posteriordb,low_dim_gauss_mix,5,laplace_adaptive_gauss,Laplace + Adapt. Gauss,3,-2123.53686,,,,,0.83643,-0.0422,ok,0.0245,0.0377,0.0206,0.0337,,,,,,1.0929
-posteriordb,low_dim_gauss_mix,5,laplace_adaptive_levy_curl,Laplace + Lévy-Curl,3,-2123.4935,,,,,0.80401,-0.2568,ok,0.028,0.0489,0.0235,0.0417,,,,,,1.0336
-posteriordb,eight_schools_noncentered,10,laplace_t5_is,Laplace t5 IS (K=0),0,-32.69566,-32.004495,0.69117,,,0.00598,1.3374,ok,0.3157,0.5374,0.1626,0.3506,,,,,,3.817
-posteriordb,eight_schools_noncentered,10,laplace_adaptive_gauss,Laplace + Adapt. Gauss,0,-31.9428,-32.004495,0.0617,,,0.53256,0.0157,ok,0.2415,0.3742,0.1032,0.1747,,,,,,8.9906
-posteriordb,eight_schools_noncentered,10,laplace_adaptive_levy_curl,Laplace + Lévy-Curl,0,-31.97708,-32.004495,0.02742,,,0.23496,0.2849,ok,0.1547,0.2694,0.1003,0.2075,,,,,,0.5756
-posteriordb,eight_schools_noncentered,10,laplace_t5_is,Laplace t5 IS (K=0),1,-32.33853,-32.004495,0.33403,,,0.00415,1.3048,ok,0.5217,0.7445,0.087,0.1637,,,,,,3.2074
-posteriordb,eight_schools_noncentered,10,laplace_adaptive_gauss,Laplace + Adapt. Gauss,1,-34.62362,-32.004495,2.61913,,,0.55205,0.0319,ok,0.178,0.3392,0.0924,0.2417,,,,,,0.5606
-posteriordb,eight_schools_noncentered,10,laplace_adaptive_levy_curl,Laplace + Lévy-Curl,1,-32.14514,-32.004495,0.14065,,,0.49724,0.0011,ok,0.1257,0.2739,0.1368,0.2512,,,,,,0.539
-posteriordb,eight_schools_noncentered,10,laplace_t5_is,Laplace t5 IS (K=0),2,-33.33373,-32.004495,1.32924,,,0.00801,0.9779,ok,0.315,0.5559,0.2154,0.3554,,,,,,3.085
-posteriordb,eight_schools_noncentered,10,laplace_adaptive_gauss,Laplace + Adapt. Gauss,2,-32.3612,-32.004495,0.3567,,,0.57454,0.351,ok,0.1356,0.2145,0.1024,0.1541,,,,,,0.5539
-posteriordb,eight_schools_noncentered,10,laplace_adaptive_levy_curl,Laplace + Lévy-Curl,2,-32.51335,-32.004495,0.50886,,,0.36473,-0.0778,ok,0.1597,0.2491,0.1114,0.1857,,,,,,0.6161
-posteriordb,eight_schools_noncentered,10,laplace_t5_is,Laplace t5 IS (K=0),3,-32.76663,-32.004495,0.76213,,,0.01427,1.2586,ok,0.2567,0.5291,0.2052,0.4509,,,,,,2.6563
-posteriordb,eight_schools_noncentered,10,laplace_adaptive_gauss,Laplace + Adapt. Gauss,3,-32.6364,-32.004495,0.63191,,,0.6815,-0.1356,ok,0.0687,0.1236,0.0779,0.1381,,,,,,0.6936
-posteriordb,eight_schools_noncentered,10,laplace_adaptive_levy_curl,Laplace + Lévy-Curl,3,-32.79083,-32.004495,0.78634,,,0.4852,0.2164,ok,0.0731,0.1548,0.0527,0.0924,,,,,,0.5966
-posteriordb,blr,6,laplace_t5_is,Laplace t5 IS (K=0),0,-195.64895,-195.660736,0.01178,,,0.72934,-0.773,ok,0.0208,0.0335,0.0345,0.0579,,,,,,3.8744
-posteriordb,blr,6,laplace_adaptive_gauss,Laplace + Adapt. Gauss,0,-195.6603,-195.660736,0.00043,,,0.49765,0.1777,ok,0.0629,0.0816,0.0203,0.0326,,,,,,7.816
-posteriordb,blr,6,laplace_adaptive_levy_curl,Laplace + Lévy-Curl,0,-195.73497,-195.660736,0.07423,,,0.89522,0.1442,ok,0.0423,0.0727,0.0479,0.0909,,,,,,0.6719
-posteriordb,blr,6,laplace_t5_is,Laplace t5 IS (K=0),1,-195.66546,-195.660736,0.00472,,,0.72706,-0.6274,ok,0.0184,0.0379,0.0349,0.0672,,,,,,2.765
-posteriordb,blr,6,laplace_adaptive_gauss,Laplace + Adapt. Gauss,1,-195.56627,-195.660736,0.09446,,,0.7241,0.2811,ok,0.0396,0.066,0.0222,0.03,,,,,,0.613
-posteriordb,blr,6,laplace_adaptive_levy_curl,Laplace + Lévy-Curl,1,-195.65012,-195.660736,0.01062,,,0.45464,0.2999,ok,0.0462,0.1034,0.0428,0.0867,,,,,,0.6216
-posteriordb,blr,6,laplace_t5_is,Laplace t5 IS (K=0),2,-195.63621,-195.660736,0.02453,,,0.73163,-0.5728,ok,0.0138,0.0254,0.0221,0.0395,,,,,,3.1046
-posteriordb,blr,6,laplace_adaptive_gauss,Laplace + Adapt. Gauss,2,-195.62702,-195.660736,0.03372,,,0.77886,0.2252,ok,0.0237,0.0374,0.0292,0.0516,,,,,,0.6473
-posteriordb,blr,6,laplace_adaptive_levy_curl,Laplace + Lévy-Curl,2,-195.69128,-195.660736,0.03054,,,0.88694,-0.1244,ok,0.0235,0.0432,0.0144,0.0234,,,,,,0.7007
-posteriordb,blr,6,laplace_t5_is,Laplace t5 IS (K=0),3,-195.64714,-195.660736,0.01359,,,0.73239,-0.7391,ok,0.0243,0.0507,0.043,0.0714,,,,,,3.2167
-posteriordb,blr,6,laplace_adaptive_gauss,Laplace + Adapt. Gauss,3,-195.60573,-195.660736,0.05501,,,0.68283,-0.0022,ok,0.0392,0.0747,0.0273,0.0405,,,,,,0.6073
-posteriordb,blr,6,laplace_adaptive_levy_curl,Laplace + Lévy-Curl,3,-195.46022,-195.660736,0.20052,,,0.74834,0.2259,ok,0.1351,0.2001,0.074,0.0893,,,,,,0.6183
+posteriordb,low_dim_gauss_mix,5,laplace_t5_is,Laplace t5 IS (K=0),0,-2123.50268,,,,,0.84029,-0.2579,ok,0.0169,0.0267,0.0301,0.0415,,,,,,6.1784
+posteriordb,low_dim_gauss_mix,5,laplace_adaptive_gauss,Laplace + Adapt. Gauss,0,-2123.25562,,,,,0.45056,0.0801,ok,0.1135,0.2116,0.0268,0.0371,,,,,,9.2695
+posteriordb,low_dim_gauss_mix,5,laplace_adaptive_levy_curl,Laplace + Lévy-Curl,0,-2123.44898,,,,,0.52291,0.2354,ok,0.0141,0.0307,0.0177,0.0329,,,,,,1.2865
+posteriordb,low_dim_gauss_mix,5,laplace_t5_is,Laplace t5 IS (K=0),1,-2123.52032,,,,,0.83094,-0.2787,ok,0.0129,0.0193,0.039,0.0695,,,,,,3.2161
+posteriordb,low_dim_gauss_mix,5,laplace_adaptive_gauss,Laplace + Adapt. Gauss,1,-2123.56496,,,,,0.46898,0.0155,ok,0.0356,0.055,0.049,0.0778,,,,,,1.347
+posteriordb,low_dim_gauss_mix,5,laplace_adaptive_levy_curl,Laplace + Lévy-Curl,1,-2123.5422,,,,,0.44437,-0.0895,ok,0.0523,0.0752,0.0354,0.0648,,,,,,1.3595
+posteriordb,low_dim_gauss_mix,5,laplace_t5_is,Laplace t5 IS (K=0),2,-2123.52581,,,,,0.82698,-0.1038,ok,0.0115,0.0158,0.0328,0.0541,,,,,,3.2657
+posteriordb,low_dim_gauss_mix,5,laplace_adaptive_gauss,Laplace + Adapt. Gauss,2,-2123.39272,,,,,0.11173,0.7368,ok,0.1125,0.2127,0.0617,0.0971,,,,,,1.1736
+posteriordb,low_dim_gauss_mix,5,laplace_adaptive_levy_curl,Laplace + Lévy-Curl,2,-2123.4609,,,,,0.44269,0.4859,ok,0.0668,0.1157,0.0731,0.127,,,,,,1.4961
+posteriordb,low_dim_gauss_mix,5,laplace_t5_is,Laplace t5 IS (K=0),3,-2123.53502,,,,,0.82201,-0.4147,ok,0.0161,0.0259,0.031,0.0495,,,,,,3.4213
+posteriordb,low_dim_gauss_mix,5,laplace_adaptive_gauss,Laplace + Adapt. Gauss,3,-2123.53686,,,,,0.83643,-0.0422,ok,0.0245,0.0377,0.0206,0.0337,,,,,,1.2524
+posteriordb,low_dim_gauss_mix,5,laplace_adaptive_levy_curl,Laplace + Lévy-Curl,3,-2123.4935,,,,,0.80401,-0.2568,ok,0.028,0.0489,0.0235,0.0417,,,,,,1.351
+posteriordb,eight_schools_noncentered,10,laplace_t5_is,Laplace t5 IS (K=0),0,-32.69566,-32.004495,0.69117,,,0.00598,1.3374,ok,0.3157,0.5374,0.1626,0.3506,,,,,,3.2573
+posteriordb,eight_schools_noncentered,10,laplace_adaptive_gauss,Laplace + Adapt. Gauss,0,-31.9428,-32.004495,0.0617,,,0.53256,0.0157,ok,0.2415,0.3742,0.1032,0.1747,,,,,,7.6608
+posteriordb,eight_schools_noncentered,10,laplace_adaptive_levy_curl,Laplace + Lévy-Curl,0,-31.97708,-32.004495,0.02742,,,0.23496,0.2849,ok,0.1547,0.2694,0.1003,0.2075,,,,,,0.5828
+posteriordb,eight_schools_noncentered,10,laplace_t5_is,Laplace t5 IS (K=0),1,-32.33853,-32.004495,0.33403,,,0.00415,1.3048,ok,0.5217,0.7445,0.087,0.1637,,,,,,3.4565
+posteriordb,eight_schools_noncentered,10,laplace_adaptive_gauss,Laplace + Adapt. Gauss,1,-34.62362,-32.004495,2.61913,,,0.55205,0.0319,ok,0.178,0.3392,0.0924,0.2417,,,,,,0.7282
+posteriordb,eight_schools_noncentered,10,laplace_adaptive_levy_curl,Laplace + Lévy-Curl,1,-32.14514,-32.004495,0.14065,,,0.49724,0.0011,ok,0.1257,0.2739,0.1368,0.2512,,,,,,0.7481
+posteriordb,eight_schools_noncentered,10,laplace_t5_is,Laplace t5 IS (K=0),2,-33.33373,-32.004495,1.32924,,,0.00801,0.9779,ok,0.315,0.5559,0.2154,0.3554,,,,,,4.1716
+posteriordb,eight_schools_noncentered,10,laplace_adaptive_gauss,Laplace + Adapt. Gauss,2,-32.3612,-32.004495,0.3567,,,0.57454,0.351,ok,0.1356,0.2145,0.1024,0.1541,,,,,,0.6845
+posteriordb,eight_schools_noncentered,10,laplace_adaptive_levy_curl,Laplace + Lévy-Curl,2,-32.51335,-32.004495,0.50886,,,0.36473,-0.0778,ok,0.1597,0.2491,0.1114,0.1857,,,,,,0.7231
+posteriordb,eight_schools_noncentered,10,laplace_t5_is,Laplace t5 IS (K=0),3,-32.76663,-32.004495,0.76213,,,0.01427,1.2586,ok,0.2567,0.5291,0.2052,0.4509,,,,,,3.4673
+posteriordb,eight_schools_noncentered,10,laplace_adaptive_gauss,Laplace + Adapt. Gauss,3,-32.6364,-32.004495,0.63191,,,0.6815,-0.1356,ok,0.0687,0.1236,0.0779,0.1381,,,,,,0.6706
+posteriordb,eight_schools_noncentered,10,laplace_adaptive_levy_curl,Laplace + Lévy-Curl,3,-32.79083,-32.004495,0.78634,,,0.4852,0.2164,ok,0.0731,0.1548,0.0527,0.0924,,,,,,0.6803
+posteriordb,blr,6,laplace_t5_is,Laplace t5 IS (K=0),0,-195.64895,-195.660736,0.01178,,,0.72934,-0.773,ok,0.0208,0.0335,0.0345,0.0579,,,,,,4.6995
+posteriordb,blr,6,laplace_adaptive_gauss,Laplace + Adapt. Gauss,0,-195.6603,-195.660736,0.00043,,,0.49765,0.1777,ok,0.0629,0.0816,0.0203,0.0326,,,,,,9.6939
+posteriordb,blr,6,laplace_adaptive_levy_curl,Laplace + Lévy-Curl,0,-195.73497,-195.660736,0.07423,,,0.89522,0.1442,ok,0.0423,0.0727,0.0479,0.0909,,,,,,0.7054
+posteriordb,blr,6,laplace_t5_is,Laplace t5 IS (K=0),1,-195.66546,-195.660736,0.00472,,,0.72706,-0.6274,ok,0.0184,0.0379,0.0349,0.0672,,,,,,3.2518
+posteriordb,blr,6,laplace_adaptive_gauss,Laplace + Adapt. Gauss,1,-195.56627,-195.660736,0.09446,,,0.7241,0.2811,ok,0.0396,0.066,0.0222,0.03,,,,,,0.7942
+posteriordb,blr,6,laplace_adaptive_levy_curl,Laplace + Lévy-Curl,1,-195.65012,-195.660736,0.01062,,,0.45464,0.2999,ok,0.0462,0.1034,0.0428,0.0867,,,,,,0.7533
+posteriordb,blr,6,laplace_t5_is,Laplace t5 IS (K=0),2,-195.63621,-195.660736,0.02453,,,0.73163,-0.5728,ok,0.0138,0.0254,0.0221,0.0395,,,,,,3.7851
+posteriordb,blr,6,laplace_adaptive_gauss,Laplace + Adapt. Gauss,2,-195.62702,-195.660736,0.03372,,,0.77886,0.2252,ok,0.0237,0.0374,0.0292,0.0516,,,,,,0.8722
+posteriordb,blr,6,laplace_adaptive_levy_curl,Laplace + Lévy-Curl,2,-195.69128,-195.660736,0.03054,,,0.88694,-0.1244,ok,0.0235,0.0432,0.0144,0.0234,,,,,,0.8738
+posteriordb,blr,6,laplace_t5_is,Laplace t5 IS (K=0),3,-195.64714,-195.660736,0.01359,,,0.73239,-0.7391,ok,0.0243,0.0507,0.043,0.0714,,,,,,3.6718
+posteriordb,blr,6,laplace_adaptive_gauss,Laplace + Adapt. Gauss,3,-195.60573,-195.660736,0.05501,,,0.68283,-0.0022,ok,0.0392,0.0747,0.0273,0.0405,,,,,,0.8167
+posteriordb,blr,6,laplace_adaptive_levy_curl,Laplace + Lévy-Curl,3,-195.46022,-195.660736,0.20052,,,0.74834,0.2259,ok,0.1351,0.2001,0.074,0.0893,,,,,,0.8693

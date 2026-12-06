@@ -363,4 +363,59 @@ if (file.exists(ab_path)) {
   }
 }
 
+# ---------------------------------------------------------------------------
+# Table 5: Head-to-Head 4-Engine SOTA NUTS Bake-Off (Uncontended Colab VM)
+# ---------------------------------------------------------------------------
+colab_path <- "results/colab_sota_nuts_bakeoff.csv"
+if (file.exists(colab_path)) {
+  cb_raw <- read.csv(colab_path, stringsAsFactors = FALSE)
+  if (nrow(cb_raw) > 0) {
+    cb_target_order <- c(
+      "neals_funnel_20d",
+      "rosenbrock_10d",
+      "eight_schools_centered",
+      "eight_schools_noncentered",
+      "bodyfat_gamma",
+      "linespots_beta_glmm"
+    )
+    cb_engine_order <- c("nutpie", "cmdstan_diag", "blackjax_nuts_diag", "compiler_reparam_hmc")
+    cb_engine_labels <- c(
+      nutpie               = "nutpie 0.16.11",
+      cmdstan_diag         = "CmdStan 2.40.0",
+      blackjax_nuts_diag   = "BlackJAX NUTS",
+      compiler_reparam_hmc = "Compiler-Reparam HMC"
+    )
+
+    t5 <- cb_raw %>%
+      filter(target %in% cb_target_order, engine %in% cb_engine_order) %>%
+      group_by(target, engine) %>%
+      summarise(
+        bulk_1k_mean = ifelse(all(is.na(bulk_ess_per_1k_grads)), NA_real_, mean(bulk_ess_per_1k_grads, na.rm = TRUE)),
+        total_divs   = sum(divergences, na.rm = TRUE),
+        max_rhat     = ifelse(all(is.na(max_rhat)), NA_real_, max(max_rhat, na.rm = TRUE)),
+        wall_mean    = mean(sampling_wall_s, na.rm = TRUE),
+        ess_sec_mean = ifelse(all(is.na(bulk_ess_per_sec_warmed)), NA_real_, mean(bulk_ess_per_sec_warmed, na.rm = TRUE)),
+        .groups = "drop"
+      ) %>%
+      arrange(match(target, cb_target_order), match(engine, cb_engine_order)) %>%
+      mutate(
+        target_col  = target_labels[target],
+        engine_col  = unname(cb_engine_labels[engine]),
+        bulk_col    = fmt_num2(bulk_1k_mean),
+        div_col     = as.character(total_divs),
+        rhat_col    = fmt_num3(max_rhat),
+        wall_col    = sprintf("%.3f", wall_mean),
+        ess_sec_col = fmt_num1(ess_sec_mean)
+      ) %>%
+      select(target_col, engine_col, bulk_col, div_col, rhat_col, wall_col, ess_sec_col)
+
+    write_typst_table(
+      t5,
+      "results/tables/table5_cmdstan_comparison.typ",
+      col_names = c("Target", "Engine", "Bulk ESS/1kG", "Divs", "Max Rhat", "Warmed Wall (s)", "Warmed Bulk ESS/s"),
+      align = c("left", "left", "right", "right", "right", "right", "right")
+    )
+  }
+}
+
 cat("R analysis complete: figures and Typst tables generated.\n")

@@ -363,3 +363,17 @@ def test_adaptive_ladder_cap_signals_exhaustion_and_actual_ess() -> None:
     assert len(ladder.betas) == 3  # 0.0, beta_1, 1.0 (explicit final jump)
     assert ladder.chols.shape[0] == len(ladder.betas) - 1
     assert ladder.min_ess_frac < 0.20  # actual low ESS of forced final jump, not 0.85
+
+
+def test_bidirectional_tier_c_init_pools_span_all_chains() -> None:
+    """Bidirectional Tier C init pool splitting spans all execution chains without slicing only chain 0."""
+    n_per_chain = 256
+    chain0 = jnp.zeros((n_per_chain, 2), dtype=jnp.float64)
+    chain1 = jnp.ones((n_per_chain, 2), dtype=jnp.float64)
+    draws = jnp.concatenate([chain0, chain1], axis=0)
+
+    pools = mfg._split_bidirectional_init_pools(draws, n_reps=4, n_avail=2 * n_per_chain)
+    assert pools.shape == (4, 64, 2)
+    # Replicates 0, 1 come strictly from chain 0; replicates 2, 3 come strictly from chain 1.
+    np.testing.assert_allclose(np.asarray(pools[:2]), 0.0)
+    np.testing.assert_allclose(np.asarray(pools[2:]), 1.0)

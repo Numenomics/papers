@@ -721,4 +721,65 @@ grDevices::svg(file.path(fig_dir, "fig5_cross_library_silent.svg"), width = 6.8,
 grid.draw(g5)
 invisible(dev.off())
 
-cat("[ok] Generated 5 vector figures and 7 Typst tables in results/\n")
+# ---------------------------------------------------------------------------
+# Table 8: Automated 4D-5D Stan-Like Hierarchical AST Fuzzing & ddmin
+# ---------------------------------------------------------------------------
+
+hier_csv_path <- file.path(results_dir, "hier_fuzz.csv")
+if (file.exists(hier_csv_path)) {
+  hier_df <- read_csv(hier_csv_path, show_col_types = FALSE)
+
+  short_warp <- function(s) {
+    s <- gsub("PartiallyCenteredGroupFunnel", "PCGF", s)
+    s <- gsub("LocalGlobalHorseshoeWarp", "Horseshoe", s)
+    s <- gsub("CorrelatedLogisticSkewBlock", "CorrLogit", s)
+    s <- gsub("OrthogonalMix", "Orth", s)
+    s
+  }
+
+  hier_tab <- hier_df %>%
+    mutate(
+      solver_order = match(solver, c("bayessort_gen1", "blackjax_nuts_diag", "bayessort_gen3")),
+      Target = sprintf("%s (%dD)", hce_id, dim),
+      `Shrunk AST (ddmin)` = short_warp(sig_after),
+      `Warps / Int.` = sprintf("%d->%d / %.2f->%.2f", warps_before, warps_after, intensity_before, intensity_after),
+      Solver = recode(
+        solver,
+        "bayessort_gen1" = "BayesSort Gen-1",
+        "blackjax_nuts_diag" = "BlackJAX NUTS",
+        "bayessort_gen3" = "BayesSort Gen-3"
+      ),
+      Diagnostic = case_when(
+        !is.na(rhat) ~ sprintf("$hat(R) = %.3f$ (%dd)", rhat, divergences),
+        !is.na(k_hat) ~ sprintf("$hat(k) = %.3f$", k_hat),
+        TRUE ~ "n/a"
+      ),
+      Outcome = case_when(
+        silent_fail == 1 ~ "Silent fail",
+        flagged_fail == 1 ~ "Flagged fail",
+        strict_pass == 1 ~ "Strict pass",
+        accuracy_pass == 1 ~ "Flagged pass",
+        TRUE ~ "Flagged fail"
+      )
+    ) %>%
+    arrange(hce_id, solver_order) %>%
+    transmute(
+      Target,
+      `Shrunk AST (ddmin)`,
+      `Warps / Int.`,
+      Solver,
+      Err = sprintf("%.3f", e_true),
+      TVD = sprintf("%.3f", tvd),
+      Diagnostic,
+      Outcome
+    )
+
+  write_typst_table(
+    hier_tab,
+    file.path(tab_dir, "tab8_hier_fuzz.typ"),
+    align = c("left", "left", "right", "left", "right", "right", "right", "left")
+  )
+  cat("[ok] Generated 5 vector figures and 8 Typst tables in results/\n")
+} else {
+  cat("[ok] Generated 5 vector figures and 7 Typst tables in results/\n")
+}

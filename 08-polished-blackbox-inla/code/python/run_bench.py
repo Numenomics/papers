@@ -1,13 +1,14 @@
 """Multi-seed benchmark suite for Paper 8:
 Exact-Polished Black-Box Generalized INLA via Automatic Latent-Block Marginalization.
 
-Benchmarks 4 methods across 3 seeds on 6 hierarchical/regression posteriors:
-  1. linear_gaussian_d52      (d=52: 50 latent + 2 hyperparams, exact analytic truth)
-  2. poisson_glmm_d42         (d=42: 40 random effects + 2 hyperparams, exact 2D GH truth)
-  3. eight_schools_centered   (d=10: posteriordb reference)
-  4. eight_schools_noncentered(d=10: posteriordb reference)
-  5. blr                      (d=6:  posteriordb reference)
-  6. linespots_beta_glmm_d47  (d=47: real-world Linespots EXAM Beta GLMM, long-NUTS reference)
+Benchmarks 4 methods across 3 seeds on 7 hierarchical/regression posteriors:
+  1. linear_gaussian_d52      (d=52:  50 latent + 2 hyperparams, exact analytic truth)
+  2. poisson_glmm_d42         (d=42:  40 random effects + 2 hyperparams, exact 2D GH truth)
+  3. poisson_glmm_d202        (d=202: 200 random effects + 2 hyperparams, exact 2D GH truth)
+  4. eight_schools_centered   (d=10:  posteriordb reference)
+  5. eight_schools_noncentered(d=10:  posteriordb reference)
+  6. blr                      (d=6:   posteriordb reference)
+  7. linespots_beta_glmm_d47  (d=47:  real-world Linespots EXAM Beta GLMM, long-NUTS reference)
 
 Methods:
   - Exact-Polished Black-Box INLA (ours)
@@ -311,6 +312,138 @@ def build_poisson_glmm_d42(seed: int = 101) -> BenchmarkTarget:
         ref_sd=ref_sd,
         exact_log_z=exact_log_z,
         true_hyper_desc="mu, log_sigma (2D)",
+        ref_diagnostics=ref_diag,
+    )
+
+
+def build_poisson_glmm_d202(seed: int = 202) -> BenchmarkTarget:
+    """d=202 Strictly Proper High-Dimensional Sparse Poisson GLMM (200 random effects + 2 hyperparams).
+
+    Demonstrates automatic sparsity detection + star coloring (chi = 2 vs d_x = 201,
+    100x HVP compression) scaling cleanly to 200+ dimensions with exact 2D quadrature truth.
+    """
+    d_x = 200
+    rng = np.random.default_rng(seed)
+    x_true = rng.normal(-0.3, 0.5, size=d_x)
+    y = rng.poisson(np.exp(x_true)).astype(np.float64)
+    y_j = jnp.asarray(y, dtype=jnp.float64)
+
+    def _nlpdf(v, m, s):
+        return -0.5 * jnp.log(2.0 * jnp.pi) - jnp.log(s) - 0.5 * ((v - m) / s) ** 2
+
+    def log_prob(z: jax.Array) -> jax.Array:
+        x = z[:d_x]
+        mu = z[d_x]
+        log_s = z[d_x + 1]
+        out_s = jnp.abs(log_s) > 30.0
+        s = jnp.exp(jnp.clip(log_s, -30.0, 30.0))
+        lp = _nlpdf(mu, 0.0, 1.5) + _nlpdf(log_s, -0.5, 0.4)
+        lp = lp + jnp.sum(_nlpdf(x, mu, s))
+        x_safe = jnp.minimum(x, 700.0)
+        ll_pois = jnp.where(
+            x > 700.0,
+            -jnp.inf,
+            y_j * x - jnp.exp(x_safe) - jax.scipy.special.gammaln(y_j + 1.0),
+        )
+        return jnp.where(out_s, -jnp.inf, lp + jnp.sum(ll_pois))
+
+    def _solve_poisson202_quad(
+        mu_bounds: tuple[float, float],
+        ls_bounds: tuple[float, float],
+        n_outer: int,
+        n_gh: int,
+    ) -> tuple[float, np.ndarray, np.ndarray]:
+        mu_nodes = np.linspace(mu_bounds[0], mu_bounds[1], n_outer)
+        ls_nodes = np.linspace(ls_bounds[0], ls_bounds[1], n_outer)
+        d_mu = float(mu_nodes[1] - mu_nodes[0])
+        d_ls = float(ls_nodes[1] - ls_nodes[0])
+        lw_m = -0.5 * np.log(2.0 * np.pi) - np.log(1.5) - 0.5 * (mu_nodes / 1.5) ** 2 + np.log(d_mu)
+        lw_s = -0.5 * np.log(2.0 * np.pi) - np.log(0.4) - 0.5 * ((ls_nodes + 0.5) / 0.4) ** 2 + np.log(d_ls)
+
+        gh_x, wx = np.polynomial.hermite.hermgauss(n_gh)
+        lw_x = np.log(wx) - 0.5 * np.log(np.pi)
+
+        n_grid = len(mu_nodes) * len(ls_nodes)
+        lw_2d = np.empty(n_grid)
+        mu_flat = np.empty(n_grid)
+        ls_flat = np.empty(n_grid)
+        ex_grid = np.empty((n_grid, d_x))
+        ex2_grid = np.empty((n_grid, d_x))
+
+        y_uniq, inv_idx = np.unique(y, return_inverse=True)
+        counts_uniq = np.bincount(inv_idx).astype(np.float64)
+        gl_uniq = sp_gammaln(y_uniq + 1.0)
+
+        idx = 0
+        for im, mu_v in enumerate(mu_nodes):
+            for is_, ls_v in enumerate(ls_nodes):
+                s_v = np.exp(ls_v)
+                x_nodes = mu_v + np.sqrt(2.0) * s_v * gh_x
+                x_safe = np.minimum(x_nodes, 700.0)
+                ll_u = np.where(
+                    x_nodes[None, :] > 700.0,
+                    -np.inf,
+                    y_uniq[:, None] * x_nodes[None, :] - np.exp(x_safe[None, :]) - gl_uniq[:, None],
+                )
+                lwn = ll_u + lw_x[None, :]
+                lz_u = logsumexp(lwn, axis=1)
+                wn = np.exp(lwn - lz_u[:, None])
+                ex_u = np.sum(wn * x_nodes[None, :], axis=1)
+                ex2_u = np.sum(wn * (x_nodes[None, :] ** 2), axis=1)
+                ex_grid[idx] = ex_u[inv_idx]
+                ex2_grid[idx] = ex2_u[inv_idx]
+                lw_2d[idx] = lw_m[im] + lw_s[is_] + float(np.sum(counts_uniq * lz_u))
+                mu_flat[idx] = mu_v
+                ls_flat[idx] = ls_v
+                idx += 1
+
+        lz = float(logsumexp(lw_2d))
+        pw = np.exp(lw_2d - lz)
+        rm = np.zeros(d_x + 2)
+        rs = np.zeros(d_x + 2)
+        rm[:d_x] = np.sum(pw[:, None] * ex_grid, axis=0)
+        ref_ex2 = np.sum(pw[:, None] * ex2_grid, axis=0)
+        rs[:d_x] = np.sqrt(np.maximum(ref_ex2 - rm[:d_x] ** 2, 1e-12))
+        rm[d_x] = float(np.sum(pw * mu_flat))
+        rs[d_x] = float(np.sqrt(max(np.sum(pw * (mu_flat - rm[d_x]) ** 2), 1e-12)))
+        rm[d_x + 1] = float(np.sum(pw * ls_flat))
+        rs[d_x + 1] = float(np.sqrt(max(np.sum(pw * (ls_flat - rm[d_x + 1]) ** 2), 1e-12)))
+        return lz, rm, rs
+
+    lz_coarse, rm_coarse, _ = _solve_poisson202_quad((-2.0, 1.0), (-2.5, 0.8), n_outer=65, n_gh=80)
+    lz_order, rm_order, _ = _solve_poisson202_quad((-2.0, 1.0), (-2.5, 0.8), n_outer=97, n_gh=160)
+    exact_log_z, ref_mean, ref_sd = _solve_poisson202_quad((-3.5, 2.0), (-3.5, 1.5), n_outer=129, n_gh=160)
+
+    ref_diag = {
+        "method": "2d_midpoint_plus_1d_gauss_hermite",
+        "coarse_65x65_gh80_log_z": lz_coarse,
+        "refined_order_97x97_gh160_log_z": lz_order,
+        "wide_domain_129x129_gh160_log_z": exact_log_z,
+        "abs_log_z_diff_coarse_vs_wide": abs(lz_coarse - exact_log_z),
+        "abs_log_z_diff_order_vs_wide": abs(lz_order - exact_log_z),
+        "max_std_mean_diff_coarse_vs_wide": float(np.max(np.abs(rm_coarse - ref_mean) / np.maximum(ref_sd, 1e-8))),
+        "max_std_mean_diff_order_vs_wide": float(np.max(np.abs(rm_order - ref_mean) / np.maximum(ref_sd, 1e-8))),
+        "wide_mu_bounds": [-3.5, 2.0],
+        "wide_log_s_bounds": [-3.5, 1.5],
+    }
+    print(
+        f"[INFO] Poisson GLMM (d=202) quadrature convergence: "
+        f"|dlogZ(coarse->wide)|={ref_diag['abs_log_z_diff_coarse_vs_wide']:.3e}, "
+        f"|dlogZ(order->wide)|={ref_diag['abs_log_z_diff_order_vs_wide']:.3e}, "
+        f"max_z_diff(order->wide)={ref_diag['max_std_mean_diff_order_vs_wide']:.3e}",
+        flush=True,
+    )
+
+    return BenchmarkTarget(
+        name="poisson_glmm_d202",
+        display_name="Poisson GLMM (d=202)",
+        dim=d_x + 2,
+        log_prob=log_prob,
+        to_eval_space=lambda z: z,
+        ref_mean=ref_mean,
+        ref_sd=ref_sd,
+        exact_log_z=exact_log_z,
+        true_hyper_desc="mu, log_sigma (2D) + 200 RE",
         ref_diagnostics=ref_diag,
     )
 
@@ -678,6 +811,7 @@ def main() -> None:
     targets: list[BenchmarkTarget] = [
         build_linear_gaussian_d52(seed=42),
         build_poisson_glmm_d42(seed=101),
+        build_poisson_glmm_d202(seed=202),
         build_posteriordb_target("eight_schools_centered", "Eight Schools (Centered, d=10)", "mu, log_tau (2D)"),
         build_posteriordb_target("eight_schools_noncentered", "Eight Schools (Non-Centered, d=10)", "log_tau (1D)"),
         build_posteriordb_target("blr", "Bayesian Linear Reg. (d=6)", "log_sigma (1D)"),
@@ -692,7 +826,7 @@ def main() -> None:
         print(f"\n=== Target: {tgt.display_name} (d={tgt.dim}) ===", flush=True)
         # Tune sample budgets moderately for CPU runtime while keeping high statistical precision
         n_pilot = 128 if tgt.dim <= 50 else 96
-        n_samp = 1024 if tgt.name != "poisson_glmm_d42" else 1536
+        n_samp = 1536 if tgt.name in ("poisson_glmm_d42", "poisson_glmm_d202") else 1024
         nuts_warm = 500
         nuts_samp = 500
 
@@ -731,6 +865,8 @@ def main() -> None:
                 "d_theta": len(res_pol.theta_idx),
                 "d_x": len(res_pol.x_idx),
                 "is_quadratic_x": res_pol.is_quadratic_x,
+                "chromatic_number": res_pol.chromatic_number,
+                "used_sparse_hessian": res_pol.used_sparse_hessian,
                 "theta_idx": res_pol.theta_idx.tolist(),
                 "theta_probe": res_pol.theta_probe.tolist(),
                 "theta_sym": res_pol.theta_sym.tolist(),
@@ -781,6 +917,8 @@ def main() -> None:
                 "d_theta": len(res_unp.theta_idx),
                 "d_x": len(res_unp.x_idx),
                 "is_quadratic_x": res_unp.is_quadratic_x,
+                "chromatic_number": res_unp.chromatic_number,
+                "used_sparse_hessian": res_unp.used_sparse_hessian,
                 "theta_idx": res_unp.theta_idx.tolist(),
                 "theta_probe": res_unp.theta_probe.tolist(),
                 "theta_sym": res_unp.theta_sym.tolist(),
@@ -829,6 +967,8 @@ def main() -> None:
                 "d_theta": None,
                 "d_x": None,
                 "is_quadratic_x": None,
+                "chromatic_number": None,
+                "used_sparse_hessian": None,
                 "theta_idx": None,
                 "theta_probe": None,
                 "theta_sym": None,
@@ -881,6 +1021,8 @@ def main() -> None:
                 "d_theta": None,
                 "d_x": None,
                 "is_quadratic_x": None,
+                "chromatic_number": None,
+                "used_sparse_hessian": None,
                 "theta_idx": None,
                 "theta_probe": None,
                 "theta_sym": None,
@@ -965,6 +1107,8 @@ def main() -> None:
                 "d_theta": sub[0]["d_theta"],
                 "d_x": sub[0]["d_x"],
                 "is_quadratic_x": sub[0]["is_quadratic_x"],
+                "chromatic_number": sub[0]["chromatic_number"],
+                "used_sparse_hessian": sub[0]["used_sparse_hessian"],
                 "rms_mean_z_mean": mz_m,
                 "rms_mean_z_sd": mz_s,
                 "rms_mean_z_stein_mean": mzs_m,
@@ -1009,7 +1153,7 @@ def main() -> None:
     # Write tidy CSVs
     run_cols = [
         "target", "target_label", "dim", "method", "mean_estimator", "seed",
-        "d_theta", "d_x", "is_quadratic_x", "jitter_count",
+        "d_theta", "d_x", "is_quadratic_x", "chromatic_number", "used_sparse_hessian", "jitter_count",
         "rms_mean_z", "rms_mean_z_stein", "max_mean_z", "rms_sd_rel_err",
         "log_z_hat", "log_z_se_raw", "exact_log_z", "log_z_err", "pareto_k", "ess", "ess_ratio",
         "imh_triggered", "divergences", "max_rhat",

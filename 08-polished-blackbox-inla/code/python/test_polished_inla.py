@@ -32,8 +32,13 @@ from polished_inla import (
     EvalCounts,
     PartitionResult,
     _cholesky_spd,
+    _run_imh_fallback,
     _sample_and_logpdf_conditional_x,
+    _should_trigger_imh,
+    _split_rhat,
     _validate_importance_log_weights,
+    build_sparse_hessian_fn,
+    detect_hessian_sparsity_and_color,
     discover_partition,
     psis_smooth,
     run_polished_inla,
@@ -293,6 +298,13 @@ def test_psis_gpd_quantiles_all_regimes() -> None:
     assert np.isnan(k_tied), f"Expected nan k_hat for tied tails, got {k_tied}"
     assert np.allclose(w_tied, 1.0 / n)
 
+    # 4b. Tied upper tail with non-constant bulk (upper 20% all equal -> nan, raw normalized weights)
+    lw_tied_upper = np.linspace(-5.0, 0.0, n)
+    lw_tied_upper[int(0.75 * n) :] = 0.0
+    w_tu, k_tu = psis_smooth(lw_tied_upper)
+    assert np.isnan(k_tu), f"Expected nan k_hat for tied upper tail, got {k_tu}"
+    assert np.allclose(w_tu, np.exp(lw_tied_upper - logsumexp(lw_tied_upper)))
+
     # 5. Insufficient sample size (n = 8 -> nan, raw normalized weights)
     lw_small = np.linspace(-3.0, 0.0, 8)
     w_small, k_small = psis_smooth(lw_small)
@@ -323,9 +335,12 @@ def test_imh_fallback_end_to_end() -> None:
         n_samples=512,
         imh_khat_threshold=-100.0,  # Force IMH fallback to trigger!
     )
-    assert res.imh_triggered, "Expected IMH fallback to trigger when threshold=-1.0"
+    assert res.imh_triggered, "Expected IMH fallback to trigger when threshold=-100.0"
     assert res.imh_accept_rate is not None and 0.1 < res.imh_accept_rate <= 1.0, (
         f"Unexpected IMH accept rate: {res.imh_accept_rate}"
+    )
+    assert res.imh_max_rhat is not None and np.isfinite(res.imh_max_rhat) and res.imh_max_rhat < 1.15, (
+        f"Expected well-mixed 4-chain IMH split-Rhat < 1.15, got {res.imh_max_rhat}"
     )
     assert np.allclose(res.weights, 1.0 / len(res.draws)), "IMH branch must return equal-weight chain draws"
     assert np.allclose(res.psis_weights, 1.0 / len(res.draws)), "IMH branch must not return old pool PSIS weights"
@@ -350,12 +365,129 @@ def test_imh_fallback_end_to_end() -> None:
     assert len(res_2d.x_idx) == 0, "Expected all-theta branch for d=2"
     assert res_2d.imh_triggered, "All-theta branch must check the k-hat gate and trigger IMH!"
     assert res_2d.imh_accept_rate is not None and res_2d.imh_accept_rate > 0.2
+    assert res_2d.imh_max_rhat is not None and np.isfinite(res_2d.imh_max_rhat) and res_2d.imh_max_rhat < 1.15
     assert np.allclose(res_2d.weights, 1.0 / len(res_2d.draws))
     assert float(np.max(np.abs(res_2d.mean - np.array([1.0, -0.5])))) < 0.18
     print(
         f"[PASS] test_imh_fallback_end_to_end "
-        f"(hier acc={res.imh_accept_rate:.2f}, chain_ess={res.ess:.1f}, rms={rms_err:.4f}; "
-        f"all_theta acc={res_2d.imh_accept_rate:.2f}, chain_ess={res_2d.ess:.1f})"
+        f"(hier acc={res.imh_accept_rate:.2f}, chain_ess={res.ess:.1f}, rhat={res.imh_max_rhat:.3f}, rms={rms_err:.4f}; "
+        f"all_theta acc={res_2d.imh_accept_rate:.2f}, chain_ess={res_2d.ess:.1f}, rhat={res_2d.imh_max_rhat:.3f})"
+    )
+
+
+def test_joint_clean_is_certificate_gate() -> None:
+    """Verify the joint (khat >= 0.50 & ess_ratio < 0.05) gate catches low-ESS heavy tails."""
+    # 1. Direct gate truth table (including the horseshoe khat=0.585, ess_ratio=3.9% failure mode)
+    assert _should_trigger_imh(0.72, 0.50, 0.70, 0.50, 0.05), "Hard khat >= 0.70 gate must trigger"
+    assert _should_trigger_imh(0.585, 0.039, 0.70, 0.50, 0.05), "Joint (khat>=0.50 & ess_ratio<0.05) gate must trigger"
+    assert not _should_trigger_imh(0.585, 0.10, 0.70, 0.50, 0.05), "Healthy ESS with soft khat must not trigger"
+    assert not _should_trigger_imh(0.45, 0.03, 0.70, 0.50, 0.05), "khat < 0.50 must not trigger"
+    assert not _should_trigger_imh(float("nan"), 0.01, 0.70, 0.50, 0.05), "NaN khat must not trigger"
+
+    # 2. End-to-end heavy-tailed target with hard gate disabled (imh_khat_threshold=10.0)
+    #    so ONLY the joint (khat >= 0.50 & ess_ratio < 0.05) gate can fire.
+    def heavy_tail_2d(z: jax.Array) -> jax.Array:
+        # Sharp core + heavy wide tail -> mode-based proposal under-covers tail -> khat >= 0.50 & low ESS
+        lp_core = jnp.log(0.7) - 0.5 * jnp.sum((z / 0.25) ** 2) - 2.0 * jnp.log(0.25)
+        lp_tail = jnp.log(0.3) - 0.5 * jnp.sum((z / 3.0) ** 2) - 2.0 * jnp.log(3.0)
+        return jnp.logaddexp(lp_core, lp_tail)
+
+    res_soft_off = run_polished_inla(
+        heavy_tail_2d,
+        dim=2,
+        seed=0,
+        n_pilot=32,
+        n_samples=512,
+        imh_khat_threshold=10.0,
+        imh_khat_soft=0.50,
+        imh_ess_ratio_floor=0.0,
+    )
+    assert not res_soft_off.imh_triggered
+    assert res_soft_off.imh_max_rhat is None
+    assert res_soft_off.pareto_k >= 0.50 and res_soft_off.ess_ratio < 0.05, (
+        f"Expected heavy-tail test target to hit khat>=0.50 & ess_ratio<0.05, "
+        f"got khat={res_soft_off.pareto_k:.3f}, ess_ratio={res_soft_off.ess_ratio:.4f}"
+    )
+
+    res_soft_on = run_polished_inla(
+        heavy_tail_2d,
+        dim=2,
+        seed=0,
+        n_pilot=32,
+        n_samples=512,
+        imh_khat_threshold=10.0,
+        imh_khat_soft=0.50,
+        imh_ess_ratio_floor=0.05,
+    )
+    assert res_soft_on.imh_triggered, "Joint (khat >= 0.50 & ess_ratio < 0.05) gate must trigger IMH!"
+    assert res_soft_on.imh_max_rhat is not None and np.isfinite(res_soft_on.imh_max_rhat)
+    print(
+        f"[PASS] test_joint_clean_is_certificate_gate "
+        f"(khat={res_soft_off.pareto_k:.3f}, ess_ratio={res_soft_off.ess_ratio:.4f}, "
+        f"imh_rhat={res_soft_on.imh_max_rhat:.3f})"
+    )
+
+
+def test_imh_4chain_split_rhat_and_trapped_detection() -> None:
+    """Verify 4-chain fresh-IID IMH returns finite split-Rhat and flags bulk-trapped chains."""
+    rng = np.random.default_rng(2026)
+    d = 3
+
+    # 1. Well-mixed 4-chain fresh-IID IMH (exact proposal -> accept=1.0, split-Rhat ~ 1.0)
+    def propose_exact(n_prop: int, rng_p: np.random.Generator) -> tuple[np.ndarray, np.ndarray]:
+        return rng_p.standard_normal((n_prop, d)), np.zeros(n_prop, dtype=np.float64)
+
+    init_zs_ok = rng.standard_normal((4, d))
+    init_lws_ok = np.zeros(4, dtype=np.float64)
+    draws_ok, acc_ok, ess_ok, rhat_ok = _run_imh_fallback(
+        init_zs_ok, init_lws_ok, n_steps=512, propose_iid_fn=propose_exact, rng=rng, n_chains=4
+    )
+    assert draws_ok.shape == (512, d)
+    assert acc_ok == 1.0
+    assert np.isfinite(rhat_ok) and rhat_ok < 1.05, f"Expected finite rhat < 1.05, got {rhat_ok}"
+    assert ess_ok > 250.0, f"Expected high multi-chain ESS for exact IID IMH, got {ess_ok}"
+
+    # 2. Bulk-trapped 4-chain case: 3 chains trapped at separated high-weight tail states
+    #    while 1 chain mixes in the bulk -> finite large split-Rhat >> 1.5 and low ESS.
+    init_zs_trap = np.array(
+        [[-8.0, 0.0, 0.0], [8.0, 0.0, 0.0], [0.0, -8.0, 0.0], [0.0, 0.0, 0.0]], dtype=np.float64
+    )
+    init_lws_trap = np.array([15.0, 15.0, 15.0, 0.0], dtype=np.float64)
+
+    def propose_bulk(n_prop: int, rng_p: np.random.Generator) -> tuple[np.ndarray, np.ndarray]:
+        return rng_p.normal(0.0, 0.5, size=(n_prop, d)), np.zeros(n_prop, dtype=np.float64)
+
+    draws_trap, acc_trap, ess_trap, rhat_trap = _run_imh_fallback(
+        init_zs_trap,
+        init_lws_trap,
+        n_steps=512,
+        propose_iid_fn=propose_bulk,
+        rng=np.random.default_rng(7),
+        n_chains=4,
+    )
+    assert draws_trap.shape == (512, d)
+    assert acc_trap < 0.30, f"Expected trapped overall accept rate < 0.30, got {acc_trap}"
+    assert np.isfinite(rhat_trap) and rhat_trap > 1.5, (
+        f"Expected trapped 4-chain IMH to flag finite split-Rhat > 1.5, got {rhat_trap}"
+    )
+    assert ess_trap < 50.0, f"Expected low multi-chain ESS on trapped case, got {ess_trap}"
+
+    # 3. Direct split-Rhat check on partially trapped finite-variance chains (guaranteed finite & >> 1.1)
+    trapped_chains = np.stack(
+        [
+            rng.normal(loc=offset, scale=0.1, size=(64, 2))
+            for offset in (-5.0, -1.5, 1.5, 5.0)
+        ],
+        axis=0,
+    )
+    rhat_direct = _split_rhat(trapped_chains)
+    assert np.isfinite(rhat_direct) and rhat_direct > 5.0, (
+        f"Expected finite trapped split-Rhat > 5.0, got {rhat_direct}"
+    )
+    print(
+        f"[PASS] test_imh_4chain_split_rhat_and_trapped_detection "
+        f"(well_mixed rhat={rhat_ok:.3f}, ess={ess_ok:.1f}; "
+        f"trapped rhat={rhat_trap:.3f}, acc={acc_trap:.3f}, ess={ess_trap:.1f})"
     )
 
 
@@ -478,13 +610,130 @@ def test_multigroup_three_hyperparam_recovery() -> None:
     )
 
 
+def test_sparse_hessian_star_coloring_exactness() -> None:
+    """Verify star-colored sparse inner Hessian matches exact dense jax.hessian to < 1e-12
+    (relative and Frobenius) on:
+      1. Linespots-like nested Beta GLMM (d_x = 44, chi = 6),
+      2. High-dimensional sparse Poisson GLMM (d = 202, d_x = 201, chi = 2),
+      3. 1D AR(1) tridiagonal GMRF (d_x = 60, chi = 3).
+    """
+    import csv
+
+    rng = np.random.default_rng(42)
+
+    # 1. Real Linespots Beta GLMM (d=47, d_x=44) if CSV exists
+    csv_path = THIS_DIR / "data" / "full_evaluation.csv"
+    if csv_path.exists():
+        rows = list(csv.DictReader(csv_path.open("r", encoding="utf-8")))
+        valid = [r for r in rows if float(r["FixCount"]) > 0]
+        y_np = np.array([float(r["EXAM"]) for r in valid], dtype=np.float64)
+        alg_np = np.array([1.0 if r["Algorithm"] == "Linespots" else 0.0 for r in valid], dtype=np.float64)
+        loc_raw = np.array([float(r["LOC"]) for r in valid], dtype=np.float64)
+        fix_raw = np.array([float(r["FixCount"]) for r in valid], dtype=np.float64)
+        loc_np = (loc_raw - loc_raw.mean()) / loc_raw.std()
+        fix_np = (fix_raw - fix_raw.mean()) / fix_raw.std()
+        proj_names = sorted(set(r["Project"] for r in valid))
+        lang_names = sorted(set(r["language"] for r in valid))
+        proj_map = {p: i for i, p in enumerate(proj_names)}
+        lang_map = {l: i for i, l in enumerate(lang_names)}
+        proj_idx = jnp.asarray([proj_map[r["Project"]] for r in valid], dtype=jnp.int32)
+        lang_idx = jnp.asarray([lang_map[r["language"]] for r in valid], dtype=jnp.int32)
+        y_j = jnp.asarray(y_np, dtype=jnp.float64)
+        alg_j = jnp.asarray(alg_np, dtype=jnp.float64)
+        loc_j = jnp.asarray(loc_np, dtype=jnp.float64)
+        fix_j = jnp.asarray(fix_np, dtype=jnp.float64)
+        log_y, log_1my = jnp.log(y_j), jnp.log1p(-y_j)
+
+        def _nlpdf(v, m, s):
+            return -0.5 * jnp.log(2.0 * jnp.pi) - jnp.log(s) - 0.5 * ((v - m) / s) ** 2
+
+        def _lp_x_ls(th: jax.Array, x: jax.Array) -> jax.Array:
+            u_p, u_l = x[:32], x[32:40]
+            b0, b_alg, b_loc, b_fix = x[40], x[41], x[42], x[43]
+            phi, sd_p, sd_l = jnp.exp(th[0]), jnp.exp(th[1]), jnp.exp(th[2])
+            lp = _nlpdf(b0, -1.0, 1.0) + _nlpdf(b_alg, 0.0, 0.25) + _nlpdf(b_loc, 0.0, 0.25) + _nlpdf(b_fix, 0.0, 0.25)
+            lp = lp + jnp.sum(_nlpdf(u_p, 0.0, sd_p)) + jnp.sum(_nlpdf(u_l, 0.0, sd_l))
+            eta = b0 + b_alg * alg_j + b_loc * loc_j + b_fix * fix_j + u_p[proj_idx] + u_l[lang_idx]
+            mu = jax.nn.sigmoid(eta)
+            a, b = mu * phi, (1.0 - mu) * phi
+            ll = jax.scipy.special.gammaln(a + b) - jax.scipy.special.gammaln(a) - jax.scipy.special.gammaln(b) + (a - 1.0) * log_y + (b - 1.0) * log_1my
+            return lp + jnp.sum(ll)
+
+        counts_ls = EvalCounts()
+        th_ref = np.array([np.log(50.0), -1.0, -1.0])
+        x_ref = np.zeros(44)
+        col_ls = detect_hessian_sparsity_and_color(_lp_x_ls, th_ref, x_ref, rng, counts_ls)
+        assert col_ls.is_sparse and col_ls.chromatic_number == 6, (
+            f"Expected Linespots chi=6, got is_sparse={col_ls.is_sparse}, chi={col_ls.chromatic_number}"
+        )
+        h_sp = jax.jit(build_sparse_hessian_fn(_lp_x_ls, 44, col_ls))
+        h_dn = jax.jit(jax.hessian(_lp_x_ls, argnums=1))
+        th_t = jnp.asarray(th_ref + rng.standard_normal(3) * 0.2)
+        x_t = jnp.asarray(rng.standard_normal(44) * 0.15)
+        Hd = np.asarray(h_dn(th_t, x_t))
+        Hs = np.asarray(h_sp(th_t, x_t))
+        rel_ls = float(np.max(np.abs(Hs - Hd)) / max(float(np.max(np.abs(Hd))), 1.0))
+        assert rel_ls < 1e-12, f"Linespots sparse Hessian mismatch: rel_err={rel_ls:.3e}"
+
+    # 2. High-dimensional d=202 sparse Poisson GLMM (200 random effects + mu in x -> d_x=201, chi=2)
+    d_re = 200
+    y200 = jnp.asarray(rng.poisson(0.75, size=d_re).astype(np.float64), dtype=jnp.float64)
+
+    def _lp_x_p200(th: jax.Array, x: jax.Array) -> jax.Array:
+        u, mu = x[:d_re], x[d_re]
+        s = jnp.exp(th[0])
+        lp = -0.5 * (mu / 1.5) ** 2 - 0.5 * jnp.sum(((u - mu) / s) ** 2)
+        return lp + jnp.sum(y200 * u - jnp.exp(u))
+
+    col_p = detect_hessian_sparsity_and_color(_lp_x_p200, np.array([-0.4]), np.zeros(d_re + 1), rng, EvalCounts())
+    assert col_p.is_sparse and col_p.chromatic_number == 2, (
+        f"Expected Poisson d=202 chi=2, got is_sparse={col_p.is_sparse}, chi={col_p.chromatic_number}"
+    )
+    h_sp_p = jax.jit(build_sparse_hessian_fn(_lp_x_p200, d_re + 1, col_p))
+    h_dn_p = jax.jit(jax.hessian(_lp_x_p200, argnums=1))
+    th_tp = jnp.array([-0.2])
+    x_tp = jnp.asarray(rng.standard_normal(d_re + 1) * 0.2)
+    Hd_p = np.asarray(h_dn_p(th_tp, x_tp))
+    Hs_p = np.asarray(h_sp_p(th_tp, x_tp))
+    rel_p = float(np.max(np.abs(Hs_p - Hd_p)) / max(float(np.max(np.abs(Hd_p))), 1.0))
+    assert rel_p < 1e-12, f"Poisson d=202 sparse Hessian mismatch: rel_err={rel_p:.3e}"
+
+    # 3. 1D AR(1) tridiagonal GMRF (d_x = 60, chi = 3)
+    d_ar = 60
+    y_ar = jnp.asarray(rng.standard_normal(d_ar), dtype=jnp.float64)
+
+    def _lp_x_ar1(th: jax.Array, x: jax.Array) -> jax.Array:
+        rho = 0.8 * jnp.tanh(th[0])
+        lp = -0.5 * x[0] ** 2 - 0.5 * jnp.sum((x[1:] - rho * x[:-1]) ** 2)
+        return lp - 0.5 * jnp.sum((y_ar - x) ** 2)
+
+    col_ar = detect_hessian_sparsity_and_color(_lp_x_ar1, np.array([0.5]), np.zeros(d_ar), rng, EvalCounts())
+    assert col_ar.is_sparse and col_ar.chromatic_number == 3, (
+        f"Expected AR(1) chi=3, got is_sparse={col_ar.is_sparse}, chi={col_ar.chromatic_number}"
+    )
+    h_sp_ar = jax.jit(build_sparse_hessian_fn(_lp_x_ar1, d_ar, col_ar))
+    h_dn_ar = jax.jit(jax.hessian(_lp_x_ar1, argnums=1))
+    Hd_ar = np.asarray(h_dn_ar(jnp.array([0.3]), jnp.asarray(rng.standard_normal(d_ar))))
+    Hs_ar = np.asarray(h_sp_ar(jnp.array([0.3]), jnp.asarray(rng.standard_normal(d_ar))))
+    max_ar = float(np.max(np.abs(Hs_ar - Hd_ar)))
+    assert max_ar < 1e-12, f"AR(1) sparse Hessian mismatch: max_err={max_ar:.3e}"
+
+    print(
+        f"[PASS] test_sparse_hessian_star_coloring_exactness "
+        f"(Linespots chi=6 rel={rel_ls:.2e}, Poisson200 chi=2 rel={rel_p:.2e}, AR1 chi=3 max={max_ar:.2e})"
+    )
+
+
 if __name__ == "__main__":
     test_proposal_normalization()
     test_psis_gpd_quantiles_all_regimes()
     test_imh_fallback_end_to_end()
+    test_joint_clean_is_certificate_gate()
+    test_imh_4chain_split_rhat_and_trapped_detection()
     test_weight_validation_and_unregularized_schur()
     test_posteriordb_partition_recovery()
     test_linear_gaussian_exact_schur_and_logz()
     test_zero_inner_laplace_bias_after_polishing()
     test_multigroup_three_hyperparam_recovery()
+    test_sparse_hessian_star_coloring_exactness()
     print("\nALL TESTS PASSED!")

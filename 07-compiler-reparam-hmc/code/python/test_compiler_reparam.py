@@ -33,7 +33,7 @@ sys.path.insert(0, str(SHARED_PY))
 
 from compiler_reparam import compile_reparameterization  # noqa: E402
 from models import make_hierarchical_funnel_100d_2parent  # noqa: E402
-from run_bench import _rank_normalize, compute_vehtari_diagnostics  # noqa: E402
+from run_bench import _rank_normalize, compute_vehtari_diagnostics, run_nuts_on_density  # noqa: E402
 from sota_and_posteriordb import load_posteriordb_model  # noqa: E402
 
 
@@ -365,3 +365,50 @@ def test_vehtari_diagnostics_ties_constant_and_antithetic():
     assert diag_iid["diag_invalid_coords"] == 0
     assert diag_iid["max_rhat"] < 1.02
     assert 0.7 * C * N < diag_iid["min_bulk_ess"] < 1.5 * C * N
+
+
+def test_overdispersed_init_flags_bimodal_mixture():
+    """Overdispersed multi-chain init flags a separated bimodal mixture via split-Rhat > 1.1."""
+    m1 = jnp.array([-1.5, 0.0], dtype=jnp.float64)
+    m2 = jnp.array([6.0, 0.0], dtype=jnp.float64)
+    sd = jnp.array([1.0, 0.25], dtype=jnp.float64)
+
+    def bimodal_log_prob(theta: jax.Array) -> jax.Array:
+        l1 = -0.5 * jnp.sum(((theta - m1) / sd) ** 2)
+        l2 = -0.5 * jnp.sum(((theta - m2) / sd) ** 2)
+        return jnp.logaddexp(l1, l2) - jnp.log(2.0)
+
+    comp = compile_reparameterization(bimodal_log_prob, 2)
+    assert comp.aff_active
+    pullback = comp.pullback_log_prob(bimodal_log_prob)
+
+    res_tight = run_nuts_on_density(
+        log_prob_fn=pullback,
+        dim=2,
+        seed=42,
+        n_chains=4,
+        n_warmup=150,
+        n_samples=200,
+        map_back_fn=comp.forward,
+        overdispersed_init=False,
+    )
+    diag_tight = compute_vehtari_diagnostics(res_tight["chains"])
+    assert diag_tight["diag_invalid_coords"] == 0
+    assert diag_tight["max_rhat"] < 1.05
+    assert np.all(np.mean(res_tight["chains"][:, :, 0], axis=1) < 1.0)
+
+    res_over = run_nuts_on_density(
+        log_prob_fn=pullback,
+        dim=2,
+        seed=42,
+        n_chains=4,
+        n_warmup=150,
+        n_samples=200,
+        map_back_fn=comp.forward,
+        overdispersed_init=True,
+    )
+    diag_over = compute_vehtari_diagnostics(res_over["chains"])
+    assert diag_over["diag_invalid_coords"] == 0
+    assert diag_over["max_rhat"] > 1.1, (
+        f"Expected overdispersed init to flag bimodal mixture with split-Rhat > 1.1, got {diag_over['max_rhat']}"
+    )

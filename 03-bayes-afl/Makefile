@@ -1,4 +1,4 @@
-.PHONY: all pdf analyze bench sota clean
+.PHONY: all pdf analyze bench hier sota clean
 
 all: analyze pdf
 
@@ -10,6 +10,9 @@ analyze:
 
 bench:
 	cd ../../harlequin && uv run python "../papers/$(notdir $(CURDIR))/code/python/run_bench.py"
+
+hier:
+	cd ../../harlequin && uv run python "../papers/$(notdir $(CURDIR))/code/python/run_hier_fuzz.py"
 
 sota:
 	cd ../../harlequin && uv run python "../papers/$(notdir $(CURDIR))/code/python/run_sota_posteriordb.py"

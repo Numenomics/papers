@@ -1,0 +1,35 @@
+# Wave-3 sparse-hub soundness review
+
+**Verdict — Major Revision.** The factorization and shell construction are sound in real arithmetic for the benchmark model. The implementation uses certified upper endpoints as mixture weights and omits the corresponding adjustment in rejection sampling. A separate counterexample produces an inward evidence bound when the evaluator receives distinct local prior means. The published runs use identical local priors.
+
+## Findings
+
+1. **The rejection rule samples a different density from the one used in its denominator.** In `sparse_hub_crown.py:1152–1188`, global and local component probabilities use outward upper log masses. Within a component, the sampler draws from the truncated tilted Gaussian normalized by its actual integral. At line 1270 the rejection denominator uses the stored affine envelope alone. For local cell j with actual mass z_j and weight w_j, the accepted density on that cell therefore retains a factor w_j/z_j. Global cells have the same issue. Interval integration guarantees w_j ≥ z_j, but exactness requires these ratios to cancel across cells. This discrepancy persists even with ideal arithmetic after the weights have been chosen. Use a categorical draw proportional to actual masses, for example by refining enclosing intervals until the random decision resolves, or account for the actual proposal density in the rejection decision. Test component probabilities and accepted cell probabilities against a tractable target.
+
+2. **The categorical draw can change tail probabilities by orders of magnitude.** I used the production 32-cell grid, a zero tilt, a zero intercept, and the benchmark local prior N(0, 0.5²). Applying lines 1177–1188 to the certified masses gave a normalized tail weight of 1.5587073638386972e-44. The penultimate cumulative probability was 0.9999999999999999. The last of the 2⁵³ possible uniform values thus selects the tail with probability 2⁻⁵³. For other cumulative sums a final positive component can disappear altogether. This test isolates a sampling error even when the pointwise envelope equals the target. A zero violation count cannot detect it.
+
+3. **The evaluator silently reuses block zero’s prior.** Lines 696–714 and the interior mass calls integrate every local block under the first mean and scale. I passed one global cell [-1,1] with a standard normal hub, two local unit-variance normals with means 0 and 10, local cells [-1,1] and [9,11], and identically zero factors, ceilings, slopes and intercepts. The evaluator returned log U = −1.52958961. The actual log mass is log P(|N(0,1)| ≤ 1) = −0.38171515 because both local densities integrate to one. Integrate with each block’s parameters and exterior bounds, or enforce and document identical priors and identical standardized grids. This counterexample concerns the evaluator interface. All eight benchmark rows use the common prior.
+
+4. **The Student-t sign clamp needs a proof or a correction.** Line 418 assumes the certified lower secant slope for log1p is nonnegative. The shared concave relaxer computes that slope from the lower function value at the right endpoint minus the upper value at the left endpoint. Those enclosures can overlap. With zero predictors and response 10⁴, I measured a negative numerator of −2.4869e-14 on a squared-residual interval wider than the secant threshold. Multiplication by the negative likelihood coefficient then gives a positive slope coefficient, and clamping its upper endpoint to zero creates a reversed interval. This case still produced a conservative final intercept. It demonstrates an invalid interval operation, so the existing derivation cannot establish universal outward rounding. Choose a nonnegative secant slope before recomputing its certified intercept from both endpoints, and test the sign invariant on narrow intervals.
+
+5. **The manuscript miscounts accepted draws.** The 502D Student-t row records 4 of 4,096, or 0.09765625%. Line 438 says six. All eight rows agree field by field between CSV and JSON on their shared columns. JSON additionally carries a null exact_log_z. All table cells match the corresponding row after outward decimal rounding of endpoints and ordinary display rounding of widths, rates and times. The four SVG traces follow the recorded rates and widths at the four labeled dimensions. Other numerical summaries in the sparse subsection agree at displayed precision. Its “exact” figure label and sampling claims depend on resolving findings 1 and 2.
+
+## Evidence calculation and coverage
+
+For any selected shared upper slope s, the box maximum of (a−s)·θ bounds the discarded term pointwise. The box minimum gives the lower construction. On a local exterior the upper intercept adds the maximum of −s·θ to the proven local ceiling. Multiplying the resulting positive factors and integrating independent local priors gives the stated product of sums. Dropping local exteriors from the lower integral preserves its direction. Lines 765–819 use directed interval operations for the residuals and for the error in replacing the sum of shared slopes with a binary64 point. Approximate weights used solely to select s do not invalidate this argument.
+
+Both integrated upper bounds hold over the same global cell. Taking their minimum is sound, and the implementation records which affine or constant envelope it selected. A fast zero-tilt hint skips the comparison and supplies a valid ceiling and a vacuous lower bound. Thus the literal claim to choose the tighter bound applies only to evaluated cells. All published rows record zero ceiling-selected boxes.
+
+Each shell slab fixes the preceding coordinates inside the next inner box and takes the first coordinate that exits it. Successive shells remove their inner box before adding its subdivision. Children share the same stored cut. This covers the global rectangle once up to Gaussian-null faces. The exterior tail helper sums disjoint first-exit probabilities in log space, and the certified total adds the global exterior exactly once. Within a global cell, products of local interior-plus-tail masses cover simultaneous local exits. The fast upper diagnostic at line 1118 omits the global exterior, so delta_width also reflects a domain difference. This omission does not enter the certified total.
+
+## Regression evidence
+
+I ran the three requested functions directly from test_all_regressions with the supplied Harlequin interpreter. All passed.
+
+| Test | Certified log evidence | Other result |
+|---|---|---|
+| Gaussian, d = 22 | [−44.2018, −42.3987] | Analytic −43.2662 inside, 42.5% acceptance |
+| Logistic, d = 202 | [−532.264, −526.183] | Width 6.08, 6.7% acceptance |
+| Student-t, d = 102 | [−420.288, −409.028] | Width 11.26, 0.3% acceptance |
+
+Only the Gaussian regression checks independent evidence truth. The logistic comparison permits 1e-6 of inward movement relative to the fast calculation. The high-dimensional checks inspect sampled points and coarse widths. I checked the stored results at all four dimensions and ran the targeted counterexamples above. I did not regenerate the eight timed benchmark runs.

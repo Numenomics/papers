@@ -226,12 +226,18 @@ def run_nuts_on_density(
     is_diagonal: bool = True,
     init_scale: float = 0.5,
     map_back_fn: Callable[[jax.Array], jax.Array] | None = None,
+    overdispersed_init: bool = False,
 ) -> dict[str, Any]:
-    """Run BlackJAX window-adapted NUTS and return target-space chains + exact grad counts."""
+    """Run BlackJAX window-adapted NUTS and return target-space chains + exact grad counts.
+
+    When ``overdispersed_init=True``, widens multi-chain initialization to at least
+    ``init_scale = 2.0`` across chains so isolated modes are surfaced via split-Rhat.
+    """
     t0 = time.perf_counter()
     key = jax.random.PRNGKey(seed)
     k_init, k_warm, k_run = jax.random.split(key, 3)
-    init_pos = jax.random.normal(k_init, (n_chains, dim), dtype=jnp.float64) * init_scale
+    eff_init_scale = max(float(init_scale), 2.0) if overdispersed_init else float(init_scale)
+    init_pos = jax.random.normal(k_init, (n_chains, dim), dtype=jnp.float64) * eff_init_scale
 
     warmup = blackjax.window_adaptation(
         blackjax.nuts,

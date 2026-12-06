@@ -1014,6 +1014,19 @@ def estimate_edge_smc_bridge(
     return est
 
 
+def _split_bidirectional_init_pools(
+    draws_lifted: jax.Array, n_reps: int, n_avail: int
+) -> jax.Array:
+    """Partition `n_avail` draws evenly across `n_reps` disjoint segments (spanning all chains)
+    with 2x stride thinning so each replicate draws `n_avail // (2 * n_reps)` particles without
+    slicing only the first half of a multi-chain array."""
+    seg_len = n_avail // n_reps
+    n_sub_dir = seg_len // 2
+    return draws_lifted[: n_reps * seg_len].reshape(n_reps, seg_len, -1)[
+        :, : 2 * n_sub_dir : 2, :
+    ]
+
+
 def estimate_edge_smc_bridge_bidirectional(
     log_P_i: Callable[[jax.Array], jax.Array],
     log_P_j: Callable[[jax.Array], jax.Array],
@@ -1042,11 +1055,10 @@ def estimate_edge_smc_bridge_bidirectional(
         raise ValueError(
             f"Bidirectional Tier C SMC requires at least 2 * n_reps = {2 * n_reps} draws per endpoint; got {n_avail}."
         )
-    n_sub_dir = n_avail // (2 * n_reps)
     k_fwd, k_rev = jax.random.split(rng_key)
 
-    init_fwd = draws_i_lifted[: n_reps * n_sub_dir].reshape(n_reps, n_sub_dir, -1)
-    init_rev = draws_j_lifted[: n_reps * n_sub_dir].reshape(n_reps, n_sub_dir, -1)
+    init_fwd = _split_bidirectional_init_pools(draws_i_lifted, n_reps, n_avail)
+    init_rev = _split_bidirectional_init_pools(draws_j_lifted, n_reps, n_avail)
 
     est_fwd = estimate_edge_smc_bridge(
         log_P_i,
@@ -1574,10 +1586,9 @@ def estimate_edge_adaptive_smc_bidirectional(
         raise ValueError(
             f"Bidirectional Adaptive Tier C SMC requires at least 2 * n_reps = {2 * n_reps} draws per endpoint; got {n_avail}."
         )
-    n_sub_dir = n_avail // (2 * n_reps)
     k_fwd, k_rev = jax.random.split(rng_key)
-    init_fwd = draws_i_lifted[: n_reps * n_sub_dir].reshape(n_reps, n_sub_dir, -1)
-    init_rev = draws_j_lifted[: n_reps * n_sub_dir].reshape(n_reps, n_sub_dir, -1)
+    init_fwd = _split_bidirectional_init_pools(draws_i_lifted, n_reps, n_avail)
+    init_rev = _split_bidirectional_init_pools(draws_j_lifted, n_reps, n_avail)
 
     est_fwd = estimate_edge_adaptive_smc_unidir(
         log_P_i, log_P_j, init_fwd, ladder, k_fwd, reverse=False

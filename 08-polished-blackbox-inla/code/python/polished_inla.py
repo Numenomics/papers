@@ -16,7 +16,8 @@ Pipeline:
    defensive conditional proposal q(x | theta).
 4. Exact joint importance polishing with unbiased log Z, Vehtari et al. (2024)
    PSIS Pareto k-hat diagnostic, split-half Stein control variates, and a
-   k-hat-gated Independence Metropolis-Hastings (IMH) fallback when k-hat >= 0.7.
+   joint (k-hat, ESS/M)-gated 4-chain Independence Metropolis-Hastings (IMH)
+   fallback with split-Rhat convergence diagnostics.
 """
 
 from __future__ import annotations
@@ -29,6 +30,7 @@ from typing import Any, Callable
 import jax
 import jax.numpy as jnp
 import numpy as np
+from scipy.linalg import solve_triangular
 from scipy.optimize import minimize
 from scipy.special import gammaln, logsumexp
 from scipy.stats import chi2, norm
@@ -80,6 +82,22 @@ class PartitionResult:
 
 
 @dataclass
+class SparsityColoring:
+    """Automatic sparsity detection and star-coloring plan for symmetric inner Hessian H_xx."""
+
+    is_sparse: bool
+    chromatic_number: int
+    d_x: int
+    nnz_offdiag_frac: float
+    colors: np.ndarray
+    color_basis: jax.Array | None = None
+    src_color: jax.Array | None = None
+    src_row: jax.Array | None = None
+    dst_i: jax.Array | None = None
+    dst_j: jax.Array | None = None
+
+
+@dataclass
 class PolishedINLAResult:
     """Complete output of Exact-Polished or Unpolished Black-Box INLA."""
 
@@ -91,6 +109,8 @@ class PolishedINLAResult:
     theta_sym: np.ndarray
     is_quadratic_x: bool
     quad_rel_err: float
+    chromatic_number: int
+    used_sparse_hessian: bool
     jitter_count: int
     draws: np.ndarray
     log_weights: np.ndarray
@@ -110,6 +130,7 @@ class PolishedINLAResult:
     imh_accept_rate: float | None
     eval_counts: EvalCounts
     wall_s: float
+    imh_max_rhat: float | None = None
 
 
 # --------------------------------------------------------------------------- #
@@ -252,8 +273,8 @@ def _mvt_logpdf(
     x = np.atleast_2d(x)
     d = loc.shape[0]
     diff = x - loc[None, :]
-    # Solve L y = diff^T -> y = L^{-1} diff^T
-    y = np.linalg.solve(chol_cov, diff.T)
+    # Solve L y = diff^T -> y = L^{-1} diff^T via O(d^2) triangular solve
+    y = solve_triangular(chol_cov, diff.T, lower=True, check_finite=False)
     maha2 = np.sum(y * y, axis=0)
     logdet = 2.0 * float(np.sum(np.log(np.diag(chol_cov))))
     c = (
@@ -623,21 +644,301 @@ def _test_quadratic_conditional(
 
 
 # --------------------------------------------------------------------------- #
-# Step 2: Inner Conditional Newton-Laplace & Exact Schur-Complement Engine
+# Step 2: Automatic Sparsity Detection, Star Coloring & Inner Laplace Engine
 # --------------------------------------------------------------------------- #
+
+
+def _star_color_graph(adj: np.ndarray) -> tuple[np.ndarray, int]:
+    """Greedy largest-degree-first star coloring for direct symmetric Hessian recovery.
+
+    A proper distance-1 coloring is a star coloring iff every 2-colored induced
+    subgraph is a collection of stars (no bichromatic P_4). Under a star coloring,
+    every edge (i, j) has at least one endpoint with a unique neighbor of the
+    other endpoint's color, allowing exact 1-to-1 scatter recovery of H_ij from
+    H @ V without triangular substitution (Gebremedhin et al., 2005).
+    """
+    n = adj.shape[0]
+    if n == 0:
+        return np.array([], dtype=np.int64), 0
+    neighbors = [np.flatnonzero(adj[i]).tolist() for i in range(n)]
+    order = sorted(range(n), key=lambda i: len(neighbors[i]), reverse=True)
+    color = np.full(n, -1, dtype=np.int64)
+
+    for v in order:
+        forbidden: set[int] = set()
+        nbr_by_color: dict[int, list[int]] = {}
+        for w in neighbors[v]:
+            cw = int(color[w])
+            if cw >= 0:
+                forbidden.add(cw)
+                nbr_by_color.setdefault(cw, []).append(w)
+
+        for cw, ws in nbr_by_color.items():
+            if len(ws) >= 2:
+                for w in ws:
+                    for x in neighbors[w]:
+                        cx = int(color[x])
+                        if cx >= 0 and x != v:
+                            forbidden.add(cx)
+            else:
+                w = ws[0]
+                for x in neighbors[w]:
+                    cx = int(color[x])
+                    if cx >= 0 and x != v:
+                        for y in neighbors[x]:
+                            if y != w and int(color[y]) == cw:
+                                forbidden.add(cx)
+                                break
+
+        c = 0
+        while c in forbidden:
+            c += 1
+        color[v] = c
+
+    return color, int(np.max(color)) + 1
+
+
+def _build_sparse_recovery_plan(
+    adj: np.ndarray, color: np.ndarray, n_colors: int
+) -> tuple[jax.Array, jax.Array, jax.Array, jax.Array, jax.Array]:
+    """Build static gather/scatter index arrays for direct symmetric recovery from H @ V."""
+    n = adj.shape[0]
+    color_basis = np.zeros((n_colors, n), dtype=np.float64)
+    for j in range(n):
+        color_basis[color[j], j] = 1.0
+
+    nbrs = [np.flatnonzero(adj[i]) for i in range(n)]
+    nbr_color_counts: list[dict[int, int]] = []
+    for i in range(n):
+        cnt: dict[int, int] = {}
+        for j in nbrs[i]:
+            cj = int(color[j])
+            cnt[cj] = cnt.get(cj, 0) + 1
+        nbr_color_counts.append(cnt)
+
+    src_color: list[int] = []
+    src_row: list[int] = []
+    dst_i: list[int] = []
+    dst_j: list[int] = []
+
+    for i in range(n):
+        src_color.append(int(color[i]))
+        src_row.append(i)
+        dst_i.append(i)
+        dst_j.append(i)
+
+    for i in range(n):
+        for j in nbrs[i]:
+            if j <= i:
+                continue
+            ci = int(color[i])
+            cj = int(color[j])
+            if nbr_color_counts[i].get(cj, 0) == 1:
+                sc, sr = cj, i
+            elif nbr_color_counts[j].get(ci, 0) == 1:
+                sc, sr = ci, j
+            else:
+                raise RuntimeError(f"Star coloring invariant violated on edge ({i}, {j}).")
+            src_color.extend((sc, sc))
+            src_row.extend((sr, sr))
+            dst_i.extend((i, j))
+            dst_j.extend((j, i))
+
+    return (
+        jnp.asarray(color_basis, dtype=jnp.float64),
+        jnp.asarray(src_color, dtype=jnp.int32),
+        jnp.asarray(src_row, dtype=jnp.int32),
+        jnp.asarray(dst_i, dtype=jnp.int32),
+        jnp.asarray(dst_j, dtype=jnp.int32),
+    )
+
+
+def detect_hessian_sparsity_and_color(
+    logp_x: Callable[[jax.Array, jax.Array], jax.Array],
+    th_ref: np.ndarray,
+    x_ref: np.ndarray,
+    rng: np.random.Generator,
+    counts: EvalCounts,
+    rel_tol: float = 1e-10,
+) -> SparsityColoring:
+    """Detect exact symmetric sparsity pattern of H_xx in Phase 1 and build star-coloring plan.
+
+    Probes the exact dense H_xx at (th_ref, x_ref) and at a second perturbed point
+    (th_pert, x_pert), taking the union of thresholded nonzeros
+        |H_ij| > rel_tol * sqrt(|H_ii * H_jj|)
+    so accidental zeros at a single point cannot drop a structural edge. Activates
+    graph-colored sparse HVPs whenever d_x >= 4 and chi < 0.5 * d_x.
+    """
+    d_x = len(x_ref)
+    if d_x < 4:
+        return SparsityColoring(
+            is_sparse=False,
+            chromatic_number=d_x,
+            d_x=d_x,
+            nnz_offdiag_frac=1.0,
+            colors=np.arange(d_x, dtype=np.int64),
+        )
+
+    dense_hess_jit = jax.jit(jax.hessian(logp_x, argnums=1))
+    th0 = jnp.asarray(th_ref, dtype=jnp.float64)
+    x0 = jnp.asarray(x_ref, dtype=jnp.float64)
+    H1 = np.asarray(dense_hess_jit(th0, x0), dtype=np.float64)
+    H1 = 0.5 * (H1 + H1.T)
+
+    diag1 = np.maximum(np.abs(np.diag(H1)), 1e-4)
+    scale_x = np.clip(1.0 / np.sqrt(diag1), 1e-2, 1.0)
+    th1 = jnp.asarray(th_ref + rng.standard_normal(len(th_ref)) * 0.15, dtype=jnp.float64)
+    x1 = jnp.asarray(x_ref + rng.standard_normal(d_x) * 0.25 * scale_x, dtype=jnp.float64)
+    H2 = np.asarray(dense_hess_jit(th1, x1), dtype=np.float64)
+    H2 = 0.5 * (H2 + H2.T)
+    counts.hvp_evals += 2 * d_x
+
+    if not (np.all(np.isfinite(H1)) and np.all(np.isfinite(H2))):
+        return SparsityColoring(
+            is_sparse=False,
+            chromatic_number=d_x,
+            d_x=d_x,
+            nnz_offdiag_frac=1.0,
+            colors=np.arange(d_x, dtype=np.int64),
+        )
+
+    def _adj_from_H(H: np.ndarray) -> np.ndarray:
+        d_abs = np.abs(np.diag(H))
+        denom = np.sqrt(np.maximum(np.outer(d_abs, d_abs), 1e-24))
+        adj_m = np.abs(H) > (rel_tol * denom)
+        adj_m = adj_m | adj_m.T
+        np.fill_diagonal(adj_m, False)
+        return adj_m
+
+    adj = _adj_from_H(H1) | _adj_from_H(H2)
+    nnz_frac = float(np.sum(adj)) / float(max(d_x * (d_x - 1), 1))
+    colors, chi = _star_color_graph(adj)
+
+    if chi < 0.5 * d_x:
+        cb, sc, sr, di, dj = _build_sparse_recovery_plan(adj, colors, chi)
+        return SparsityColoring(
+            is_sparse=True,
+            chromatic_number=chi,
+            d_x=d_x,
+            nnz_offdiag_frac=nnz_frac,
+            colors=colors,
+            color_basis=cb,
+            src_color=sc,
+            src_row=sr,
+            dst_i=di,
+            dst_j=dj,
+        )
+
+    return SparsityColoring(
+        is_sparse=False,
+        chromatic_number=d_x,
+        d_x=d_x,
+        nnz_offdiag_frac=nnz_frac,
+        colors=colors,
+    )
+
+
+def build_sparse_hessian_fn(
+    logp_x: Callable[[jax.Array, jax.Array], jax.Array],
+    d_x: int,
+    coloring: SparsityColoring | None,
+) -> Callable[[jax.Array, jax.Array], jax.Array]:
+    """Return a chi-HVP graph-colored Hessian function if sparse, else exact dense jax.hessian."""
+    if coloring is None or not coloring.is_sparse:
+        return jax.hessian(logp_x, argnums=1)
+
+    color_basis = coloring.color_basis
+    src_color = coloring.src_color
+    src_row = coloring.src_row
+    dst_i = coloring.dst_i
+    dst_j = coloring.dst_j
+
+    def _hess_sparse(th: jax.Array, x: jax.Array) -> jax.Array:
+        def _grad_x(xx: jax.Array) -> jax.Array:
+            return jax.grad(lambda u: logp_x(th, u))(xx)
+
+        def _hvp_one(v: jax.Array) -> jax.Array:
+            _, hv = jax.jvp(_grad_x, (x,), (v,))
+            return hv
+
+        hv_mat = jax.vmap(_hvp_one)(color_basis)  # (chi, d_x)
+        vals = hv_mat[src_color, src_row]
+        H = jnp.zeros((d_x, d_x), dtype=jnp.float64)
+        return H.at[dst_i, dst_j].set(vals)
+
+    return _hess_sparse
+
+
+def _safe_cholesky_np(H: np.ndarray) -> tuple[np.ndarray, int]:
+    """Try unregularized SPD Cholesky first; fall back to jitter ladder and flag intervention."""
+    d = H.shape[0]
+    if not np.all(np.isfinite(H)):
+        return np.eye(d, dtype=np.float64), 1
+    H = 0.5 * (H + H.T)
+    try:
+        L = np.linalg.cholesky(H)
+        if np.all(np.isfinite(L)):
+            return L, 0
+    except np.linalg.LinAlgError:
+        pass
+    eye = np.eye(d, dtype=np.float64)
+    for jit in (1e-10, 1e-5):
+        try:
+            L = np.linalg.cholesky(H + jit * eye)
+            if np.all(np.isfinite(L)):
+                return L, 1
+        except np.linalg.LinAlgError:
+            pass
+    evals, evecs = np.linalg.eigh(H)
+    evals = np.maximum(evals, 1e-4)
+    H_spd = (evecs * evals[None, :]) @ evecs.T
+    return np.linalg.cholesky(0.5 * (H_spd + H_spd.T) + 1e-8 * eye), 1
+
+
+def _batch_cholesky_safe_np(Hs: np.ndarray) -> tuple[np.ndarray, int]:
+    """Vectorized SPD Cholesky with per-matrix jitter fallback only when needed."""
+    Hs = 0.5 * (Hs + np.swapaxes(Hs, -1, -2))
+    try:
+        Ls = np.linalg.cholesky(Hs)
+        if np.all(np.isfinite(Ls)):
+            return Ls, 0
+    except np.linalg.LinAlgError:
+        pass
+    m, d, _ = Hs.shape
+    Ls = np.empty((m, d, d), dtype=np.float64)
+    n_jit = 0
+    for i in range(m):
+        L_i, jf = _safe_cholesky_np(Hs[i])
+        Ls[i] = L_i
+        n_jit += jf
+    return Ls, n_jit
+
+
+def _batch_cho_solve_np(Ls: np.ndarray, bs: np.ndarray) -> np.ndarray:
+    """Solve (L L^T) x = b for batched lower-triangular L (m, d, d) via O(d^2) triangular solves."""
+    m, d = bs.shape
+    out = np.zeros((m, d), dtype=np.float64)
+    for i in range(m):
+        if not np.all(np.isfinite(bs[i])):
+            continue
+        y = solve_triangular(Ls[i], bs[i], lower=True, check_finite=False)
+        sol = solve_triangular(Ls[i], y, lower=True, trans="T", check_finite=False)
+        if np.all(np.isfinite(sol)):
+            out[i] = sol
+    return out
 
 
 class _ConditionalLaplaceEngine:
     """JIT-compiled inner conditional mode & Hessian engine for fixed (theta_idx, x_idx).
 
+    Automatically exploits Phase-1 star-colored sparse inner Hessians whenever
+    chi < 0.5 * d_x, reducing H_xx cost from d_x HVPs to chi HVPs while remaining
+    exact to machine precision.
+
     - Quadratic conditionals: exact 1-step Schur-complement / Newton marginalization.
-    - Non-Gaussian conditionals:
-      * ``eval_single`` (marginal mode optimization): exact damped Newton with
-        backtracking line search (immune to extreme initial funnel necks).
-      * ``eval_batch`` (pilot & execution draws): chunked BFGS mode search
-        warm-started from the marginal-mode inverse Hessian ``B0 = H_xx(th_hat, x_hat)^{-1}``
-        (zero Hessians during inner iterations), followed by a single exact
-        ``H_xx(th, x_b)`` evaluation and a free 1-step Newton polish.
+    - Non-Gaussian conditionals: outer-loop active-set vectorized damped Newton with
+      backtracking line search (avoiding vmap(while_loop) lane waste and vmap(cond)
+      eager eigendecomposition overhead) and O(d_x^2) triangular solves.
     """
 
     def __init__(
@@ -647,10 +948,10 @@ class _ConditionalLaplaceEngine:
         theta_idx: np.ndarray,
         x_idx: np.ndarray,
         is_quadratic_x: bool,
-        max_newton_steps: int = 12,
-        max_bfgs_steps: int = 35,
-        newton_tol: float = 1e-7,
-        chunk_size: int | None = None,
+        coloring: SparsityColoring | None = None,
+        max_newton_steps: int = 10,
+        newton_tol: float = 1e-6,
+        chunk_size: int = 128,
     ) -> None:
         self.log_prob = log_prob
         self.dim = int(dim)
@@ -660,15 +961,13 @@ class _ConditionalLaplaceEngine:
         self.d_x = len(self.x_idx)
         self.is_quadratic_x = bool(is_quadratic_x)
         self.max_newton_steps = int(max_newton_steps)
-        self.max_bfgs_steps = int(max_bfgs_steps)
         self.newton_tol = float(newton_tol)
-        self.chunk_size = int(chunk_size if chunk_size is not None else (64 if self.is_quadratic_x else 32))
+        self.chunk_size = int(chunk_size)
 
         t_idx = jnp.asarray(self.theta_idx, dtype=jnp.int64)
         l_idx = jnp.asarray(self.x_idx, dtype=jnp.int64)
         d = self.dim
         dx = self.d_x
-        eye = jnp.eye(dx, dtype=jnp.float64)
 
         def assemble(th: jax.Array, x: jax.Array) -> jax.Array:
             z = jnp.zeros(d, dtype=jnp.float64)
@@ -681,243 +980,226 @@ class _ConditionalLaplaceEngine:
         def logp_x(th: jax.Array, x: jax.Array) -> jax.Array:
             return log_prob(assemble(th, x))
 
+        self._logp_x = logp_x
+        self.coloring = coloring
+        self.used_sparse_hessian = bool(coloring is not None and coloring.is_sparse)
+        self.chromatic_number = int(coloring.chromatic_number) if coloring is not None else dx
+        self.hvp_per_hess = self.chromatic_number if self.used_sparse_hessian else dx
+
         vg_x = jax.value_and_grad(logp_x, argnums=1)
-        hess_x = jax.hessian(logp_x, argnums=1)
+        hess_x = build_sparse_hessian_fn(logp_x, dx, coloring)
 
-        def _safe_cholesky(H: jax.Array) -> tuple[jax.Array, jax.Array]:
-            """Try unregularized SPD Cholesky first; fall back to jitter ladder and flag intervention."""
-            H = 0.5 * (H + H.T)
-            L_raw = jnp.linalg.cholesky(H)
-            ok_raw = jnp.all(jnp.isfinite(L_raw))
-
-            def _fallback_ladder(_):
-                L0 = jnp.linalg.cholesky(H + 1e-10 * eye)
-                ok0 = jnp.all(jnp.isfinite(L0))
-
-                def _fallback1(__):
-                    L1 = jnp.linalg.cholesky(H + 1e-5 * eye)
-                    ok1 = jnp.all(jnp.isfinite(L1))
-
-                    def _eigh_fix(___):
-                        evals, evecs = jnp.linalg.eigh(H)
-                        evals = jnp.maximum(evals, 1e-4)
-                        H_spd = (evecs * evals[None, :]) @ evecs.T
-                        return jnp.linalg.cholesky(0.5 * (H_spd + H_spd.T) + 1e-8 * eye)
-
-                    return jax.lax.cond(ok1, lambda ___: L1, _eigh_fix, None)
-
-                return jax.lax.cond(ok0, lambda __: L0, _fallback1, None)
-
-            L_out = jax.lax.cond(ok_raw, lambda _: L_raw, _fallback_ladder, None)
-            jitter_flag = jnp.where(ok_raw, jnp.int32(0), jnp.int32(1))
-            return L_out, jitter_flag
-
-        def _solve_one_quad(th: jax.Array, x0: jax.Array, _B0: jax.Array):
-            """Exact 1-step Schur-complement / Newton marginalization for quadratic x."""
-            lp0, g0 = vg_x(th, x0)
-            H = -hess_x(th, x0)
-            L, jit_flag = _safe_cholesky(H)
-            step = jax.scipy.linalg.cho_solve((L, True), g0)
-            x_star = x0 + step
-            lp_star = lp0 + 0.5 * jnp.dot(g0, step)
-            logdet = 2.0 * jnp.sum(jnp.log(jnp.diag(L)))
-            g_val = lp_star + 0.5 * dx * _LOG_2PI - 0.5 * logdet
-            return x_star, L, lp_star, g_val, jnp.int32(1), jnp.int32(1), jnp.int32(0), jit_flag
-
-        def _solve_one_newton(th: jax.Array, x0: jax.Array, _B0: jax.Array):
-            """Exact damped Newton with backtracking line search for single-point mode finding."""
-            lp0, g0 = vg_x(th, x0)
-
-            def cond_fn(carry):
-                x, lp, g, it, n_ls, n_jit, done = carry
-                return (~done) & (it < self.max_newton_steps)
-
-            def body_fn(carry):
-                x, lp, g, it, n_ls, n_jit, done = carry
-                H = -hess_x(th, x)
-                L, jf = _safe_cholesky(H)
-                step = jax.scipy.linalg.cho_solve((L, True), g)
-                snorm = jnp.linalg.norm(step)
-                step = jnp.where(snorm > 20.0, step * (20.0 / jnp.maximum(snorm, 1e-12)), step)
-
-                def ls_cond(ls_carry):
-                    alpha, lp_new, k_ls, accepted = ls_carry
-                    return (~accepted) & (k_ls < 6)
-
-                def ls_body(ls_carry):
-                    alpha, lp_new, k_ls, accepted = ls_carry
-                    x_try = x + alpha * step
-                    lp_try = logp_x(th, x_try)
-                    ok = jnp.isfinite(lp_try) & (lp_try >= lp - 1e-10)
-                    return (
-                        jnp.where(ok, alpha, 0.5 * alpha),
-                        jnp.where(ok, lp_try, lp_new),
-                        k_ls + 1,
-                        ok,
-                    )
-
-                alpha_fin, lp_fin, k_ls, accepted = jax.lax.while_loop(
-                    ls_cond, ls_body, (jnp.float64(1.0), lp, jnp.int32(0), jnp.bool_(False))
-                )
-                x_next = jnp.where(accepted, x + alpha_fin * step, x)
-                lp_next, g_next = vg_x(th, x_next)
-                gnorm = jnp.linalg.norm(g_next)
-                converged = (~accepted) | (gnorm < self.newton_tol) | (jnp.linalg.norm(alpha_fin * step) < self.newton_tol)
-                return (x_next, lp_next, g_next, it + 1, n_ls + k_ls, n_jit + jf, converged)
-
-            x_star, lp_star, g_star, n_it, n_ls, n_jit, _ = jax.lax.while_loop(
-                cond_fn, body_fn, (x0, lp0, g0, jnp.int32(0), jnp.int32(0), jnp.int32(0), jnp.bool_(False))
-            )
-            H_star = -hess_x(th, x_star)
-            L_star, jf_star = _safe_cholesky(H_star)
-            logdet = 2.0 * jnp.sum(jnp.log(jnp.diag(L_star)))
-            g_val = lp_star + 0.5 * dx * _LOG_2PI - 0.5 * logdet
-            return x_star, L_star, lp_star, g_val, n_it + jnp.int32(1), n_it + jnp.int32(1), n_ls, n_jit + jf_star
-
-        def _solve_one_bfgs(th: jax.Array, x0: jax.Array, B0: jax.Array):
-            """BFGS mode search (warm-started with B0 = H_hat^{-1}) + 1 exact Hessian + 1 free polish."""
-            lp0, g0 = vg_x(th, x0)
-
-            def cond_fn(carry):
-                x, lp, g, B, it, n_vg, n_ls, done = carry
-                return (~done) & (it < self.max_bfgs_steps)
-
-            def body_fn(carry):
-                x, lp, g, B, it, n_vg, n_ls, done = carry
-                p = B @ g
-                gp = jnp.dot(g, p)
-                p = jnp.where(gp > 0.0, p, B0 @ g)
-                gp = jnp.dot(g, p)
-                p = jnp.where(gp > 0.0, p, g)
-                pnorm = jnp.linalg.norm(p)
-                p = jnp.where(pnorm > 15.0, p * (15.0 / jnp.maximum(pnorm, 1e-12)), p)
-
-                def ls_cond(ls_c):
-                    alpha, lp_new, k_ls, acc = ls_c
-                    return (~acc) & (k_ls < 8)
-
-                def ls_body(ls_c):
-                    alpha, lp_new, k_ls, acc = ls_c
-                    lp_try = logp_x(th, x + alpha * p)
-                    ok = jnp.isfinite(lp_try) & (lp_try >= lp - 1e-10)
-                    return (
-                        jnp.where(ok, alpha, 0.5 * alpha),
-                        jnp.where(ok, lp_try, lp_new),
-                        k_ls + 1,
-                        ok,
-                    )
-
-                alpha_fin, _, k_ls, acc = jax.lax.while_loop(
-                    ls_cond, ls_body, (jnp.float64(1.0), lp, jnp.int32(0), jnp.bool_(False))
-                )
-                s = jnp.where(acc, alpha_fin * p, jnp.zeros_like(x))
-                x_next = x + s
-                lp_next, g_next = vg_x(th, x_next)
-
-                y = g - g_next
-                sy = jnp.dot(s, y)
-                rho = jnp.where(sy > 1e-12, 1.0 / jnp.maximum(sy, 1e-12), 0.0)
-                By = B @ y
-                yBy = jnp.dot(y, By)
-                B_upd = (
-                    B
-                    + (sy + yBy) * (rho * rho) * jnp.outer(s, s)
-                    - rho * (jnp.outer(By, s) + jnp.outer(s, By))
-                )
-                B_next = jnp.where((sy > 1e-12) & acc, 0.5 * (B_upd + B_upd.T), B)
-
-                gnorm = jnp.linalg.norm(g_next)
-                snorm = jnp.linalg.norm(s)
-                conv = (~acc) | (gnorm < self.newton_tol) | (snorm < self.newton_tol)
-                return (x_next, lp_next, g_next, B_next, it + 1, n_vg + 1, n_ls + k_ls, conv)
-
-            x_b, lp_b, g_b, _, _, n_vg, n_ls, _ = jax.lax.while_loop(
-                cond_fn,
-                body_fn,
-                (x0, lp0, g0, B0, jnp.int32(0), jnp.int32(1), jnp.int32(0), jnp.bool_(False)),
-            )
-
-            # Single exact Hessian at x_b + free 1-step Newton mode-polish using L_star
-            H_star = -hess_x(th, x_b)
-            L_star, jf_star = _safe_cholesky(H_star)
-            step = jax.scipy.linalg.cho_solve((L_star, True), g_b)
-            snorm = jnp.linalg.norm(step)
-            step = jnp.where(snorm > 5.0, step * (5.0 / jnp.maximum(snorm, 1e-12)), step)
-            x_p = x_b + step
-            lp_p = logp_x(th, x_p)
-            use_p = jnp.isfinite(lp_p) & (lp_p > lp_b)
-            x_star = jnp.where(use_p, x_p, x_b)
-            lp_star = jnp.where(use_p, lp_p, lp_b)
-
-            logdet = 2.0 * jnp.sum(jnp.log(jnp.diag(L_star)))
-            g_val = lp_star + 0.5 * dx * _LOG_2PI - 0.5 * logdet
-            return x_star, L_star, lp_star, g_val, jnp.int32(1), n_vg, n_ls + jnp.int32(1), jf_star
-
-        self._solve_one = jax.jit(_solve_one_quad if self.is_quadratic_x else _solve_one_newton)
-        self._solve_chunk = jax.jit(
-            jax.vmap(_solve_one_quad if self.is_quadratic_x else _solve_one_bfgs, in_axes=(0, None, None))
-        )
+        self._lp_one = jax.jit(logp_x)
+        self._vg_one = jax.jit(vg_x)
+        self._hess_one = jax.jit(hess_x)
+        self._lp_batch = jax.jit(jax.vmap(logp_x))
+        self._vg_batch = jax.jit(jax.vmap(vg_x))
+        self._hess_batch = jax.jit(jax.vmap(hess_x))
         self._batch_logp = jax.jit(jax.vmap(log_prob))
         self._batch_vg = jax.jit(jax.vmap(jax.value_and_grad(log_prob)))
-        self._B0 = np.eye(dx, dtype=np.float64)
         self.jitter_count = 0
 
     def set_warm_inv_hess_from_chol(self, L_prec: np.ndarray) -> None:
-        """Set BFGS initial inverse Hessian B0 = (L L^T)^{-1} = L^{-T} L^{-1} at zero AD cost."""
-        inv_L = np.linalg.solve(L_prec, np.eye(self.d_x, dtype=np.float64))
-        B0 = inv_L.T @ inv_L
-        self._B0 = 0.5 * (B0 + B0.T)
+        """Retained for API compatibility; Newton engine uses exact (sparse) Hessians directly."""
+        _ = L_prec
+
+    def _call_padded(self, fn: Callable, th_arr: np.ndarray, x_arr: np.ndarray):
+        """Evaluate a JITted vmapped kernel at fixed batch size chunk_size to avoid recompilation."""
+        n = len(th_arr)
+        cs = self.chunk_size
+        if n == cs:
+            return fn(jnp.asarray(th_arr, dtype=jnp.float64), jnp.asarray(x_arr, dtype=jnp.float64))
+        pad = cs - n
+        th_p = np.pad(th_arr, ((0, pad), (0, 0)), mode="edge")
+        x_p = np.pad(x_arr, ((0, pad), (0, 0)), mode="edge")
+        out = fn(jnp.asarray(th_p, dtype=jnp.float64), jnp.asarray(x_p, dtype=jnp.float64))
+        if isinstance(out, tuple):
+            return tuple(o[:n] for o in out)
+        return out[:n]
 
     def eval_single(
         self, theta: np.ndarray, x_warm: np.ndarray, counts: EvalCounts
     ) -> tuple[np.ndarray, np.ndarray, float, float]:
         """Evaluate conditional mode x*(theta), Cholesky L_xx(theta), log p(theta, x*), g(theta)."""
         th_j = jnp.asarray(theta, dtype=jnp.float64)
-        xw_j = jnp.asarray(x_warm, dtype=jnp.float64)
-        B0_j = jnp.asarray(self._B0, dtype=jnp.float64)
-        x_star, L, lp_star, g_val, n_hess, n_vg, n_ls, n_jit = self._solve_one(th_j, xw_j, B0_j)
-        counts.grad_evals += int(n_vg)
-        counts.hvp_evals += int(n_hess) * self.d_x
-        counts.logp_evals += int(n_ls)
-        self.jitter_count += int(n_jit)
-        return (
-            np.asarray(x_star, dtype=np.float64),
-            np.asarray(L, dtype=np.float64),
-            float(lp_star),
-            float(g_val),
-        )
+        x = np.asarray(x_warm, dtype=np.float64).copy()
+        lp, g = self._vg_one(th_j, jnp.asarray(x, dtype=jnp.float64))
+        lp_f = float(lp)
+        g_np = np.asarray(g, dtype=np.float64)
+        counts.grad_evals += 1
+
+        if self.is_quadratic_x:
+            H = -np.asarray(self._hess_one(th_j, jnp.asarray(x, dtype=jnp.float64)), dtype=np.float64)
+            counts.hvp_evals += self.hvp_per_hess
+            L, jf = _safe_cholesky_np(H)
+            self.jitter_count += jf
+            if np.all(np.isfinite(g_np)):
+                y = solve_triangular(L, g_np, lower=True, check_finite=False)
+                step = solve_triangular(L, y, lower=True, trans="T", check_finite=False)
+                if not np.all(np.isfinite(step)):
+                    step = np.zeros_like(g_np)
+            else:
+                step = np.zeros_like(g_np)
+            x_star = x + step
+            lp_star = float(self._lp_one(th_j, jnp.asarray(x_star, dtype=jnp.float64)))
+            counts.logp_evals += 1
+            logdet = 2.0 * float(np.sum(np.log(np.diag(L))))
+            g_val = lp_star + 0.5 * self.d_x * _LOG_2PI - 0.5 * logdet if np.isfinite(lp_star) else -np.inf
+            return x_star, L, lp_star, g_val
+
+        for _ in range(self.max_newton_steps):
+            H = -np.asarray(self._hess_one(th_j, jnp.asarray(x, dtype=jnp.float64)), dtype=np.float64)
+            counts.hvp_evals += self.hvp_per_hess
+            L, jf = _safe_cholesky_np(H)
+            self.jitter_count += jf
+            y = solve_triangular(L, g_np, lower=True, check_finite=False)
+            step = solve_triangular(L, y, lower=True, trans="T", check_finite=False)
+            snorm = float(np.linalg.norm(step))
+            if snorm > 20.0:
+                step *= 20.0 / snorm
+
+            alpha = 1.0
+            accepted = False
+            for _ls in range(6):
+                x_try = x + alpha * step
+                lp_try = float(self._lp_one(th_j, jnp.asarray(x_try, dtype=jnp.float64)))
+                counts.logp_evals += 1
+                if np.isfinite(lp_try) and lp_try >= lp_f - 1e-10:
+                    x = x_try
+                    accepted = True
+                    break
+                alpha *= 0.5
+            if not accepted:
+                break
+
+            lp, g = self._vg_one(th_j, jnp.asarray(x, dtype=jnp.float64))
+            lp_f = float(lp)
+            g_np = np.asarray(g, dtype=np.float64)
+            counts.grad_evals += 1
+            if float(np.linalg.norm(g_np)) < self.newton_tol or float(np.linalg.norm(alpha * step)) < self.newton_tol:
+                break
+
+        H_star = -np.asarray(self._hess_one(th_j, jnp.asarray(x, dtype=jnp.float64)), dtype=np.float64)
+        counts.hvp_evals += self.hvp_per_hess
+        L_star, jf = _safe_cholesky_np(H_star)
+        self.jitter_count += jf
+        logdet = 2.0 * float(np.sum(np.log(np.diag(L_star))))
+        g_val = lp_f + 0.5 * self.d_x * _LOG_2PI - 0.5 * logdet
+        return x, L_star, lp_f, g_val
 
     def eval_batch(
         self, thetas: np.ndarray, x_warm: np.ndarray, counts: EvalCounts
     ) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
-        """Chunked vectorized conditional Laplace evaluation over a batch of theta values."""
+        """Outer-loop active-set vectorized conditional Laplace evaluation over a batch of theta."""
         m = len(thetas)
-        xw_j = jnp.asarray(x_warm, dtype=jnp.float64)
-        B0_j = jnp.asarray(self._B0, dtype=jnp.float64)
-        xs_list, L_list, lp_list, g_list = [], [], [], []
-        tot_h, tot_vg, tot_ls, tot_jit = 0, 0, 0, 0
+        dx = self.d_x
         cs = self.chunk_size
-        for start in range(0, m, cs):
-            chunk = jnp.asarray(thetas[start : start + cs], dtype=jnp.float64)
-            x_s, Ls, lp_s, g_s, nh, nvg, nls, njit = self._solve_chunk(chunk, xw_j, B0_j)
-            xs_list.append(np.asarray(x_s, dtype=np.float64))
-            L_list.append(np.asarray(Ls, dtype=np.float64))
-            lp_list.append(np.asarray(lp_s, dtype=np.float64))
-            g_list.append(np.asarray(g_s, dtype=np.float64))
-            tot_h += int(jnp.sum(nh))
-            tot_vg += int(jnp.sum(nvg))
-            tot_ls += int(jnp.sum(nls))
-            tot_jit += int(jnp.sum(njit))
-        counts.grad_evals += tot_vg
-        counts.hvp_evals += tot_h * self.d_x
-        counts.logp_evals += tot_ls
-        self.jitter_count += tot_jit
-        return (
-            np.vstack(xs_list),
-            np.concatenate(L_list, axis=0),
-            np.concatenate(lp_list, axis=0),
-            np.concatenate(g_list, axis=0),
-        )
+        x_cur = np.broadcast_to(np.asarray(x_warm, dtype=np.float64), (m, dx)).copy()
+        lp_cur = np.empty(m, dtype=np.float64)
+        g_cur = np.empty((m, dx), dtype=np.float64)
+        L_out = np.empty((m, dx, dx), dtype=np.float64)
+        g_val_out = np.empty(m, dtype=np.float64)
+
+        for s in range(0, m, cs):
+            e = min(s + cs, m)
+            lp_c, g_c = self._call_padded(self._vg_batch, thetas[s:e], x_cur[s:e])
+            lp_cur[s:e] = np.asarray(lp_c, dtype=np.float64)
+            g_cur[s:e] = np.asarray(g_c, dtype=np.float64)
+            counts.grad_evals += e - s
+
+        if self.is_quadratic_x:
+            for s in range(0, m, cs):
+                e = min(s + cs, m)
+                H_c = -np.asarray(self._call_padded(self._hess_batch, thetas[s:e], x_cur[s:e]), dtype=np.float64)
+                counts.hvp_evals += (e - s) * self.hvp_per_hess
+                L_c, nj = _batch_cholesky_safe_np(H_c)
+                self.jitter_count += nj
+                step = _batch_cho_solve_np(L_c, g_cur[s:e])
+                x_cur[s:e] = x_cur[s:e] + step
+                lp_s = np.asarray(self._call_padded(self._lp_batch, thetas[s:e], x_cur[s:e]), dtype=np.float64)
+                counts.logp_evals += e - s
+                lp_cur[s:e] = lp_s
+                L_out[s:e] = L_c
+                logdet = 2.0 * np.sum(np.log(np.diagonal(L_c, axis1=1, axis2=2)), axis=1)
+                g_val_out[s:e] = np.where(
+                    np.isfinite(lp_s),
+                    lp_s + 0.5 * dx * _LOG_2PI - 0.5 * logdet,
+                    -np.inf,
+                )
+            return x_cur, L_out, lp_cur, g_val_out
+
+        # Non-Gaussian: active-set vectorized damped Newton
+        active = np.arange(m, dtype=np.int64)
+        for _it in range(self.max_newton_steps):
+            if len(active) == 0:
+                break
+            n_act = len(active)
+            H_act = np.empty((n_act, dx, dx), dtype=np.float64)
+            for s in range(0, n_act, cs):
+                e = min(s + cs, n_act)
+                idx = active[s:e]
+                H_c = -np.asarray(self._call_padded(self._hess_batch, thetas[idx], x_cur[idx]), dtype=np.float64)
+                H_act[s:e] = H_c
+                counts.hvp_evals += (e - s) * self.hvp_per_hess
+
+            L_act, nj = _batch_cholesky_safe_np(H_act)
+            self.jitter_count += nj
+            step = _batch_cho_solve_np(L_act, g_cur[active])
+            snorm = np.linalg.norm(step, axis=1)
+            too_big = snorm > 20.0
+            if np.any(too_big):
+                step[too_big] *= (20.0 / snorm[too_big])[:, None]
+
+            alpha = np.ones(n_act, dtype=np.float64)
+            accepted = np.zeros(n_act, dtype=bool)
+            for _ls in range(6):
+                need = np.flatnonzero(~accepted)
+                if len(need) == 0:
+                    break
+                x_try = x_cur[active[need]] + alpha[need, None] * step[need]
+                lp_try = np.empty(len(need), dtype=np.float64)
+                for s in range(0, len(need), cs):
+                    e = min(s + cs, len(need))
+                    sub = need[s:e]
+                    lp_c = self._call_padded(self._lp_batch, thetas[active[sub]], x_try[s:e])
+                    lp_try[s:e] = np.asarray(lp_c, dtype=np.float64)
+                    counts.logp_evals += e - s
+                ok = np.isfinite(lp_try) & (lp_try >= lp_cur[active[need]] - 1e-10)
+                acc_local = need[ok]
+                if len(acc_local) > 0:
+                    x_cur[active[acc_local]] = x_try[ok]
+                    accepted[acc_local] = True
+                alpha[need[~ok]] *= 0.5
+
+            moved_local = np.flatnonzero(accepted)
+            if len(moved_local) == 0:
+                break
+            moved_idx = active[moved_local]
+            for s in range(0, len(moved_idx), cs):
+                e = min(s + cs, len(moved_idx))
+                idx = moved_idx[s:e]
+                lp_c, g_c = self._call_padded(self._vg_batch, thetas[idx], x_cur[idx])
+                lp_cur[idx] = np.asarray(lp_c, dtype=np.float64)
+                g_cur[idx] = np.asarray(g_c, dtype=np.float64)
+                counts.grad_evals += e - s
+
+            gnorm = np.linalg.norm(g_cur[moved_idx], axis=1)
+            step_taken = np.linalg.norm(alpha[moved_local, None] * step[moved_local], axis=1)
+            still_active = (gnorm >= self.newton_tol) & (step_taken >= self.newton_tol)
+            active = moved_idx[still_active]
+
+        # Final exact H_xx at x_star
+        for s in range(0, m, cs):
+            e = min(s + cs, m)
+            H_c = -np.asarray(self._call_padded(self._hess_batch, thetas[s:e], x_cur[s:e]), dtype=np.float64)
+            counts.hvp_evals += (e - s) * self.hvp_per_hess
+            L_c, nj = _batch_cholesky_safe_np(H_c)
+            self.jitter_count += nj
+            L_out[s:e] = L_c
+            logdet = 2.0 * np.sum(np.log(np.diagonal(L_c, axis1=1, axis2=2)), axis=1)
+            g_val_out[s:e] = lp_cur[s:e] + 0.5 * dx * _LOG_2PI - 0.5 * logdet
+
+        return x_cur, L_out, lp_cur, g_val_out
 
     def assemble_batch(self, thetas: np.ndarray, xs: np.ndarray) -> np.ndarray:
         out = np.empty((len(thetas), self.dim), dtype=np.float64)
@@ -1101,8 +1383,8 @@ def _sample_and_logpdf_conditional_x(
     if is_quadratic_x:
         g = rng.standard_normal((m, d_x))
         for i in range(m):
-            # H = L L^T => H^{-1} = L^{-T} L^{-1}; solve L^T delta = g
-            delta = np.linalg.solve(L_precs[i].T, g[i])
+            # H = L L^T => H^{-1} = L^{-T} L^{-1}; solve L^T delta = g via O(d^2) triangular solve
+            delta = solve_triangular(L_precs[i], g[i], lower=True, trans="T", check_finite=False)
             xs[i] = x_stars[i] + delta
             logdet_prec = 2.0 * float(np.sum(np.log(np.diag(L_precs[i]))))
             log_qx[i] = -0.5 * d_x * _LOG_2PI + 0.5 * logdet_prec - 0.5 * float(np.dot(g[i], g[i]))
@@ -1124,7 +1406,7 @@ def _sample_and_logpdf_conditional_x(
 
     for i in range(m):
         L = L_precs[i]
-        delta = np.linalg.solve(L.T, g[i])
+        delta = solve_triangular(L, g[i], lower=True, trans="T", check_finite=False)
         if use_t[i]:
             delta = delta * t_mult[i]
         xi = x_stars[i] + delta
@@ -1220,6 +1502,98 @@ def _chain_min_ess(chain: np.ndarray) -> float:
     return float(np.min(ess_list))
 
 
+def _split_rhat(chains: np.ndarray) -> float:
+    """Compute maximum per-coordinate split-Rhat across chains of shape (n_chains, n_steps, dim)."""
+    n_chains, n_steps, d = chains.shape
+    half = n_steps // 2
+    if n_chains < 1 or half < 2:
+        return float("nan")
+    split = np.concatenate(
+        [chains[:, :half, :], chains[:, half : 2 * half, :]], axis=0
+    )  # (2 * n_chains, half, d)
+    n = half
+    chain_means = np.mean(split, axis=1)
+    chain_vars = np.var(split, axis=1, ddof=1)
+    W = np.mean(chain_vars, axis=0)
+    B = n * np.var(chain_means, axis=0, ddof=1)
+    var_plus = ((n - 1.0) / n) * W + (1.0 / n) * B
+    rhats = np.empty(d, dtype=np.float64)
+    for j in range(d):
+        if W[j] <= 1e-30:
+            rhats[j] = float("inf") if B[j] > 1e-30 else 1.0
+        else:
+            rhats[j] = float(np.sqrt(var_plus[j] / W[j]))
+    return float(np.max(rhats))
+
+
+def _multi_chain_min_ess(chains: np.ndarray) -> float:
+    """Compute minimum per-coordinate multi-chain autocorrelation ESS (Geyer IPS)."""
+    m, n, d = chains.shape
+    total = m * n
+    if n < 4:
+        return float(total)
+    if m == 1:
+        return _chain_min_ess(chains[0])
+
+    ess_list = np.empty(d, dtype=np.float64)
+    n_fft = 1 << int(np.ceil(np.log2(2 * n)))
+    lag_div = np.arange(n, 0, -1, dtype=np.float64)
+    for j in range(d):
+        sub = chains[:, :, j]  # (m, n)
+        means = np.mean(sub, axis=1)
+        vars_c = np.var(sub, axis=1, ddof=1)
+        W = float(np.mean(vars_c))
+        B = float(n * np.var(means, ddof=1))
+        var_plus = ((n - 1.0) / n) * W + (1.0 / n) * B
+        if var_plus <= 1e-30:
+            ess_list[j] = 1.0
+            continue
+        if W <= 1e-30:
+            # All chains frozen at distinct constants -> minimal ESS
+            ess_list[j] = 1.0
+            continue
+        acov_sum = np.zeros(n, dtype=np.float64)
+        for c in range(m):
+            if vars_c[c] <= 1e-30:
+                continue
+            xc = sub[c] - means[c]
+            v_bi = float(np.dot(xc, xc) / n)
+            f = np.fft.rfft(xc, n=n_fft)
+            acf_c = np.fft.irfft(f * np.conjugate(f), n=n_fft)[:n] / (v_bi * lag_div)
+            acov_sum += vars_c[c] * acf_c
+        mean_acov = acov_sum / m
+        rho_hat = 1.0 - (W - mean_acov) / var_plus
+        tau = -1.0
+        for k in range(0, (n - 1) // 2):
+            pair_sum = float(rho_hat[2 * k] + rho_hat[2 * k + 1])
+            if pair_sum <= 0.0:
+                break
+            tau += 2.0 * pair_sum
+        tau = max(tau, 1.0)
+        ess_list[j] = float(np.clip(total / tau, 1.0, float(total)))
+    return float(np.min(ess_list))
+
+
+def _should_trigger_imh(
+    pareto_k: float,
+    ess_ratio: float,
+    imh_khat_threshold: float,
+    imh_khat_soft: float,
+    imh_ess_ratio_floor: float,
+) -> bool:
+    """Joint Clean-IS certificate gate for triggering IMH fallback.
+
+    Triggers whenever pareto_k >= imh_khat_threshold OR
+    (pareto_k >= imh_khat_soft and ess_ratio < imh_ess_ratio_floor).
+    """
+    if not np.isfinite(pareto_k):
+        return False
+    return bool(
+        (pareto_k >= imh_khat_threshold)
+        or (pareto_k >= imh_khat_soft and ess_ratio < imh_ess_ratio_floor)
+    )
+
+
 def _validate_importance_log_weights(
     z_draws: np.ndarray,
     log_p: np.ndarray,
@@ -1241,43 +1615,61 @@ def _validate_importance_log_weights(
 
 
 def _run_imh_fallback(
-    init_z: np.ndarray,
-    init_log_w: float,
+    init_zs: np.ndarray,
+    init_log_ws: np.ndarray,
     n_steps: int,
     propose_iid_fn: Callable[[int, np.random.Generator], tuple[np.ndarray, np.ndarray]],
     rng: np.random.Generator,
-) -> tuple[np.ndarray, float, float]:
-    """Exact Independence Metropolis-Hastings (IMH) chain using fresh IID draws from frozen q.
+    n_chains: int = 4,
+) -> tuple[np.ndarray, float, float, float]:
+    """Multi-chain exact Independence Metropolis-Hastings (IMH) using fresh IID draws from frozen q.
 
-    Each transition draws a fresh independent proposal z' ~ q(theta, x) (distinct from the
-    diagnostic pool used to trigger the k-hat gate and choose the warm-start state) and accepts
-    with probability min(1, exp(log_w' - log_w)). This defines an exact Markov kernel invariant
-    to the true joint posterior p(theta, x | y).
+    Runs ``n_chains`` independent fresh-IID IMH chains (splitting total budget ``n_steps``
+    across chains initialized from independent weighted draws of the diagnostic pool),
+    computing both multi-chain autocorrelation ESS and split-Rhat (``imh_max_rhat``) so
+    bulk-trapped IMH is immediately surfaced.
     """
-    z_cand, log_w_cand = propose_iid_fn(n_steps, rng)
-    cur_z = np.asarray(init_z, dtype=np.float64).copy()
-    cur_lw = float(init_log_w)
+    init_zs_arr = np.asarray(init_zs, dtype=np.float64)
+    if init_zs_arr.ndim == 1:
+        init_zs_arr = np.broadcast_to(init_zs_arr[None, :], (n_chains, init_zs_arr.shape[0])).copy()
+    init_lws_arr = np.asarray(init_log_ws, dtype=np.float64)
+    if init_lws_arr.ndim == 0:
+        init_lws_arr = np.full(n_chains, float(init_lws_arr), dtype=np.float64)
 
-    chain = np.empty((n_steps, cur_z.shape[0]), dtype=np.float64)
+    n_c = int(init_zs_arr.shape[0])
+    d = int(init_zs_arr.shape[1])
+    steps_per_chain = max(4, int(n_steps) // max(n_c, 1))
+    total_steps = n_c * steps_per_chain
+
+    z_cand_all, log_w_cand_all = propose_iid_fn(total_steps, rng)
+    z_cand = z_cand_all.reshape(n_c, steps_per_chain, d)
+    log_w_cand = log_w_cand_all.reshape(n_c, steps_per_chain)
+
+    chains = np.empty((n_c, steps_per_chain, d), dtype=np.float64)
     accepts = 0
-    for t in range(n_steps):
-        cand_lw = float(log_w_cand[t])
-        if np.isneginf(cand_lw):
-            accepted = False
-        elif np.isneginf(cur_lw):
-            accepted = True
-        else:
-            log_alpha = cand_lw - cur_lw
-            accepted = (log_alpha >= 0.0) or (np.log(rng.random()) < log_alpha)
-        if accepted:
-            cur_z = z_cand[t]
-            cur_lw = cand_lw
-            accepts += 1
-        chain[t] = cur_z
+    for c in range(n_c):
+        cur_z = init_zs_arr[c].copy()
+        cur_lw = float(init_lws_arr[c])
+        for t in range(steps_per_chain):
+            cand_lw = float(log_w_cand[c, t])
+            if np.isneginf(cand_lw):
+                accepted = False
+            elif np.isneginf(cur_lw):
+                accepted = True
+            else:
+                log_alpha = cand_lw - cur_lw
+                accepted = (log_alpha >= 0.0) or (np.log(rng.random()) < log_alpha)
+            if accepted:
+                cur_z = z_cand[c, t]
+                cur_lw = cand_lw
+                accepts += 1
+            chains[c, t] = cur_z
 
-    acc_rate = float(accepts / max(n_steps, 1))
-    chain_ess = _chain_min_ess(chain)
-    return chain, acc_rate, chain_ess
+    acc_rate = float(accepts / max(total_steps, 1))
+    imh_min_ess = _multi_chain_min_ess(chains)
+    imh_max_rhat = _split_rhat(chains)
+    pooled = chains.reshape(total_steps, d)
+    return pooled, acc_rate, imh_min_ess, imh_max_rhat
 
 
 def _weighted_quantiles(draws: np.ndarray, weights: np.ndarray, qs: tuple[float, ...]) -> list[np.ndarray]:
@@ -1309,6 +1701,9 @@ def run_polished_inla(
     max_theta_dim: int = 8,
     use_stein_cv: bool = True,
     imh_khat_threshold: float = 0.7,
+    imh_khat_soft: float = 0.50,
+    imh_ess_ratio_floor: float = 0.05,
+    n_imh_chains: int = 4,
     partition: PartitionResult | None = None,
     init: np.ndarray | None = None,
     use_qmc: bool = True,
@@ -1329,21 +1724,44 @@ def run_polished_inla(
     # Edge case: no latent block (all coordinates in theta) -> defensive Student-t IS + polish
     if len(part.x_idx) == 0:
         return _run_all_theta_fallback(
-            log_prob, dim, part, rng, counts, n_pilot, n_samples, use_stein_cv, imh_khat_threshold, t0, use_qmc=use_qmc
+            log_prob,
+            dim,
+            part,
+            rng,
+            counts,
+            n_pilot,
+            n_samples,
+            use_stein_cv,
+            imh_khat_threshold,
+            t0,
+            use_qmc=use_qmc,
+            imh_khat_soft=imh_khat_soft,
+            imh_ess_ratio_floor=imh_ess_ratio_floor,
+            n_imh_chains=n_imh_chains,
         )
 
-    # 2. Build conditional Laplace / Schur-complement engine
+    # 2. Phase-1 automatic sparsity detection & star coloring of H_xx, then build engine
+    t_idx = jnp.asarray(part.theta_idx, dtype=jnp.int64)
+    l_idx = jnp.asarray(part.x_idx, dtype=jnp.int64)
+
+    def _logp_x_probe(th: jax.Array, x: jax.Array) -> jax.Array:
+        z = jnp.zeros(dim, dtype=jnp.float64).at[t_idx].set(th).at[l_idx].set(x)
+        return log_prob(z)
+
+    th0 = part.z_ref[part.theta_idx]
+    x0 = part.z_ref[part.x_idx]
+    coloring = detect_hessian_sparsity_and_color(_logp_x_probe, th0, x0, rng, counts)
+
     engine = _ConditionalLaplaceEngine(
         log_prob=log_prob,
         dim=dim,
         theta_idx=part.theta_idx,
         x_idx=part.x_idx,
         is_quadratic_x=part.is_quadratic_x,
+        coloring=coloring,
     )
 
     # 3. Marginal mode optimization of g(theta) & frozen two-stage defensive q(theta)
-    th0 = part.z_ref[part.theta_idx]
-    x0 = part.z_ref[part.x_idx]
     th_hat, x_hat, cov_g, _ = _optimize_marginal_g(engine, th0, x0, counts)
     q_theta, x_warm, _ = _build_frozen_theta_proposal(
         engine, th_hat, x_hat, cov_g, rng, counts, n_pilot=n_pilot
@@ -1382,12 +1800,16 @@ def run_polished_inla(
     w_psis, pareto_k = psis_smooth(log_w)
 
     # Moment & quantile estimation
-    imh_triggered = bool(np.isfinite(pareto_k) and pareto_k >= imh_khat_threshold)
+    ess_ratio_is = ess_is / float(n_samples)
+    imh_triggered = _should_trigger_imh(
+        pareto_k, ess_ratio_is, imh_khat_threshold, imh_khat_soft, imh_ess_ratio_floor
+    )
     imh_acc: float | None = None
+    imh_max_rhat: float | None = None
 
     if imh_triggered:
-        # Warm-start state from the independent diagnostic pool, then run fresh IID proposals
-        init_idx = int(rng.choice(n_samples, p=w_raw))
+        # Warm-start n_imh_chains independent chains from the diagnostic pool, then run fresh IID proposals
+        init_indices = rng.choice(n_samples, size=n_imh_chains, replace=True, p=w_raw)
 
         def _propose_iid_joint(n_prop: int, rng_prop: np.random.Generator) -> tuple[np.ndarray, np.ndarray]:
             th_p = q_theta.sample(n_prop, rng_prop, use_qmc=False)
@@ -1401,8 +1823,13 @@ def run_polished_inla(
             lw_p = _validate_importance_log_weights(z_p, lp_p, lq_th_p + lq_x_p)
             return z_p, lw_p
 
-        imh_draws, imh_acc, ess_out = _run_imh_fallback(
-            z_draws[init_idx], float(log_w[init_idx]), n_samples, _propose_iid_joint, rng
+        imh_draws, imh_acc, ess_out, imh_max_rhat = _run_imh_fallback(
+            z_draws[init_indices],
+            log_w[init_indices],
+            n_samples,
+            _propose_iid_joint,
+            rng,
+            n_chains=n_imh_chains,
         )
         mean = np.mean(imh_draws, axis=0)
         sd = np.std(imh_draws, axis=0, ddof=1)
@@ -1439,6 +1866,8 @@ def run_polished_inla(
         theta_sym=part.theta_sym,
         is_quadratic_x=part.is_quadratic_x,
         quad_rel_err=part.quad_rel_err,
+        chromatic_number=engine.chromatic_number,
+        used_sparse_hessian=engine.used_sparse_hessian,
         jitter_count=engine.jitter_count,
         draws=out_draws,
         log_weights=out_log_weights,
@@ -1458,6 +1887,7 @@ def run_polished_inla(
         imh_accept_rate=imh_acc,
         eval_counts=counts,
         wall_s=float(wall_s),
+        imh_max_rhat=imh_max_rhat,
     )
 
 
@@ -1491,8 +1921,30 @@ def run_unpolished_inla(
 
     if len(part.x_idx) == 0:
         return _run_all_theta_fallback(
-            log_prob, dim, part, rng, counts, n_pilot, n_samples, False, 1e9, t0
+            log_prob,
+            dim,
+            part,
+            rng,
+            counts,
+            n_pilot,
+            n_samples,
+            False,
+            1e9,
+            t0,
+            imh_khat_soft=1e9,
+            imh_ess_ratio_floor=0.0,
         )
+
+    t_idx = jnp.asarray(part.theta_idx, dtype=jnp.int64)
+    l_idx = jnp.asarray(part.x_idx, dtype=jnp.int64)
+
+    def _logp_x_probe(th: jax.Array, x: jax.Array) -> jax.Array:
+        z = jnp.zeros(dim, dtype=jnp.float64).at[t_idx].set(th).at[l_idx].set(x)
+        return log_prob(z)
+
+    th0 = part.z_ref[part.theta_idx]
+    x0 = part.z_ref[part.x_idx]
+    coloring = detect_hessian_sparsity_and_color(_logp_x_probe, th0, x0, rng, counts)
 
     engine = _ConditionalLaplaceEngine(
         log_prob=log_prob,
@@ -1500,10 +1952,9 @@ def run_unpolished_inla(
         theta_idx=part.theta_idx,
         x_idx=part.x_idx,
         is_quadratic_x=part.is_quadratic_x,
+        coloring=coloring,
     )
 
-    th0 = part.z_ref[part.theta_idx]
-    x0 = part.z_ref[part.x_idx]
     th_hat, x_hat, cov_g, _ = _optimize_marginal_g(engine, th0, x0, counts)
     q_theta, x_warm, _ = _build_frozen_theta_proposal(
         engine, th_hat, x_hat, cov_g, rng, counts, n_pilot=n_pilot
@@ -1542,6 +1993,8 @@ def run_unpolished_inla(
         theta_sym=part.theta_sym,
         is_quadratic_x=part.is_quadratic_x,
         quad_rel_err=part.quad_rel_err,
+        chromatic_number=engine.chromatic_number,
+        used_sparse_hessian=engine.used_sparse_hessian,
         jitter_count=engine.jitter_count,
         draws=z_draws,
         log_weights=log_w_laplace,
@@ -1576,6 +2029,9 @@ def _run_all_theta_fallback(
     imh_khat_threshold: float,
     t0: float,
     use_qmc: bool = True,
+    imh_khat_soft: float = 0.50,
+    imh_ess_ratio_floor: float = 0.05,
+    n_imh_chains: int = 4,
 ) -> PolishedINLAResult:
     """Graceful degradation when no latent block is found: defensive Student-t IS + polish + IMH gate."""
     hess_fn = jax.jit(jax.hessian(log_prob))
@@ -1617,11 +2073,15 @@ def _run_all_theta_fallback(
     log_z_se = float(np.sqrt(max(1.0 / max(ess_is, 1.0) - 1.0 / n_samples, 0.0)))
     w_psis, pareto_k = psis_smooth(log_w)
 
-    imh_triggered = bool(np.isfinite(pareto_k) and pareto_k >= imh_khat_threshold)
+    ess_ratio_is = ess_is / float(n_samples)
+    imh_triggered = _should_trigger_imh(
+        pareto_k, ess_ratio_is, imh_khat_threshold, imh_khat_soft, imh_ess_ratio_floor
+    )
     imh_acc: float | None = None
+    imh_max_rhat: float | None = None
 
     if imh_triggered:
-        init_idx = int(rng.choice(n_samples, p=w_raw))
+        init_indices = rng.choice(n_samples, size=n_imh_chains, replace=True, p=w_raw)
 
         def _propose_iid_theta(n_prop: int, rng_prop: np.random.Generator) -> tuple[np.ndarray, np.ndarray]:
             z_p = q_frozen.sample(n_prop, rng_prop, use_qmc=False)
@@ -1631,8 +2091,13 @@ def _run_all_theta_fallback(
             lw_p = _validate_importance_log_weights(z_p, lp_p, lq_p)
             return z_p, lw_p
 
-        imh_draws, imh_acc, ess_out = _run_imh_fallback(
-            z_draws[init_idx], float(log_w[init_idx]), n_samples, _propose_iid_theta, rng
+        imh_draws, imh_acc, ess_out, imh_max_rhat = _run_imh_fallback(
+            z_draws[init_indices],
+            log_w[init_indices],
+            n_samples,
+            _propose_iid_theta,
+            rng,
+            n_chains=n_imh_chains,
         )
         mean = np.mean(imh_draws, axis=0)
         sd = np.std(imh_draws, axis=0, ddof=1)
@@ -1670,6 +2135,8 @@ def _run_all_theta_fallback(
         theta_sym=part.theta_sym,
         is_quadratic_x=False,
         quad_rel_err=part.quad_rel_err,
+        chromatic_number=0,
+        used_sparse_hessian=False,
         jitter_count=0,
         draws=out_draws,
         log_weights=out_log_weights,
@@ -1689,4 +2156,5 @@ def _run_all_theta_fallback(
         imh_accept_rate=imh_acc,
         eval_counts=counts,
         wall_s=float(wall_s),
+        imh_max_rhat=imh_max_rhat,
     )

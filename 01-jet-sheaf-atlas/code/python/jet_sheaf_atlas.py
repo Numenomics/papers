@@ -148,7 +148,7 @@ def _scalar_jet4(
     try:
         h0, (h1, h2, h3, h4) = jet(fn, (s_cur,), ((one, zero, zero, zero),))
         return h0, (h1, h2, h3, h4)
-    except (jax.errors.UnexpectedTracerError, NotImplementedError, AttributeError):
+    except (jax.errors.UnexpectedTracerError, NotImplementedError, AttributeError, KeyError, TypeError):
         d1_fn = jax.grad(fn)
         d2_fn = jax.grad(d1_fn)
         d3_fn = jax.grad(d2_fn)

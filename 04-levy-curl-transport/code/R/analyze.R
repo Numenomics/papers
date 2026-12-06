@@ -321,7 +321,7 @@ write_typst_table(
 tighten_typst_table(file.path(tab_dir, "multimodal_tvd.typ"), inset_x = "3.8pt", inset_y = "2.6pt")
 
 # =============================================================================
-# Table 3: External Pilot (Weighted BlackJAX SMC & NUTS) + posteriordb Validation
+# Table 3: Multi-Seed (4 Seeds) External Comparison (BlackJAX SMC & NUTS) + posteriordb
 # =============================================================================
 sota_csv <- file.path(paper_dir, "results", "sota_posteriordb.csv")
 if (file.exists(sota_csv)) {
@@ -365,44 +365,70 @@ if (file.exists(sota_csv)) {
   tab3_df <- sota_raw %>%
     mutate(
       target_f = factor(target, levels = sota_target_levels, labels = sota_target_labels[sota_target_levels]),
-      method_f = factor(method, levels = sota_method_levels, labels = sota_method_labels[sota_method_levels])
+      method_f = factor(method, levels = sota_method_levels, labels = sota_method_labels[sota_method_levels]),
+      lz_err = ifelse(is.na(log_z_hat) | is.na(log_z_ref), NA_real_, log_z_hat - log_z_ref)
+    ) %>%
+    group_by(suite, target, target_f, method, method_f) %>%
+    summarise(
+      sw1_m    = if (all(is.na(sw1))) NA_real_ else mean(sw1, na.rm = TRUE),
+      sw1_s    = if (sum(!is.na(sw1)) > 1) sd(sw1, na.rm = TRUE) else NA_real_,
+      tvd_m    = if (all(is.na(mode_tvd))) NA_real_ else mean(mode_tvd, na.rm = TRUE),
+      tvd_s    = if (sum(!is.na(mode_tvd)) > 1) sd(mode_tvd, na.rm = TRUE) else NA_real_,
+      mz_m     = if (all(is.na(rms_mean_z))) NA_real_ else mean(rms_mean_z, na.rm = TRUE),
+      mz_s     = if (sum(!is.na(rms_mean_z)) > 1) sd(rms_mean_z, na.rm = TRUE) else NA_real_,
+      sr_m     = if (all(is.na(rms_sd_rel_err))) NA_real_ else mean(rms_sd_rel_err, na.rm = TRUE),
+      sr_s     = if (sum(!is.na(rms_sd_rel_err)) > 1) sd(rms_sd_rel_err, na.rm = TRUE) else NA_real_,
+      has_lz   = !all(is.na(log_z_hat)),
+      has_ref  = !all(is.na(log_z_ref)),
+      lz_m     = if (all(is.na(log_z_hat))) NA_real_ else mean(log_z_hat, na.rm = TRUE),
+      lz_sd    = if (sum(!is.na(log_z_hat)) > 1) sd(log_z_hat, na.rm = TRUE) else NA_real_,
+      lz_rmse  = if (all(is.na(lz_err))) NA_real_ else sqrt(mean(lz_err^2, na.rm = TRUE)),
+      khat_m   = if (all(is.na(pareto_khat))) NA_real_ else mean(pareto_khat, na.rm = TRUE),
+      ess_m    = if (all(is.na(ess_ratio))) NA_real_ else 100 * mean(ess_ratio, na.rm = TRUE),
+      steps_m  = if (all(is.na(smc_steps))) NA_real_ else mean(smc_steps, na.rm = TRUE),
+      rhat_m   = if (all(is.na(max_rhat))) NA_real_ else mean(max_rhat, na.rm = TRUE),
+      div_tot  = if (all(is.na(divergences))) 0L else as.integer(sum(divergences, na.rm = TRUE)),
+      .groups  = "drop"
     ) %>%
     arrange(target_f, method_f) %>%
     rowwise() %>%
     mutate(
       primary_acc = if (suite == "analytical") {
-        sprintf("%.2f", sw1)
+        fmt_pm_u(sw1_m, sw1_s, 2)
+      } else if (mz_m >= 10) {
+        sprintf("%.1f \u00b1 %.1f", mz_m, mz_s)
       } else {
-        sprintf("%.3f", rms_mean_z)
+        fmt_pm_u(mz_m, mz_s, 3)
       },
       secondary_acc = if (suite == "analytical") {
-        if (is.na(mode_tvd)) "--" else sprintf("%.3f", mode_tvd)
+        if (is.na(tvd_m)) "--" else fmt_pm_u(tvd_m, tvd_s, 3)
+      } else if (sr_m >= 10) {
+        sprintf("%.1f \u00b1 %.1f", sr_m, sr_s)
       } else {
-        sprintf("%.3f", rms_sd_rel_err)
+        fmt_pm_u(sr_m, sr_s, 3)
       },
-      logz_col = if (method == "blackjax_nuts") {
+      logz_col = if (method == "blackjax_nuts" || !has_lz) {
         "--"
       } else if (suite == "analytical") {
-        sprintf("%.3f", abs_log_z_err)
-      } else if (!is.na(log_z_ref)) {
-        err_val <- log_z_hat - log_z_ref
-        if (abs(err_val) < 1.0) {
-          sprintf("%.2f (%+.2f)", log_z_hat, err_val)
+        sprintf("%.3f", lz_rmse)
+      } else if (has_ref) {
+        if (lz_rmse < 10.0) {
+          sprintf("%.2f (%.3f)", lz_m, lz_rmse)
         } else {
-          sprintf("%.1f (%+.1f)", log_z_hat, err_val)
+          sprintf("%.1f (%.1f)", lz_m, lz_rmse)
         }
       } else {
-        sprintf("%.1f", log_z_hat)
+        sprintf("%.2f \u00b1 %.2f", lz_m, lz_sd)
       },
       diag_col = if (method %in% c("adaptive_levy_curl", "laplace_t5_is", "laplace_adaptive_gauss", "laplace_adaptive_levy_curl")) {
-        if (is.na(pareto_khat)) "k-hat=fail" else sprintf("k-hat=%.2f (ESS %.0f%%)", pareto_khat, 100 * ess_ratio)
+        if (is.na(khat_m)) "k-hat=fail" else sprintf("k-hat=%.2f (ESS %.0f%%)", khat_m, ess_m)
       } else if (method == "blackjax_smc") {
-        sprintf("%d steps (ESS %.0f%%)", as.integer(smc_steps), 100 * ess_ratio)
+        sprintf("%.1f steps (ESS %.0f%%)", steps_m, ess_m)
       } else {
-        if (!is.na(divergences) && divergences > 0) {
-          sprintf("R-hat=%.2f (%d div)", max_rhat, as.integer(divergences))
+        if (div_tot > 0) {
+          sprintf("R-hat=%.2f (%d div)", rhat_m, div_tot)
         } else {
-          sprintf("R-hat=%.2f", max_rhat)
+          sprintf("R-hat=%.2f", rhat_m)
         }
       }
     ) %>%
@@ -412,7 +438,7 @@ if (file.exists(sota_csv)) {
       Method = as.character(method_f),
       `1-SWD / RMS z` = primary_acc,
       `TVD / SD err` = secondary_acc,
-      `|err| / log Z (err)` = logz_col,
+      `RMSE / log Z (RMSE)` = logz_col,
       Diagnostic = diag_col
     )
 
@@ -422,7 +448,7 @@ if (file.exists(sota_csv)) {
     col_names = names(tab3_df),
     align = c("left", "left", "right", "right", "right", "right")
   )
-  tighten_typst_table(file.path(tab_dir, "sota_posteriordb.typ"), inset_x = "3.8pt", inset_y = "2.6pt")
+  tighten_typst_table(file.path(tab_dir, "sota_posteriordb.typ"), inset_x = "3.4pt", inset_y = "2.4pt")
   # Visually separate analytical targets (top) from posteriordb models (bottom)
   tab3_lines <- readLines(file.path(tab_dir, "sota_posteriordb.typ"), warn = FALSE)
   pdb_idx <- grep("low\\\\_dim\\\\_gauss\\\\_mix", tab3_lines)
@@ -431,6 +457,7 @@ if (file.exists(sota_csv)) {
     tab3_lines <- append(tab3_lines, "  table.hline(stroke: 0.4pt),", after = split_at - 1)
     writeLines(tab3_lines, file.path(tab_dir, "sota_posteriordb.typ"))
   }
+
   # =============================================================================
   # Table 4: 4-Seed Frozen Phase-1 Laplace Affine Preconditioning on posteriordb
   # =============================================================================
@@ -488,10 +515,111 @@ if (file.exists(sota_csv)) {
       align = c("left", "left", "right", "right", "right", "right", "right", "right")
     )
     tighten_typst_table(file.path(tab_dir, "laplace_posteriordb.typ"), inset_x = "3.6pt", inset_y = "2.4pt")
-    cat("Generated 3 figures in", fig_dir, "and 4 Typst tables in", tab_dir, "\n")
-  } else {
-    cat("Generated 3 figures in", fig_dir, "and 3 Typst tables in", tab_dir, "\n")
   }
+}
+
+# =============================================================================
+# Table 5 & Figure 4: 4-Seed Heavy-Tail, Anisotropy & Curl-Isolation Stress Suite
+# =============================================================================
+stress_csv <- file.path(paper_dir, "results", "stress_suite.csv")
+if (file.exists(stress_csv)) {
+  stress_raw <- read_csv(stress_csv, show_col_types = FALSE)
+
+  st_target_levels <- c(
+    "cauchy_shifted_10d",
+    "student_t_far6_10d",
+    "aniso_rot_gauss_10d",
+    "twisted_banana_10d"
+  )
+  st_target_labels <- c(
+    "cauchy_shifted_10d"  = "Shifted Cauchy (10D)",
+    "student_t_far6_10d"  = "Far Student-t Mix (\u00b16)",
+    "aniso_rot_gauss_10d" = "Aniso. Rot. Gauss (\u03ba=400)",
+    "twisted_banana_10d"  = "Twisted Banana (10D)"
+  )
+  st_method_levels <- c(
+    "adaptive_full_gauss_wfr",
+    "adaptive_tbase_gauss_nocurl",
+    "adaptive_tbase_gauss_curl",
+    "adaptive_levy_nocurl",
+    "adaptive_levy_curl",
+    "blackjax_smc"
+  )
+  st_method_labels <- c(
+    "adaptive_full_gauss_wfr"     = "Full-Gaussian + WFR",
+    "adaptive_tbase_gauss_nocurl" = "t-Base Gauss (No Curl)",
+    "adaptive_tbase_gauss_curl"   = "t-Base Gauss + Curl",
+    "adaptive_levy_nocurl"        = "Adapt. Lévy (No Curl)",
+    "adaptive_levy_curl"          = "Adaptive Lévy-Curl + WFR",
+    "blackjax_smc"                = "BlackJAX SMC"
+  )
+  st_colors <- c(
+    "Full-Gaussian + WFR"      = unname(numenomics_palette["slate"]),
+    "t-Base Gauss (No Curl)"   = "#8fa8c8",
+    "t-Base Gauss + Curl"      = "#4f7cac",
+    "Adapt. Lévy (No Curl)"    = "#d47a57",
+    "Adaptive Lévy-Curl + WFR" = unname(numenomics_palette["primary"]),
+    "BlackJAX SMC"             = unname(numenomics_palette["gold"])
+  )
+
+  st_agg <- stress_raw %>%
+    mutate(
+      target_f = factor(target, levels = st_target_levels, labels = st_target_labels[st_target_levels]),
+      method_f = factor(method, levels = st_method_levels, labels = st_method_labels[st_method_levels])
+    ) %>%
+    group_by(target, target_f, method, method_f) %>%
+    summarise(
+      lz_rmse  = sqrt(mean(log_z_err^2)),
+      lz_bias  = mean(log_z_err),
+      sw1_m    = mean(sw1),
+      sw1_s    = sd(sw1),
+      tvd_m    = if (all(is.na(mode_tvd))) NA_real_ else mean(mode_tvd, na.rm = TRUE),
+      tvd_s    = if (sum(!is.na(mode_tvd)) > 1) sd(mode_tvd, na.rm = TRUE) else NA_real_,
+      ess_pct  = 100 * mean(ess_ratio),
+      khat_m   = if (all(is.na(pareto_khat))) NA_real_ else mean(pareto_khat, na.rm = TRUE),
+      .groups  = "drop"
+    )
+
+  p_stress <- ggplot(st_agg, aes(x = target_f, y = lz_rmse, fill = method_f)) +
+    geom_col(position = position_dodge(width = 0.84), width = 0.78, color = "white", linewidth = 0.15) +
+    scale_fill_manual(values = st_colors, name = "Method") +
+    scale_y_continuous(expand = expansion(mult = c(0, 0.12))) +
+    labs(
+      title = "Log-Evidence RMSE Across Heavy-Tailed, Anisotropic, and Curved Stress Targets",
+      subtitle = "4 seeds (K = 24, N = 1,024 for bridges; N = 512 weighted BlackJAX Adaptive SMC); lower is better",
+      x = NULL,
+      y = "log Z RMSE (nats)"
+    ) +
+    theme_numenomics(base_size = 9.0) +
+    theme(
+      axis.text.x = element_text(angle = 12, hjust = 0.8),
+      legend.position = "bottom"
+    ) +
+    guides(fill = guide_legend(nrow = 2))
+
+  save_fig_vec(p_stress, file.path(fig_dir, "fig4_stress_suite"), width = 6.6, height = 4.0)
+
+  tab5_df <- st_agg %>%
+    arrange(target_f, method_f) %>%
+    transmute(
+      Target = as.character(target_f),
+      Method = as.character(method_f),
+      `log Z RMSE` = sprintf("%.3f", lz_rmse),
+      `log Z Bias` = sprintf("%+.3f", lz_bias),
+      `1-SWD` = fmt_pm_u(sw1_m, sw1_s, 2),
+      `Mode TVD` = ifelse(is.na(tvd_m), "--", fmt_pm_u(tvd_m, tvd_s, 3)),
+      `ESS (%)` = sprintf("%.1f", ess_pct),
+      `Pareto k-hat` = ifelse(is.na(khat_m), "--", sprintf("%.2f", khat_m))
+    )
+
+  write_typst_table(
+    tab5_df,
+    file.path(tab_dir, "stress_suite.typ"),
+    col_names = names(tab5_df),
+    align = c("left", "left", "right", "right", "right", "right", "right", "right")
+  )
+  tighten_typst_table(file.path(tab_dir, "stress_suite.typ"), inset_x = "3.4pt", inset_y = "2.2pt")
+  cat("Generated 4 figures in", fig_dir, "and 5 Typst tables in", tab_dir, "\n")
 } else {
-  cat("Generated 3 figures in", fig_dir, "and 2 Typst tables in", tab_dir, "\n")
+  cat("Generated 3 figures in", fig_dir, "and 4 Typst tables in", tab_dir, "\n")
 }
