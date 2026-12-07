@@ -142,10 +142,10 @@ READER_CSS = """
 
 
 def human_size(path: Path) -> str:
-    size = path.stat().st_size
+    size = float(path.stat().st_size)
     for unit in ("B", "K", "M"):
         if size < 1024 or unit == "M":
-            return f"{size:.0f}{unit}" if unit != "M" else f"{size / 1024:.1f}M"
+            return f"{size:.0f}{unit}" if unit != "M" else f"{size:.1f}M"
         size /= 1024
     return f"{size:.0f}B"
 
