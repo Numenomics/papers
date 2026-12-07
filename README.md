@@ -4,6 +4,8 @@ Private working repository for manuscripts, reproducible benchmarks, literature 
 
 **Compiled PDFs & HTML5 Reader (auto-built in CI, zero binaries in git):** https://numenomics-papers.m0hawk.workers.dev
 
+**Interactive sampler atlas (the papers' samplers running live on 2D posteriors, beside NUTS):** https://numenomics-mcmc-viz.m0hawk.workers.dev ([source](https://github.com/Numenomics/harlequin/tree/main/atlas))
+
 ## Tiered Portfolio
 
 ### Tier 1 — Flagship Top-Venue Papers
