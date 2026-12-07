@@ -1,0 +1,18 @@
+#table(
+  columns: 8,
+  align: (left, left, right, right, right, right, right, right),
+  stroke: none,
+  inset: (x: 4.5pt, y: 4.5pt),
+  table.hline(stroke: 1.0pt),
+  table.header([*Target*], [*Obs.*], [*$d \/ r$*], [*Mono-Sep Width*], [*Cheb-CC Enclosure*], [*Cheb-CC Width*], [*Gain*], [*Res. $norm(r)_1$*]),
+  table.hline(stroke: 0.6pt),
+  [1D Student-$t_3$], [$EE[U]$], [6 / 8], [0.5111], [[+0.4617, +0.9221]], [0.4603], [1.11#sym.times], [1.4e-8],
+  [1D Student-$t_3$], [$EE[U]$], [8 / 10], [0.1111], [[+0.6511, +0.7467]], [0.0955], [1.16#sym.times], [7.7e-9],
+  [1D Bimodal $t_3$], [$EE[X]$], [10 / 12], [0.7365], [[-0.3632, +0.2654]], [0.6285], [1.17#sym.times], [1.3e-6],
+  [1D Bimodal $t_3$], [$EE[U]$], [10 / 12], [4.8684], [[-1.8547, +1.4976]], [3.3522], [1.45#sym.times], [8.7e-8],
+  [1D Bimodal $t_3$], [$EE[X]$], [14 / 14], [0.8166], [[-0.2440, +0.1195]], [0.3634], [2.25#sym.times], [3.0e-7],
+  [1D Bimodal $t_3$], [$EE[U]$], [14 / 14], [6.2429], [[-1.1099, +0.6450]], [1.7548], [3.56#sym.times], [9.9e-7],
+  [1D Bimodal $t_3$], [$EE[X]$], [16 / 16], [1.3108], [[-0.2109, +0.0936]], [0.3044], [4.31#sym.times], [7.1e-7],
+  [1D Bimodal $t_3$], [$EE[U]$], [16 / 16], [6.5692], [[-0.8910, +0.5360]], [1.4268], [4.60#sym.times], [5.3e-7],
+  table.hline(stroke: 1.0pt),
+)

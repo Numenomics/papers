@@ -1369,12 +1369,20 @@ def _sample_and_logpdf_conditional_x(
     defensive_alpha: float = 0.15,
     defensive_df: float = 8.0,
     defensive_scale: float = 1.15,
+    conditional_family: str = "shared_t",
 ) -> tuple[np.ndarray, np.ndarray]:
     """Sample x_m ~ q(x | theta_m) and return exact normalized log q(x_m | theta_m).
 
     For quadratic conditionals, q(x | theta) = N(x*(theta), H_xx(theta)^{-1}) is exact.
-    For non-Gaussian conditionals, q(x | theta) is a closed-form defensive mixture:
+    For non-Gaussian conditionals, supports:
+      - ``"shared_t"``: closed-form defensive mixture
         (1 - alpha) N(x*, H_xx^{-1}) + alpha * t_{df}(x*, scale^2 * H_xx^{-1}).
+      - ``"coordwise_t"``: whitened coordinatewise independent Student-t_{df}
+        (each whitened coordinate u_j ~ t_{df}(0, scale^2), x = x* + L^{-T} u).
+
+    Uses pre-solve O(d_x) Mahalanobis norm caching ||g||_2^2 before the precision-Cholesky
+    triangular solve L^T delta = g, eliminating the O(d_x^2) L^T @ delta matmul
+    (backported from numenomics `polished_inla.rs`).
     """
     m, d_x = x_stars.shape
     xs = np.empty((m, d_x), dtype=np.float64)
@@ -1384,13 +1392,37 @@ def _sample_and_logpdf_conditional_x(
         g = rng.standard_normal((m, d_x))
         for i in range(m):
             # H = L L^T => H^{-1} = L^{-T} L^{-1}; solve L^T delta = g via O(d^2) triangular solve
+            z_norm_sq = float(np.dot(g[i], g[i]))
             delta = solve_triangular(L_precs[i], g[i], lower=True, trans="T", check_finite=False)
             xs[i] = x_stars[i] + delta
             logdet_prec = 2.0 * float(np.sum(np.log(np.diag(L_precs[i]))))
-            log_qx[i] = -0.5 * d_x * _LOG_2PI + 0.5 * logdet_prec - 0.5 * float(np.dot(g[i], g[i]))
+            log_qx[i] = -0.5 * d_x * _LOG_2PI + 0.5 * logdet_prec - 0.5 * z_norm_sq
         return xs, log_qx
 
-    # Defensive Gaussian + Student-t mixture
+    if conditional_family == "coordwise_t":
+        # Independent whitened 1D Student-t_{df}(0, scale^2) per coordinate:
+        # u_j = g_j * scale * sqrt(df / chi2_j), x = x* + L^{-T} u.
+        g = rng.standard_normal((m, d_x))
+        c2 = rng.chisquare(df=defensive_df, size=(m, d_x))
+        u_all = g * (defensive_scale * np.sqrt(defensive_df / c2))
+        t1_const = (
+            float(gammaln(0.5 * (defensive_df + 1.0)) - gammaln(0.5 * defensive_df))
+            - 0.5 * np.log(defensive_df * np.pi)
+            - np.log(defensive_scale)
+        )
+        inv_denom = 1.0 / (defensive_df * defensive_scale * defensive_scale)
+        half_df1 = 0.5 * (defensive_df + 1.0)
+        for i in range(m):
+            L = L_precs[i]
+            u_i = u_all[i]
+            delta = solve_triangular(L, u_i, lower=True, trans="T", check_finite=False)
+            xs[i] = x_stars[i] + delta
+            logdet_prec = 2.0 * float(np.sum(np.log(np.diag(L))))
+            lp_u = d_x * t1_const - half_df1 * float(np.sum(np.log1p((u_i * u_i) * inv_denom)))
+            log_qx[i] = 0.5 * logdet_prec + lp_u
+        return xs, log_qx
+
+    # Defensive Gaussian + shared-scale Student-t mixture
     use_t = rng.random(m) < defensive_alpha
     g = rng.standard_normal((m, d_x))
     c2 = rng.chisquare(df=defensive_df, size=m)
@@ -1406,16 +1438,16 @@ def _sample_and_logpdf_conditional_x(
 
     for i in range(m):
         L = L_precs[i]
+        # O(d_x) pre-solve Mahalanobis caching: L^T delta = g * mult => ||L^T delta||^2 = ||g||^2 * mult^2
+        z_norm_sq = float(np.dot(g[i], g[i]))
         delta = solve_triangular(L, g[i], lower=True, trans="T", check_finite=False)
         if use_t[i]:
             delta = delta * t_mult[i]
-        xi = x_stars[i] + delta
-        xs[i] = xi
+            quad = z_norm_sq * float(t_mult[i] * t_mult[i])
+        else:
+            quad = z_norm_sq
+        xs[i] = x_stars[i] + delta
 
-        # Exact normalized log density of the 2-component mixture
-        # u = L^T (xi - x*) => ||u||^2 = (xi - x*)^T H (xi - x*)
-        u = L.T @ delta
-        quad = float(np.dot(u, u))
         logdet_prec = 2.0 * float(np.sum(np.log(np.diag(L))))
         lp_g = -0.5 * d_x * _LOG_2PI + 0.5 * logdet_prec - 0.5 * quad
         lp_t = t_const + 0.5 * logdet_prec - 0.5 * (defensive_df + d_x) * np.log1p(
@@ -1692,6 +1724,80 @@ def _weighted_quantiles(draws: np.ndarray, weights: np.ndarray, qs: tuple[float,
 # --------------------------------------------------------------------------- #
 
 
+def _run_laplace_nuts_escalation(
+    log_prob: Callable[[jax.Array], jax.Array],
+    init_zs: np.ndarray,
+    inv_mass_diag: np.ndarray,
+    n_steps: int,
+    rng: np.random.Generator,
+    counts: EvalCounts,
+    n_warmup: int = 120,
+) -> tuple[np.ndarray, float, float, float]:
+    """Harlequin #102-style Laplace-preconditioned NUTS escalation.
+
+    Warm-starts ``n_chains`` parallel BlackJAX NUTS chains from weighted draws of the
+    diagnostic IS pool using the Laplace/IS-pool diagonal inverse mass matrix and a
+    short dual-averaging step-size adaptation (``n_warmup`` steps) followed by
+    ``steps_per_chain`` sampling steps. All gradient evaluations are added to ``counts``.
+    """
+    import blackjax
+
+    init_arr = np.asarray(init_zs, dtype=np.float64)
+    n_c, d = init_arr.shape
+    steps_per_chain = max(32, int(n_steps) // max(n_c, 1))
+    imm = jnp.asarray(np.clip(inv_mass_diag, 1e-4, 1e4), dtype=jnp.float64)
+    seed_int = int(rng.integers(0, 2**31 - 1))
+    key = jax.random.PRNGKey(seed_int)
+    k_warm, k_run = jax.random.split(key, 2)
+    warm_keys = jax.random.split(k_warm, n_c)
+    run_keys = jax.random.split(k_run, n_c)
+    init_j = jnp.asarray(init_arr, dtype=jnp.float64)
+
+    da_init, da_update, da_final = blackjax.adaptation.step_size.dual_averaging_adaptation(
+        target=0.80
+    )
+
+    def _run_chain(pos0, kw, kr):
+        state0 = blackjax.nuts.init(pos0, log_prob)
+        da_state0 = da_init(jnp.asarray(0.1, dtype=jnp.float64))
+
+        def _warm_step(carry, k):
+            st, da_st = carry
+            eps = jnp.exp(da_st.log_step_size)
+            st_next, info = blackjax.nuts.build_kernel()(
+                k, st, log_prob, eps, imm
+            )
+            da_next = da_update(da_st, info.acceptance_rate)
+            return (st_next, da_next), info.num_integration_steps
+
+        (st_warm, da_fin), warm_steps = jax.lax.scan(
+            _warm_step, (state0, da_state0), jax.random.split(kw, n_warmup)
+        )
+        eps_final = da_final(da_fin)
+        kernel = blackjax.nuts(log_prob, step_size=eps_final, inverse_mass_matrix=imm).step
+
+        def _samp_step(st, k):
+            st_next, info = kernel(k, st)
+            return st_next, (st_next.position, info.num_integration_steps, info.acceptance_rate)
+
+        _, (pos_seq, samp_steps, acc_seq) = jax.lax.scan(
+            _samp_step, st_warm, jax.random.split(kr, steps_per_chain)
+        )
+        return pos_seq, jnp.sum(warm_steps), jnp.sum(samp_steps), jnp.mean(acc_seq)
+
+    chains_j, warm_s, samp_s, acc_means = jax.vmap(_run_chain)(init_j, warm_keys, run_keys)
+    chains_j.block_until_ready()
+
+    total_grad = int(jnp.sum(warm_s) + jnp.sum(samp_s) + n_c)
+    counts.grad_evals += total_grad
+    chains = np.asarray(chains_j, dtype=np.float64)
+    acc_rate = float(np.mean(np.asarray(acc_means, dtype=np.float64)))
+    min_ess = _multi_chain_min_ess(chains)
+    max_rhat = _split_rhat(chains)
+    pooled = chains.reshape(-1, d)
+    return pooled, acc_rate, min_ess, max_rhat
+
+
 def run_polished_inla(
     log_prob: Callable[[jax.Array], jax.Array],
     dim: int,
@@ -1707,6 +1813,8 @@ def run_polished_inla(
     partition: PartitionResult | None = None,
     init: np.ndarray | None = None,
     use_qmc: bool = True,
+    conditional_family: str = "shared_t",
+    fallback_mode: str = "laplace_nuts",
 ) -> PolishedINLAResult:
     """Run Exact-Polished Black-Box Generalized INLA on an unconstrained log-density."""
     t0 = time.perf_counter()
@@ -1772,7 +1880,7 @@ def run_polished_inla(
     log_q_theta = q_theta.logpdf(th_draws)
     x_stars, L_precs, _, _ = engine.eval_batch(th_draws, x_warm, counts)
     x_draws, log_q_x = _sample_and_logpdf_conditional_x(
-        x_stars, L_precs, part.is_quadratic_x, rng
+        x_stars, L_precs, part.is_quadratic_x, rng, conditional_family=conditional_family
     )
     z_draws = engine.assemble_batch(th_draws, x_draws)
 
@@ -1808,29 +1916,42 @@ def run_polished_inla(
     imh_max_rhat: float | None = None
 
     if imh_triggered:
-        # Warm-start n_imh_chains independent chains from the diagnostic pool, then run fresh IID proposals
+        # Warm-start n_imh_chains independent chains from the diagnostic pool
         init_indices = rng.choice(n_samples, size=n_imh_chains, replace=True, p=w_raw)
 
-        def _propose_iid_joint(n_prop: int, rng_prop: np.random.Generator) -> tuple[np.ndarray, np.ndarray]:
-            th_p = q_theta.sample(n_prop, rng_prop, use_qmc=False)
-            lq_th_p = q_theta.logpdf(th_p)
-            xs_p, Lp_p, _, _ = engine.eval_batch(th_p, x_warm, counts)
-            x_p, lq_x_p = _sample_and_logpdf_conditional_x(
-                xs_p, Lp_p, part.is_quadratic_x, rng_prop
+        if fallback_mode == "laplace_nuts":
+            # Harlequin #102-style Laplace-preconditioned NUTS escalation
+            pool_mean = np.sum(w_psis[:, None] * z_draws, axis=0)
+            pool_var = np.sum(w_psis[:, None] * (z_draws - pool_mean[None, :]) ** 2, axis=0)
+            imh_draws, imh_acc, ess_out, imh_max_rhat = _run_laplace_nuts_escalation(
+                log_prob,
+                z_draws[init_indices],
+                pool_var,
+                n_samples,
+                rng,
+                counts,
             )
-            z_p = engine.assemble_batch(th_p, x_p)
-            lp_p = engine.batch_logp(z_p, counts)
-            lw_p = _validate_importance_log_weights(z_p, lp_p, lq_th_p + lq_x_p)
-            return z_p, lw_p
+        else:
+            def _propose_iid_joint(n_prop: int, rng_prop: np.random.Generator) -> tuple[np.ndarray, np.ndarray]:
+                th_p = q_theta.sample(n_prop, rng_prop, use_qmc=False)
+                lq_th_p = q_theta.logpdf(th_p)
+                xs_p, Lp_p, _, _ = engine.eval_batch(th_p, x_warm, counts)
+                x_p, lq_x_p = _sample_and_logpdf_conditional_x(
+                    xs_p, Lp_p, part.is_quadratic_x, rng_prop, conditional_family=conditional_family
+                )
+                z_p = engine.assemble_batch(th_p, x_p)
+                lp_p = engine.batch_logp(z_p, counts)
+                lw_p = _validate_importance_log_weights(z_p, lp_p, lq_th_p + lq_x_p)
+                return z_p, lw_p
 
-        imh_draws, imh_acc, ess_out, imh_max_rhat = _run_imh_fallback(
-            z_draws[init_indices],
-            log_w[init_indices],
-            n_samples,
-            _propose_iid_joint,
-            rng,
-            n_chains=n_imh_chains,
-        )
+            imh_draws, imh_acc, ess_out, imh_max_rhat = _run_imh_fallback(
+                z_draws[init_indices],
+                log_w[init_indices],
+                n_samples,
+                _propose_iid_joint,
+                rng,
+                n_chains=n_imh_chains,
+            )
         mean = np.mean(imh_draws, axis=0)
         sd = np.std(imh_draws, axis=0, ddof=1)
         q05 = np.quantile(imh_draws, 0.05, axis=0)

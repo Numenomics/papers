@@ -1,0 +1,71 @@
+{
+  "elapsed_s": 86.67,
+  "sandwich_calibration": {
+    "n_models": 6,
+    "n_draws": 512,
+    "cycle_df": 4,
+    "n_trials": 80,
+    "ar_rho": 0.7,
+    "n_chains": 4,
+    "alpha_n_at_512": 0.044194173824159216,
+    "iid_legacy_fixed08": {
+      "contrast_95_coverage": 0.9475000000000001,
+      "mean_q_per_df": 0.8209694584303241,
+      "sd_q_per_df": 0.6450712671329296,
+      "cycle_test_size_alpha05": 0.0375
+    },
+    "iid_decay_sandwich": {
+      "contrast_95_coverage": 0.9541666666666668,
+      "mean_q_per_df": 0.854492672187747,
+      "sd_q_per_df": 0.6590437203191432,
+      "cycle_test_size_alpha05": 0.0375
+    },
+    "ar1_lag0_sandwich": {
+      "contrast_95_coverage": 0.7233333333333334,
+      "mean_q_per_df": 4.118322277115981,
+      "sd_q_per_df": 2.895384441116549,
+      "cycle_test_size_alpha05": 0.6625
+    },
+    "ar1_andrews_hac_sandwich": {
+      "contrast_95_coverage": 0.875,
+      "mean_q_per_df": 1.4356799380180267,
+      "sd_q_per_df": 0.9824211214987983,
+      "cycle_test_size_alpha05": 0.1375
+    }
+  },
+  "coupled_funnel_16d_8model": {
+    "n_models": 8,
+    "n_pairs": 28,
+    "shared_block_dim": 16,
+    "n_funnel_z": 9,
+    "n_rosen_pairs": 3,
+    "sigma_v": 0.75,
+    "coupling_w": 0.25,
+    "n_draws": 512,
+    "n_seeds": 12,
+    "fep_graph": {
+      "rmse_mean": 0.04458151302239444,
+      "rmse_sd": 0.02327031014518285,
+      "tvd_mean": 0.0025445258000021064,
+      "tvd_sd": 0.0012149458937045193,
+      "mean_evals": 44501.333333333336,
+      "mean_q_per_df": 0.8991816822973496
+    },
+    "indep_gaussian_bridge": {
+      "rmse_mean": 0.1354104731188271,
+      "rmse_sd": 0.048982436811097735,
+      "tvd_mean": 0.017071719712230586,
+      "tvd_sd": 0.008816093689603642,
+      "mean_evals": 44501.333333333336,
+      "rmse_ratio_vs_fep": 3.0373682708078333
+    },
+    "indep_warp3_bridge": {
+      "rmse_mean": 0.13905700766976278,
+      "rmse_sd": 0.03881652170813423,
+      "tvd_mean": 0.020447326985168213,
+      "tvd_sd": 0.011044630784018574,
+      "mean_evals": 44501.333333333336,
+      "rmse_ratio_vs_fep": 3.1191630396193797
+    }
+  }
+}

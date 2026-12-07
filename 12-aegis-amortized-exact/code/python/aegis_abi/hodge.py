@@ -276,3 +276,308 @@ class PairwiseGraphHodge:
         weights[np.arange(r.shape[0]), pred_edge] = 0.0
         s_hat, r_grad, _ = self.hodge_project(r, weights=weights)
         return s_hat, r_grad
+
+    def sherman_morrison_loeo_blame(
+        self,
+        r_hat: np.ndarray,
+        var_hat: Optional[np.ndarray] = None,
+    ) -> Dict[str, Any]:
+        """Weighted Graph Laplacian MLE and exact Sherman-Morrison LOEO blame z-scores.
+
+        Solves s_hat = L_W^+ B^T W r_hat with L_W = B^T W B and W = diag(1 / var_hat).
+        The hat-matrix diagonal is H_ee = w_e * (B L_W^+ B^T)_ee = w_e * R_eff(e).
+        The exact Leave-One-Edge-Out studentized blame score is
+            t_e^blame = |resid_e| / sqrt(var_hat_e * (1 - H_ee)).
+        When var_hat = 1 (unweighted), 1 - H_ee = C_ee = ||C_{:, e}||_2^2 and
+        (t_e^blame)^2 reduces identically to the 1-sparse matched filter S_e(y).
+        """
+        r = np.asarray(r_hat, dtype=np.float64)
+        if r.ndim == 1:
+            r = r[None, :]
+        if var_hat is None:
+            v = np.ones(self.n_edges, dtype=np.float64)
+        else:
+            v = np.maximum(np.asarray(var_hat, dtype=np.float64), 1e-8)
+            if v.shape != (self.n_edges,):
+                raise ValueError(f"var_hat must have shape ({self.n_edges},), got {v.shape}")
+
+        w_e = 1.0 / v
+        L_w = (self.B.T * w_e[None, :]) @ self.B
+        eigvals, eigvecs = np.linalg.eigh(L_w)
+        tol = 1e-10 * max(float(np.max(eigvals)), 1.0)
+        inv_eigs = np.where(eigvals > tol, 1.0 / np.maximum(eigvals, 1e-12), 0.0)
+        L_w_pinv = (eigvecs * inv_eigs[None, :]) @ eigvecs.T
+
+        s_hat = ((r * w_e[None, :]) @ self.B) @ L_w_pinv.T
+        r_grad = s_hat @ self.B.T
+        resid = r - r_grad
+        q_cycle = np.sum(w_e[None, :] * (resid**2), axis=1)
+
+        BLp = self.B @ L_w_pinv
+        h_diag = w_e * np.sum(BLp * self.B, axis=1)
+        one_minus_h = np.maximum(1.0 - h_diag, 1e-12)
+        blame_scores = np.where(
+            one_minus_h[None, :] > 1e-10,
+            np.abs(resid) / np.sqrt(v[None, :] * one_minus_h[None, :]),
+            0.0,
+        )
+        pred_edge = np.argmax(blame_scores, axis=1)
+        return {
+            "s_hat": s_hat,
+            "r_grad": r_grad,
+            "resid": resid,
+            "q_cycle": q_cycle,
+            "h_diag": h_diag,
+            "blame_scores": blame_scores,
+            "pred_edge": pred_edge,
+        }
+
+    def robust_weighted_drop_localized_edge(
+        self,
+        r_hat: np.ndarray,
+        var_hat: Optional[np.ndarray] = None,
+    ) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
+        """Drop the highest Sherman-Morrison LOEO blame edge per dataset and re-project."""
+        r = np.asarray(r_hat, dtype=np.float64)
+        if r.ndim == 1:
+            r = r[None, :]
+        diag = self.sherman_morrison_loeo_blame(r, var_hat=var_hat)
+        pred_edge = diag["pred_edge"]
+        base_w = (
+            np.ones(self.n_edges, dtype=np.float64)
+            if var_hat is None
+            else 1.0 / np.maximum(np.asarray(var_hat, dtype=np.float64), 1e-8)
+        )
+        weights = np.tile(base_w[None, :], (r.shape[0], 1))
+        weights[np.arange(r.shape[0]), pred_edge] = 0.0
+        s_hat, r_grad, _ = self.hodge_project(r, weights=weights)
+        return s_hat, r_grad, pred_edge
+
+
+def _tree_path_edges(
+    tree_adj: Dict[int, List[Tuple[int, int, int]]], src: int, dst: int
+) -> List[Tuple[int, int]]:
+    """Find the unique simple path in a spanning tree from src to dst as (edge_idx, sign)."""
+    stack: List[Tuple[int, int, List[Tuple[int, int]]]] = [(src, -1, [])]
+    while stack:
+        u, parent, path = stack.pop()
+        if u == dst:
+            return path
+        for v, e_idx, sgn in tree_adj[u]:
+            if v != parent:
+                stack.append((v, u, path + [(e_idx, sgn)]))
+    return []
+
+
+def build_sparse_2connected_graph(
+    cost_matrix: np.ndarray,
+    extra_chords_ratio: float = 0.65,
+    ensure_identifiable: bool = True,
+) -> Tuple[List[Tuple[int, int]], List[int], List[List[Tuple[int, int]]]]:
+    """Construct a sparse O(K) 2-edge-connected model comparison graph (Harlequin #110).
+
+    1. Kruskal MST (K - 1 edges) minimizing pairwise model distance cost_matrix[i, j].
+    2. Pass A: Greedy short low-cost chords covering every tree edge in >= 1 cycle.
+    3. Pass B: Extra low-cost chords up to ceil(extra_chords_ratio * K) for overlapping cycles.
+    4. Pass C (if ensure_identifiable and K >= 4): Add lowest-cost chords breaking any remaining
+       collinear cycle-projector column pairs so single-edge faults are uniquely identifiable.
+
+    Returns:
+        edges: list of canonical (i, j) pairs with i < j
+        tree_indices: indices of MST edges in `edges`
+        cycles: fundamental cycles as lists of (edge_idx, sign)
+    """
+    C_mat = np.asarray(cost_matrix, dtype=np.float64)
+    K = C_mat.shape[0]
+    if C_mat.shape != (K, K) or K < 3:
+        raise ValueError(f"cost_matrix must be square with K >= 3, got {C_mat.shape}")
+
+    cand_edges: List[Tuple[float, int, int]] = []
+    for i in range(K):
+        for j in range(i + 1, K):
+            cand_edges.append((float(0.5 * (C_mat[i, j] + C_mat[j, i])), i, j))
+    cand_edges.sort(key=lambda t: t[0])
+
+    # 1. Kruskal MST
+    parent = list(range(K))
+
+    def find(x: int) -> int:
+        while parent[x] != x:
+            parent[x] = parent[parent[x]]
+            x = parent[x]
+        return x
+
+    edges: List[Tuple[int, int]] = []
+    non_tree: List[Tuple[float, int, int]] = []
+    tree_adj: Dict[int, List[Tuple[int, int, int]]] = {m: [] for m in range(K)}
+
+    for cost, i, j in cand_edges:
+        ri, rj = find(i), find(j)
+        if ri != rj:
+            parent[ri] = rj
+            e_idx = len(edges)
+            edges.append((i, j))
+            tree_adj[i].append((j, e_idx, +1))
+            tree_adj[j].append((i, e_idx, -1))
+        else:
+            non_tree.append((cost, i, j))
+
+    tree_indices = list(range(len(edges)))
+    tree_cov_count = np.zeros(len(tree_indices), dtype=int)
+    cycles: List[List[Tuple[int, int]]] = []
+    target_chords = max(2, int(np.ceil(extra_chords_ratio * K)))
+    used_chords = set()
+
+    # 2. Pass A: Ensure every tree edge lies in >= 1 cycle (2-edge-connectivity)
+    while np.any(tree_cov_count == 0) and non_tree:
+        best_score, best_item, best_path = -1.0, None, []
+        for cost, u, v in non_tree:
+            if (u, v) in used_chords:
+                continue
+            path = _tree_path_edges(tree_adj, u, v)
+            uncovered = sum(1 for e_idx, _ in path if tree_cov_count[e_idx] == 0)
+            if uncovered == 0:
+                continue
+            score = float(uncovered) / (1.0 + max(cost, 0.0) + 0.15 * len(path))
+            if score > best_score:
+                best_score, best_item, best_path = score, (cost, u, v), path
+        if best_item is None:
+            break
+        _, u, v = best_item
+        used_chords.add((u, v))
+        chord_idx = len(edges)
+        edges.append((u, v))
+        cycles.append(list(best_path) + [(chord_idx, -1)])
+        for e_idx, _ in best_path:
+            tree_cov_count[e_idx] += 1
+
+    # 3. Pass B: Add extra low-cost chords for overlapping cycles
+    for cost, u, v in non_tree:
+        if len(used_chords) >= target_chords:
+            break
+        if (u, v) in used_chords:
+            continue
+        path = _tree_path_edges(tree_adj, u, v)
+        if not path:
+            continue
+        used_chords.add((u, v))
+        chord_idx = len(edges)
+        edges.append((u, v))
+        cycles.append(list(path) + [(chord_idx, -1)])
+        for e_idx, _ in path:
+            tree_cov_count[e_idx] += 1
+
+    # 4. Pass C: Guarantee 1-sparse fault identifiability for K >= 4
+    if ensure_identifiable and K >= 4:
+        while True:
+            g_tmp = PairwiseGraphHodge(k_models=K, edges=edges, allow_bridges=False)
+            if g_tmp.is_single_edge_identifiable:
+                break
+            # Find the lowest-cost unused chord that reduces collinear edge groups
+            cur_ambig = sum(len(grp) - 1 for grp in g_tmp.collinear_edge_groups)
+            added = False
+            for cost, u, v in non_tree:
+                if (u, v) in used_chords:
+                    continue
+                g_cand = PairwiseGraphHodge(
+                    k_models=K, edges=edges + [(u, v)], allow_bridges=False
+                )
+                new_ambig = sum(len(grp) - 1 for grp in g_cand.collinear_edge_groups)
+                if new_ambig < cur_ambig:
+                    used_chords.add((u, v))
+                    chord_idx = len(edges)
+                    edges.append((u, v))
+                    path = _tree_path_edges(tree_adj, u, v)
+                    if path:
+                        cycles.append(list(path) + [(chord_idx, -1)])
+                    added = True
+                    break
+            if not added:
+                break
+
+    return edges, tree_indices, cycles
+
+
+class AnchoredPairwiseGraphHodge:
+    """Pairwise model graph augmented with an external broad-reference anchor vertex M_0.
+
+    Candidate models occupy vertices 0..K-1 with candidate edges E; the anchor vertex M_0
+    occupies vertex index K and connects to every candidate model k via edge (k, K) carrying
+    an independent predictive-density / broad-reference log-ratio r_{k,0}(y) = log p(y|M_k) - log p_0(y).
+
+    Any non-constant coherent gradient shift delta_r_E = B b on candidate edges E (with anchor
+    edges uncorrupted, delta_r_anc = 0) lies strictly outside ker(C_anc) = im(B_anc), with exact
+    weighted cycle-residual squared norm:
+        ||C_anc delta_r_aug||_{W_anc}^2 = w_0 * b^T L_G (L_G + w_0 I_K)^{-1} b > 0,
+    reducing on K_K with w_0 = 1 to (1 / (K + 1)) ||B b||_2^2.
+    """
+
+    def __init__(
+        self,
+        k_models: int = 5,
+        cand_edges: Optional[List[Tuple[int, int]]] = None,
+        anchor_weight: float = 1.0,
+    ) -> None:
+        if anchor_weight <= 0.0:
+            raise ValueError(f"anchor_weight must be > 0, got {anchor_weight}")
+        self.cand_graph = PairwiseGraphHodge(
+            k_models=k_models, edges=cand_edges, allow_bridges=False
+        )
+        self.k = self.cand_graph.k
+        self.anchor_vertex = self.k
+        self.anchor_weight = float(anchor_weight)
+        self.cand_edges = list(self.cand_graph.edges)
+        self.anchor_edges = [(k_idx, self.anchor_vertex) for k_idx in range(self.k)]
+        self.aug_edges = self.cand_edges + self.anchor_edges
+        self.aug_graph = PairwiseGraphHodge(
+            k_models=self.k + 1, edges=self.aug_edges, allow_bridges=False
+        )
+        self.edge_weights = np.concatenate(
+            [
+                np.ones(len(self.cand_edges), dtype=np.float64),
+                np.full(self.k, self.anchor_weight, dtype=np.float64),
+            ]
+        )
+        # Precompute weighted Laplacian pseudoinverse for fast batch evaluation
+        W = self.edge_weights
+        L_w = (self.aug_graph.B.T * W[None, :]) @ self.aug_graph.B
+        eigvals, eigvecs = np.linalg.eigh(L_w)
+        tol = 1e-10 * max(float(np.max(eigvals)), 1.0)
+        inv_eigs = np.where(eigvals > tol, 1.0 / np.maximum(eigvals, 1e-12), 0.0)
+        self._L_w_pinv = (eigvecs * inv_eigs[None, :]) @ eigvecs.T
+
+    def project_and_holonomy(
+        self, r_cand: np.ndarray, r_anc: np.ndarray
+    ) -> Dict[str, np.ndarray]:
+        """Compute anchored Hodge potentials and weighted anchored cycle holonomy."""
+        rc = np.asarray(r_cand, dtype=np.float64)
+        ra = np.asarray(r_anc, dtype=np.float64)
+        if rc.ndim == 1:
+            rc = rc[None, :]
+        if ra.ndim == 1:
+            ra = ra[None, :]
+        r_aug = np.concatenate([rc, ra], axis=1)
+        w = self.edge_weights
+        s_aug = ((r_aug * w[None, :]) @ self.aug_graph.B) @ self._L_w_pinv.T
+        r_grad = s_aug @ self.aug_graph.B.T
+        r_curl = r_aug - r_grad
+        h_anc = np.sqrt(np.sum(w[None, :] * (r_curl**2), axis=1))
+        # Candidate potentials centered to zero-sum
+        s_cand = s_aug[:, : self.k]
+        s_cand = s_cand - np.mean(s_cand, axis=1, keepdims=True)
+        return {
+            "s_cand": s_cand,
+            "s_aug": s_aug,
+            "r_curl": r_curl,
+            "h_anc": h_anc,
+            "probs_cand": self.cand_graph.posteriors_from_s(s_cand),
+        }
+
+    def theoretical_coherent_shift_holonomy(self, b: np.ndarray) -> float:
+        """Exact closed-form anchored holonomy norm for candidate shift delta_r_E = B b."""
+        b_vec = np.asarray(b, dtype=np.float64).reshape(-1)
+        b_c = b_vec - np.mean(b_vec)
+        L_G = self.cand_graph.L
+        w0 = self.anchor_weight
+        val = float(w0 * (b_c @ (L_G @ np.linalg.solve(L_G + w0 * np.eye(self.k), b_c))))
+        return float(np.sqrt(max(val, 0.0)))

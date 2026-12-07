@@ -9,75 +9,106 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 PAPERS = [
+    # Tier 1 — Flagship Top-Venue Papers
     (
-        "01-jet-sheaf-atlas",
-        "Jet-Sheaf Atlas: Radial Taylor-Mode Collapse on Sheaf-Glued Local Atlases",
-        "NeurIPS / ICML / JMLR",
-    ),
-    (
-        "02-spatial-jit-km",
-        "Reversible Spatial-JIT Krylov–Magnus Mixed-Precision HMC",
-        "NeurIPS / ICML / SIAM SISC",
-    ),
-    (
-        "03-bayes-afl",
-        "Bayes-AFL: Coverage-Guided Adversarial Fuzzing for Bayesian Inference",
-        "NeurIPS / ICML / Bayesian Analysis",
-    ),
-    (
-        "04-levy-curl-transport",
-        "Lévy-Curl Transport: Heavy-Tailed Subordinated Lévy Bridges with Divergence-Free Curl Gauges",
-        "ICML / ICLR / NeurIPS",
-    ),
-    (
+        5,
+        "Tier 1 · Flagship",
         "05-crown-os-star",
         "CROWN-Accelerated Piecewise-Tilted OS* Exact Sampling",
         "NeurIPS / ICML / JMLR",
     ),
     (
-        "06-fep-model-graph",
-        "FEP-Style Cycle-Closure Perturbation Graphs for Multi-Model Bayes",
-        "NeurIPS / ICML / Bayesian Analysis",
-    ),
-    (
-        "07-compiler-reparam-hmc",
-        "White-Box Compiler-Pass Reparameterization and Local Flattening for HMC",
-        "NeurIPS / ICML / JMLR",
-    ),
-    (
-        "08-polished-blackbox-inla",
-        "Exact-Polished Black-Box Generalized INLA via Automatic Latent-Block Marginalization",
-        "JRSS-B / Bayesian Analysis / NeurIPS",
-    ),
-    (
+        9,
+        "Tier 1 · Flagship",
         "09-stein-sos-moments",
-        "Sampling-Free Certified Global Posterior Inference via Stein-Constrained Lasserre Hierarchies",
+        "Sampling-Free Certified Global Posterior Inference via Stein-Constrained Lasserre Moment-SOS Hierarchies",
         "NeurIPS / ICML / JMLR",
     ),
     (
-        "10-coalescence-unbiased-hmc",
-        "Coalescence Engineering for Unbiased Parallel HMC",
-        "NeurIPS / ICML / JRSS-B",
-    ),
-    (
-        "11-speculative-parallel-hmc",
-        "Speculative Parallel-in-Time Exact Hamiltonian Monte Carlo",
-        "NeurIPS / ICML / JMLR",
-    ),
-    (
+        12,
+        "Tier 1 · Flagship",
         "12-aegis-amortized-exact",
-        "Aegis-ABI: Certified, Prior-Disentangled, Self-Healing Amortized Bayesian Inference",
+        "Cycle-Regularized Pairwise Log-Bayes-Factor Graphs and Hodge Holonomy Auditing for Amortized Bayesian Model Comparison",
         "NeurIPS / ICML / JMLR",
     ),
     (
+        14,
+        "Tier 1 · Flagship",
+        "14-psis-hurwitz-concentration",
+        "Finite-Sample Concentration, Hurwitz-Zeta Bias Laws, and Regime-Gated Debiasing of Pareto-Smoothed Importance Sampling",
+        "Annals of Statistics / JMLR / Bayesian Analysis",
+    ),
+    # Tier 2 — Specialized-Journal & Workshop Papers
+    (
+        1,
+        "Tier 2 · Specialized",
+        "01-jet-sheaf-atlas",
+        "Jet-IS: Log-Radius Fourth-Order Taylor-Mode Importance Sampling",
+        "Statistics & Computing / JCGS / SIAM SISC",
+    ),
+    (
+        2,
+        "Tier 2 · Specialized",
+        "02-spatial-jit-km",
+        "Mixed-Precision Canonical Shears and Anchored Matrix-Free Krylov–Magnus HMC",
+        "SIAM SISC / Statistics & Computing",
+    ),
+    (
+        6,
+        "Tier 2 · Specialized",
+        "06-fep-model-graph",
+        "FEP-Style Cycle-Closure Perturbation Graphs for Multi-Model Bayesian Inference",
+        "Bayesian Analysis / JCGS",
+    ),
+    (
+        7,
+        "Tier 2 · Specialized",
+        "07-compiler-reparam-hmc",
+        "White-Box Compiler-Pass Reparameterization and Local Flattening for Hamiltonian Monte Carlo",
+        "Statistics & Computing / Workshop",
+    ),
+    (
+        8,
+        "Tier 2 · Specialized",
+        "08-polished-blackbox-inla",
+        "Polished Black-Box Generalized INLA via Automatic Latent-Block Marginalization",
+        "Bayesian Analysis / JCGS",
+    ),
+    (
+        10,
+        "Tier 2 · Specialized",
+        "10-coalescence-unbiased-hmc",
+        "Coalescence Engineering for Unbiased Parallel Hamiltonian Monte Carlo",
+        "Statistics & Computing / BayesComp",
+    ),
+    (
+        13,
+        "Tier 2 · Specialized",
         "13-single-pass-genbayes",
         "Single-Pass Calibrated Generalized Bayes via MBAR Path-Sandwich Bridges",
-        "JRSS-B / JASA / Bayesian Analysis",
+        "Computational Statistics / Workshop",
+    ),
+    # Tier 3 — Cut Technical Notes & Blog Drafts
+    (
+        3,
+        "Tier 3 · Blog / Note",
+        "03-bayes-afl",
+        "Fuzzing Bayesian Samplers with Invertible Pushforward ASTs",
+        "Technical Note / Blog Draft",
     ),
     (
-        "14-psis-hurwitz-concentration",
-        "Sharp Finite-Sample Concentration, Hurwitz-Zeta Phase Transitions, and Second-Order Debiasing of Pareto-Smoothed Importance Sampling",
-        "Annals of Statistics / JMLR / JRSS-B",
+        4,
+        "Tier 3 · Blog / Note",
+        "04-levy-curl-transport",
+        "Why Subordinated Lévy Steps and Curl Drifts Didn't Help SMC Bridges",
+        "Negative-Result Note / Blog Draft",
+    ),
+    (
+        11,
+        "Tier 3 · Blog / Note",
+        "11-speculative-parallel-hmc",
+        "Speculative Parallel-in-Time HMC on a T4 GPU",
+        "Systems Engineering Note / Blog Draft",
     ),
 ]
 
@@ -128,7 +159,7 @@ def main() -> None:
     html_dir.mkdir(parents=True, exist_ok=True)
 
     cards: list[str] = []
-    for idx, (slug, title, venues) in enumerate(PAPERS, start=1):
+    for num, tier, slug, title, venues in PAPERS:
         src = root / slug / "manuscript" / "main.typ"
         if not src.exists():
             continue
@@ -167,7 +198,7 @@ def main() -> None:
         pdf_cls = "btn" if has_html else "btn primary"
         cards.append(
             f'<article class="card">'
-            f'<div class="meta"><span class="badge">Paper {idx}</span><span class="venue">{venues}</span></div>'
+            f'<div class="meta"><span class="badge">Paper {num:02d} &middot; {tier}</span><span class="venue">{venues}</span></div>'
             f"<h2>{title}</h2>"
             f'<div class="actions">{html_btn}<a class="{pdf_cls}" href="pdfs/{slug}.pdf">PDF ({size_str})</a></div>'
             f"</article>"

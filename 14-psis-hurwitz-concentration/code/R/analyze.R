@@ -203,7 +203,7 @@ ci_df <- curve_sub %>%
 
 lines_df <- curve_sub %>%
   pivot_longer(
-    cols = c(emp_raw_upper, th_nagaev, emp_ora_g0_upper, th_psis_bound),
+    cols = c(emp_raw_upper, emp_ora_g0_upper, th_psis_bound, emp_ora_g0_lower, th_psis_lower_bound),
     names_to = "series",
     values_to = "prob"
   ) %>%
@@ -211,8 +211,8 @@ lines_df <- curve_sub %>%
   mutate(
     series = factor(
       series,
-      levels = c("emp_raw_upper", "th_nagaev", "emp_ora_g0_upper", "th_psis_bound"),
-      labels = c("Raw IS (emp., -Z)", "Nagaev tail (th.)", "Oracle PSIS (emp., -g(u0))", "Thm. 3 oracle bound")
+      levels = c("emp_raw_upper", "emp_ora_g0_upper", "th_psis_bound", "emp_ora_g0_lower", "th_psis_lower_bound"),
+      labels = c("Raw IS (upper, -Z)", "Oracle Upper (-g(u0))", "Thm. 3 Upper Bound", "Oracle Lower (-g(u0))", "Thm. 3 Lower Bound")
     )
   )
 
@@ -220,37 +220,39 @@ p2b <- ggplot() +
   geom_ribbon(
     data = ci_df,
     aes(x = t_rel, ymin = ymin_plot, ymax = ymax_plot),
-    fill = unname(pal["primary"]), alpha = 0.22
+    fill = unname(pal["primary"]), alpha = 0.18
   ) +
   geom_line(
     data = lines_df,
     aes(x = t_rel, y = prob, color = series, linetype = series),
-    linewidth = 0.8
+    linewidth = 0.78
   ) +
   facet_wrap(~ k_lbl, scales = "free_x") +
   scale_x_log10() +
   scale_y_log10(limits = c(1e-4, 1.0), labels = label_log()) +
   scale_color_manual(values = c(
-    "Raw IS (emp., -Z)"          = unname(pal["accent"]),
-    "Nagaev tail (th.)"          = unname(pal["magenta"]),
-    "Oracle PSIS (emp., -g(u0))" = unname(pal["primary"]),
-    "Thm. 3 oracle bound"        = unname(pal["teal"])
+    "Raw IS (upper, -Z)"    = unname(pal["accent"]),
+    "Oracle Upper (-g(u0))" = unname(pal["primary"]),
+    "Thm. 3 Upper Bound"    = unname(pal["teal"]),
+    "Oracle Lower (-g(u0))" = unname(pal["magenta"]),
+    "Thm. 3 Lower Bound"    = unname(pal["gold"])
   )) +
   scale_linetype_manual(values = c(
-    "Raw IS (emp., -Z)"          = "solid",
-    "Nagaev tail (th.)"          = "dashed",
-    "Oracle PSIS (emp., -g(u0))" = "solid",
-    "Thm. 3 oracle bound"        = "dotdash"
+    "Raw IS (upper, -Z)"    = "dotted",
+    "Oracle Upper (-g(u0))" = "solid",
+    "Thm. 3 Upper Bound"    = "dashed",
+    "Oracle Lower (-g(u0))" = "solid",
+    "Thm. 3 Lower Bound"    = "dotdash"
   )) +
   labs(
-    title = "(b) Theorem 3 Exact Oracle Event (0/120 Point Violations)",
-    subtitle = "S = 2,000, R = 5,000; k = 0.70, 0.85 plotted (>= 1e-4); 95% Wilson CI",
+    title = "(b) Theorem 3 Two-Sided Oracle Bounds (0 Violations)",
+    subtitle = "S = 2,000, R = 5,000; upper & lower tails around g(u0) (>= 1e-4)",
     x = "Relative deviation t / Z (log scale)",
-    y = "Upper tail probability",
+    y = "Tail probability",
     color = NULL,
     linetype = NULL
   ) +
-  theme_numenomics(base_size = 8.8)
+  theme_numenomics(base_size = 8.6)
 
 fig2 <- arrangeGrob(p2a, p2b, ncol = 2)
 save_fig_safe(fig2, file.path(fig_dir, "fig2_phase_diagram_concentration"), width = 7.5, height = 4.0)
@@ -261,8 +263,8 @@ save_fig_safe(fig2, file.path(fig_dir, "fig2_phase_diagram_concentration"), widt
 hz_plot_df <- e3_bench %>%
   filter(
     target == "Z",
-    k %in% c(0.70, 0.80),
-    method %in% c("Raw_IS", "PSIS", "PSIS_Uncapped", "HZ_PSIS_Reg", "HZ_PSIS_Analytic")
+    k %in% c(0.60, 0.80),
+    method %in% c("Raw_IS", "TIS", "PSIS", "HZ_PSIS_Gated", "HZ_PSIS_Reg")
   ) %>%
   mutate(
     family = factor(family, levels = c("Pareto", "Gaussian", "StudentT"),
@@ -270,8 +272,8 @@ hz_plot_df <- e3_bench %>%
     k_lbl = sprintf("k = %.2f", k),
     method = factor(
       method,
-      levels = c("Raw_IS", "PSIS", "PSIS_Uncapped", "HZ_PSIS_Reg", "HZ_PSIS_Analytic"),
-      labels = c("Raw IS", "PSIS (Cap)", "PSIS (Uncap)", "HZ-PSIS (Offset)", "HZ-PSIS (Analytic)")
+      levels = c("Raw_IS", "TIS", "PSIS", "HZ_PSIS_Gated", "HZ_PSIS_Reg"),
+      labels = c("Raw IS", "TIS (Ionides)", "PSIS (Cap)", "HZ-PSIS (Gated)", "HZ-PSIS (Ungated)")
     )
   )
 
@@ -283,17 +285,17 @@ p3 <- ggplot(hz_plot_df, aes(x = S, y = rel_rmse, color = method, shape = method
                 labels = c("500", "2k", "10k", "50k", "100k")) +
   scale_y_log10(labels = label_percent(accuracy = 0.1)) +
   scale_color_manual(values = c(
-    "Raw IS"             = unname(pal["slate"]),
-    "PSIS (Cap)"         = unname(pal["accent"]),
-    "PSIS (Uncap)"       = unname(pal["gold"]),
-    "HZ-PSIS (Offset)"   = unname(pal["primary"]),
-    "HZ-PSIS (Analytic)" = unname(pal["teal"])
+    "Raw IS"            = unname(pal["slate"]),
+    "TIS (Ionides)"     = unname(pal["gold"]),
+    "PSIS (Cap)"        = unname(pal["accent"]),
+    "HZ-PSIS (Gated)"   = unname(pal["teal"]),
+    "HZ-PSIS (Ungated)" = unname(pal["primary"])
   )) +
-  scale_shape_manual(values = c(4, 15, 0, 16, 17)) +
-  scale_linetype_manual(values = c("dotted", "dashed", "longdash", "solid", "dotdash")) +
+  scale_shape_manual(values = c(4, 0, 15, 17, 16)) +
+  scale_linetype_manual(values = c("dotted", "longdash", "dashed", "solid", "dotdash")) +
   labs(
-    title = "Algorithm 1 (HZ-PSIS) Matched Ablations Across Weight Families",
-    subtitle = "Relative RMSE of normalizing-constant estimator Z_hat vs. sample size S",
+    title = "Regime-Gated HZ-PSIS vs. PSIS and Ionides (2008) TIS Across Families",
+    subtitle = "Relative RMSE of Z_hat at k = 0.60 (light/moderate) and k = 0.80 (heavy tail)",
     x = "Sample size S (log scale)",
     y = "Relative RMSE (log scale)",
     color = "Estimator",
@@ -400,9 +402,9 @@ es_sub <- e4_es %>%
     (model == "EightSchools_Standard" & school == "TOTAL_ELPD") |
     (model == "EightSchools_HighLeverage" & school %in% c("School_1", "TOTAL_ELPD"))
   ) %>%
-  select(model, school, raw_rmse, psis_rmse, psis_uncap_rmse, hz_uncap_rmse, hz_ana_rmse) %>%
+  select(model, school, raw_rmse, tis_rmse, psis_rmse, hz_gated_rmse, hz_uncap_rmse) %>%
   pivot_longer(
-    cols = c(raw_rmse, psis_rmse, psis_uncap_rmse, hz_uncap_rmse, hz_ana_rmse),
+    cols = c(raw_rmse, tis_rmse, psis_rmse, hz_gated_rmse, hz_uncap_rmse),
     names_to = "method", values_to = "rmse"
   ) %>%
   mutate(
@@ -414,14 +416,14 @@ es_sub <- e4_es %>%
     ),
     method = factor(
       method,
-      levels = c("raw_rmse", "psis_rmse", "psis_uncap_rmse", "hz_uncap_rmse", "hz_ana_rmse"),
-      labels = c("Raw IS", "PSIS (Cap)", "PSIS (Uncap)", "HZ-PSIS (Offset)", "HZ-PSIS (Analytic)")
+      levels = c("raw_rmse", "tis_rmse", "psis_rmse", "hz_gated_rmse", "hz_uncap_rmse"),
+      labels = c("Raw IS", "TIS (Ionides)", "PSIS (Cap)", "HZ-PSIS (Gated)", "HZ-PSIS (Ungated)")
     )
   ) %>%
   select(task, method, rmse)
 
 bayes_sub <- e4_bayes %>%
-  filter(S == 10000, method %in% c("Raw_IS", "PSIS", "PSIS_Uncapped", "HZ_PSIS_Reg", "HZ_PSIS_Analytic")) %>%
+  filter(S == 10000, method %in% c("Raw_IS", "TIS", "PSIS", "HZ_PSIS_Gated", "HZ_PSIS_Reg")) %>%
   mutate(
     task = case_when(
       task == "LogReg_DiagHess_Polishing"         ~ "Sim LogReg (d=6)\nDiag-Hess log Z",
@@ -431,8 +433,8 @@ bayes_sub <- e4_bayes %>%
     ),
     method = factor(
       method,
-      levels = c("Raw_IS", "PSIS", "PSIS_Uncapped", "HZ_PSIS_Reg", "HZ_PSIS_Analytic"),
-      labels = c("Raw IS", "PSIS (Cap)", "PSIS (Uncap)", "HZ-PSIS (Offset)", "HZ-PSIS (Analytic)")
+      levels = c("Raw_IS", "TIS", "PSIS", "HZ_PSIS_Gated", "HZ_PSIS_Reg"),
+      labels = c("Raw IS", "TIS (Ionides)", "PSIS (Cap)", "HZ-PSIS (Gated)", "HZ-PSIS (Ungated)")
     ),
     rmse = logz_rmse
   ) %>%
@@ -445,14 +447,14 @@ p5 <- ggplot(fig5_df, aes(x = task, y = rmse, fill = method)) +
   geom_col(position = position_dodge(width = 0.80), width = 0.72) +
   scale_y_log10() +
   scale_fill_manual(values = c(
-    "Raw IS"             = unname(pal["slate"]),
-    "PSIS (Cap)"         = unname(pal["accent"]),
-    "PSIS (Uncap)"       = unname(pal["gold"]),
-    "HZ-PSIS (Offset)"   = unname(pal["primary"]),
-    "HZ-PSIS (Analytic)" = unname(pal["teal"])
+    "Raw IS"            = unname(pal["slate"]),
+    "TIS (Ionides)"     = unname(pal["gold"]),
+    "PSIS (Cap)"        = unname(pal["accent"]),
+    "HZ-PSIS (Gated)"   = unname(pal["teal"]),
+    "HZ-PSIS (Ungated)" = unname(pal["primary"])
   )) +
   labs(
-    title = "Bayesian Benchmarks (S = 10,000): Normalized PSIS-LOO and Marginal Likelihoods",
+    title = "Bayesian Benchmarks (S = 10,000): PSIS, Ionides TIS, and Gated HZ-PSIS",
     subtitle = "RMSE (nats, log scale) vs. exact 2D quadrature (Eight Schools) or defensive Student-t reference",
     x = NULL,
     y = "RMSE in nats (log scale)",
@@ -501,7 +503,7 @@ write_typst_table_compact(
   inset_y = "2.6pt"
 )
 
-# Table 2: M-Cancellation Sweep Verification (S = 10,000)
+# Table 2: M-Cancellation Sweep Verification (S = 10,000) including fitted columns
 tab2_df <- e1_mc %>%
   filter(k %in% c(0.60, 0.70, 0.80, 0.90)) %>%
   transmute(
@@ -510,22 +512,23 @@ tab2_df <- e1_mc %>%
     th_b  = sprintf("%.4f", th_bias_lead),
     emp_b = sprintf("%.4f", emp_oracle_bias),
     b_rat = sprintf("%.3f", bias_ratio_to_lead),
-    emp_sd = sprintf("%.4f", sqrt(emp_oracle_var)),
     v_rat = sprintf("%.3f", var_ratio),
     ora_rmse = sprintf("%.4f", emp_oracle_rmse),
-    hz_ora_rmse = sprintf("%.4f", emp_hz_ora_rmse)
+    hz_ora_rmse = sprintf("%.4f", emp_hz_ora_rmse),
+    fit_psis = sprintf("%.4f", emp_psis_rmse),
+    fit_hz = sprintf("%.4f", emp_hz_rmse)
   )
 
 write_typst_table_compact(
   tab2_df,
   file.path(tab_dir, "tab2_m_cancellation.typ"),
-  col_names = c("k", "Tail M", "Lead Bias", "Emp Bias", "B Ratio", "Emp SD", "V Ratio", "Ora RMSE", "HZ-Ora RMSE"),
-  align = c("right", "left", "right", "right", "right", "right", "right", "right", "right"),
-  inset_x = "3.6pt",
+  col_names = c("k", "Tail M", "Lead Bias", "Emp Bias", "B Ratio", "V Ratio", "Ora RMSE", "HZ-Ora", "Fit PSIS", "Fit HZ"),
+  align = c("right", "left", "right", "right", "right", "right", "right", "right", "right", "right"),
+  inset_x = "2.8pt",
   inset_y = "2.6pt"
 )
 
-# Table 3a: Phase Boundary k*(S; eps = 0.10) with Exact Beta-Oracle RMSE
+# Table 3a: Phase Boundary k*(S; eps = 0.10) with Exact Beta-Oracle RMSE & Gated HZ-PSIS
 tab3a_df <- e2_phase %>%
   filter(abs(eps - 0.10) < 1e-6) %>%
   transmute(
@@ -535,16 +538,16 @@ tab3a_df <- e2_phase %>%
     th_r   = sprintf("%.3f", k_star_exact_rmse),
     emp_o  = sprintf("%.3f", emp_oracle_rmse),
     emp_p  = sprintf("%.3f", emp_psis_rmse),
-    emp_pu = sprintf("%.3f", emp_psis_uncap_rmse),
+    emp_hg = sprintf("%.3f", emp_hz_gated_rmse),
     emp_hz = sprintf("%.3f", emp_hz_rmse)
   )
 
 write_typst_table_compact(
   tab3a_df,
   file.path(tab_dir, "tab3_phase_boundary.typ"),
-  col_names = c("S", "1 - 1/log10(S)", "Th. Bias Root", "Th. Ora RMSE", "Emp. Ora", "PSIS (Cap)", "PSIS (Uncap)", "HZ-PSIS"),
+  col_names = c("S", "1 - 1/log10(S)", "Th. Bias Root", "Th. Ora RMSE", "Emp. Ora", "PSIS (Cap)", "HZ (Gated)", "HZ (Ungated)"),
   align = rep("right", 8),
-  inset_x = "3.2pt",
+  inset_x = "3.0pt",
   inset_y = "2.6pt"
 )
 
@@ -571,13 +574,13 @@ write_typst_table_compact(
   inset_y = "2.6pt"
 )
 
-# Table 4: Matched Ablations at S = 50,000 (Relative RMSE across Cap/Uncap/Offset/Analytic/GPD-Mean)
+# Table 4: Matched Ablations at S = 50,000 including k = 0.60, Ionides TIS, and Gated HZ-PSIS
 tab4_raw <- e3_bench %>%
   filter(
     ((family == "Pareto" & target == "Z" & S == 50000) |
      (family == "Gaussian" & target %in% c("Z", "SNIS_theta2", "SNIS_tanh") & S == 50000) |
      (family == "StudentT" & target %in% c("Z", "SNIS_tail_prob") & S == 50000)),
-    k %in% c(0.50, 0.70, 0.80, 0.90)
+    k %in% c(0.50, 0.60, 0.70, 0.80, 0.90)
   ) %>%
   mutate(
     setting = factor(
@@ -607,24 +610,26 @@ tab4_raw <- e3_bench %>%
     Setting = as.character(setting),
     k = sprintf("%.2f", k),
     Raw = sprintf("%.2f%%", 100 * Raw_IS),
+    TIS_col = sprintf("%.2f%%", 100 * TIS),
     PSIS_Cap = sprintf("%.2f%%", 100 * PSIS),
-    PSIS_Uncap = sprintf("%.2f%%", 100 * PSIS_Uncapped),
-    HZ_Cap = sprintf("%.2f%%", 100 * HZ_PSIS_Capped),
+    HZ_Gated = sprintf("%.2f%%", 100 * HZ_PSIS_Gated),
     HZ_Uncap = sprintf("%.2f%%", 100 * HZ_PSIS_Reg),
     HZ_Ana = sprintf("%.2f%%", 100 * HZ_PSIS_Analytic),
-    GPD_Mean = if_else(is.na(GPD_TailMean), "n/a", sprintf("%.2f%%", 100 * GPD_TailMean))
+    GPD_Mean = if_else(is.na(GPD_TailMean),
+                       if_else(is.na(PSIS_Split), "n/a", sprintf("%.2f%%†", 100 * PSIS_Split)),
+                       sprintf("%.2f%%", 100 * GPD_TailMean))
   )
 
 write_typst_table_compact(
   tab4_raw,
   file.path(tab_dir, "tab4_hz_psis_head_to_head.typ"),
-  col_names = c("Family & Target (S=50k)", "k", "Raw IS", "PSIS (Cap)", "PSIS (Uncap)", "HZ (Cap)", "HZ (Uncap)", "HZ (Ana)", "GPD Mean"),
+  col_names = c("Family & Target (S=50k)", "k", "Raw IS", "TIS", "PSIS (Cap)", "HZ (Gated)", "HZ (Ungated)", "HZ (Ana)", "GPD / Split†"),
   align = c("left", "right", "right", "right", "right", "right", "right", "right", "right"),
-  inset_x = "2.7pt",
-  inset_y = "2.4pt"
+  inset_x = "2.5pt",
+  inset_y = "2.2pt"
 )
 
-# Table 5: Real & Simulated Bayesian Benchmarks (Standard Normalized PSIS-LOO + Paired SEs)
+# Table 5: Real & Simulated Bayesian Benchmarks (Standard Normalized PSIS-LOO, TIS, Gated HZ-PSIS + Paired SEs)
 es_tab <- e4_es %>%
   filter(school %in% c("School_1", "TOTAL_ELPD"), S == 10000) %>%
   transmute(
@@ -636,11 +641,11 @@ es_tab <- e4_es %>%
       TRUE ~ paste(model, school)
     ),
     Raw_RMSE = sprintf("%.4f", raw_rmse),
+    TIS_RMSE = sprintf("%.4f", tis_rmse),
     PSIS_Cap = sprintf("%.4f", psis_rmse),
-    PSIS_Uncap = sprintf("%.4f", psis_uncap_rmse),
+    HZ_Gated = sprintf("%.4f", hz_gated_rmse),
     HZ_Off = sprintf("%.4f", hz_uncap_rmse),
-    HZ_Ana = sprintf("%.4f", hz_ana_rmse),
-    Diff_SE = sprintf("%+.4f (%.4f)", hz_uncap_rmse_diff_vs_psis, hz_uncap_rmse_diff_se),
+    Diff_SE = sprintf("%+.4f (%.4f)", hz_gated_rmse_diff_vs_psis, hz_gated_rmse_diff_se),
     k_std = sprintf("%.3f", k_std_mean)
   )
 
@@ -656,11 +661,11 @@ bayes_tab <- e4_bayes %>%
       TRUE ~ task
     ),
     Raw_RMSE = sprintf("%.4f", logz_rmse_Raw_IS),
+    TIS_RMSE = sprintf("%.4f", logz_rmse_TIS),
     PSIS_Cap = sprintf("%.4f", logz_rmse_PSIS),
-    PSIS_Uncap = sprintf("%.4f", logz_rmse_PSIS_Uncapped),
+    HZ_Gated = sprintf("%.4f", logz_rmse_HZ_PSIS_Gated),
     HZ_Off = sprintf("%.4f", logz_rmse_HZ_PSIS_Reg),
-    HZ_Ana = sprintf("%.4f", logz_rmse_HZ_PSIS_Analytic),
-    Diff_SE = sprintf("%+.4f (%.4f)", paired_rmse_diff_vs_psis_HZ_PSIS_Reg, paired_rmse_diff_se_HZ_PSIS_Reg),
+    Diff_SE = sprintf("%+.4f (%.4f)", paired_rmse_diff_vs_psis_HZ_PSIS_Gated, paired_rmse_diff_se_HZ_PSIS_Gated),
     k_std = sprintf("%.3f", k_std_mean)
   )
 
@@ -668,9 +673,9 @@ tab5_df <- bind_rows(es_tab, bayes_tab)
 write_typst_table_compact(
   tab5_df,
   file.path(tab_dir, "tab5_real_bayesian.typ"),
-  col_names = c("Bayesian Benchmark (S=10k)", "Raw", "PSIS (Cap)", "PSIS (Unc)", "HZ (Off)", "HZ (Ana)", "HZ-PSIS (SE)", "E[k_std]"),
+  col_names = c("Bayesian Benchmark (S=10k)", "Raw", "TIS", "PSIS (Cap)", "HZ (Gated)", "HZ (Ung)", "Gated-PSIS (SE)", "E[k_std]"),
   align = c("left", "right", "right", "right", "right", "right", "right", "right"),
-  inset_x = "2.8pt",
+  inset_x = "2.6pt",
   inset_y = "2.5pt"
 )
 

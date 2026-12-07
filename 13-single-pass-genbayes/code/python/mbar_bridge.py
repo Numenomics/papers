@@ -720,14 +720,23 @@ def safe_calibration_ratio(
     cov_eta: np.ndarray,
     cov_sand: np.ndarray,
     rcond: float = 1e-12,
+    ratio_mode: str = "wishart_debiased",
+    ess: float | None = None,
 ) -> tuple[float, bool]:
-    """Compute calibration ratio (1/d) tr(cov_eta^{-1} cov_sand) via Cholesky.
+    """Compute affine-invariant calibration ratio matching cov_eta to cov_sand.
 
-    Affine invariant across all numerically accepted (well-conditioned) coordinate systems.
+    Supported ``ratio_mode`` values:
+      - ``'wishart_debiased'`` (default): applies the finite-sample Wishart-inverse
+        debiasing factor ``(ess - d - 2) / ess`` to ``(1/d) tr(cov_eta^{-1} cov_sand)``
+        whenever ``ess`` is provided (requiring ``ess > d + 2``), eliminating the
+        ``O((d + 2) / N_eff)`` upward bias from inverting noisy ``cov_eta``.
+      - ``'reciprocal'``: ``[(1/d) tr(cov_sand^{-1} cov_eta)]^{-1}``, which enters
+        the Monte Carlo covariance ``cov_eta`` linearly and has zero Wishart-inverse
+        bias (monotone increasing in eta, matching ``1`` at the harmonic-mean root).
+      - ``'raw'``: legacy un-debiased ``(1/d) tr(cov_eta^{-1} cov_sand)``.
+
     Checks diagonal positivity, scale-invariant correlation conditioning
-    (lambda_min(R) > rcond * lambda_max(R)), and Cholesky factorization of cov_eta
-    (extreme shears below the conditioning floor trigger explicit rejection).
-    Never falls back to a non-congruent Euclidean pseudoinverse.
+    (lambda_min(R) > rcond * lambda_max(R)), and Cholesky factorization.
     Returns (ratio, True) if well-conditioned SPD, or (nan, False) if singular/ill-conditioned.
     """
     cov_arr = np.asarray(cov_eta, dtype=np.float64)
@@ -736,26 +745,53 @@ def safe_calibration_ratio(
     if not (np.all(np.isfinite(cov_arr)) and np.all(np.isfinite(sand_arr))):
         return float("nan"), False
     cov_sym = 0.5 * (cov_arr + cov_arr.T)
-    diag = np.diag(cov_sym)
-    if np.any(diag <= 0.0):
+    sand_sym = 0.5 * (sand_arr + sand_arr.T)
+
+    def _check_spd_chol(mat: np.ndarray):
+        diag = np.diag(mat)
+        if np.any(diag <= 0.0):
+            return None
+        inv_sd = 1.0 / np.sqrt(diag)
+        corr = mat * np.outer(inv_sd, inv_sd)
+        corr = 0.5 * (corr + corr.T)
+        try:
+            corr_eigs = np.linalg.eigvalsh(corr)
+        except np.linalg.LinAlgError:
+            return None
+        if not np.all(np.isfinite(corr_eigs)) or float(corr_eigs[0]) <= rcond * float(corr_eigs[-1]):
+            return None
+        try:
+            return cho_factor(mat, lower=True)
+        except np.linalg.LinAlgError:
+            return None
+
+    # Always verify cov_eta is well-conditioned SPD
+    cov_chol = _check_spd_chol(cov_sym)
+    if cov_chol is None:
         return float("nan"), False
-    inv_sd = 1.0 / np.sqrt(diag)
-    corr = cov_sym * np.outer(inv_sd, inv_sd)
-    corr = 0.5 * (corr + corr.T)
-    try:
-        corr_eigs = np.linalg.eigvalsh(corr)
-    except np.linalg.LinAlgError:
-        return float("nan"), False
-    if not np.all(np.isfinite(corr_eigs)) or float(corr_eigs[0]) <= rcond * float(corr_eigs[-1]):
-        return float("nan"), False
-    try:
-        c_fac, lower = cho_factor(cov_sym, lower=True)
-        solved = cho_solve((c_fac, lower), sand_arr)
-    except np.linalg.LinAlgError:
-        return float("nan"), False
+
+    if ratio_mode == "reciprocal":
+        sand_chol = _check_spd_chol(sand_sym)
+        if sand_chol is None:
+            return float("nan"), False
+        solved = cho_solve(sand_chol, cov_sym)
+        r_inv = float(np.trace(solved) / d)
+        if not np.isfinite(r_inv) or r_inv <= 0.0:
+            return float("nan"), False
+        return float(1.0 / r_inv), True
+
+    solved = cho_solve(cov_chol, sand_sym)
     ratio = float(np.trace(solved) / d)
     if not np.isfinite(ratio) or ratio < 0.0:
         return float("nan"), False
+
+    if ratio_mode == "wishart_debiased" and ess is not None:
+        if not np.isfinite(ess) or ess <= float(d + 2):
+            return float("nan"), False
+        ratio *= float(ess - d - 2.0) / float(ess)
+    elif ratio_mode not in ("raw", "wishart_debiased"):
+        raise ValueError(f"Unknown ratio_mode: {ratio_mode!r}")
+
     return ratio, True
 
 
@@ -969,6 +1005,7 @@ def calibrate_path_from_bridge(
     r_eff: float = 1.0,
     resample_on_boundary: bool = False,
     resample_on_failure: bool = False,
+    ratio_mode: str = "wishart_debiased",
 ) -> PathCalibrationResult:
     """Evaluate the strictly bracketed interior temperature path eta in [eta_1, eta_M] in a single pass.
 
@@ -1083,7 +1120,9 @@ def calibrate_path_from_bridge(
             cluster_ids=cluster_ids,
         )
         cov_sand = H_tot_inv @ ((eta_val ** 2) * J_mat) @ H_tot_inv
-        ratio, cov_valid = safe_calibration_ratio(cov_eta, cov_sand)
+        ratio, cov_valid = safe_calibration_ratio(
+            cov_eta, cov_sand, ratio_mode=ratio_mode, ess=psis_res.ess
+        )
         return ratio, cov_valid, psis_res, w, mean_eta, cov_eta
 
     for g_idx, eta in enumerate(eta_grid):

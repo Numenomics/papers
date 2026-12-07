@@ -18,7 +18,11 @@ from .diagnostics import (
     summary_mmd_loo_on_ref,
     summary_mmd_score,
 )
-from .hodge import PairwiseGraphHodge
+from .hodge import (
+    AnchoredPairwiseGraphHodge,
+    PairwiseGraphHodge,
+    build_sparse_2connected_graph,
+)
 from .calibrator import (
     CalibratorState,
     ar1_prewhitened_hac_inflation,
@@ -35,12 +39,14 @@ from .priors import (
 )
 
 __all__ = [
+    "AnchoredPairwiseGraphHodge",
     "BroadReferencePrior",
     "CalibratorState",
     "PairwiseGraphHodge",
     "TargetPriorSpec",
     "_gpdfit_zhang_stephens",
     "ar1_prewhitened_hac_inflation",
+    "build_sparse_2connected_graph",
     "build_twelve_prior_suite",
     "compute_psis_khat",
     "evaluate_prior_logpdf",

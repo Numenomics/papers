@@ -50,6 +50,8 @@ from psis_theory import (
     gpd_quantile,
     gpdfit_zhang_stephens,
     hurwitz_zero_offset_fast,
+    hz_psis_gate_weight,
+    hz_psis_gated_smooth,
     hz_psis_offset,
     hz_psis_smooth,
     khat_second_order_diagnostic,
@@ -57,6 +59,7 @@ from psis_theory import (
     psis_smooth,
     psis_tail_length,
     quadrature_mean_Q,
+    snis_integrand_split_estimate,
     theoretical_clipped_frechet_moments,
     theoretical_k_star_asymptotic,
     theoretical_k_star_exact_bias,
@@ -66,7 +69,10 @@ from psis_theory import (
     theoretical_oracle_bias_leading,
     theoretical_oracle_variance,
     theoretical_plugin_variance_extra,
+    theoretical_psis_lower_tail_bound,
+    theoretical_psis_two_sided_bound,
     theoretical_psis_upper_tail_bound,
+    tis_smooth,
 )
 
 RESULTS_DIR = Path(__file__).resolve().parent.parent.parent / "results"
@@ -390,7 +396,7 @@ def run_exp1(executor: ProcessPoolExecutor) -> tuple[list[dict], list[dict]]:
 # Experiment 2: Phase Boundary k*(S; eps) & Exact-Event Oracle Tail Concentration
 # =============================================================================
 
-def _exp2_phase_worker(args: tuple[int, float, int, int]) -> tuple[int, float, float, float, float, float]:
+def _exp2_phase_worker(args: tuple[int, float, int, int]) -> tuple[int, float, float, float, float, float, float]:
     S, k, R, seed = args
     rng = np.random.default_rng(seed)
     M = psis_tail_length(S)
@@ -403,6 +409,7 @@ def _exp2_phase_worker(args: tuple[int, float, int, int]) -> tuple[int, float, f
     psis_cap = np.empty(R)
     psis_uncap = np.empty(R)
     hz = np.empty(R)
+    hz_gated = np.empty(R)
     for r in range(R):
         w = rng.random(S) ** (-k)
         idx = S - M - 1
@@ -423,12 +430,15 @@ def _exp2_phase_worker(args: tuple[int, float, int, int]) -> tuple[int, float, f
             hz[r] = (body_sum + float(np.sum(u + q_reg))) / S
         else:
             hz[r] = psis_cap[r]
+        alpha_g = hz_psis_gate_weight(k_hat, M)
+        hz_gated[r] = (1.0 - alpha_g) * psis_cap[r] + alpha_g * hz[r]
 
     r_ora = float(np.sqrt(np.mean((ora - Z_true) ** 2)) / Z_true)
     r_psis = float(np.sqrt(np.mean((psis_cap - Z_true) ** 2)) / Z_true)
     r_psis_u = float(np.sqrt(np.mean((psis_uncap - Z_true) ** 2)) / Z_true)
     r_hz = float(np.sqrt(np.mean((hz - Z_true) ** 2)) / Z_true)
-    return S, k, r_ora, r_psis, r_psis_u, r_hz
+    r_hz_g = float(np.sqrt(np.mean((hz_gated - Z_true) ** 2)) / Z_true)
+    return S, k, r_ora, r_psis, r_psis_u, r_hz, r_hz_g
 
 
 def _interp_crossing(ks: np.ndarray, errs: np.ndarray, eps: float) -> float:
@@ -500,7 +510,7 @@ def _exp2_tail_worker(args: tuple[float, int, int, int]) -> tuple[dict, list[dic
         "q995_reduction_hz": float(np.quantile(rel_raw, 0.995) / np.quantile(rel_hz, 0.995)),
     }
 
-    # Exact Theorem 3 event: P((Z_hat_oracle - g(u_0)) / Z > t_rel) vs Theorem 3 bound!
+    # Exact Theorem 3 two-sided events around g(u_0): upper, lower, and two-sided
     ora_g0_rel = (ora - g0) / Z_true
     raw_z_rel = (raw - Z_true) / Z_true
     psis_mean_rel = (psis - np.mean(psis)) / Z_true
@@ -510,7 +520,13 @@ def _exp2_tail_worker(args: tuple[float, int, int, int]) -> tuple[dict, list[dic
         t_abs = float(t_rel) * Z_true
         hits_ora = int(np.sum(ora_g0_rel > t_rel))
         ci_lo, ci_hi = _wilson_ci(hits_ora, R)
+        hits_ora_lo = int(np.sum(ora_g0_rel < -t_rel))
+        ci_lo_lo, ci_hi_lo = _wilson_ci(hits_ora_lo, R)
+        hits_ora_two = int(np.sum(np.abs(ora_g0_rel) > t_rel))
+        ci_lo_two, ci_hi_two = _wilson_ci(hits_ora_two, R)
         th_b = theoretical_psis_upper_tail_bound(t_abs, k, S, M=M)
+        th_b_lo = theoretical_psis_lower_tail_bound(t_abs, k, S, M=M)
+        th_b_two = theoretical_psis_two_sided_bound(t_abs, k, S, M=M)
         curve_rows.append({
             "k": k,
             "S": S,
@@ -521,10 +537,20 @@ def _exp2_tail_worker(args: tuple[float, int, int, int]) -> tuple[dict, list[dic
             "emp_ora_g0_upper": hits_ora / R,
             "emp_ora_g0_ci_lo": ci_lo,
             "emp_ora_g0_ci_hi": ci_hi,
+            "emp_ora_g0_lower": hits_ora_lo / R,
+            "emp_ora_g0_lower_ci_lo": ci_lo_lo,
+            "emp_ora_g0_lower_ci_hi": ci_hi_lo,
+            "emp_ora_g0_two_sided": hits_ora_two / R,
+            "emp_ora_g0_two_ci_lo": ci_lo_two,
+            "emp_ora_g0_two_ci_hi": ci_hi_two,
             "emp_psis_upper": float(np.mean(psis_mean_rel > t_rel)),
             "th_psis_bound": th_b,
+            "th_psis_lower_bound": th_b_lo,
+            "th_psis_two_sided_bound": th_b_two,
             "th_nagaev": theoretical_nagaev_upper_tail(t_abs, k, S),
             "oracle_bound_violated": int((hits_ora / R) > th_b + 1e-12),
+            "oracle_lower_bound_violated": int((hits_ora_lo / R) > th_b_lo + 1e-12),
+            "oracle_two_sided_violated": int((hits_ora_two / R) > th_b_two + 1e-12),
         })
     return q_row, curve_rows
 
@@ -543,9 +569,9 @@ def run_exp2(executor: ProcessPoolExecutor) -> tuple[list[dict], list[dict], lis
             tasks.append((S, float(k), R_map[S], seed))
     raw_results = list(executor.map(_exp2_phase_worker, tasks))
 
-    by_S: dict[int, list[tuple[float, float, float, float, float]]] = {S: [] for S in S_grid}
-    for S, k, ro, rp, rpu, rh in raw_results:
-        by_S[S].append((k, ro, rp, rpu, rh))
+    by_S: dict[int, list[tuple[float, float, float, float, float, float]]] = {S: [] for S in S_grid}
+    for S, k, ro, rp, rpu, rh, rhg in raw_results:
+        by_S[S].append((k, ro, rp, rpu, rh, rhg))
 
     phase_rows = []
     for eps in [0.05, 0.10, 0.20]:
@@ -556,6 +582,7 @@ def run_exp2(executor: ProcessPoolExecutor) -> tuple[list[dict], list[dict], lis
             e_psis = np.array([x[2] for x in pts])
             e_psis_u = np.array([x[3] for x in pts])
             e_hz = np.array([x[4] for x in pts])
+            e_hz_g = np.array([x[5] for x in pts])
             phase_rows.append({
                 "eps": eps,
                 "S": S,
@@ -566,6 +593,7 @@ def run_exp2(executor: ProcessPoolExecutor) -> tuple[list[dict], list[dict], lis
                 "emp_psis_rmse": _interp_crossing(ks, e_psis, eps),
                 "emp_psis_uncap_rmse": _interp_crossing(ks, e_psis_u, eps),
                 "emp_hz_rmse": _interp_crossing(ks, e_hz, eps),
+                "emp_hz_gated_rmse": _interp_crossing(ks, e_hz_g, eps),
             })
     write_csv(RESULTS_DIR / "exp2_phase_boundary.csv", phase_rows)
 
@@ -574,7 +602,9 @@ def run_exp2(executor: ProcessPoolExecutor) -> tuple[list[dict], list[dict], lis
     q_rows = [x[0] for x in tail_out]
     curve_rows = [row for x in tail_out for row in x[1]]
     n_viol = sum(r["oracle_bound_violated"] for r in curve_rows)
-    print(f"        Theorem 3 oracle event violations: {n_viol} / {len(curve_rows)}")
+    n_viol_lo = sum(r["oracle_lower_bound_violated"] for r in curve_rows)
+    n_viol_two = sum(r["oracle_two_sided_violated"] for r in curve_rows)
+    print(f"        Theorem 3 oracle violations: upper={n_viol}/{len(curve_rows)}, lower={n_viol_lo}/{len(curve_rows)}, two-sided={n_viol_two}/{len(curve_rows)}")
     write_csv(RESULTS_DIR / "exp2_tail_quantiles.csv", q_rows)
     write_csv(RESULTS_DIR / "exp2_tail_concentration.csv", curve_rows)
     return phase_rows, q_rows, curve_rows
@@ -619,19 +649,25 @@ def _exp3_worker(args: tuple[str, float, int, int, int]) -> list[dict]:
     else:
         raise ValueError(family)
 
-    # Full matched ablation set (M9, M14, A8)
+    # Full matched ablation set + Ionides (2008) TIS + Regime-Gated HZ-PSIS
     weight_methods = [
         "Raw_IS",
+        "TIS",                  # Ionides (2008) Truncated IS: min(w, sqrt(S) * mean(w))
         "PSIS",                 # Standard Vehtari capped midpoint
         "PSIS_Uncapped",        # Fitted uncapped midpoint (naive uncapping)
         "PSIS_Uncapped_Cap096", # Matched midpoint control: k_eval <= 0.96 + fallback outside (0, 1)
-        "HZ_PSIS_Reg",          # SE-reg Hurwitz offset, uncapped (default Alg 1)
+        "HZ_PSIS_Reg",          # Ungated SE-reg Hurwitz offset, uncapped
+        "HZ_PSIS_Gated",        # Regime-Gated HZ-PSIS (SE-calibrated smooth gate; signed-integrand gate)
         "HZ_PSIS_Capped",       # SE-reg Hurwitz offset, max-capped (matched ablation)
         "HZ_PSIS_Analytic",     # SE-reg analytic exceedance rescaling, uncapped
     ]
     all_methods_Z = weight_methods + ["GPD_TailMean"]
+    tanh_methods = weight_methods + ["PSIS_Split", "HZ_PSIS_Gated_Split"]
     store = {
-        tname: {m: np.empty(R) for m in (all_methods_Z if tname == "Z" else weight_methods)}
+        tname: {
+            m: np.empty(R)
+            for m in (all_methods_Z if tname == "Z" else (tanh_methods if tname == "SNIS_tanh" else weight_methods))
+        }
         for tname in targets
     }
 
@@ -692,28 +728,43 @@ def _exp3_worker(args: tuple[str, float, int, int, int]) -> list[dict]:
             w_tail_ana = w_tail_psis_cap
             z_gpd_mean = (body_sum + float(np.sum(w_tail_psis_cap))) / S
 
+        alpha_g = hz_psis_gate_weight(k_hat, M)
+        w_tail_gated = (1.0 - alpha_g) * w_tail_psis_cap + alpha_g * w_tail_reg
+
+        # Ionides (2008) TIS: truncate at tau = sqrt(S) * mean(w)
+        w_tis = tis_smooth(w)
+
         tail_map = {
             "Raw_IS": tail,
             "PSIS": w_tail_psis_cap,
             "PSIS_Uncapped": w_tail_psis_uncap,
             "PSIS_Uncapped_Cap096": w_tail_psis_uncap_m,
             "HZ_PSIS_Reg": w_tail_reg,
+            "HZ_PSIS_Gated": w_tail_gated,
             "HZ_PSIS_Capped": w_tail_reg_cap,
             "HZ_PSIS_Analytic": w_tail_ana,
         }
 
         for m, wt in tail_map.items():
             store["Z"][m][r] = (body_sum + float(np.sum(wt))) / S
+        store["Z"]["TIS"][r] = float(np.mean(w_tis))
         store["Z"]["GPD_TailMean"][r] = z_gpd_mean
 
         if h_map:
             for tname, h in h_map.items():
                 h_tail = h[tail_idx]
                 wh_body = float(np.dot(w, h) - np.dot(tail, h_tail))
+                is_signed = (tname == "SNIS_tanh")
                 for m, wt in tail_map.items():
-                    sum_w = body_sum + float(np.sum(wt))
-                    sum_wh = wh_body + float(np.dot(wt, h_tail))
+                    # Regime-Gated HZ-PSIS gates signed integrands to standard capped PSIS
+                    wt_use = w_tail_psis_cap if (m == "HZ_PSIS_Gated" and is_signed) else wt
+                    sum_w = body_sum + float(np.sum(wt_use))
+                    sum_wh = wh_body + float(np.dot(wt_use, h_tail))
                     store[tname][m][r] = sum_wh / sum_w
+                store[tname]["TIS"][r] = float(np.dot(w_tis, h) / np.sum(w_tis))
+                if is_signed:
+                    store[tname]["PSIS_Split"][r] = snis_integrand_split_estimate(w, h, M=M, use_gated_hz=False)
+                    store[tname]["HZ_PSIS_Gated_Split"][r] = snis_integrand_split_estimate(w, h, M=M, use_gated_hz=True)
 
     rows = []
     for tname, truth in targets.items():
@@ -901,7 +952,7 @@ def _eight_schools_exact_and_sim(seed: int = 45001) -> tuple[list[dict], dict]:
     rng = np.random.default_rng(seed)
     rows = []
     summary = {}
-    methods = ["raw", "psis", "psis_uncap", "hz_uncap", "hz_cap", "hz_ana"]
+    methods = ["raw", "tis", "psis", "psis_uncap", "hz_uncap", "hz_gated", "hz_cap", "hz_ana"]
 
     for label, y, s in [("EightSchools_Standard", y_std, s_std), ("EightSchools_HighLeverage", y_inf, s_inf)]:
         _, elpd_ex, (mu_grid, tau_grid, post_probs) = exact_loo_elpd(y, s)
@@ -933,17 +984,21 @@ def _eight_schools_exact_and_sim(seed: int = 45001) -> tuple[list[dict], dict]:
                     c_shift = float(np.max(log_w))
                     w = np.exp(np.clip(log_w - c_shift, -700.0, 0.0))
 
+                    w_tis = tis_smooth(w)
                     ws_cap, _, _ = psis_smooth(w, M=M, truncate_max=True)
                     ws_uncap, _, _ = psis_smooth(w, M=M, truncate_max=False)
                     ws_hz_uncap, _, _, _ = hz_psis_smooth(w, M=M, mode="se_reg", truncate_max=False)
+                    ws_hz_gated, _, _, _, _ = hz_psis_gated_smooth(w, M=M, mode="se_reg")
                     ws_hz_cap, _, _, _ = hz_psis_smooth(w, M=M, mode="se_reg", truncate_max=True)
                     ws_hz_ana, _, _, _ = hz_psis_smooth(w, M=M, mode="analytic", truncate_max=False)
 
                     w_map = {
                         "raw": w,
+                        "tis": w_tis,
                         "psis": ws_cap,
                         "psis_uncap": ws_uncap,
                         "hz_uncap": ws_hz_uncap,
+                        "hz_gated": ws_hz_gated,
                         "hz_cap": ws_hz_cap,
                         "hz_ana": ws_hz_ana,
                     }
@@ -967,13 +1022,14 @@ def _eight_schools_exact_and_sim(seed: int = 45001) -> tuple[list[dict], dict]:
                     row[f"{m}_bias"] = float(np.mean(a))
                     row[f"{m}_bias_se"] = float(np.std(a, ddof=1) / math.sqrt(R))
                     row[f"{m}_rmse"] = float(np.sqrt(np.mean(a * a)))
-                for m in ["psis_uncap", "hz_uncap", "hz_cap", "hz_ana"]:
+                for m in ["tis", "psis_uncap", "hz_uncap", "hz_gated", "hz_cap", "hz_ana"]:
                     rdiff, rse = _paired_rmse_diff_se(e_dict[m], e_dict["psis"])
                     row[f"{m}_rmse_diff_vs_psis"] = rdiff
                     row[f"{m}_rmse_diff_se"] = rse
                 row["k_std_mean"] = float(np.mean(ks))
                 row["k_safe_mean"] = float(np.mean(ksa))
                 row["prob_kstd_ge_07"] = float(np.mean(ks >= 0.7))
+                row["prob_kstd_ge_10"] = float(np.mean(ks >= 1.0))
                 row["prob_ksafe_ge_07"] = float(np.mean(ksa >= 0.7))
                 return row
 
@@ -996,18 +1052,23 @@ def _eight_schools_exact_and_sim(seed: int = 45001) -> tuple[list[dict], dict]:
             )
             rows.append(tot_row)
             summary[f"{label}_S{S}"] = {
+                "school1_tis_rmse": float(np.sqrt(np.mean(errs["tis"][:, 0] ** 2))),
                 "school1_psis_rmse": float(np.sqrt(np.mean(errs["psis"][:, 0] ** 2))),
                 "school1_psis_uncap_rmse": float(np.sqrt(np.mean(errs["psis_uncap"][:, 0] ** 2))),
                 "school1_hz_uncap_rmse": float(np.sqrt(np.mean(errs["hz_uncap"][:, 0] ** 2))),
+                "school1_hz_gated_rmse": float(np.sqrt(np.mean(errs["hz_gated"][:, 0] ** 2))),
                 "school1_hz_ana_rmse": float(np.sqrt(np.mean(errs["hz_ana"][:, 0] ** 2))),
                 "school1_raw_rmse": float(np.sqrt(np.mean(errs["raw"][:, 0] ** 2))),
+                "total_tis_rmse": tot_row["tis_rmse"],
                 "total_psis_rmse": tot_row["psis_rmse"],
                 "total_psis_uncap_rmse": tot_row["psis_uncap_rmse"],
                 "total_hz_uncap_rmse": tot_row["hz_uncap_rmse"],
+                "total_hz_gated_rmse": tot_row["hz_gated_rmse"],
                 "total_hz_cap_rmse": tot_row["hz_cap_rmse"],
                 "total_hz_ana_rmse": tot_row["hz_ana_rmse"],
                 "total_raw_rmse": tot_row["raw_rmse"],
                 "total_hz_uncap_diff_se": tot_row["hz_uncap_rmse_diff_se"],
+                "total_hz_gated_diff_se": tot_row["hz_gated_rmse_diff_se"],
                 "total_hz_ana_diff_se": tot_row["hz_ana_rmse_diff_se"],
             }
     return rows, summary
@@ -1025,7 +1086,7 @@ def _logistic_and_radon_polishing(seed: int = 45002) -> list[dict]:
     """
     rng_data = np.random.default_rng(202612)
     results = []
-    methods = ["Raw_IS", "PSIS", "PSIS_Uncapped", "HZ_PSIS_Reg", "HZ_PSIS_Capped", "HZ_PSIS_Analytic"]
+    methods = ["Raw_IS", "TIS", "PSIS", "PSIS_Uncapped", "HZ_PSIS_Reg", "HZ_PSIS_Gated", "HZ_PSIS_Capped", "HZ_PSIS_Analytic"]
 
     # ---- Model 2: Simulated Bayesian Logistic Regression (d = 6, N = 80) ----
     N_lr, d_lr = 80, 6
@@ -1113,9 +1174,11 @@ def _logistic_and_radon_polishing(seed: int = 45002) -> list[dict]:
                 c_sh = float(np.max(lw) - 30.0)
                 w = np.exp(np.clip(lw - c_sh, -500.0, 500.0))
 
+                w_tis = tis_smooth(w)
                 ws_psis, _, _ = psis_smooth(w, M=M, truncate_max=True)
                 ws_pu, _, _ = psis_smooth(w, M=M, truncate_max=False)
                 ws_hz, _, _, _ = hz_psis_smooth(w, M=M, mode="se_reg", truncate_max=False)
+                ws_hzg, _, _, _, _ = hz_psis_gated_smooth(w, M=M, mode="se_reg")
                 ws_hzc, _, _, _ = hz_psis_smooth(w, M=M, mode="se_reg", truncate_max=True)
                 ws_hza, _, _, _ = hz_psis_smooth(w, M=M, mode="analytic", truncate_max=False)
 
@@ -1126,9 +1189,11 @@ def _logistic_and_radon_polishing(seed: int = 45002) -> list[dict]:
 
                 w_map = {
                     "Raw_IS": w,
+                    "TIS": w_tis,
                     "PSIS": ws_psis,
                     "PSIS_Uncapped": ws_pu,
                     "HZ_PSIS_Reg": ws_hz,
+                    "HZ_PSIS_Gated": ws_hzg,
                     "HZ_PSIS_Capped": ws_hzc,
                     "HZ_PSIS_Analytic": ws_hza,
                 }
@@ -1285,9 +1350,11 @@ def _logistic_and_radon_polishing(seed: int = 45002) -> list[dict]:
             c_sh = float(np.max(lw) - 30.0)
             w = np.exp(np.clip(lw - c_sh, -500.0, 500.0))
 
+            w_tis = tis_smooth(w)
             ws_psis, _, _ = psis_smooth(w, M=M, truncate_max=True)
             ws_pu, _, _ = psis_smooth(w, M=M, truncate_max=False)
             ws_hz, _, _, _ = hz_psis_smooth(w, M=M, mode="se_reg", truncate_max=False)
+            ws_hzg, _, _, _, _ = hz_psis_gated_smooth(w, M=M, mode="se_reg")
             ws_hzc, _, _, _ = hz_psis_smooth(w, M=M, mode="se_reg", truncate_max=True)
             ws_hza, _, _, _ = hz_psis_smooth(w, M=M, mode="analytic", truncate_max=False)
 
@@ -1298,9 +1365,11 @@ def _logistic_and_radon_polishing(seed: int = 45002) -> list[dict]:
 
             w_map = {
                 "Raw_IS": w,
+                "TIS": w_tis,
                 "PSIS": ws_psis,
                 "PSIS_Uncapped": ws_pu,
                 "HZ_PSIS_Reg": ws_hz,
+                "HZ_PSIS_Gated": ws_hzg,
                 "HZ_PSIS_Capped": ws_hzc,
                 "HZ_PSIS_Analytic": ws_hza,
             }
@@ -1572,6 +1641,8 @@ def main() -> None:
             e2_phase, e2_q, e2_curve = run_exp2(executor)
             updates["exp2_phase_rows"] = len(e2_phase)
             updates["exp2_oracle_concentration_violations"] = sum(int(r["oracle_bound_violated"]) for r in e2_curve)
+            updates["exp2_oracle_lower_violations"] = sum(int(r["oracle_lower_bound_violated"]) for r in e2_curve)
+            updates["exp2_oracle_two_sided_violations"] = sum(int(r["oracle_two_sided_violated"]) for r in e2_curve)
             updates["exp2_oracle_concentration_points"] = len(e2_curve)
             updates["exp2_quantiles"] = e2_q
         if "exp3" in run_set:

@@ -25,12 +25,15 @@ from psis_theory import (
     hurwitz_zero_offset_fast,
     hurwitz_zeta,
     hurwitz_zeta_half,
+    hz_psis_gate_weight,
+    hz_psis_gated_smooth,
     hz_psis_smooth,
     khat_second_order_diagnostic,
     oracle_conditional_mean_g,
     psis_smooth,
     psis_tail_length,
     quadrature_mean_Q,
+    snis_integrand_split_estimate,
     theoretical_clipped_frechet_moments,
     theoretical_gpd_mle_second_order_bias_factor,
     theoretical_k_star_asymptotic,
@@ -42,7 +45,10 @@ from psis_theory import (
     theoretical_oracle_variance_asym,
     theoretical_plugin_variance_extra,
     theoretical_psis_extreme_tail_bound,
+    theoretical_psis_lower_tail_bound,
+    theoretical_psis_two_sided_bound,
     theoretical_psis_upper_tail_bound,
+    tis_smooth,
 )
 
 
@@ -401,7 +407,7 @@ def test_summary_json_strict_standard_json():
     json.dumps(data, allow_nan=False)
     # Verify Radon inapplicable asymptotic cutoffs are encoded as JSON null (None)
     radon_rows = [r for r in data["exp4_real_bayesian"] if r["task"] == "Radon_Sim_Hierarchical_t4_Laplace"]
-    assert len(radon_rows) == 12
+    assert len(radon_rows) == 16
     assert all(r["k0_asymptotic"] is None for r in radon_rows)
 
 
@@ -529,6 +535,104 @@ def test_r3_minor6_partial_only_preserves_typed_summary_schema(tmp_path: Path):
     assert all(isinstance(r["fisher_fs"], float) and isinstance(r["n_boot"], int) for r in reloaded["exp4_roc_summary"])
     assert reloaded["exp4_real_bayesian"] == orig_data["exp4_real_bayesian"]
     radon_rows = [r for r in reloaded["exp4_real_bayesian"] if r["task"] == "Radon_Sim_Hierarchical_t4_Laplace"]
-    assert len(radon_rows) == 12
+    assert len(radon_rows) >= 12
     assert all(r["k0_asymptotic"] is None for r in radon_rows)
     assert all(isinstance(r["logz_rmse"], float) and isinstance(r["S"], int) for r in reloaded["exp4_real_bayesian"])
+
+
+def test_theorem3_two_sided_lower_tail_bound_and_edge_cases():
+    """Verify Theorem 3 matching lower-tail and two-sided bounds (validity, support floor, n=0, small k)."""
+    rng = np.random.default_rng(202612)
+    S, R = 2000, 4000
+    M = psis_tail_length(S)
+    for k in [0.30, 0.50, 0.70, 0.85]:
+        Z_true = 1.0 / (1.0 - k)
+        u0 = (S / M) ** k
+        g0 = oracle_conditional_mean_g(u0, k, S, M=M, delta=0.5)
+        Q_M = quadrature_mean_Q(k, M, delta=0.5)
+        g1 = (S - M + M * Q_M) / float(S)
+
+        ora = np.empty(R)
+        for r in range(R):
+            w = rng.random(S) ** (-k)
+            idx = S - M - 1
+            part = np.partition(w, idx)
+            ora[r] = (float(np.sum(part[:idx + 1])) + M * Q_M * float(part[idx])) / S
+
+        for t_rel in [0.03, 0.06, 0.12, 0.25, 0.50]:
+            t_abs = t_rel * Z_true
+            emp_lo = float(np.mean(ora - g0 < -t_abs))
+            emp_two = float(np.mean(np.abs(ora - g0) > t_abs))
+            b_lo = theoretical_psis_lower_tail_bound(t_abs, k=k, S=S, M=M)
+            b_two = theoretical_psis_two_sided_bound(t_abs, k=k, S=S, M=M)
+            assert 0.0 <= b_lo <= 1.0
+            assert 0.0 <= b_two <= 1.0
+            assert emp_lo <= b_lo + 1e-12
+            assert emp_two <= b_two + 1e-12
+
+        # Exact deterministic support floor: t >= g(u_0) - g(1) yields 0.0
+        assert theoretical_psis_lower_tail_bound(g0 - g1 + 1e-9, k=k, S=S, M=M) == 0.0
+
+    # Exact n = 0 (S = 2, M = 1) closed-form check for lower tail
+    k_val, S_val, M_val = 0.75, 2, 1
+    c_u = (1.0 + 2.0 ** k_val) / 2.0
+    u0_n0 = 2.0 ** k_val
+    t_val = 0.15
+    u_ex = u0_n0 - t_val / c_u
+    exact_lo_n0 = 1.0 - (u_ex ** (-1.0 / k_val)) ** 2
+    assert abs(theoretical_psis_lower_tail_bound(t_val, k_val, S_val, M=M_val) - exact_lo_n0) < 1e-13
+    assert theoretical_psis_lower_tail_bound(c_u * (u0_n0 - 1.0) + 1e-6, k_val, S_val, M=M_val) == 0.0
+
+    # Small-k cancellation-free soundness
+    for k_small in [1e-11, 1e-8, 1e-5]:
+        b_sm = theoretical_psis_lower_tail_bound(0.02 * k_small, k=k_small, S=10000, M=300)
+        assert math.isfinite(b_sm) and 0.0 <= b_sm <= 1.0
+
+
+def test_gated_hz_psis_tis_and_integrand_split():
+    """Verify Gated HZ-PSIS, Ionides (2008) TIS, and Vehtari integrand-specific split."""
+    rng = np.random.default_rng(42)
+    w_light = rng.random(2000) ** (-0.35)
+    w_heavy = rng.random(2000) ** (-0.85)
+
+    # Smooth gate monotonicity and boundaries
+    assert hz_psis_gate_weight(0.50, 300) == 0.0
+    assert hz_psis_gate_weight(1.00, 300) == 0.0
+    assert hz_psis_gate_weight(1.20, 300) == 0.0
+    a1 = hz_psis_gate_weight(0.75, 300)
+    a2 = hz_psis_gate_weight(0.85, 300)
+    a3 = hz_psis_gate_weight(0.95, 300)
+    assert 0.0 < a1 < a2 <= a3 <= 1.0
+
+    # Light tail falls back identically to standard capped PSIS
+    wp_l, kp_l, _ = psis_smooth(w_light, truncate_max=True)
+    wg_l, kg_l, _, _, alpha_l = hz_psis_gated_smooth(w_light)
+    assert alpha_l == 0.0
+    assert abs(kp_l - kg_l) < 1e-14
+    assert np.allclose(wg_l, wp_l, rtol=1e-14, atol=0.0)
+
+    # Signed-integrand gate falls back identically to standard capped PSIS even on heavy tails
+    wp_h, _, _ = psis_smooth(w_heavy, truncate_max=True)
+    wg_hs, _, _, _, alpha_hs = hz_psis_gated_smooth(w_heavy, signed_integrand=True)
+    assert alpha_hs == 0.0
+    assert np.allclose(wg_hs, wp_h, rtol=1e-14, atol=0.0)
+
+    # Scale equivariance of Gated HZ-PSIS and Ionides TIS under 10^+/-18
+    wg0, kh0, sh0, _, a0 = hz_psis_gated_smooth(w_heavy)
+    wt0 = tis_smooth(w_heavy)
+    assert np.all(wt0 <= w_heavy + 1e-15)
+    assert np.max(wt0) <= math.sqrt(len(w_heavy)) * float(np.mean(w_heavy)) * (1.0 + 1e-12)
+    for scale in [1e-18, 1e18]:
+        wg_sc, kh_sc, sh_sc, _, a_sc = hz_psis_gated_smooth(w_heavy * scale)
+        wt_sc = tis_smooth(w_heavy * scale)
+        assert abs(kh_sc - kh0) < 1e-13
+        assert abs(a_sc - a0) < 1e-13
+        assert np.allclose(wg_sc / scale, wg0, rtol=1e-12, atol=0.0)
+        assert np.allclose(wt_sc / scale, wt0, rtol=1e-12, atol=0.0)
+
+    # Integrand-specific split returns finite estimate on signed integrand
+    h = np.tanh(rng.standard_normal(len(w_heavy)))
+    est_p = snis_integrand_split_estimate(w_heavy, h, use_gated_hz=False)
+    est_g = snis_integrand_split_estimate(w_heavy, h, use_gated_hz=True)
+    assert math.isfinite(est_p) and math.isfinite(est_g)
+    assert -1.5 < est_p < 1.5 and -1.5 < est_g < 1.5

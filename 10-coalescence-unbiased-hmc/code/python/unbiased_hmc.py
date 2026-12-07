@@ -354,6 +354,118 @@ def run_pilot(
     )
 
 
+def run_laplace_pilot(
+    log_prob: Callable[[jax.Array], jax.Array],
+    dim: int,
+    key: jax.Array,
+    target_acc: float = 0.75,
+    init_scale_factor: float = 1.0,
+    max_lbfgs_iter: int = 200,
+) -> PilotParams:
+    """Fast L-BFGS / Laplace (#04-style) Phase-1 pilot avoiding sequential NUTS warmup.
+
+    Finds the MAP mu_0 via L-BFGS-B, evaluates the negative Hessian -H(mu_0) via
+    forward-over-reverse AD (counted as `dim` gradient equivalents), forms the
+    stabilized inverse-Hessian Cholesky factor S = chol(H^{-1}), and runs the
+    same 40-step whitened HMC step-size calibration as `build_pilot_from_samples`.
+    """
+    from scipy.optimize import minimize
+
+    val_grad_jit = jax.jit(lambda x: _safe_val_and_grad(log_prob, x))
+    grad_counter = [0]
+
+    def _neg_obj_and_grad(x_np: np.ndarray) -> tuple[float, np.ndarray]:
+        grad_counter[0] += 1
+        lp, g = val_grad_jit(jnp.asarray(x_np, dtype=jnp.float64))
+        lp_f = float(lp)
+        g_np = np.asarray(g, dtype=np.float64)
+        if not np.isfinite(lp_f) or not np.all(np.isfinite(g_np)):
+            return 1e30, np.zeros(dim, dtype=np.float64)
+        return -lp_f, -g_np
+
+    k_init, k_cal = jax.random.split(key)
+    x0 = np.asarray(jax.random.normal(k_init, (dim,), dtype=jnp.float64) * 0.1, dtype=np.float64)
+    opt = minimize(
+        _neg_obj_and_grad,
+        x0,
+        method="L-BFGS-B",
+        jac=True,
+        options={"maxiter": max_lbfgs_iter, "gtol": 1e-6, "ftol": 1e-12},
+    )
+    mu_0 = np.asarray(opt.x, dtype=np.float64)
+
+    # Exact negative Hessian via forward-over-reverse AD (cost: dim HVPs ~= dim grad-equivs)
+    hess_fn = jax.jit(jax.hessian(log_prob))
+    neg_h = -np.asarray(hess_fn(jnp.asarray(mu_0, dtype=jnp.float64)), dtype=np.float64)
+    neg_h = 0.5 * (neg_h + neg_h.T)
+    eigvals, eigvecs = np.linalg.eigh(neg_h)
+    eigvals_spd = np.maximum(eigvals, 1e-6)
+    cov_0 = (eigvecs * (1.0 / eigvals_spd)[None, :]) @ eigvecs.T
+    cov_0 = 0.5 * (cov_0 + cov_0.T)
+    chol_np = np.linalg.cholesky(cov_0 + 1e-10 * np.eye(dim))
+    chol_inv_np = np.linalg.inv(chol_np)
+
+    # Count L-BFGS gradient calls + 2*dim gradient equivalents for Hessian AD
+    base_pilot_grads = int(grad_counter[0] + 2 * dim)
+
+    # Same 40-step whitened Robbins-Monro calibration as build_pilot_from_samples
+    chol_j = jnp.asarray(chol_np, dtype=jnp.float64)
+    mu0_j = jnp.asarray(mu_0, dtype=jnp.float64)
+    n_cal = 40
+    n_lf_cal = 5
+
+    def _calibrate_eps(ck: jax.Array):
+        k_i, k_l = jax.random.split(ck)
+        xc0 = mu0_j + 0.1 * (chol_j @ jax.random.normal(k_i, (dim,), dtype=jnp.float64))
+        lp0, g0 = val_grad_jit(xc0)
+        init_eps = 0.30 * (dim ** -0.25)
+        log_eps0 = jnp.log(jnp.array(init_eps, dtype=jnp.float64))
+
+        def _cal_step(carry, inputs):
+            x, lp, g, log_eps = carry
+            t_idx, sk = inputs
+            k_p, k_u = jax.random.split(sk)
+            eps = jnp.exp(log_eps)
+            p0 = jax.random.normal(k_p, (dim,), dtype=jnp.float64)
+            qp, lpp, gp, pp, okp = _leapfrog_whitened(
+                log_prob, x, g, p0, chol_j, eps, jnp.array(n_lf_cal, dtype=jnp.int32)
+            )
+            la = jnp.where(okp, (lpp - 0.5 * jnp.sum(pp**2)) - (lp - 0.5 * jnp.sum(p0**2)), -jnp.inf)
+            la = jnp.where(jnp.isfinite(la), la, -jnp.inf)
+            acc_p = jnp.exp(jnp.minimum(0.0, la))
+            accept = jnp.log(jax.random.uniform(k_u, dtype=jnp.float64)) < la
+            xn = jnp.where(accept, qp, x)
+            lpn = jnp.where(accept, lpp, lp)
+            gn = jnp.where(accept, gp, g)
+            gamma = 0.55 / (jnp.power(t_idx + 1.0, 0.60) + 2.0)
+            le_n = jnp.clip(log_eps + gamma * (acc_p - target_acc), jnp.log(1e-4), jnp.log(0.9))
+            return (xn, lpn, gn, le_n), jnp.exp(le_n)
+
+        _, eps_seq = jax.lax.scan(
+            _cal_step,
+            (xc0, lp0, g0, log_eps0),
+            (jnp.arange(n_cal, dtype=jnp.float64), jax.random.split(k_l, n_cal)),
+        )
+        return jnp.median(eps_seq[n_cal // 2 :])
+
+    cal_eps_all = jax.jit(jax.vmap(_calibrate_eps))(jax.random.split(k_cal, 2))
+    pilot_grads = int(base_pilot_grads) + int(2 * (1 + n_cal * n_lf_cal))
+    hmc_eps_val = float(np.clip(np.median(np.asarray(cal_eps_all)), 1e-4, 0.80))
+    sigma_small_val = float(np.clip(0.95 * hmc_eps_val, 1e-4, 0.70))
+    sigma_big_val = float(np.clip(2.40 * hmc_eps_val, 3e-4, 1.80))
+
+    return PilotParams(
+        mu_0=jnp.asarray(mu_0, dtype=jnp.float64),
+        chol=jnp.asarray(chol_np, dtype=jnp.float64),
+        chol_inv=jnp.asarray(chol_inv_np, dtype=jnp.float64),
+        init_scale=jnp.asarray(init_scale_factor, dtype=jnp.float64),
+        hmc_eps=jnp.asarray(hmc_eps_val, dtype=jnp.float64),
+        sigma_small=jnp.asarray(sigma_small_val, dtype=jnp.float64),
+        sigma_big=jnp.asarray(sigma_big_val, dtype=jnp.float64),
+        pilot_grad_evals=pilot_grads,
+    )
+
+
 def _fit_quad_r2(src: np.ndarray, dst: np.ndarray, ridge: float = 1e-4) -> float:
     """R^2 of predicting dst from [1, src, src^2]."""
     y = dst - np.mean(dst)

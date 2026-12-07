@@ -188,9 +188,9 @@ def test_m2_strict_interior_and_brent_root_precision():
     assert cal.eta_grid[-1] == pytest.approx(1.25, rel=1e-12)
     assert 0.04 <= cal.eta_psand <= 1.25
 
-    # Verify continuous Brent root satisfies R(eta_psand) == 1.0 to tight tolerance
+    # Verify continuous Brent root satisfies Wishart-debiased R(eta_psand) == 1.0 to tight tolerance
     lw_raw = mbar_raw_log_weights(np.sum(ll_by_state, axis=-1).reshape(-1), etas_ref, cal.f_k, cal.eta_psand)
-    lw_sm, _, _ = psis_smooth_log_weights(lw_raw)
+    lw_sm, _, ess_at_root = psis_smooth_log_weights(lw_raw)
     w = np.exp(lw_sm)
     s_flat = samples_by_state.reshape(-1, d)
     mu = w @ s_flat
@@ -200,8 +200,18 @@ def test_m2_strict_interior_and_brent_root_precision():
     H_tot_inv = np.linalg.inv(cal.eta_psand * H_lik + prior_prec * np.eye(d))
     J_mat = compute_score_meat_matrix(scores, w_hess, ds.X_train, H_tot_inv, cal.eta_psand, score_mode="hc2")
     cov_sand = H_tot_inv @ ((cal.eta_psand ** 2) * J_mat) @ H_tot_inv
-    ratio_at_root = float(np.trace(np.linalg.solve(cov_eta, cov_sand)) / d)
-    assert abs(ratio_at_root - 1.0) < 1e-4
+    raw_ratio = float(np.trace(np.linalg.solve(cov_eta, cov_sand)) / d)
+    debiased_ratio = raw_ratio * (ess_at_root - d - 2.0) / ess_at_root
+    assert abs(debiased_ratio - 1.0) < 1e-4
+
+    # Also verify reciprocal ratio_mode solves [(1/d) tr(cov_sand^{-1} cov_eta)]^{-1} == 1.0
+    cal_rec = calibrate_path_from_bridge(
+        samples_by_state, etas_ref, ll_by_state, ds.X_train, ds.y_train, ds.spec,
+        eta_grid=np.geomspace(0.01, 3.0, 20), seed=0, compute_loo=False,
+        ratio_mode="reciprocal",
+    )
+    assert cal_rec.status == "calibrated_interior"
+    assert cal_rec.root_eq_residual < 1e-4
 
     # m6: verify systematic-resampled quantiles closely match exact weighted quantiles
     q025_rs = np.quantile(cal.samples_psand, 0.025, axis=0)
@@ -643,8 +653,8 @@ def test_r3_major1_unconverged_root_and_boundary_return_policy():
         samples_by_state[k] = rng.normal(size=(30, 1)) / np.sqrt(1.0 + 24.0 * eta)
         ll_by_state[k] = pointwise_loglik_np(samples_by_state[k], X, y, spec)
 
-    # Default policy: strict pass_flag gating -> samples_psand MUST be None!
-    cal = calibrate_path_from_bridge(samples_by_state, etas_ref, ll_by_state, X, y, spec)
+    # Default policy (with raw mode matching the exact counterexample): strict pass_flag gating -> samples_psand MUST be None!
+    cal = calibrate_path_from_bridge(samples_by_state, etas_ref, ll_by_state, X, y, spec, ratio_mode="raw")
     assert cal.status == "unconverged_root"
     assert cal.pass_flag is False
     assert cal.root_eq_residual > 1e-4
@@ -652,7 +662,7 @@ def test_r3_major1_unconverged_root_and_boundary_return_policy():
 
     # Even resample_on_boundary=True must NOT emit draws on unconverged_root
     cal_b = calibrate_path_from_bridge(
-        samples_by_state, etas_ref, ll_by_state, X, y, spec, resample_on_boundary=True
+        samples_by_state, etas_ref, ll_by_state, X, y, spec, resample_on_boundary=True, ratio_mode="raw"
     )
     assert cal_b.status == "unconverged_root"
     assert cal_b.pass_flag is False
@@ -660,7 +670,7 @@ def test_r3_major1_unconverged_root_and_boundary_return_policy():
 
     # Explicit diagnostic override emits draws
     cal_f = calibrate_path_from_bridge(
-        samples_by_state, etas_ref, ll_by_state, X, y, spec, resample_on_failure=True
+        samples_by_state, etas_ref, ll_by_state, X, y, spec, resample_on_failure=True, ratio_mode="raw"
     )
     assert cal_f.status == "unconverged_root"
     assert cal_f.pass_flag is False

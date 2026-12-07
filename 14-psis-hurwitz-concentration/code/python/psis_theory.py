@@ -807,6 +807,162 @@ def theoretical_psis_upper_tail_bound(
     return float(best)
 
 
+def theoretical_psis_lower_tail_bound(
+    t: float,
+    k: float,
+    S: int,
+    M: int | None = None,
+    delta: float = 0.5,
+    include_sandwich: bool = True,
+) -> float:
+    """
+    Non-asymptotic lower-tail concentration bound (Theorem 3, Part 2) on
+        P(Z_hat_oracle(delta) - g(u_0) < -t)
+    combining:
+      1. Exact deterministic support floor Z_hat_oracle >= g(1) = (S - M + M * Q_M) / S
+         (yielding probability 0 whenever t >= g(u_0) - g(1)) and exact lower-tail
+         order-statistic bound P(Bin(S, p_sand_lo) <= M) (when include_sandwich=True).
+      2. Symmetric reverse Binomial KL Chernoff bound on {u < u_*} = {Bin(S, p_*) <= M}
+         (bounded by exp(-S * D_KL(p_0 || p_*)) since p_* > p_0 = M/S), upper-cap Chernoff
+         bound on {u > u_hi} = {Bin(S, p_hi) >= M + 1}, and one-sided conditional Bernstein
+         inequality for X_i = mu_<(u) - Y_i <= mu_<(u_hi) - 1 on {u_* <= u <= u_hi}.
+
+    Solved in the scaled log-threshold coordinate x = log(u) / k with cancellation-free
+    centered conditional moments, preserving full numerical soundness as k -> 0+.
+    """
+    if M is None:
+        M = psis_tail_length(S)
+    if S < 2 or M < 1 or M >= S:
+        raise ValueError(f"Need S >= 2 and 1 <= M < S, got S={S}, M={M}")
+    if not (0.0 < k < 1.0):
+        raise ValueError(f"Need k in (0, 1), got k={k}")
+    if t <= 0.0:
+        return 1.0
+
+    n = S - M - 1
+    p0 = M / float(S)
+    p1 = (M + 1) / float(S)
+    x0 = math.log(S / float(M))
+    u0 = math.exp(k * x0)
+    q_m1_k = _quadrature_mean_Q_minus_1_over_k(k, M, delta=delta)
+    Q_M = 1.0 + k * q_m1_k
+    t_over_k = t / k
+
+    # Exact threshold event when n == 0 (M = S - 1): Z_hat = c_u * u, u >= 1
+    if n == 0:
+        c_u = (1.0 + M * Q_M) / float(S)
+        max_drop_over_k = c_u * x0 * _phi1_scalar(k * x0)
+        if t_over_k >= max_drop_over_k:
+            return 0.0
+        arg = t / (c_u * u0)
+        if arg >= 1.0:
+            return 0.0
+        dx = (-arg / k) * (1.0 + 0.5 * arg) if arg < 1e-12 else math.log1p(-arg) / k
+        x_star = max(0.0, x0 + dx)
+        return float(min(1.0, max(0.0, -math.expm1(-S * x_star))))
+
+    mu0_tilde = _pareto_trunc_scaled_mean(k, x0)
+    # Exact support floor: (g(u_0) - g(1)) / k
+    max_drop_over_k = (n * mu0_tilde + (1.0 + M * Q_M) * x0 * _phi1_scalar(k * x0)) / float(S)
+    if t_over_k >= max_drop_over_k:
+        return 0.0
+
+    best = 1.0
+    if include_sandwich:
+        # Lower order-statistic bound: Z_hat >= n/S + ((1 + M*Q_M)/S) * u
+        u_sand_m1_k = (n * mu0_tilde + (1.0 + M * Q_M) * x0 * _phi1_scalar(k * x0) - float(S) * t_over_k) / (1.0 + M * Q_M)
+        if u_sand_m1_k <= 0.0:
+            return 0.0
+        arg = k * u_sand_m1_k
+        if arg < 1e-12:
+            x_sand = u_sand_m1_k * (1.0 - 0.5 * arg + (arg * arg) / 3.0)
+        else:
+            x_sand = math.log1p(arg) / k
+        if x_sand < x0:
+            p_sand = math.exp(-x_sand)
+            best = min(best, float(sp_binom.cdf(M, S, p_sand)))
+
+    denom_x0 = -math.expm1(-x0)
+
+    def delta_g_lo_over_k(x: float) -> float:
+        """Exact cancellation-free (g(exp(k*x0)) - g(exp(k*x))) / k >= 0 for x in [0, x0]."""
+        if x >= x0:
+            return 0.0
+        if x <= 0.0:
+            return max_drop_over_k
+        dx = x0 - x
+        u_x = math.exp(k * x)
+        d_mu = (math.exp(-x) * (-math.expm1(-dx)) / denom_x0) * (
+            _pareto_trunc_h_minus_mean(k, x) + u_x * _pareto_trunc_scaled_mean(k, dx)
+        )
+        return (n * d_mu + (1.0 + M * Q_M) * u_x * dx * _phi1_scalar(k * dx)) / float(S)
+
+    log_p0 = math.log(p0)
+    log_1mp0 = math.log1p(-p0)
+    x_p1 = -math.log(p1)
+    log_p1 = math.log(p1)
+    log_1mp1 = math.log1p(-p1) if p1 < 1.0 else 0.0
+
+    for theta in np.linspace(0.05, 0.95, 25):
+        tk = float(theta) * t_over_k
+        tbk = float(1.0 - theta) * t_over_k
+        if tk >= max_drop_over_k:
+            continue
+        x_lo = float(
+            brentq(
+                lambda x: delta_g_lo_over_k(x) - tk,
+                0.0,
+                x0,
+                xtol=max(1e-15, 1e-13 * x0),
+                rtol=1e-13,
+            )
+        )
+        # Reverse Binomial Chernoff bound on {Bin(S, p_lo) <= M} with p_lo = exp(-x_lo) > p0
+        log_1mp_lo = math.log(-math.expm1(-x_lo)) if x_lo < 40.0 else -math.exp(-x_lo)
+        kl_lo = p0 * (log_p0 + x_lo) + (1.0 - p0) * (log_1mp0 - log_1mp_lo)
+        p_thresh_lo = math.exp(-S * max(kl_lo, 0.0))
+
+        dx_scale = max(x0 - x_lo, 0.25 / math.sqrt(float(M)))
+        for mult in (0.15, 0.35, 0.7, 1.2, 2.0, 3.5):
+            x_hi = x0 + mult * dx_scale
+            if k * x_hi > 700.0:
+                continue
+            if x_hi <= x_p1:
+                p_thresh_hi = 1.0
+            else:
+                log_1mp_hi = math.log(-math.expm1(-x_hi)) if x_hi < 40.0 else -math.exp(-x_hi)
+                kl_hi = p1 * (log_p1 + x_hi) + ((1.0 - p1) * (log_1mp1 - log_1mp_hi) if p1 < 1.0 else 0.0)
+                p_thresh_hi = math.exp(-S * max(kl_hi, 0.0))
+
+            v_tilde_hi = _pareto_trunc_scaled_var(k, x_hi)
+            b_tilde_hi = _pareto_trunc_scaled_mean(k, x_hi)
+            denom = 2.0 * n * v_tilde_hi + (2.0 / 3.0) * float(S) * b_tilde_hi * tbk
+            p_body = math.exp(-(float(S) * float(S) * tbk * tbk) / denom) if denom > 0.0 else 0.0
+
+            bound = min(1.0, p_thresh_lo + p_thresh_hi + p_body)
+            if bound < best:
+                best = bound
+    return float(best)
+
+
+def theoretical_psis_two_sided_bound(
+    t: float,
+    k: float,
+    S: int,
+    M: int | None = None,
+    delta: float = 0.5,
+    include_sandwich: bool = True,
+) -> float:
+    """
+    Non-asymptotic two-sided concentration bound (Theorem 3, Part 2) on
+        P(|Z_hat_oracle(delta) - g(u_0)| > t)
+    combining the upper- and lower-tail bounds.
+    """
+    ub = theoretical_psis_upper_tail_bound(t, k, S, M=M, delta=delta, include_sandwich=include_sandwich)
+    lb = theoretical_psis_lower_tail_bound(t, k, S, M=M, delta=delta, include_sandwich=include_sandwich)
+    return float(min(1.0, ub + lb))
+
+
 def theoretical_nagaev_upper_tail(t: float, k: float, S: int) -> float:
     """Nagaev (1979) heavy-tailed big-jump upper tail for Raw IS on Pareto(1, k): S^(1-1/k) * t^(-1/k)."""
     if t <= 0.0:
@@ -1063,6 +1219,157 @@ def hz_psis_smooth(
     out = np.empty_like(w_smooth)
     out[order] = w_smooth
     return out, k_hat, sigma_hat, float(delta_used)
+
+
+def tis_smooth(w: np.ndarray) -> np.ndarray:
+    """
+    Ionides (2008) Truncated Importance Sampling (TIS):
+        tau = sqrt(S) * mean(w),   w_tilde_i = min(w_i, tau).
+    Scale-equivariant, simple baseline trading negative truncation bias for finite variance.
+    """
+    w = np.asarray(w, dtype=np.float64)
+    S = len(w)
+    if S == 0:
+        return w.copy()
+    tau = math.sqrt(float(S)) * float(np.mean(w))
+    return np.minimum(w, tau)
+
+
+def hz_psis_gate_weight(
+    k_hat: float,
+    M: int,
+    k_gate: float = 0.68,
+    gate_width: float = 0.12,
+    se_shift: float = 0.5,
+) -> float:
+    """
+    SE-calibrated smoothstep gate alpha(k_hat, M) in [0, 1] for Regime-Gated HZ-PSIS:
+        k_lcb = k_hat - se_shift * (1 + max(k_hat, 0)) / sqrt(M),
+        u = clip((k_lcb - k_gate) / gate_width, 0, 1),
+        alpha = u^2 * (3 - 2u)   for k_hat < 1,  and 0 for k_hat >= 1.
+
+    At S = 50,000 (M = 670), activation begins around k_hat ~= 0.71 and reaches 1 near 0.83;
+    at S = 2,000 (M = 134), wider SE automatically raises activation to k_hat ~= 0.76,
+    preventing light-tail false triggers while preserving heavy-tail (k >= 0.80) gains.
+    """
+    if M < 1 or k_hat >= 1.0 or k_hat <= 0.0:
+        return 0.0
+    se_k = (1.0 + max(k_hat, 0.0)) / math.sqrt(float(M))
+    k_lcb = k_hat - se_shift * se_k
+    if k_lcb <= k_gate:
+        return 0.0
+    u = min((k_lcb - k_gate) / gate_width, 1.0)
+    return float(u * u * (3.0 - 2.0 * u))
+
+
+def hz_psis_gated_smooth(
+    w: np.ndarray,
+    M: int | None = None,
+    mode: str = "se_reg",
+    c_reg: float = 1.5,
+    k_eval_cap: float = 0.96,
+    k_gate: float = 0.68,
+    gate_width: float = 0.12,
+    se_shift: float = 0.5,
+    signed_integrand: bool = False,
+    exact_offset: bool = False,
+    wip: bool = True,
+) -> tuple[np.ndarray, float, float, float, float]:
+    """
+    Regime-Gated Hurwitz-Zeta Debiased PSIS (Gated HZ-PSIS).
+
+    Blends standard sample-maximum-clipped PSIS with uncapped SE-regularized HZ-PSIS
+    using the SE-calibrated smooth gate alpha(k_hat, M) in [0, 1]:
+        w_gated = (1 - alpha) * w_psis_cap + alpha * w_hz_uncap.
+    When signed_integrand=True (sign-changing SNIS targets without integrand-specific
+    positive/negative splitting), falls back to standard capped PSIS (alpha = 0).
+
+    Preserves exact scale equivariance, monotonicity, and positivity of smoothed weights.
+    Returns (w_smooth, k_hat, sigma_hat, delta_used, alpha).
+    """
+    w = np.asarray(w, dtype=np.float64)
+    S = len(w)
+    if M is None:
+        M = psis_tail_length(S)
+    if S < 5 or M < 5 or M >= S:
+        return w.copy(), 0.0, 0.0, 0.5, 0.0
+
+    order = np.argsort(w, kind="mergesort")
+    w_sorted = w[order]
+    u = float(w_sorted[S - M - 1])
+    tail = w_sorted[S - M:]
+    exceedances = tail - u
+    if float(exceedances[-1]) <= 0.0:
+        return w.copy(), 0.0, 0.0, 0.5, 0.0
+
+    k_hat, sigma_hat = gpdfit_zhang_stephens(exceedances, wip=wip)
+    if sigma_hat <= 0.0:
+        return w.copy(), k_hat, sigma_hat, 0.5, 0.0
+
+    j_idx = np.arange(1, M + 1, dtype=np.float64)
+    p_mid = (j_idx - 0.5) / M
+    w_tail_cap = np.minimum(u + gpd_quantile(p_mid, k_hat, sigma_hat), w_sorted[-1])
+
+    alpha = 0.0 if signed_integrand else hz_psis_gate_weight(
+        k_hat, M, k_gate=k_gate, gate_width=gate_width, se_shift=se_shift
+    )
+
+    if alpha <= 0.0:
+        delta_used = 0.5
+        w_tail_new = w_tail_cap
+    else:
+        if mode == "se_reg":
+            delta_used, k_eval = hz_psis_offset(
+                k_hat, M, c_reg=c_reg, k_eval_cap=k_eval_cap, exact_offset=exact_offset
+            )
+            w_tail_hz = u + gpd_quantile((j_idx - delta_used) / M, k_eval, sigma_hat)
+        elif mode == "analytic":
+            delta_used = 0.5
+            se_k = (1.0 + k_hat) / math.sqrt(float(M))
+            snr = max(1.0 - k_hat, 0.0) / (c_reg * se_k)
+            lam = (snr * snr) / (1.0 + snr * snr)
+            k_eval = min(k_hat, k_eval_cap)
+            q_ev = gpd_quantile(p_mid, k_eval, sigma_hat)
+            mean_q = float(np.mean(q_ev))
+            target_mean = sigma_hat / (1.0 - k_eval)
+            scale_f = 1.0 + lam * ((target_mean / mean_q) - 1.0) if mean_q > 0.0 else 1.0
+            w_tail_hz = u + q_ev * scale_f
+        else:
+            raise ValueError(f"Unknown Gated HZ-PSIS mode: {mode}")
+        w_tail_new = (1.0 - alpha) * w_tail_cap + alpha * w_tail_hz
+
+    w_smooth = w_sorted.copy()
+    w_smooth[S - M:] = w_tail_new
+    out = np.empty_like(w_smooth)
+    out[order] = w_smooth
+    return out, k_hat, sigma_hat, float(delta_used), float(alpha)
+
+
+def snis_integrand_split_estimate(
+    w: np.ndarray,
+    h: np.ndarray,
+    M: int | None = None,
+    use_gated_hz: bool = False,
+    wip: bool = True,
+) -> float:
+    """
+    Vehtari et al. (2024) integrand-specific split SNIS estimator for sign-changing h(theta):
+    smooths positive weight streams w, w * h_+ and w * h_- separately and returns
+        (sum(smooth(w * h_+)) - sum(smooth(w * h_-))) / sum(smooth(w)).
+    """
+    w = np.asarray(w, dtype=np.float64)
+    h = np.asarray(h, dtype=np.float64)
+    hp = np.maximum(h, 0.0)
+    hm = np.maximum(-h, 0.0)
+    if use_gated_hz:
+        ws, _, _, _, _ = hz_psis_gated_smooth(w, M=M, mode="se_reg", wip=wip)
+        whp, _, _, _, _ = hz_psis_gated_smooth(w * hp, M=M, mode="se_reg", wip=wip)
+        whm, _, _, _, _ = hz_psis_gated_smooth(w * hm, M=M, mode="se_reg", wip=wip)
+    else:
+        ws, _, _ = psis_smooth(w, M=M, truncate_max=True, wip=wip)
+        whp, _, _ = psis_smooth(w * hp, M=M, truncate_max=True, wip=wip)
+        whm, _, _ = psis_smooth(w * hm, M=M, truncate_max=True, wip=wip)
+    return float((np.sum(whp) - np.sum(whm)) / np.sum(ws))
 
 
 def direct_gpd_tail_mean_Z(

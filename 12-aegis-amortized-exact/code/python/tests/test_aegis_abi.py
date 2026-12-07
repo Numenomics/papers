@@ -659,6 +659,68 @@ class TestAegisABIInvariants(unittest.TestCase):
         self.assertIn("def _fmt_opt", exp2_src)
         self.assertIn('"refused_total_count":', exp2_src)
 
+    def test_sparse_2connected_graph_and_sherman_morrison_loeo_blame(self) -> None:
+        from aegis_abi.hodge import build_sparse_2connected_graph
+
+        rng = np.random.default_rng(110)
+        K = 12
+        pts = rng.normal(0.0, 1.0, size=(K, 3))
+        cost = np.linalg.norm(pts[:, None, :] - pts[None, :, :], axis=-1)
+        edges, tree_idx, cycles = build_sparse_2connected_graph(
+            cost, extra_chords_ratio=0.65, ensure_identifiable=True
+        )
+        self.assertEqual(len(tree_idx), K - 1)
+        self.assertLess(len(edges), K * (K - 1) // 2)
+        self.assertGreaterEqual(len(cycles), 2)
+
+        g = PairwiseGraphHodge(k_models=K, edges=edges, allow_bridges=False)
+        self.assertTrue(g.is_two_edge_connected)
+        self.assertTrue(g.is_single_edge_identifiable)
+
+        # Unweighted Sherman-Morrison LOEO blame^2 must equal 1-sparse matched filter S_e identically
+        r_clean = g.exact_log_bfs(rng.normal(0.0, 2.0, size=(10, K)))
+        r_cor = r_clean.copy()
+        r_cor[:, 3] += 4.5
+        _, mf_scores = g.localize_single_edge_fault(r_cor)
+        sm_diag = g.sherman_morrison_loeo_blame(r_cor, var_hat=None)
+        np.testing.assert_allclose(sm_diag["blame_scores"] ** 2, mf_scores, atol=1e-10)
+        self.assertTrue(np.all(sm_diag["pred_edge"] == 3))
+
+        # Heteroscedastic variances: exact single-edge fault recovery on every edge
+        var_hat = rng.uniform(0.2, 2.5, size=g.n_edges)
+        for e_idx in range(g.n_edges):
+            r_fault = r_clean[:1].copy()
+            r_fault[0, e_idx] += 6.0 * np.sqrt(var_hat[e_idx])
+            diag = g.sherman_morrison_loeo_blame(r_fault, var_hat=var_hat)
+            self.assertEqual(int(diag["pred_edge"][0]), e_idx)
+
+    def test_anchored_hodge_closes_coherent_gradient_kernel(self) -> None:
+        from aegis_abi.hodge import AnchoredPairwiseGraphHodge
+
+        rng = np.random.default_rng(2026)
+        K = 5
+        anc = AnchoredPairwiseGraphHodge(k_models=K, anchor_weight=1.0)
+        s_true = rng.normal(0.0, 1.5, size=(16, K))
+        s_anc_true = rng.normal(0.0, 1.0, size=(16, 1))
+        r_cand = anc.cand_graph.exact_log_bfs(s_true)
+        r_anc = s_true - s_anc_true
+
+        # Clean exact potentials yield zero anchored holonomy
+        clean_out = anc.project_and_holonomy(r_cand, r_anc)
+        np.testing.assert_allclose(clean_out["h_anc"], 0.0, atol=1e-12)
+
+        # Coherent candidate shift delta_r = B b is invisible to unanchored H(y) but detected by H_anc(y)
+        b = np.array([5.0, 0.0, 0.0, 0.0, 0.0])
+        delta_cand = (anc.cand_graph.B @ b)[None, :]
+        h_unanc = anc.cand_graph.cycle_holonomy(r_cand + delta_cand)
+        np.testing.assert_allclose(h_unanc, 0.0, atol=1e-12)
+
+        shifted_out = anc.project_and_holonomy(r_cand + delta_cand, r_anc)
+        expected_h = anc.theoretical_coherent_shift_holonomy(b)
+        # On K_5 with w_0 = 1: ||B b||_2^2 / (K + 1) = 100 / 6
+        self.assertAlmostEqual(expected_h, np.sqrt(100.0 / 6.0), places=12)
+        np.testing.assert_allclose(shifted_out["h_anc"], expected_h, atol=1e-11)
+
 
 if __name__ == "__main__":
     unittest.main()

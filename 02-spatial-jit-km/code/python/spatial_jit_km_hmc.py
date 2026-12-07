@@ -74,6 +74,9 @@ class FrozenJITKMPlan:
     anchor_mode: str = "isotropic"  # "isotropic" (default) or "hessian_aligned" (HANRA-v2)
     hanra_c_h: float = 0.25         # Hessian-aligned precision scaling c_H for HANRA-v2
     use_fg_km: bool = False         # True: 4th-order Force-Gradient KM; False: 2nd-order Strang KM
+    # IEEE-754 Rust hardening flags (backported from numenomics-gpu/src/spatial_jit_km.rs)
+    strict_tier1_reverse_check: bool = False  # If True, verify w_1 in F_1 in IEEE-754 fp64
+    strict_tier2_reverse_check: bool = True   # Verify w_2 in F_2 (not just w_2 not in F_1)
 
 
 jax.tree_util.register_pytree_node(
@@ -103,6 +106,8 @@ jax.tree_util.register_pytree_node(
             int(p.n_mid),
             str(p.anchor_mode),
             bool(p.use_fg_km),
+            bool(p.strict_tier1_reverse_check),
+            bool(p.strict_tier2_reverse_check),
         ),
     ),
     lambda aux, leaves: FrozenJITKMPlan(
@@ -128,8 +133,61 @@ jax.tree_util.register_pytree_node(
         anchor_mode=aux[4],
         hanra_c_h=leaves[14],
         use_fg_km=aux[5],
+        strict_tier1_reverse_check=aux[6],
+        strict_tier2_reverse_check=aux[7],
     ),
 )
+
+
+def round_f64_to_bf16_single_rounded(x: np.ndarray | float) -> np.ndarray:
+    """Bit-level IEEE-754 f64 -> bf16 round-to-nearest-even without f32 double rounding.
+
+    Backported from ``numenomics-gpu/src/device.rs::f64_to_bf16_bits``.
+    Avoids double rounding on midpoints like ``1 + 2^-8 - 2^-25`` where an
+    intermediate ``f64 -> f32 -> bf16`` cast rounds up to ``1 + 2^-7`` instead
+    of down to ``1.0``. Returns the exact ``float64`` representation of the
+    single-rounded ``bfloat16`` value.
+    """
+    arr = np.asarray(x, dtype=np.float64)
+    scalar = arr.ndim == 0
+    flat = arr.reshape(-1)
+    bits = flat.view(np.uint64)
+    out_u16 = np.empty(flat.shape, dtype=np.uint16)
+
+    for idx, b in enumerate(bits):
+        b_int = int(b)
+        sign = ((b_int >> 63) & 1) << 15
+        exp64 = (b_int >> 52) & 0x7FF
+        frac64 = b_int & 0x000F_FFFF_FFFF_FFFF
+        if exp64 == 0x7FF:
+            out_u16[idx] = sign | (0x7FC0 if frac64 != 0 else 0x7F80)
+        elif exp64 == 0:
+            out_u16[idx] = sign
+        else:
+            unbiased = exp64 - 1023
+            if unbiased > 127:
+                out_u16[idx] = sign | 0x7F80
+            elif unbiased >= -126:
+                bf16_exp = unbiased + 127
+                top7 = frac64 >> 45
+                rem = frac64 & ((1 << 45) - 1)
+                half = 1 << 44
+                round_up = 1 if (rem > half or (rem == half and (top7 & 1) == 1)) else 0
+                out_u16[idx] = sign | (((bf16_exp << 7) | top7) + round_up)
+            elif unbiased < -134:
+                out_u16[idx] = sign
+            else:
+                sig = (1 << 52) | frac64
+                shift = -81 - unbiased
+                mant = sig >> shift
+                half = 1 << (shift - 1)
+                rem = sig & ((1 << shift) - 1)
+                round_up = 1 if (rem > half or (rem == half and (mant & 1) == 1)) else 0
+                out_u16[idx] = sign | (mant + round_up)
+
+    f32_bits = out_u16.astype(np.uint32) << np.uint32(16)
+    res = f32_bits.view(np.float32).astype(np.float64).reshape(arr.shape)
+    return float(res) if scalar else res
 
 
 def make_bf16_grad_u_oracle(
@@ -261,11 +319,18 @@ def position_curvature_proxy_from_grad(
     inv_sqrt_m: jax.Array,
     eps: float = 1e-12,
 ) -> jax.Array:
-    """Position-only 1-HVP Rayleigh-Quotient curvature proxy reusing ``g = grad_u_bf16(q)``."""
+    """Position-only 1-HVP Rayleigh-Quotient curvature proxy reusing ``g = grad_u_bf16(q)``.
+
+    Includes the position-only near-mode/saddle ``e_0`` fallback (backported from
+    ``numenomics-gpu/src/spatial_jit_km.rs``): when ``||s * g_bf16(q)||_2^2 <= 1e-24``,
+    probing along ``e_0`` measures curvature instead of collapsing to zero.
+    """
     g_white = inv_sqrt_m * g
     g_norm_sq = jnp.sum(g_white**2)
     inv_denom = jax.lax.rsqrt(g_norm_sq + eps)
-    u = g_white * inv_denom
+    u_grad = g_white * inv_denom
+    e0 = jnp.zeros_like(q).at[0].set(1.0)
+    u = jnp.where(g_norm_sq <= 1e-24, e0, u_grad)
     v = inv_sqrt_m * u
     _, hv = jax.jvp(grad_u_bf16, (q,), (v,))
     hv_white = inv_sqrt_m * hv
@@ -890,7 +955,17 @@ def spatial_jit_km_prerefresh_step_fused(
     )
 
     def _branch_fast(_):
-        log_acc = jnp.minimum(0.0, h_init - h_f)
+        if plan.strict_tier1_reverse_check:
+            _, _, _, _, _, _, rev_in_f1, did_rev_fast = _eval_fast_fused(
+                q_f, -p_f, h_f, g_f, sig_f, log_prob_fp64, grad_u_bf16, plan
+            )
+            rev_ok = jnp.where(enforce_rev_guard, rev_in_f1, jnp.asarray(True))
+            log_acc = jnp.where(rev_ok, jnp.minimum(0.0, h_init - h_f), -jnp.inf)
+            b_bounce = ~rev_ok
+        else:
+            log_acc = jnp.minimum(0.0, h_init - h_f)
+            b_bounce = jnp.asarray(False)
+            did_rev_fast = jnp.asarray(0.0)
         return (
             q_f,
             p_f,
@@ -901,8 +976,8 @@ def spatial_jit_km_prerefresh_step_fused(
             jnp.asarray(0.0),  # used_mid
             jnp.asarray(0.0),  # used_stiff
             jnp.asarray(0.0),  # did_mid_eval
-            jnp.asarray(False),  # boundary_bounce
-            jnp.asarray(0.0),  # did_rev_fast_check
+            b_bounce,          # boundary_bounce
+            did_rev_fast,      # did_rev_fast_check
             jnp.asarray(0.0),  # did_rev_mid_check
         )
 
@@ -1064,14 +1139,26 @@ def spatial_jit_km_prerefresh_step_fused(
             )
             return rev_in_f2_loc, did_rev_mid_loc
 
+        # Tier 3 checks w not in F_2; when strict_tier2_reverse_check=True, Tier 2
+        # also explicitly verifies w_2 in F_2 (closing IEEE-754 boundary escalations to Tier 3).
+        need_rev_mid = (~rev_in_f1) & plan.use_mid_tier & (
+            jnp.asarray(True) if plan.strict_tier2_reverse_check else (~mid_admitted)
+        )
         rev_in_f2, did_rev_mid = jax.lax.cond(
-            (~mid_admitted) & (~rev_in_f1) & plan.use_mid_tier,
+            need_rev_mid,
             _check_rev_mid,
             lambda _: (jnp.asarray(False), jnp.asarray(0.0)),
             operand=None,
         )
 
-        rev_ok = (~rev_in_f1) & (~rev_in_f2)
+        if plan.strict_tier2_reverse_check:
+            rev_ok = jnp.where(
+                mid_admitted,
+                (~rev_in_f1) & rev_in_f2,
+                (~rev_in_f1) & (~rev_in_f2),
+            )
+        else:
+            rev_ok = (~rev_in_f1) & (~rev_in_f2)
         rev_ok = jnp.where(enforce_rev_guard, rev_ok, jnp.asarray(True))
 
         raw_log_acc = (h_init - h_c) + log_r_ratio

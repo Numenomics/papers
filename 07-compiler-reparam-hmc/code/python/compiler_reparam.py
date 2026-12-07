@@ -91,6 +91,9 @@ class GradCounter:
 # ---------------------------------------------------------------------------
 
 
+SCALE_PRIMITIVES = {"exp", "exp2", "expm1", "pow"}
+
+
 def _jaxpr_has_primitive(jaxpr: Any, names: set[str]) -> bool:
     """Recursively inspect a JAX Jaxpr (including sub-jaxprs) for primitive names."""
     for eqn in jaxpr.eqns:
@@ -106,6 +109,18 @@ def _jaxpr_has_primitive(jaxpr: Any, names: set[str]) -> bool:
     return False
 
 
+def _eqn_has_primitive(eqn: Any, names: set[str]) -> bool:
+    """Check whether a top-level equation or any nested sub-jaxpr uses a target primitive."""
+    if eqn.primitive.name in names:
+        return True
+    for val in eqn.params.values():
+        if hasattr(val, "eqns") and _jaxpr_has_primitive(val, names):
+            return True
+        if hasattr(val, "jaxpr") and hasattr(val.jaxpr, "eqns") and _jaxpr_has_primitive(val.jaxpr, names):
+            return True
+    return False
+
+
 def inspect_jaxpr_for_scale_ops(
     log_prob_fn: Callable[[jax.Array], jax.Array],
     dim: int,
@@ -113,22 +128,25 @@ def inspect_jaxpr_for_scale_ops(
 ) -> dict[str, Any]:
     """Static white-box inspection + dataflow taint analysis on the traced jaxpr.
 
-    Identifies (1) whether any exponential scale primitive (`exp`, `exp2`, `expm1`)
-    exists in the traced computation graph, and (2) the exact subset of input
-    coordinate indices `exp_coords` that flow into those `exp` primitives.
+    Identifies (1) whether any scale primitive (`exp`, `exp2`, `expm1`, `pow`,
+    including nested `jit`/`softplus` sub-jaxprs) exists in the traced
+    computation graph, and (2) the exact subset of input coordinate indices
+    `exp_coords` that flow into those primitives.
     """
     try:
         x0 = jnp.zeros((dim,), dtype=jnp.float64)
         closed = jax.make_jaxpr(log_prob_fn)(x0)
-        has_exp = _jaxpr_has_primitive(closed.jaxpr, {"exp", "exp2", "expm1"})
+        has_exp = _jaxpr_has_primitive(closed.jaxpr, SCALE_PRIMITIVES)
         n_eqns = len(closed.jaxpr.eqns)
         if not has_exp:
             return {"has_exp": False, "n_eqns": int(n_eqns), "traced": True, "exp_coords": ()}
 
         exp_in_vars = []
         for eqn in closed.jaxpr.eqns:
-            if eqn.primitive.name in {"exp", "exp2", "expm1"}:
-                exp_in_vars.extend(eqn.invars)
+            if _eqn_has_primitive(eqn, SCALE_PRIMITIVES):
+                for v in eqn.invars:
+                    if hasattr(v, "aval") and type(v).__name__ != "Literal":
+                        exp_in_vars.append(v)
 
         exp_coords: tuple[int, ...] = tuple(range(dim))
         if exp_in_vars:
@@ -325,6 +343,7 @@ class CompiledReparameterization:
     rho_aff: float = 0.0
     kappa_P: float = 1.0
     aff_gate_reason: str = "accepted"
+    flat_gate_reason: str = "skipped"
     recommended_warmup: int = 400
 
     @property
@@ -394,6 +413,7 @@ class CompiledReparameterization:
                 {"parent": int(p), "child": int(c), "q": float(q)}
                 for p, c, q in self.flat_spec.edges
             ],
+            "flat_gate_reason": str(self.flat_gate_reason),
             "aff_active": bool(self.aff_active),
             "aff_loc": [float(v) for v in self.aff_spec.loc],
             "rho_aff": float(self.rho_aff) if np.isfinite(self.rho_aff) else 999.0,
@@ -548,10 +568,17 @@ def _detect_partial_noncentering(
             r2 = dm1[i] / d0[i]
             if r1 <= 1.15 or r2 <= 1.15:
                 continue
-            # Check exact exponential decay consistency
-            if abs(np.log(r1) - np.log(r2)) > 0.05:
+            # Check exact exponential decay consistency, with a curvature-coupling
+            # fallback for smooth sub-exponential scale links (e.g. softplus(v)).
+            log_diff = abs(np.log(r1) - np.log(r2))
+            if log_diff <= 0.05:
+                alpha = 0.5 * 0.5 * (np.log(r1) + np.log(r2))
+            elif r1 > 2.0 and r2 > 1.5 and r1 >= r2 and log_diff <= 0.35:
+                # Sub-exponential neck (e.g. softplus): use conservative outer ratio r2
+                # to relieve neck curvature without over-shrinking the positive tail.
+                alpha = 0.5 * np.log(r2)
+            else:
                 continue
-            alpha = 0.5 * 0.5 * (np.log(r1) + np.log(r2))
             if alpha < 0.15 or alpha > 3.0:
                 continue
             # Snap clean half-integer/integer exponents (e.g. 0.5, 1.0)
@@ -749,8 +776,14 @@ def _detect_ridge_flattening(
     u_star: np.ndarray,
     H_star: np.ndarray,
     counter: GradCounter,
+    forbidden_parents: set[int] | None = None,
 ) -> RidgeFlattenSpec:
-    """Pass 2a: Score-nonlinearity gate + 3rd-derivative DAG + reverse-topological peeling."""
+    """Pass 2a: Score-nonlinearity gate + 3rd-derivative DAG + reverse-topological peeling.
+
+    Coordinates in ``forbidden_parents`` (Pass-1 detected scale parents) are
+    excluded from acting as quadratic ridge parents so Pass 2a never fits a
+    spurious shear from a hierarchical log-scale parameter.
+    """
     if dim < 2 or dim > 40:
         return RidgeFlattenSpec(dim=dim, active=False)
 
@@ -808,7 +841,7 @@ def _detect_ridge_flattening(
         best_j = -1
         best_score = 0.0
         for j in range(dim):
-            if i == j:
+            if i == j or (forbidden_parents and j in forbidden_parents):
                 continue
             t_ij = abs(T_mat[i, j])
             t_ji = abs(T_mat[j, i])
@@ -893,6 +926,43 @@ def _detect_ridge_flattening(
         active=True,
         edges=tuple(edges_topo),
     )
+
+
+def _multi_direction_score_discrepancy(
+    lp_z_fn: Callable[[jax.Array], jax.Array],
+    dim: int,
+    edges: tuple[tuple[int, int, float], ...],
+    counter: GradCounter,
+    label: str,
+) -> float:
+    """Permutation-equivariant multi-direction score discrepancy in whitened z-space.
+
+    Evaluates ||grad log p_z(z) - grad log p_z(0) + z||_2 across +/- u_1 and
+    typical-set probes +/- 1.5 e_p along each candidate ridge parent p.
+    """
+    grad_z_fn = jax.jit(jax.grad(lp_z_fn))
+    g0 = np.asarray(grad_z_fn(jnp.zeros((dim,), dtype=jnp.float64)), dtype=np.float64)
+    counter.add(label, 1)
+    if not np.all(np.isfinite(g0)):
+        return float("inf")
+
+    u_ones = np.ones(dim, dtype=np.float64) / np.sqrt(dim)
+    probes: list[np.ndarray] = [u_ones, -u_ones]
+    for p in sorted({e[0] for e in edges}):
+        ep = np.zeros(dim, dtype=np.float64)
+        ep[p] = 1.5
+        probes.append(ep)
+        probes.append(-ep)
+
+    sq_sum = 0.0
+    for z_p in probes:
+        gp = np.asarray(grad_z_fn(jnp.asarray(z_p, dtype=jnp.float64)), dtype=np.float64)
+        counter.add(label, 1)
+        if not np.all(np.isfinite(gp)):
+            return float("inf")
+        res = (gp - g0) + z_p
+        sq_sum += float(np.sum(res**2))
+    return float(np.sqrt(sq_sum / float(len(probes))))
 
 
 # ---------------------------------------------------------------------------
@@ -993,13 +1063,18 @@ def compile_reparameterization(
         u_star = np.zeros(dim, dtype=np.float64)
         H_u = -eye
 
-    # Pass 2a: Quadratic ridge flattening in u-space
+    # Pass 2a: Quadratic ridge flattening in u-space (forbidding Pass-1 scale parents)
+    flat_gate_reason = "skipped"
     if enable_flat:
-        flat_spec = _detect_ridge_flattening(_log_p_u, dim, u_star, H_u, counter)
+        nc_scale_parents = set(nc_spec.scale_parents)
+        flat_spec = _detect_ridge_flattening(
+            _log_p_u, dim, u_star, H_u, counter, forbidden_parents=nc_scale_parents
+        )
     else:
         flat_spec = RidgeFlattenSpec(dim=dim, active=False)
+        flat_gate_reason = "disabled"
 
-    # Pass 2b + Pass 3: Affine whitening in w-space + permutation-equivariant Do-No-Harm gate
+    # Pass 2b + Pass 2a accept/reject gate + Pass 3: Affine whitening in w-space
     aff_active = False
     rho_aff = 0.0
     kappa_P = 1.0
@@ -1018,6 +1093,47 @@ def compile_reparameterization(
             cand_aff, _, _ = _fit_symmetric_affine_whitening(
                 _log_p_w_for_mode, dim, counter, w_init=w0
             )
+
+            # Pass-2a accept/reject gate: require strict reduction in multi-direction
+            # score discrepancy at typical-set probes (not just +/- u_1).
+            comp_before = CompiledReparameterization(
+                dim=dim,
+                nc_spec=nc_spec,
+                flat_spec=RidgeFlattenSpec(dim=dim, active=False),
+                aff_spec=aff_u_spec,
+                jaxpr_info=jaxpr_info,
+                compile_grad_evals=counter.grad_evals,
+                grad_breakdown=dict(counter.breakdown),
+            )
+            comp_after = CompiledReparameterization(
+                dim=dim,
+                nc_spec=nc_spec,
+                flat_spec=flat_spec,
+                aff_spec=cand_aff,
+                jaxpr_info=jaxpr_info,
+                compile_grad_evals=counter.grad_evals,
+                grad_breakdown=dict(counter.breakdown),
+            )
+            rho_before = _multi_direction_score_discrepancy(
+                comp_before.pullback_log_prob(log_prob_fn),
+                dim,
+                flat_spec.edges,
+                counter,
+                "pass2a_accept_gate_grad",
+            )
+            rho_after = _multi_direction_score_discrepancy(
+                comp_after.pullback_log_prob(log_prob_fn),
+                dim,
+                flat_spec.edges,
+                counter,
+                "pass2a_accept_gate_grad",
+            )
+            if np.isfinite(rho_after) and rho_after < 0.95 * rho_before:
+                flat_gate_reason = f"accepted(rho_multi:{rho_before:.3f}->{rho_after:.3f})"
+            else:
+                flat_spec = RidgeFlattenSpec(dim=dim, active=False)
+                cand_aff = aff_u_spec
+                flat_gate_reason = f"rejected(rho_multi:{rho_before:.3f}->{rho_after:.3f})"
         else:
             cand_aff = aff_u_spec
 
@@ -1092,5 +1208,6 @@ def compile_reparameterization(
         rho_aff=rho_aff,
         kappa_P=kappa_P,
         aff_gate_reason=aff_gate_reason,
+        flat_gate_reason=flat_gate_reason,
         recommended_warmup=recommended_warmup,
     )

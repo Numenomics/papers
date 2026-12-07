@@ -169,6 +169,7 @@ def test_posteriordb_models_invertibility_and_detection():
     assert len(comp_c.nc_spec.child_indices) == 8
     assert all(p == 9 for p in comp_c.nc_spec.scale_parents)
     assert all(lp == 8 and abs(lw - 1.0) < 1e-12 for lp, lw in zip(comp_c.nc_spec.loc_parents, comp_c.nc_spec.loc_weights))
+    assert not comp_c.flat_spec.active, "Pass 2a gate must not fit a quadratic shear from Pass-1 scale parent log_tau"
     assert comp_c.aff_active, "eight_schools_centered should accept Pass 3 at rho_aff <= 0.40"
     assert 0.10 < comp_c.rho_aff <= 0.40
     assert comp_c.recommended_warmup == 400
@@ -412,3 +413,33 @@ def test_overdispersed_init_flags_bimodal_mixture():
     assert diag_over["max_rhat"] > 1.1, (
         f"Expected overdispersed init to flag bimodal mixture with split-Rhat > 1.1, got {diag_over['max_rhat']}"
     )
+
+
+def test_syntax_agnostic_softplus_and_pow_funnels():
+    """Pass 1 detects both jnp.power(10, v/2) and jax.nn.softplus(v) funnels and isolates v."""
+    def funnel_pow(theta: jax.Array) -> jax.Array:
+        v = theta[0]
+        x = theta[1:]
+        s = jnp.power(10.0, v / 2.0)
+        return -0.5 * (v / 3.0) ** 2 - jnp.sum(jnp.log(s) + 0.5 * (x / s) ** 2)
+
+    def funnel_softplus(theta: jax.Array) -> jax.Array:
+        v = theta[0]
+        x = theta[1:]
+        s = jax.nn.softplus(v)
+        return -0.5 * (v / 3.0) ** 2 - jnp.sum(jnp.log(s) + 0.5 * (x / s) ** 2)
+
+    comp_pow = compile_reparameterization(funnel_pow, 10)
+    assert comp_pow.jaxpr_info["exp_coords"] == (0,)
+    assert comp_pow.nc_spec.active
+    assert len(comp_pow.nc_spec.child_indices) == 9
+    assert all(abs(lam - 0.5 * np.log(10.0)) < 1e-3 for lam in comp_pow.nc_spec.lambdas)
+    assert comp_pow.aff_active and comp_pow.rho_aff <= 1e-10
+
+    comp_sp = compile_reparameterization(funnel_softplus, 10)
+    assert comp_sp.jaxpr_info["exp_coords"] == (0,)
+    assert comp_sp.nc_spec.active
+    assert len(comp_sp.nc_spec.child_indices) == 9
+    assert all(0.5 < lam < 1.0 for lam in comp_sp.nc_spec.lambdas)
+    assert not comp_sp.flat_spec.active
+

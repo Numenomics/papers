@@ -1633,12 +1633,46 @@ def estimate_edge_adaptive_smc_bidirectional(
 # =============================================================================
 
 
+def _andrews_bartlett_bandwidth(x: np.ndarray) -> int:
+    """Andrews (1991) data-driven AR(1) plug-in bandwidth for the Bartlett kernel.
+
+    `x` has shape (k, L_c). Computes the pooled AR(1) persistence factor
+    alpha(1) = sum_j [4 rho_j^2 sigma_j^4 / ((1 - rho_j)^4 (1 + rho_j)^2)]
+               / sum_j [sigma_j^4 / (1 - rho_j)^4]
+    and returns bw = floor(1.1447 * (alpha(1) * L_c)^(1/3)), clipped to
+    [max(1, floor(L_c^(1/3))), min(L_c - 1, max(1, L_c // 3))].
+    """
+    k, L_c = x.shape
+    bw_min = max(1, int(np.floor(L_c ** (1.0 / 3.0))))
+    bw_max = min(L_c - 1, max(bw_min, L_c // 3))
+    if L_c < 4:
+        return bw_min
+    x0 = x[:, :-1]
+    x1 = x[:, 1:]
+    denom = np.sum(x0 * x0, axis=1)
+    num = np.sum(x0 * x1, axis=1)
+    rho = np.where(denom > 1e-15, num / np.maximum(denom, 1e-15), 0.0)
+    rho = np.clip(rho, -0.95, 0.95)
+    resid = x1 - rho[:, None] * x0
+    sig2 = np.mean(resid * resid, axis=1)
+    one_minus_rho4 = np.maximum((1.0 - rho) ** 4, 1e-8)
+    w_den = (sig2 * sig2) / one_minus_rho4
+    w_num = (4.0 * (rho * rho) * (sig2 * sig2)) / (one_minus_rho4 * np.maximum((1.0 + rho) ** 2, 1e-8))
+    den_sum = float(np.sum(w_den))
+    if den_sum <= 1e-30:
+        return bw_min
+    alpha1 = float(np.sum(w_num)) / den_sum
+    bw_est = int(np.floor(1.1447 * ((max(alpha1, 0.0) * float(L_c)) ** (1.0 / 3.0))))
+    return int(np.clip(bw_est, bw_min, bw_max))
+
+
 def _bartlett_long_run_gram(psi_mat: np.ndarray, chain_ids: np.ndarray) -> np.ndarray:
     """Within-chain multivariate Bartlett (Newey-West HAC) long-run covariance / N_m.
 
     `psi_mat` has shape (k, N_m) (centered across all N_m draws); `chain_ids` has
     shape (N_m,) with integer chain identifiers. Computes the PSD Bartlett HAC
-    estimator within each chain and combines them across independent chains:
+    estimator within each chain using Andrews (1991) data-driven AR(1) plug-in
+    bandwidth and combines them across independent chains:
       Cov(mean(psi)) = (1 / N_m^2) * sum_c L_c * S_c,
     where S_c = Gamma_c(0) + sum_{l=1}^{B_c} (1 - l/(B_c+1)) (Gamma_c(l) + Gamma_c(l)^T).
     """
@@ -1654,8 +1688,7 @@ def _bartlett_long_run_gram(psi_mat: np.ndarray, chain_ids: np.ndarray) -> np.nd
             continue
         # Center within global mean (already ~0) and accumulate Bartlett lags
         s_c = x @ x.T
-        bw = max(1, int(np.floor(L_c ** (1.0 / 3.0))))
-        bw = min(bw, L_c - 1)
+        bw = _andrews_bartlett_bandwidth(x)
         for lag in range(1, bw + 1):
             w_lag = 1.0 - float(lag) / float(bw + 1)
             g_lag = x[:, lag:] @ x[:, :-lag].T
@@ -1665,34 +1698,36 @@ def _bartlett_long_run_gram(psi_mat: np.ndarray, chain_ids: np.ndarray) -> np.nd
     return total_cov / float(n_m * max(n_m - 1, 1))
 
 
-def assemble_edge_covariance(
+def _assemble_edge_covariance_pair(
     n_models: int,
     edges: list[tuple[int, int]],
     estimates: list[EdgeEstimate],
-    shrinkage: float = 0.08,
+    shrinkage: float | None = None,
     jitter: float = 1e-8,
     chain_ids: list[np.ndarray] | None = None,
-) -> np.ndarray:
-    """Assemble the empirical influence-function edge covariance Sigma_Delta.
+) -> tuple[np.ndarray, np.ndarray, float]:
+    """Assemble both unshrunk IF covariance Sigma_IF and working shrunk Sigma_Delta.
 
-    Whenever two edges e1, e2 share a model node m and reuse its posterior draws,
-    their first-order asymptotic covariance is estimated from aligned per-sample
-    plug-in influence vectors. When `chain_ids` is provided (one integer chain-ID
-    array per model), within-chain multivariate Bartlett (Newey-West HAC)
-    long-run covariances are computed instead of lag-zero Gram matrices.
+    When `shrinkage is None` (default), uses decaying O(N^{-1/2}) correlation-preserving
+    shrinkage alpha_N = min(0.08, 1.0 / sqrt(N_eff)) with O(N^{-1})-scaled jitter so that
+    N * Sigma_Delta -> V_Delta asymptotically as N -> infinity.
+    Returns (sigma_working, sigma_if_raw, alpha_used).
     """
     n_edges = len(edges)
-    sigma = np.zeros((n_edges, n_edges), dtype=np.float64)
+    sigma_raw = np.zeros((n_edges, n_edges), dtype=np.float64)
 
     # Group edge influence functions by shared node and draw count N_m
     node_contribs: dict[tuple[int, int], list[tuple[int, np.ndarray]]] = {}
+    node_draw_counts: list[int] = []
     for e_idx, ((i, j), est) in enumerate(zip(edges, estimates)):
         if est.psi_src is not None and est.psi_src.size >= 2:
             psi = np.asarray(est.psi_src, dtype=np.float64).ravel()
             node_contribs.setdefault((i, psi.size), []).append((e_idx, psi))
+            node_draw_counts.append(psi.size)
         if est.psi_dst is not None and est.psi_dst.size >= 2:
             psi = np.asarray(est.psi_dst, dtype=np.float64).ravel()
             node_contribs.setdefault((j, psi.size), []).append((e_idx, psi))
+            node_draw_counts.append(psi.size)
 
     for (m_idx, n_m), items in node_contribs.items():
         e_idxs = [it[0] for it in items]
@@ -1705,21 +1740,54 @@ def assemble_edge_covariance(
                 gram = (psi_mat @ psi_mat.T) / float(n_m * max(n_m - 1, 1))
         else:
             gram = (psi_mat @ psi_mat.T) / float(n_m * max(n_m - 1, 1))
-        sigma[np.ix_(e_idxs, e_idxs)] += gram
+        sigma_raw[np.ix_(e_idxs, e_idxs)] += gram
 
     # Ensure every edge diagonal is at least est.var (covers Tier C SMC & variance floors).
     # If an edge variance is unavailable (NaN, e.g., single-run pilot adaptive ladder),
     # use a finite working fallback (1.0) inside GLS without mutating est.var.
     for e_idx, est in enumerate(estimates):
         v_target = max(float(est.var), 1e-8) if np.isfinite(est.var) else 1.0
-        if sigma[e_idx, e_idx] < v_target:
-            sigma[e_idx, e_idx] = v_target
+        if sigma_raw[e_idx, e_idx] < v_target:
+            sigma_raw[e_idx, e_idx] = v_target
 
-    sigma = 0.5 * (sigma + sigma.T)
-    diag_vals = np.maximum(np.diag(sigma), 1e-8)
-    sigma = (1.0 - shrinkage) * sigma + shrinkage * np.diag(diag_vals)
-    sigma = 0.5 * (sigma + sigma.T) + jitter * np.eye(n_edges, dtype=np.float64)
-    return sigma
+    sigma_raw = 0.5 * (sigma_raw + sigma_raw.T)
+
+    if shrinkage is None:
+        n_eff = min(node_draw_counts) if node_draw_counts else 1
+        alpha_used = min(0.08, 1.0 / float(np.sqrt(max(n_eff, 1))))
+        jitter_used = jitter / float(max(n_eff, 1))
+    else:
+        alpha_used = float(shrinkage)
+        jitter_used = float(jitter)
+
+    diag_vals = np.maximum(np.diag(sigma_raw), 1e-10)
+    sigma_work = (1.0 - alpha_used) * sigma_raw + alpha_used * np.diag(diag_vals)
+    sigma_work = 0.5 * (sigma_work + sigma_work.T) + jitter_used * np.eye(n_edges, dtype=np.float64)
+    return sigma_work, sigma_raw, alpha_used
+
+
+def assemble_edge_covariance(
+    n_models: int,
+    edges: list[tuple[int, int]],
+    estimates: list[EdgeEstimate],
+    shrinkage: float | None = None,
+    jitter: float = 1e-8,
+    chain_ids: list[np.ndarray] | None = None,
+) -> np.ndarray:
+    """Assemble the empirical influence-function edge covariance Sigma_Delta.
+
+    Whenever two edges e1, e2 share a model node m and reuse its posterior draws,
+    their first-order asymptotic covariance is estimated from aligned per-sample
+    plug-in influence vectors. When `chain_ids` is provided (one integer chain-ID
+    array per model), within-chain multivariate Bartlett (Newey-West HAC)
+    long-run covariances with Andrews AR(1) plug-in bandwidth are computed instead
+    of lag-zero Gram matrices. When `shrinkage is None`, applies decaying O(N^{-1/2})
+    shrinkage alpha_N = min(0.08, N_eff^{-1/2}) -> 0.
+    """
+    sigma_work, _, _ = _assemble_edge_covariance_pair(
+        n_models, edges, estimates, shrinkage=shrinkage, jitter=jitter, chain_ids=chain_ids
+    )
+    return sigma_work
 
 
 def _combine_loeo_and_bi_z(loeo_z: np.ndarray, bi_z: np.ndarray) -> np.ndarray:
@@ -1887,9 +1955,10 @@ def solve_cycle_closure_laplacian(
     cycles: list[list[tuple[int, int]]],
     unary_anchors: dict[int, tuple[float, float]] | None = None,
     use_full_covariance: bool = True,
-    cov_shrinkage: float = 0.08,
+    cov_shrinkage: float | None = None,
     use_bidirectional_blame: bool = True,
     chain_ids: list[np.ndarray] | None = None,
+    use_sandwich_covariance: bool = True,
 ) -> CycleClosureSolution:
     """Solve Generalized DiffNet GLS (or Diagonal-GLS) for globally consistent log Z_m.
 
@@ -1921,7 +1990,7 @@ def solve_cycle_closure_laplacian(
     use_full = bool(use_full_covariance and has_any_if and n_edges > 0)
 
     if use_full:
-        sigma = assemble_edge_covariance(
+        sigma, sigma_if, _ = _assemble_edge_covariance_pair(
             n_models, edges, estimates, shrinkage=cov_shrinkage, chain_ids=chain_ids
         )
         omega = np.linalg.solve(sigma, np.eye(n_edges, dtype=np.float64))
@@ -1932,6 +2001,7 @@ def solve_cycle_closure_laplacian(
         max_abs_corr = float(np.max(np.abs(corr_mat[off_mask]))) if n_edges > 1 else 0.0
     else:
         sigma = np.diag(variances)
+        sigma_if = sigma
         omega = np.diag(1.0 / variances)
         max_abs_corr = 0.0
 
@@ -1990,11 +2060,21 @@ def solve_cycle_closure_laplacian(
             D_u[m_idx] = 1.0 / max(vm, 1e-8)
             z_u[m_idx] = zm
         A_sys = L + np.diag(D_u)
-        cov_z = np.linalg.inv(A_sys)
-        log_z_hat = cov_z @ (D_u * z_u + Bt_omega @ deltas)
+        cov_work = np.linalg.inv(A_sys)
+        log_z_hat = cov_work @ (D_u * z_u + Bt_omega @ deltas)
+        if use_full and use_sandwich_covariance:
+            cov_z = cov_work @ (np.diag(D_u) + Bt_omega @ sigma_if @ Bt_omega.T) @ cov_work.T
+            cov_z = 0.5 * (cov_z + cov_z.T)
+        else:
+            cov_z = cov_work
     else:
         log_z_hat = z_rel - z_rel[0]
-        cov_z = L_pinv
+        if use_full and use_sandwich_covariance:
+            A_gls = L_pinv @ Bt_omega
+            cov_z = A_gls @ sigma_if @ A_gls.T
+            cov_z = 0.5 * (cov_z + cov_z.T)
+        else:
+            cov_z = L_pinv
 
     return CycleClosureSolution(
         log_z_hat=jnp.asarray(log_z_hat, dtype=jnp.float64),

@@ -496,6 +496,78 @@ def test_hanra_v2_and_fg_km_exactness() -> None:
     print("[PASS] test_hanra_v2_and_fg_km_exactness")
 
 
+def test_rust_ieee754_hardening_backports() -> None:
+    """Verify the three IEEE-754 hardening improvements backported from numenomics Rust."""
+    from spatial_jit_km_hmc import (
+        FrozenJITKMPlan,
+        make_bf16_grad_u_oracle,
+        position_curvature_proxy,
+        round_f64_to_bf16_single_rounded,
+        spatial_jit_km_prerefresh_step,
+    )
+
+    # 1. Direct bit-level f64 -> bf16 single-rounding avoids f32 double-rounding.
+    # Witness: 1 + 2^-8 - 2^-25 is strictly below midpoint 1 + 2^-8, so true bf16 is 1.0,
+    # whereas f64 -> f32 rounds up to 1 + 2^-8 and f32 -> bf16 rounds to even = 1 + 2^-7 (Wait:
+    # 1.0 has LSB 0, 1 + 2^-7 has LSB 1; let's use 1 + 2^-7 + 2^-8 - 2^-25 where LSB is 1!).
+    x_witness = 1.0 + 2.0 ** (-7) + 2.0 ** (-8) - 2.0 ** (-25)
+    f32_double = float(jnp.asarray(np.float32(x_witness), dtype=jnp.bfloat16))
+    single_rounded = round_f64_to_bf16_single_rounded(x_witness)
+    expected_single = 1.0 + 2.0 ** (-7)
+    assert single_rounded == expected_single, (
+        f"Expected single-rounded {expected_single}, got {single_rounded}"
+    )
+    assert f32_double == 1.0 + 2.0 ** (-6), (
+        f"Expected double-rounded f32->bf16 to overshoot to 1 + 2^-6, got {f32_double}"
+    )
+
+    # 2. Near-mode/saddle e_0 fallback in position_curvature_proxy when ||g_tilde||^2 <= 1e-24.
+    def lp_stiff_quad(q):
+        return -0.5 * (1000.0 * q[0] ** 2 + q[1] ** 2)
+
+    grad_bf16 = make_bf16_grad_u_oracle(lp_stiff_quad)
+    s = jnp.ones((2,), dtype=jnp.float64)
+    sig_mode = float(position_curvature_proxy(jnp.zeros((2,), dtype=jnp.float64), grad_bf16, s))
+    assert sig_mode > 900.0, f"Expected near-mode e_0 fallback curvature ~1000, got {sig_mode}"
+
+    # 3. strict_tier1_reverse_check rejects the known bf16-boundary leak witness.
+    def lp_std1d(q):
+        return -0.5 * jnp.sum(q**2)
+
+    grad_u_bf16_1d = make_bf16_grad_u_oracle(lp_std1d)
+    grad_u_fp64_1d = jax.grad(lambda q: -lp_std1d(q))
+    q_wit = jnp.array([1.0 + 2.0 ** (-8) + 2.0 ** (-24)], dtype=jnp.float64)
+    p_wit = jnp.array([-80.0], dtype=jnp.float64)
+    plan_strict = FrozenJITKMPlan(
+        inv_sqrt_m=jnp.ones((1,), dtype=jnp.float64),
+        h_fast=0.1,
+        n_fast=1,
+        h_stiff=0.05,
+        n_stiff=1,
+        krylov_m=1,
+        tau_stiff=100.0,
+        dh_max=0.06,
+        anchor_c=0.025,
+        anchor_r=3.0,
+        anchor_sigma=1.0,
+        ou_rho=0.0,
+        use_mid_tier=True,
+        h_mid=0.05,
+        n_mid=2,
+        tau_mid=200.0,
+        dh_mid=0.5,
+        strict_tier1_reverse_check=True,
+        strict_tier2_reverse_check=True,
+    )
+    _, _, stats = spatial_jit_km_prerefresh_step(
+        q_wit, p_wit, jax.random.PRNGKey(0), lp_std1d, grad_u_fp64_1d, grad_u_bf16_1d, plan_strict
+    )
+    assert float(stats["boundary_bounce"]) == 1.0 and float(stats["accepted"]) == 0.0, (
+        f"Expected strict Tier-1 reverse check to bounce boundary witness, got {stats}"
+    )
+    print("[PASS] test_rust_ieee754_hardening_backports")
+
+
 if __name__ == "__main__":
     test_stuck_chain_diagnostics()
     test_krylov_magnus_cutoff_and_reversibility()
@@ -503,4 +575,5 @@ if __name__ == "__main__":
     test_multiseg_exact_start_stationarity()
     test_fused_fast_path_equivalence()
     test_hanra_v2_and_fg_km_exactness()
+    test_rust_ieee754_hardening_backports()
     print("\nAll regression tests passed.")
