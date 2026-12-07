@@ -23,35 +23,38 @@
 
 #show table: set par(justify: false)
 #show table: set text(size: 8.0pt)
+#set figure(placement: auto)
 
 = Introduction
 
-Hierarchical Bayesian models such as Neal's funnel @neal2003slice, Eight Schools @rubin1981estimation, curved Rosenbrock ridges @pagani2022ndim, and stiff differential-equation inverse problems @carpenter2018predator @kidger2022neural @magnusson2025posteriordb exhibit local curvature spanning orders of magnitude across the typical set. Standard Hamiltonian Monte Carlo (HMC) @duane1987hybrid @neal2011mcmc and NUTS @hoffman2014nouturn use a single global step size $h$, which faces the explicit velocity Verlet stability limit $h < 2 / sqrt(lambda_(max))$ in stiff regions and wastes gradient budget crawling through smooth regions.
+Hierarchical Bayesian models such as Neal's funnel @neal2003slice, Eight Schools @rubin1981estimation, curved Rosenbrock ridges @pagani2022ndim, and stiff differential-equation inverse problems @carpenter2018predator @kidger2022neural @magnusson2025posteriordb exhibit local curvature spanning orders of magnitude. Standard Hamiltonian Monte Carlo (HMC) @duane1987hybrid @neal2011mcmc and NUTS @hoffman2014nouturn use a single global step size $h$, stalling behind the explicit velocity Verlet ceiling $h < 2 / sqrt(lambda_(max))$ in stiff regions while wasting full-precision gradients in smooth regions.
 
-Locally adaptive leapfrog samplers such as WALNUTS @bou-rabee2026walnuts, locally adaptive HMC @tran2026locally, GIST @bou-rabee2026gist @bou-rabee2024localgist, and Delayed-Rejection HMC @modi2024delayed @turok2024sampling shrink $h$ locally, but still require $O(sqrt(lambda_(max)))$ explicit sub-steps across stiff regions and evaluate every force in full precision. Exponential integrators @hochbruck2010exponential @blanes2009magnus and Exponential HMC @chao2015exponential remove linear stiffness using a static global Gaussian split, while Riemannian Manifold HMC @girolami2011riemann and SoftAbs @betancourt2013general adapt metrics continuously at $O(d^3)$ factorization cost per step. Meanwhile, hardware-aware MCMC studies @sountsov2024running @hoffman2021chees warn that bfloat16 leapfrog updates degrade energy conservation, and recent mixed-precision analyses @solinas2026neural bound discrete MH bias rather than constructing invariant continuous HMC kernels (@tab:positioning).
+Locally adaptive leapfrog samplers such as WALNUTS @bou-rabee2026walnuts, locally adaptive HMC @tran2026locally, GIST @bou-rabee2026gist @bou-rabee2024localgist, and Delayed-Rejection HMC @modi2024delayed @turok2024sampling shrink $h$ locally but still need $O(sqrt(lambda_(max)))$ explicit full-precision sub-steps across stiff regions. Exponential integrators @hochbruck2010exponential @blanes2009magnus and Exponential HMC @chao2015exponential use a static global Gaussian split, while Riemannian Manifold HMC @girolami2011riemann and SoftAbs @betancourt2013general incur $O(d^3)$ metric factorizations per step. Hardware-aware MCMC studies @sountsov2024running @hoffman2021chees warn that bfloat16 leapfrog updates degrade energy conservation, and recent mixed-precision analyses @solinas2026neural bound discrete MH bias rather than constructing invariant continuous HMC kernels (@tab:positioning).
 
-We establish two standalone, exact-arithmetic geometric HMC primitives and evaluate a hard-partition 3-tier switching cascade (3-Tier KM-MP) as an empirical ablation:
-1. *Mixed-Precision Canonical Shears (Proposition 1):* Restricting bfloat16 arithmetic to a deterministic position-only force oracle inside double-precision state updates and Metropolis-Hastings (MH) checks preserves Lebesgue measure and exact $F$-reversibility without force differentiability.
-2. *Anchored Matrix-Free Shifted Krylov-Magnus HMC (Theorem 1):* Linearizing local stiff modes around a flip-antisymmetric auxiliary midpoint anchor $a ~ r(a | q, p)$ via $m$ CGS-reorthogonalized Lanczos Hessian-vector products (HVPs) @lanczos1950iteration ($O(m^2 d + m^3)$ assembly, $O(m d)$ modal flow) eliminates the leapfrog stability ceiling on fixed-subspace stiff modes with zero Lanczos truncation bias at the invariant-law level.
-3. *Empirical Ablation of Hard-Partition 3-Tier Switching (Lemma 1) and IEEE-754 Hardening:* Combining both primitives with a double-precision mid-tier via disjoint flip-symmetric guards ($cal(F)_1 union.sq cal(F)_2 union.sq cal(S)$) preserves exact invariance, but Pure bfloat16-Force HMC strictly beats the 3-tier cascade on all non-stiff targets while Always-KM matches it identically on stiff oscillators. We also resolve three IEEE-754 edge cases (@app:ieee754) and argue for standalone deployment or soft stochastic GIST tier selection @bou-rabee2026gist.
+We establish two standalone, exact-arithmetic geometric HMC primitives and ablate a hard-partition 3-tier switching cascade (3-Tier KM-MP):
+1. *Mixed-Precision Canonical Shears (Proposition 1):* Confining bfloat16 arithmetic to a deterministic position-only force oracle inside double-precision leapfrog updates and Metropolis-Hastings (MH) checks preserves Lebesgue measure and exact $F$-reversibility without force differentiability.
+2. *Anchored Matrix-Free Shifted Krylov-Magnus HMC (Theorem 1):* Linearizing stiff modes around a flip-antisymmetric auxiliary midpoint anchor $a ~ r(a | q, p)$ via $m$ CGS-reorthogonalized Lanczos Hessian-vector products (HVPs) @lanczos1950iteration ($O(m^2 d + m^3)$ assembly, $O(m d)$ modal flow) eliminates the leapfrog stability ceiling on fixed-subspace stiff modes with zero Lanczos truncation bias.
+3. *3-Tier Cascade Ablation (Lemma 1) and IEEE-754 Hardening:* Disjoint flip-symmetric guards ($cal(F)_1 union.sq cal(F)_2 union.sq cal(S)$) preserve exact invariance, yet Pure bfloat16-Force HMC strictly beats the cascade on all non-stiff targets while Always-KM matches it identically on stiff oscillators. We also resolve three IEEE-754 edge cases (@app:ieee754) and argue for standalone deployment or soft stochastic GIST tier selection @bou-rabee2026gist.
 
 #figure(
-  table(
-    columns: 6,
-    align: (left, left, left, left, left, left),
-    stroke: none,
-    inset: (x: 4.5pt, y: 4pt),
-    table.hline(stroke: 1.0pt),
-    table.header([*Method*], [*Adaptation*], [*Integrator*], [*Reversibility*], [*Ref. Precision*], [*Stiffness Cost*]),
-    table.hline(stroke: 0.6pt),
-    [WALNUTS @bou-rabee2026walnuts], [Dyadic micro-step $epsilon_i$], [Leapfrog only], [Backward micro-step check], [Homog. fp64], [$O(sqrt(lambda_(max)))$ sub-steps],
-    [DR-HMC @modi2024delayed], [Rejection fallback], [Leapfrog only], [Delayed-rejection MH], [Homog. fp64], [Coarse + fine leapfrog],
-    [Exp-HMC @chao2015exponential], [Static global split], [Global exponential], [Symmetric splitting], [Homog. fp64], [$O(d^3)$ one-time cov.],
-    [RMHMC @girolami2011riemann], [Local metric $G(q)$], [Implicit leapfrog], [Fixed-point solves], [Homog. fp64], [$O(d^3)$ per step],
-    [*3-Tier KM-MP (Ours)*], [*Nested 3-tier guards*], [*bf16 LF $arrow.r$ fp64 LF $arrow.r$ KM*], [*Nested Closure*], [*bf16 / fp64*], [*$m$ HVPs + $n_(op("stiff")) + 1$ res. grads*],
-    table.hline(stroke: 1.0pt),
-  ),
-  caption: [Positioning against multiscale and geometric HMC methods. Ref. Precision lists standard reference implementations; Section 3 compares against a custom 2-level reversible leapfrog baseline and NUTS, not full WALNUTS or DR-HMC.],
+  text(size: 7.2pt)[
+    #table(
+      columns: 6,
+      align: (left, left, left, left, left, left),
+      stroke: none,
+      inset: (x: 3.5pt, y: 2.8pt),
+      table.hline(stroke: 1.0pt),
+      table.header([*Method*], [*Adaptation*], [*Integrator*], [*Reversibility*], [*Ref. Precision*], [*Stiffness Cost*]),
+      table.hline(stroke: 0.6pt),
+      [WALNUTS @bou-rabee2026walnuts], [Dyadic micro-step $epsilon_i$], [Leapfrog only], [Backward check], [Homog. fp64], [$O(sqrt(lambda_(max)))$ sub-steps],
+      [DR-HMC @modi2024delayed], [Rejection fallback], [Leapfrog only], [Delayed-rejection MH], [Homog. fp64], [Coarse + fine leapfrog],
+      [Exp-HMC @chao2015exponential], [Static global split], [Global exponential], [Symmetric splitting], [Homog. fp64], [$O(d^3)$ one-time cov.],
+      [RMHMC @girolami2011riemann], [Local metric $G(q)$], [Implicit leapfrog], [Fixed-point solves], [Homog. fp64], [$O(d^3)$ per step],
+      [*3-Tier KM-MP (Ours)*], [*Nested 3-tier guards*], [*bf16 LF $arrow.r$ fp64 LF $arrow.r$ KM*], [*Nested Closure*], [*bf16 / fp64*], [*$m$ HVPs + $n_(op("stiff")) + 1$ grads*],
+      table.hline(stroke: 1.0pt),
+    )
+  ],
+  caption: [Positioning against multiscale and geometric HMC methods. Section 3 compares against a custom 2-level reversible leapfrog baseline and NUTS, not full WALNUTS or DR-HMC.],
 ) <tab:positioning>
 
 = Mathematical Formulation
@@ -131,15 +134,15 @@ Each step of size $h_(op("stiff"))$ applies Strang splitting @strang1968construc
   5. *Involutive MH + OU refreshment:* Accept $(q', p')$ with probability $exp(log alpha)$, else bounce to $(q, -p)$; refresh $p arrow.l rho p + sqrt(1 - rho^2) s^(-1) dot.o xi$.
 ] <alg:spatial-jit-km>
 
-*Dynamic trajectory adaptation (`KM-ChEES-MultiSeg`) and opt-in `HANRA-v2`.* Because $K_(op("MH")) = F B$ preserves $pi(z)$, composing $(K_(op("MH")))^(K_t)$ for state-independent $K_t in {1, dots, K_(max)}$ followed by full refreshment ($rho = 0$) leaves $pi(z)$ invariant while letting each short segment choose its own tier and local anchor. `KM-ChEES-MultiSeg` tunes $h_(op("fast"))$ and $K_(max) in {1, dots, 8}$ in a frozen two-stage ChEES warmup @hoffman2021chees (100 + 120 steps), draws $K_t$ via Cranley-Patterson randomized Halton jittering in Phase 2, and caches $(U_(op("fp64"))(q), g_(op("bf16"))(q), sigma_(op("curv"))(q))$ across segments (cutting Tier-1 work per 4-step segment by $43\%$–$50\%$) inside `jax.lax.map`. For state-dependent multiplicative rotated funnels where isotropic anchors fail, @app:hanra details an opt-in Hessian-Aligned Newton-Damped Reversible Anchor (`HANRA-v2`) and 4th-order Force-Gradient KM.
+*Dynamic trajectory adaptation (`KM-ChEES-MultiSeg`) and opt-in `HANRA-v2`.* Because $K_(op("MH")) = F B$ preserves $pi(z)$, composing $(K_(op("MH")))^(K_t)$ for state-independent $K_t in {1, dots, K_(max)}$ followed by full refreshment ($rho = 0$) leaves $pi(z)$ invariant while letting each segment pick its own tier and anchor. `KM-ChEES-MultiSeg` tunes $h_(op("fast"))$ and $K_(max) in {1, dots, 8}$ in a frozen two-stage ChEES warmup @hoffman2021chees (100 + 120 steps), draws $K_t$ via randomized Halton jittering in Phase 2, and caches $(U_(op("fp64"))(q), g_(op("bf16"))(q), sigma_(op("curv"))(q))$ across segments (cutting Tier-1 work per 4-step segment by $43\%$–$50\%$) inside `jax.lax.map`. For state-dependent multiplicative funnels, @app:hanra summarizes opt-in `HANRA-v2` and 4th-order Force-Gradient KM.
 
 = Experimental Evaluation
 
-All CPU benchmarks run in double-precision JAX (v0.12.1) with Phase-1 calibration separated from frozen Phase-2 execution. Diagnostics use a single custom rank-normalized split-chain $hat(R)$ and bulk-ESS implementation @vehtari2021rank with autocorrelation floor $tau >= 1$ (capping ESS at total draws) and scale-invariant frozen-chain detection (zero-range or non-finite chains receive ESS $= 0, hat(R) = infinity$); SWD uses 128 random projections (in $arcsinh$ coordinates on funnels). Because CPU runs emulate bfloat16 I/O around double-precision evaluations, we report both *uniform* gradient weights ($1.0 times$ force, $2.0 times$ probe/HVP) and *hardware-modeled* weights ($0.25 times$ bf16/probe, $1.0 times$ fp64/HVP), and directly verify native Tensor Core throughput on an NVIDIA L4 GPU in Section 3.2.
+CPU benchmarks run in double-precision JAX (v0.12.1) with frozen Phase-1 calibration. Diagnostics use rank-normalized split-chain $hat(R)$ and bulk-ESS @vehtari2021rank ($tau >= 1$; zero-range or non-finite chains receive ESS $= 0, hat(R) = infinity$); SWD uses 128 projections ($arcsinh$ coordinates on funnels). Because CPU runs emulate bfloat16 I/O around fp64 evaluations, we report *uniform* ($1.0 times$ force, $2.0 times$ probe/HVP) and *hardware-modeled* ($0.25 times$ bf16/probe, $1.0 times$ fp64/HVP) gradient weights, and verify native Tensor Core speedups on an NVIDIA L4 GPU in Section 3.2.
 
 == Converged Comparison: Proposition 1 and Theorem 1 vs. 3-Tier Cascade
 
-To compare the two standalone primitives cleanly on converged chains ($hat(R) <= 1.018$), we run a 4-way benchmark (3 seeds, 4 chains, 1,500 post-warmup steps, $n = 4$) on *Non-Centered Eight Schools (10D)*, *Correlated Student-$t$ (10D, $nu = 2.5$)*, and *Extreme-Stiffness Rotated Oscillator (12D, $kappa = 10^6$)* (three stiff modes with $lambda_(max) = 10^6$ and nine smooth modes with a quadratic shear, mixed by a dense orthogonal $R in O(12)$, so diagonal preconditioning fails and explicit leapfrog faces $h < 2 times 10^(-3)$). We compare Standard fp64 HMC, Pure bf16-Force HMC (Proposition 1), Always-KM (Theorem 1, $tau_1 = tau_2 = -1$), and the 3-Tier Spatial-JIT KM cascade (@tab:converged).
+We run a converged 4-way benchmark ($hat(R) <= 1.018$; 3 seeds, 4 chains, 1,500 post-warmup steps, $n = 4$) on *Non-Centered Eight Schools (10D)*, *Correlated Student-$t$ (10D, $nu = 2.5$)*, and *Extreme-Stiffness Rotated Oscillator (12D, $kappa = 10^6$)* (three stiff modes $lambda_(max) = 10^6$ plus nine smooth sheared modes rotated by dense $R in O(12)$, defeating diagonal preconditioning and capping leapfrog at $h < 2 times 10^(-3)$). We compare Standard fp64 HMC, Pure bf16-Force HMC (Proposition 1), Always-KM (Theorem 1, $tau_1 = tau_2 = -1$), and 3-Tier Spatial-JIT KM (@tab:converged).
 
 #figure(
   text(size: 7.2pt)[
@@ -205,7 +208,7 @@ End-to-end (@tab:colab-gpu-bf16), Prop 1 bf16-Force / fp64-State finishes in $5.
 We compare fixed-length 3-Tier KM-MP and dynamic KM-ChEES-MultiSeg against BlackJAX window-adapted NUTS @cabezas2024blackjax @hoffman2014nouturn across 3 seeds, 4 chains, and 480 post-warmup draws from matched cold starts $Normal(0, 0.5^2 I)$ on Neal's Funnel, Stiff Quartic Funnel (12D), the 12D $kappa = 10^6$ oscillator (including dense-mass NUTS), and centered/non-centered Eight Schools from `posteriordb` @magnusson2025posteriordb (@fig:chees-multiseg, @tab:sota-pdb). Note that BlackJAX NUTS runs lockstep via `jax.vmap` whereas KM-MP runs per-chain via `jax.lax.map`. (A separate 64-chain exact-start check of KM-ChEES-MultiSeg on Stiff Quartic Funnel with active 3-tier transitions gave terminal max $|z| = 1.51$–$1.72$.)
 
 #figure(
-  image("../results/figures/fig5_chees_multiseg.svg", width: 95%),
+  image("../results/figures/fig5_chees_multiseg.svg", width: 76%),
   caption: [3-seed mean worst-coordinate Min-ESS across five synthetic and `posteriordb` targets (4 chains $times$ 480 draws).],
 ) <fig:chees-multiseg>
 
@@ -254,13 +257,13 @@ To test scaling past $d = 12$ where dense-mass NUTS leads, we benchmark two targ
 
 - *256D Rotated Oscillator:* Dense-mass NUTS hits the 120 s single-seed process timeout (which includes startup and XLA compilation; linear scaling in $d$ is not established against dense NUTS). Diagonal NUTS reaches only $18.2$ Min-ESS ($hat(R) = 1.177$) and Pure bf16 HMC freezes ($4/4$ stuck chains), whereas 3-Tier KM-MP achieves $191.5$ Min-ESS ($hat(R) = 1.044$) at $782.5$ sample ESS/s ($359.1 times$ diagonal NUTS) and $22.2 times$ higher total ESS/s on matched cold-compile seed 0 ($25.98$ vs. $1.17$; $305.4 times$ across 3 seeds with XLA caching).
 - *300D Rotated Stiff Wall:* 3-Tier KM-MP exercises all three tiers dynamically ($65\%$ T1 / $17\%$ T2 / $18\%$ T3), reaches $308.0$ Min-ESS ($hat(R) = 1.032$, max $|Delta EE[u_j]| = 0.045$), and delivers $10.4 times$ sample ESS/s ($1032.3$ vs. $99.3$) and $2.31 times$ cold-seed total ESS/s ($64.59$ vs. $27.98$) over diagonal NUTS (which achieves higher raw Min-ESS $408.1$ despite $50.0\%$ wall-boundary divergences). From cold starts, Pure bf16 HMC suffers $1.7/4$ stuck chains, but once pre-relaxed into the smooth interior by fp64 GD, it reaches $129.2$ Min-ESS and $3696.4$ sample ESS/s by MH-rejecting rare wall hits. On matched cold seeds, `jax.vmap` slightly edges per-chain `jax.lax.map` ($0.371$–$0.389$ s vs. $0.428$–$0.449$ s); GPU branching still requires chain-bucketing dispatch @dance2025efficiently.
-- *State-dependent multiplicative stiffness (128D funnel):* As detailed in @app:hanra (@tab:mult-funnel-128d), isotropic KM freezes on a 128D multiplicative rotated funnel; opt-in `HANRA-v2` enables slow mixing on the smooth gate ($hat(R) = 1.65$–$2.13$) but still makes zero crossings on the sharp gate.
+- *State-dependent multiplicative stiffness (128D funnel):* As summarized in @app:hanra, isotropic KM freezes on a 128D multiplicative rotated funnel; opt-in `HANRA-v2` enables slow mixing on the smooth gate ($hat(R) = 1.65$–$2.13$) but still makes zero crossings on the sharp gate.
 
 == 3-Tier Spatial-JIT Ablation Takeaway
 
-@app:supp documents four supplementary studies of the 3-tier cascade: the 400-step six-target benchmark (@fig:efficiency, @tab:main-bench), the 3-tier vs. 2-tier proxy ablation (@fig:ablation, @tab:ablation), the exact-start stationarity boundary stress test (@fig:stress, @tab:stress), and the Neal's Funnel hyperparameter sensitivity grid (@fig:sensitivity). Together with @tab:converged, they yield a decisive ablation takeaway:
-1. *Adding Tier 2 improves over 2-tier switching:* Routing $9\%$–$21\%$ of moderate-curvature steps to 3-step fp64 leapfrog instead of Krylov-Magnus lifts modeled ESS/1kG by $1.69 times$–$2.25 times$ over 2-Tier Curvature + Calibrated (@tab:ablation), and the exact reversible guard passes all four exact-start stationarity permutation tests ($p in [0.120, 0.705]$), whereas disabling reverse checks fails on both funnels ($p <= 0.015$, @tab:stress).
-2. *Yet single-tier primitives dominate the 3-tier cascade in every regime:* On all five standard targets, Pure bf16-Force HMC beats 3-Tier KM-MP by $1.74 times$–$4.56 times$ in modeled ESS/1kG and $6 times$–$36 times$ in CPU ESS/s (@tab:main-bench), and the sensitivity grid confirms that efficiency rises monotonically as $tau_1$ increases and switching turns off (@fig:sensitivity). On the $kappa = 10^6$ oscillator, Always-KM matches 3-Tier KM-MP identically ($266.6$ Min-ESS, $28.05 times$ higher ESS/1kG and $8.2 times$ faster CPU wall time than trajectory-matched $n = 533$ fp64 HMC), with $m = 6$ Lanczos capturing the 3D stiff subspace to $0.0002 degree$.
+@app:supp summarizes four supplementary ablation studies of the 3-tier cascade (the legacy 400-step six-target benchmark, 3-tier vs. 2-tier proxy ablation, exact-start stationarity boundary stress test, and Neal's Funnel hyperparameter sensitivity grid). Together with @tab:converged, they yield a decisive ablation takeaway:
+1. *Adding Tier 2 improves over 2-tier switching:* Routing $9\%$–$21\%$ of moderate-curvature steps to 3-step fp64 leapfrog instead of Krylov-Magnus lifts modeled ESS/1kG by $1.69 times$–$2.25 times$ over 2-Tier Curvature + Calibrated, and the exact reversible guard passes all four exact-start stationarity permutation tests ($p in [0.120, 0.705]$), whereas disabling reverse checks fails on both funnels ($p <= 0.015$).
+2. *Yet single-tier primitives dominate the 3-tier cascade in every regime:* On all five standard targets, Pure bf16-Force HMC beats 3-Tier KM-MP by $1.74 times$–$4.56 times$ in modeled ESS/1kG and $6 times$–$36 times$ in CPU ESS/s, and the sensitivity grid confirms that efficiency rises monotonically as $tau_1$ increases and switching turns off. On the $kappa = 10^6$ oscillator, Always-KM matches 3-Tier KM-MP identically ($266.6$ Min-ESS, $28.05 times$ higher ESS/1kG and $8.2 times$ faster CPU wall time than trajectory-matched $n = 533$ fp64 HMC), with $m = 6$ Lanczos capturing the 3D stiff subspace to $0.0002 degree$.
 
 = Discussion and Limitations
 
@@ -275,7 +278,6 @@ By contrast, hard-partition 3-tier switching incurs probe overhead on smooth tar
 #heading(numbering: none)[AI Assistance Disclosure]
 This work was developed with research, implementation, and drafting assistance from Gemini 4 Neon and Gemini 4 Hydrogen.
 
-#pagebreak(weak: true)
 #counter(heading).update(0)
 #set heading(numbering: "A.1", supplement: [Appendix])
 
@@ -319,64 +321,8 @@ This work was developed with research, implementation, and drafting assistance f
 
 On multiplicative rotated funnels $U(z, x) = 1/2 z^2 / sigma_z^2 + 1/2 norm(x)_2^2 + 1/2 sum_(j=1)^r tau_j(z) (v_j^top x)^2 - 1/2 sum_(j=1)^r log(1 + tau_j(z))$, an isotropic anchor perturbs $V a_x$ by $O(sigma_a sqrt(r)) >> tau(z)^(-1/2)$, triggering $O(tau'(a_z) sigma_a^2)$ cross-derivative blowup. Opt-in *HANRA-v2* replaces the isotropic anchor with: (1) deterministic orthogonal-restart $k$-step CGS-Lanczos at $q$ and $q'$; (2) an anisotropic Gaussian anchor $r(a | q, p) = Normal(mu(q, p), s Lambda(q)^(-1) s)$ with $Lambda(q) = sigma_a^(-2) I_d + 0.25 W_k(q)^top diag(omega^2) W_k(q)$ ($O(k d)$ sampling, closed-form $log det Lambda(q)$); (3) bounded Newton centering along stiff modes with quadratic velocity damping $(1 + (c_a omega_j)^2)^(-1)$; and (4) optional 4th-order Chin/Omelyan Force-Gradient KM (FG-KM; flip round-trip $7.44 times 10^(-15)$ in $d = 16$ checks).
 
-By Theorem 1, `HANRA-v2` preserves skew-detailed balance for any positive measurable $r(a | q, p)$, at $3 times$ Lanczos cost per Tier-3 step. Freezing $A_m^+(a)$ at $a_z$ still leaves residual curvature $(tau(z) - tau(a_z)) V^top V$ (informally suggesting $h_(op("KM")) lt.tilde O(kappa^(-1/3))$, though linear Strang stability can exceed $h^2 |delta| = 4$ away from $omega h approx k pi$ resonances). On a 128D gated multiplicative rotated funnel ($kappa = (10^5, 3 times 10^4, 10^4)$, 4 chains $times$ 600 draws from exact starts, 1 seed; @tab:mult-funnel-128d), isotropic KM freezes on the smooth gate ($0$ crossings), while `HANRA-v2` and `FG-KM + HANRA-v2` achieve $14$–$17$ crossings across 3 of 4 chains but still mix slowly ($hat(R) = 1.65$–$2.13$, Min-ESS $5.2$–$6.5$). On the sharp gate ($beta = 20$), NUTS misses the throat completely ($0$ crossings) and all KM variants also make $0$ crossings.
+By Theorem 1, `HANRA-v2` preserves skew-detailed balance at $3 times$ Lanczos cost per Tier-3 step, though freezing $A_m^+(a)$ at $a_z$ still leaves residual curvature $(tau(z) - tau(a_z)) V^top V$ (informally $h_(op("KM")) lt.tilde O(kappa^(-1/3))$). On a 128D gated multiplicative rotated funnel ($kappa = (10^5, 3 times 10^4, 10^4)$, 4 chains $times$ 600 draws from exact starts, 1 seed), isotropic KM freezes on the smooth gate ($0$ crossings), while `HANRA-v2` and `FG-KM + HANRA-v2` achieve $14$–$17$ crossings across 3 of 4 chains but mix slowly ($hat(R) = 1.65$–$2.13$, Min-ESS $5.2$–$6.5$ vs. NUTS after 300 warmup steps). On the sharp gate ($beta = 20$), both NUTS and all KM variants make $0$ throat crossings.
 
-#figure(
-  text(size: 6.5pt)[#include "../results/tables/table6_mult_funnel_128d.typ"],
-  caption: [128D gated multiplicative rotated funnel ($kappa = (10^5, 3 times 10^4, 10^4)$, 4 chains $times$ 600 draws from exact starts, 1 seed). KM starts at exact draws without warmup; NUTS runs 300 warmup steps.],
-) <tab:mult-funnel-128d>
+= Summary of Legacy 400-Step, Stress-Test, and Sensitivity Ablations <app:supp>
 
-= Supplementary Benchmarks, Ablations, and Sensitivity Grid <app:supp>
-
-== Unconverged 400-Step Multi-Seed Benchmark and Attribution Controls
-
-We evaluate six targets (10D Neal's Funnel, 12D Stiff Quartic Funnel, 10D Rosenbrock, 10D non-centered Eight Schools, 100D ill-conditioned Gaussian $kappa = 10^4$, and 12D $kappa = 10^6$ rotated oscillator) across 3 seeds, 4 chains, and 400 macro-steps ($rho = 0.75, Delta H_1 = Delta H_2 = 0.9$, $m = 6$ for $d <= 20$ and $m = 10$ for $d = 100$; oscillator uses exact starts, oracle preconditioner, and hand-set $tau_1 = 50, tau_2 = 200, h_(op("stiff")) = 0.20, sigma_a = 1.5$). Four samplers are compared: 3-Tier KM-MP, Standard fp64 HMC (5 gradients/step without endpoint caching), a custom 2-Level Reversible Leapfrog baseline, and Pure bf16-Force HMC (@fig:efficiency, @tab:main-bench).
-
-#figure(
-  image("../results/figures/fig1_efficiency.svg", width: 98%),
-  caption: [Modeled ESS/1kG across all six targets (400 macro-steps, 3-seed mean $plus.minus$ SD, log scale). Chains on the first five targets have not converged ($hat(R) = 1.23$–$2.5$).],
-) <fig:efficiency>
-
-#figure(
-  text(size: 6.9pt)[#include "../results/tables/table1_main_bench.typ"],
-  caption: [400-step multi-seed benchmark across six targets (3-seed mean $plus.minus$ SD, 4 chains; unfused `vmap` logical counts, modeled $0.25 times$ bf16/probe cost).],
-) <tab:main-bench>
-
-On the five standard targets, 400 steps are unconverged ($hat(R) = 1.23$–$2.5$), raw Min-ESS of 3-Tier KM-MP trails fp64 HMC on 3 of 5 targets, uniform fp64 weights reverse modeled gains ($0.69$ vs. $2.30$ on Neal's Funnel; $51.76$ vs. $101.65$ on Eight Schools), and Pure bf16-Force HMC beats 3-Tier KM-MP by $1.74 times$–$4.56 times$ in modeled ESS/1kG and $6 times$–$36 times$ in CPU ESS/s. On the $kappa = 10^6$ oscillator, 3-Tier KM-MP retains $14.12 times$–$15.93 times$ gains under stricter HVP/probe weights, Always-KM reproduces it identically ($266.6$ Min-ESS, $13.33$ ESS/1kG), $m = 6$ Lanczos captures the 3D stiff subspace to $0.0002 degree$ (Ritz residual $6.17 times 10^(-15)$), and trajectory-matched fp64 HMC ($n = 533$ at $h = 0.0015$) gets $0.4752$ ESS/1kG ($28.05 times$ lower) in $266.8$ ms ($8.2 times$ slower than KM-MP's $32.5$ ms).
-
-== Methodological Ablation: 3-Tier Cascade vs. 2-Tier Variants
-
-@fig:ablation and @tab:ablation compare 2-Tier Grad-Norm + Fixed, 2-Tier Curvature + Calibrated, and 3-Tier Cascade across the five standard targets. Switching from gradient-norm to Rayleigh curvature + calibrated anchor cuts bounces on 4 of 5 targets, and adding Tier-2 double-precision mid leapfrog lifts modeled ESS/1kG a further $1.69 times$–$2.25 times$ on funnels, Eight Schools, and 100D Gaussian ($1.06 times$ on Rosenbrock).
-
-#figure(
-  image("../results/figures/fig4_proxy_ablation.svg", width: 98%),
-  caption: [Three-way ablation across five standard targets (3-seed mean): Tier-3 dispatch fraction (left) and relative modeled ESS/1kG vs. 2-Tier Curvature + Calibrated (right).],
-) <fig:ablation>
-
-#figure(
-  text(size: 7.4pt)[#include "../results/tables/table3_proxy_ablation.typ"],
-  caption: [Three-way ablation comparing 2-Tier Grad-Norm + Fixed, 2-Tier Curvature + Calibrated, and 3-Tier Cascade (3-seed mean $plus.minus$ SD, 400 macro-steps).],
-) <tab:ablation>
-
-== Exact-Start Stationarity Boundary Stress Test
-
-We initialize $128$ chains from exact draws of four targets and run $40$ macro-steps at $(tau_1, tau_2) = (q_(0.50), q_(0.80))$ ($17\%$–$30\%$ per-step tier transitions on the three multiscale targets; $(50, 200)$ on the oscillator), testing terminal draws via a 199-replicate signed unbiased energy-distance permutation test against a broken-guard control (reverse checks disabled; @fig:stress, @tab:stress). The reversible cascade passes all four targets ($p in [0.120, 0.705]$), whereas the broken-guard control fails on Neal's Funnel ($p = 0.015$) and Stiff Quartic Funnel ($p <= 0.005$; Rosenbrock gives $p = 0.195$).
-
-#figure(
-  image("../results/figures/fig2_boundary_stress.svg", width: 96%),
-  caption: [Exact-start stationarity stress test ($128$ chains, $40$ steps). Exact reversible guards pass all four targets ($p in [0.120, 0.705]$); disabling reverse checks fails on both funnels.],
-) <fig:stress>
-
-#figure(
-  text(size: 7.0pt)[#include "../results/tables/table2_stress_test.typ"],
-  caption: [Exact-start stationarity stress test metrics ($128$ chains, $40$ steps; FAIL assigned from 199-replicate signed permutation $p <= 0.05$).],
-) <tab:stress>
-
-== Hyperparameter Sensitivity Grid
-
-@fig:sensitivity varies $tau_1 in {q_(0.20), q_(0.50), q_(0.80), q_(0.95)}$ and uncalibrated $sigma_a$ multipliers ${0.5 times, 1.0 times, 2.0 times}$ on Neal's Funnel (3 paired seeds). Modeled ESS/1kG rises monotonically with $tau_1$ ($1.05 -> 1.96$ at $1.0 times$ anchor width) while boundary bounces peak at $30.6\%$ ($q_(0.80)$) and drop to $9.6\%$ ($q_(0.95)$), confirming that the 3-tier cascade performs best when switching triggers least.
-
-#figure(
-  image("../results/figures/fig3_sensitivity_plateau.svg", width: 92%),
-  caption: [Sensitivity of modeled ESS/1kG to $tau_1$ quantile and $sigma_a$ multiplier on Neal's Funnel (3 paired seeds; point size indicates Tier-1 fraction).],
-) <fig:sensitivity>
+Four supplementary ablation studies (3 seeds, 4 chains, 400 macro-steps with $rho = 0.75, Delta H_1 = Delta H_2 = 0.9$, $m = 6$ for $d <= 20$ and $m = 10$ for $d = 100$) corroborate the converged findings in @tab:converged. First, on the legacy 400-step six-target benchmark (10D Neal's Funnel, 12D Stiff Quartic Funnel, 10D Rosenbrock, 10D non-centered Eight Schools, 100D ill-conditioned Gaussian $kappa = 10^4$, and 12D $kappa = 10^6$ rotated oscillator), the five non-oscillator targets remain unconverged ($hat(R) = 1.23$–$2.5$), 3-Tier KM-MP trails fp64 HMC in raw Min-ESS on 3 of 5 targets and loses modeled gains under uniform fp64 weights ($0.69$ vs. $2.30$ on Neal's Funnel; $51.76$ vs. $101.65$ on Eight Schools), and Pure bf16-Force HMC beats 3-Tier KM-MP by $1.74 times$–$4.56 times$ in modeled ESS/1kG and $6 times$–$36 times$ in CPU ESS/s. On the $kappa = 10^6$ oscillator (exact starts, oracle preconditioner, $tau_1 = 50, tau_2 = 200, h_(op("stiff")) = 0.20, sigma_a = 1.5$), 3-Tier KM-MP retains $14.12 times$–$15.93 times$ gains under stricter HVP/probe weights, Always-KM reproduces it identically ($266.6$ Min-ESS, $13.33$ ESS/1kG, $28.05 times$ higher than trajectory-matched $n = 533$ fp64 HMC at $0.4752$ ESS/1kG and $8.2 times$ faster wall time at $32.5$ vs. $266.8$ ms), and $m = 6$ Lanczos captures the 3D stiff subspace to $0.0002 degree$ (Ritz residual $6.17 times 10^(-15)$). Second, in a 3-way proxy ablation across the five standard targets, replacing the gradient-norm proxy with Rayleigh curvature + calibrated anchor cuts bounces on 4 of 5 targets, and adding Tier-2 fp64 leapfrog lifts modeled ESS/1kG a further $1.69 times$–$2.25 times$ ($1.06 times$ on Rosenbrock). Third, in an exact-start stationarity stress test (128 chains, 40 steps at $(tau_1, tau_2) = (q_(0.50), q_(0.80))$ inducing $17\%$–$30\%$ tier transitions; 199-replicate signed unbiased energy-distance permutation test), exact reversible guards pass all four targets ($p in [0.120, 0.705]$), whereas disabling reverse checks fails on Neal's Funnel ($p = 0.015$) and Stiff Quartic Funnel ($p <= 0.005$; Rosenbrock $p = 0.195$). Fourth, on a Neal's Funnel sensitivity grid varying $tau_1 in {q_(0.20), q_(0.50), q_(0.80), q_(0.95)}$ and anchor multipliers ${0.5 times, 1.0 times, 2.0 times}$, modeled ESS/1kG rises monotonically with $tau_1$ ($1.05 -> 1.96$ at $1.0 times$ width) while boundary bounces peak at $30.6\%$ ($q_(0.80)$) and drop to $9.6\%$ ($q_(0.95)$), confirming that hard-partition 3-tier switching performs best when switching turns off.
