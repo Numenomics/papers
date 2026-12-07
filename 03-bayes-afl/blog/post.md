@@ -1,10 +1,10 @@
 # Fuzzing Bayesian Samplers with Invertible Pushforward ASTs: Silent Failures, Init Traps, and What Actually Broke
 
-Standard Bayesian convergence diagnostics—rank-normalized split-$\hat{R}$ and PSIS Pareto $\hat{k}$—share a classic blind spot. If all your Markov chains start inside the same basin of a multimodal posterior, split-$\hat{R}$ happily reports $\hat{R} \approx 1.00$ while missing an entire mode. If a Laplace or variational proposal never visits an isolated mode or heavy tail, $\hat{k}$ only inspects the importance weights on the support you *did* sample and can stay below $0.50$.
+Standard Bayesian convergence diagnostics, rank-normalized split-$\hat{R}$ and PSIS Pareto $\hat{k}$, share a classic blind spot. If all your Markov chains start inside the same basin of a multimodal posterior, split-$\hat{R}$ happily reports $\hat{R} \approx 1.00$ while missing an entire mode. If a Laplace or variational proposal never visits an isolated mode or heavy tail, $\hat{k}$ only inspects the importance weights on the support you *did* sample and can stay below $0.50$.
 
 We call this an **algorithmic silent failure**: a sampler emits clean diagnostics ($\hat{R} \le 1.05$ with zero divergences, or $\hat{k} \le 0.50$) while its posterior approximation is badly wrong ($e_{\text{true}} \ge 0.25$).
 
-To hunt for these failures automatically, we built **Bayes-AFL**—a greybox fuzzer that mutates invertible normalizing-flow-style ASTs instead of probabilistic program source code. Here is what the harness gets right, what actually broke when we ran it against BlackJAX and NumPyro, and how we fixed the worst prototype bugs in `numenomics`'s Rust port.
+To hunt for these failures automatically, we built **Bayes-AFL**, a greybox fuzzer that mutates invertible normalizing-flow-style ASTs instead of probabilistic program source code. Here is what the harness gets right, what actually broke when we ran it against BlackJAX and NumPyro, and how we fixed the worst prototype bugs in numenomics's Rust port.
 
 ---
 

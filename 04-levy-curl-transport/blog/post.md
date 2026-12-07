@@ -1,11 +1,11 @@
-# Why Subordinated Lévy Steps and Curl Drifts Didn't Help SMC Bridges — and How Terminal Pareto $\hat{k}$ Hid a 2-Nat Bias
+# Why Subordinated Lévy Steps and Curl Drifts Didn't Help SMC Bridges, and How Terminal Pareto $\hat{k}$ Hid a 2-Nat Bias
 
 We set out to test a clean hypothesis: at small step counts ($K = 24, N = 1024$), controlled diffusion bridges fail on heavy-tailed posteriors and curved ridges, so adding truncated $\alpha_k$-stable Lévy noise and a low-rank skew-symmetric curl drift should fix both.
 
 When we ran the matched $2 \times 2$ factorial experiment across nine 10D targets (4 seeds each = 72 paired $|\log \hat{Z}|$ comparisons per factor), the data gave a blunt answer: **neither mechanism helped.**
 
 - **Truncated $\alpha_k$-stable subordination vs. Gaussian ($\alpha_k \equiv 2$):** won **24/72 (33%)** paired comparisons (12/36 without curl, 12/36 with curl), including **0/4** cells on `student_t_far6_10d` (with curl), `twisted_banana_10d` (no curl), and `neals_funnel_10d` (no curl).
-- **Skew-symmetric curl drift vs. no curl:** won **36/72 (50%)** paired comparisons (17/36 Gaussian, 19/36 Lévy)—a coin flip.
+- **Skew-symmetric curl drift vs. no curl:** won **36/72 (50%)** paired comparisons (17/36 Gaussian, 19/36 Lévy), a coin flip.
 
 Even more interesting than the negative result was *why* both mechanisms failed, and a diagnostic trap we caught along the way: terminal Pareto $\hat{k}$ and terminal ESS looking completely healthy while hiding a **$-2.15$ nat bias**.
 

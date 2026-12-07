@@ -8,7 +8,7 @@ We compared two schedules:
 - **Linear-Lookahead ($K$):** draft $K$ sequential steps, verify all $K$ in one batch, commit up to the first accept/reject mismatch.
 - **Binary-Tree ($D$):** draft all $2^D - 1$ nodes of a depth-$D$ accept/reject tree in parallel, verify in one batch, and deterministically commit $D$ transitions per batch regardless of acceptance rate.
 
-Here is what the benchmarks actually showed—including where the method wins, where `float32` breaks pathwise coupling, and when you should just `vmap` chains instead.
+Here is what the benchmarks actually showed, including where the method wins, where `float32` breaks pathwise coupling, and when you should just `vmap` chains instead.
 
 ---
 
