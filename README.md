@@ -1,14 +1,14 @@
-# Numenomics Research Papers
+# Numenomics research papers
 
-Private working repository for manuscripts, reproducible benchmarks, literature reviews, R statistical analysis, and technical blog cuts originating from the `harlequin`, `apin`, and `numenomics` Bayesian inference workbenches.
+[Read the published builds](https://numenomics-papers.m0hawk.workers.dev) or [explore the interactive samplers](https://numenomics-mcmc-viz.m0hawk.workers.dev). These are working manuscripts and technical notes. Venue names indicate possible submission destinations.
 
-**Compiled PDFs & HTML5 Reader (auto-built in CI, zero binaries in git):** https://numenomics-papers.m0hawk.workers.dev
+## Cascade working draft
 
-**Interactive sampler atlas (the papers' samplers running live on 2D posteriors, beside NUTS):** https://numenomics-mcmc-viz.m0hawk.workers.dev ([source](https://github.com/Numenomics/harlequin/tree/main/atlas))
+[**Cascade for budgeted posterior inference**](15-cascade/manuscript/main.typ) describes the ensemble route, the conditions under which a pilot may choose a proposal, and the limits of the archived evidence. The [reproduction guide](15-cascade/README.md) rebuilds the results table and PDF. This draft stays outside the public reader while the comparison protocol is under review.
 
-## Tiered Portfolio
+## Manuscript index
 
-### Tier 1 — Flagship Top-Venue Papers
+### Theory and certification
 
 | # | Directory | Working Title | Target Venues | Read |
 | :-: | :--- | :--- | :--- | :--- |
@@ -17,7 +17,7 @@ Private working repository for manuscripts, reproducible benchmarks, literature 
 | 12 | `12-aegis-amortized-exact/` | Cycle-Regularized Pairwise Log-Bayes-Factor Graphs and Hodge Holonomy Auditing for Amortized Bayesian Model Comparison *(Layer-4 split; full 4-layer draft archived at `manuscript/aegis_full_v1_archive.typ`)* | NeurIPS / ICML / JMLR | [HTML](https://numenomics-papers.m0hawk.workers.dev/html/12-aegis-amortized-exact.html) · [PDF](https://numenomics-papers.m0hawk.workers.dev/pdfs/12-aegis-amortized-exact.pdf) |
 | 14 | `14-psis-hurwitz-concentration/` | Finite-Sample Concentration, Hurwitz-Zeta Bias Laws, and Regime-Gated Debiasing of Pareto-Smoothed Importance Sampling | Annals of Statistics / JMLR / Bayesian Analysis | [HTML](https://numenomics-papers.m0hawk.workers.dev/html/14-psis-hurwitz-concentration.html) · [PDF](https://numenomics-papers.m0hawk.workers.dev/pdfs/14-psis-hurwitz-concentration.pdf) |
 
-### Tier 2 — Specialized-Journal & Workshop Papers
+### Methods and applications
 
 | # | Directory | Working Title | Target Venues | Read |
 | :-: | :--- | :--- | :--- | :--- |
@@ -29,9 +29,9 @@ Private working repository for manuscripts, reproducible benchmarks, literature 
 | 10 | `10-coalescence-unbiased-hmc/` | Coalescence Engineering for Unbiased Parallel Hamiltonian Monte Carlo | Statistics & Computing / BayesComp | [HTML](https://numenomics-papers.m0hawk.workers.dev/html/10-coalescence-unbiased-hmc.html) · [PDF](https://numenomics-papers.m0hawk.workers.dev/pdfs/10-coalescence-unbiased-hmc.pdf) |
 | 13 | `13-single-pass-genbayes/` | Single-Pass Calibrated Generalized Bayes via MBAR Path-Sandwich Bridges | Computational Statistics / Workshop | [HTML](https://numenomics-papers.m0hawk.workers.dev/html/13-single-pass-genbayes.html) · [PDF](https://numenomics-papers.m0hawk.workers.dev/pdfs/13-single-pass-genbayes.pdf) |
 
-### Tier 3 — Cut Technical Notes & Blog Drafts
+### Technical notes and blog drafts
 
-Demoted from full-paper track after controlled ablations; each directory preserves the untouched original manuscript at `manuscript/full_paper_v1.typ`, compiles a lean technical note at `manuscript/main.typ`, and includes a ready-to-publish Markdown draft at `blog/post.md`.
+Each directory preserves the original manuscript, a shorter technical note and a blog draft.
 
 | # | Directory | Working Title | Blog Draft | Read |
 | :-: | :--- | :--- | :--- | :--- |
@@ -41,10 +41,10 @@ Demoted from full-paper track after controlled ablations; each directory preserv
 
 ## Architecture
 
-Each paper lives in its own top-level subdirectory split cleanly into:
+The 14 manuscripts in the public build use the following layout.
 
-- `manuscript/` — Typst source (`main.typ`), verified BibTeX (`references.bib`), and preserved v1 archives where refocused or cut. Typeset via `shared/typst/paper.typ`.
-- `blog/` — Ready-to-publish Markdown drafts (`post.md`) for Tier-3 technical notes.
+- `manuscript/` — Typst source (`main.typ`), BibTeX (`references.bib`), and preserved v1 archives where refocused or cut. Typeset via `shared/typst/paper.typ`.
+- `blog/` — Markdown drafts (`post.md`) for technical notes.
 - `code/R/` — R scripts for statistical diagnostics, summary tables (emitting Typst fragments), and publication-grade vector figures (`ggplot2`).
 - `code/python/` — JAX/Python algorithm implementations and benchmark runners borrowing targets, gates, and metrics from `harlequin/shared/` and `apin/models/`.
 - `literature/` — Structured literature reviews and verified citations.
