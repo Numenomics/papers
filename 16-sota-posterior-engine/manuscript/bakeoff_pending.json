@@ -1,0 +1,15 @@
+{
+  "status": "pending Stage A to C Colab run.json",
+  "metric": "paired Bias-ESS against the incumbent on identical cells",
+  "engines": [
+    { "name": "numenomics (this engine)", "cpu-1": "--", "cpu-N": "--", "gpu-T4": "--" },
+    { "name": "nutpie 0.16.11 (C-ABI)", "cpu-1": "--", "cpu-N": "--", "gpu-T4": "--" },
+    { "name": "CmdStan 2.40.0 (diag_e)", "cpu-1": "--", "cpu-N": "--", "gpu-T4": "--" },
+    { "name": "CmdStan 2.40.0 (dense_e)", "cpu-1": "--", "cpu-N": "--", "gpu-T4": "--" },
+    { "name": "CmdStan 2.40.0 (Pathfinder-8)", "cpu-1": "--", "cpu-N": "--", "gpu-T4": "--" },
+    { "name": "walnutpie", "cpu-1": "--", "cpu-N": "--", "gpu-T4": "--" },
+    { "name": "BlackJAX 1.7.1 (NUTS)", "cpu-1": "--", "cpu-N": "--", "gpu-T4": "--" },
+    { "name": "BlackJAX 1.7.1 (Tempered SMC)", "cpu-1": "--", "cpu-N": "--", "gpu-T4": "--" },
+    { "name": "NumPyro 0.22.0", "cpu-1": "--", "cpu-N": "--", "gpu-T4": "--" }
+  ]
+}

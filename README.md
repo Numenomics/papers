@@ -8,6 +8,8 @@
 
 [**Coupled final moves for a fitted posterior proposal**](15-cascade/manuscript/coupled.typ) studies how to coordinate the final proposals in Cascade vNext. The note derives a variance bound before acceptance, gives a counterexample after acceptance and reports a matched comparison on the public APIN development panel.
 
+[**A Two-Phase Posterior Engine with Split-Reference Evaluation**](16-sota-posterior-engine/manuscript/main.typ) specifies the degenerate-parameter L1 to L4 composition (discovery, transport, bridge, readout), the `apin` split-reference referee, and the paired bake-off table driven by [`bakeoff_pending.json`](16-sota-posterior-engine/manuscript/bakeoff_pending.json). The bake-off cells read `--` until the Stage A to C Colab `run.json` files populate them, so this draft also stays outside the public reader while the comparison runs.
+
 ## Manuscript index
 
 ### Theory and certification
