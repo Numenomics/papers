@@ -20,6 +20,8 @@
 | 09 | `09-stein-sos-moments/` | Sampling-Free Certified Global Posterior Inference via Stein-Constrained Lasserre Moment-SOS Hierarchies | NeurIPS / ICML / JMLR | [HTML](https://numenomics-papers.m0hawk.workers.dev/html/09-stein-sos-moments.html) · [PDF](https://numenomics-papers.m0hawk.workers.dev/pdfs/09-stein-sos-moments.pdf) |
 | 12 | `12-aegis-amortized-exact/` | Cycle-Regularized Pairwise Log-Bayes-Factor Graphs and Hodge Holonomy Auditing for Amortized Bayesian Model Comparison *(Layer-4 split; full 4-layer v1 draft preserved in git history)* | NeurIPS / ICML / JMLR | [HTML](https://numenomics-papers.m0hawk.workers.dev/html/12-aegis-amortized-exact.html) · [PDF](https://numenomics-papers.m0hawk.workers.dev/pdfs/12-aegis-amortized-exact.pdf) |
 | 14 | `14-psis-hurwitz-concentration/` | Finite-Sample Concentration, Hurwitz-Zeta Bias Laws, and Regime-Gated Debiasing of Pareto-Smoothed Importance Sampling | Annals of Statistics / JMLR / Bayesian Analysis | [HTML](https://numenomics-papers.m0hawk.workers.dev/html/14-psis-hurwitz-concentration.html) · [PDF](https://numenomics-papers.m0hawk.workers.dev/pdfs/14-psis-hurwitz-concentration.pdf) |
+| 15 | `15-cascade/` | Cascade for Budgeted Posterior Inference (+ coupled final-moves note) | Working Draft | [Source](15-cascade/manuscript/main.typ) |
+| 16 | `16-sota-posterior-engine/` | A Two-Phase Posterior Engine with Split-Reference Evaluation (Flagship) | Working Draft | [Source](16-sota-posterior-engine/manuscript/main.typ) |
 
 ### Methods and applications
 
@@ -45,7 +47,7 @@ Each directory preserves the original manuscript, a shorter technical note and a
 
 ## Architecture
 
-The 14 manuscripts in the public build use the following layout.
+16 manuscript directories exist; the 14 manuscripts in the public build (`01` to `14`, excluding working drafts `15` and `16`) use the following layout.
 
 - `manuscript/` — Typst source (`main.typ`), BibTeX (`references.bib`), and preserved v1 archives where refocused or cut. Typeset via `shared/typst/paper.typ`.
 - `blog/` — Markdown drafts (`post.md`) for technical notes.
