@@ -58,8 +58,10 @@ METHOD_TO_ROW = {
     "nutpie": "nutpie 0.16.11 (C-ABI)",
     "cmdstan_diag_e": "CmdStan 2.40.0 (diag_e)",
     "cmdstan_nuts_diag_e_cold": "CmdStan 2.40.0 (diag_e)",
+    "cmdstan_nuts_diag_e_warm": "CmdStan 2.40.0 (diag_e)",
     "cmdstan_dense_e": "CmdStan 2.40.0 (dense_e)",
     "cmdstan_nuts_dense_e_cold": "CmdStan 2.40.0 (dense_e)",
+    "cmdstan_nuts_dense_e_warm": "CmdStan 2.40.0 (dense_e)",
     "cmdstan_pathfinder": "CmdStan 2.40.0 (Pathfinder-8)",
     "pathfinder": "CmdStan 2.40.0 (Pathfinder-8)",
     "walnutpie": "walnutpie",
@@ -159,6 +161,10 @@ def _normalise_method(method: Any) -> str:
     text = str(method).strip().lower()
     if text.startswith("snap:") and ":" in text:
         text = text.rsplit(":", 1)[-1].strip()
+    if text.startswith(("numenomics:", "bridgestan:")):
+        return "numenomics"
+    if text.startswith("native:") and text.endswith("numenomics-worker"):
+        return "numenomics"
     return text
 
 
@@ -294,6 +300,12 @@ def extract_bias_ess(doc: Any, lane: str | None = None) -> dict[str, dict[str, f
     When ``lane`` is given, scorecard payloads stamped with a different
     hardware profile are skipped (never pooled across hardware profiles).
     """
+    if isinstance(doc, tuple):
+        merged: dict[str, dict[str, float | None]] = {}
+        for item in doc:
+            for cid, methods in extract_bias_ess(item, lane=lane).items():
+                merged.setdefault(cid, {}).update(methods)
+        return merged
     if isinstance(doc, Mapping) and "schema" in doc and doc["schema"] != RUN_SCHEMA:
         raise ValueError(f"expected schema {RUN_SCHEMA!r}, got {doc['schema']!r}")
     if isinstance(doc, Mapping) and "per_case" in doc:
@@ -472,12 +484,12 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description="Populate manuscript/bakeoff_pending.json from apin run.json artifacts."
     )
-    parser.add_argument("--cpu1", "--cpu-1", dest="cpu1", type=Path, default=None,
-                        help="apin.run.v1 run.json for the cpu-1 lane")
-    parser.add_argument("--cpuN", "--cpu-N", dest="cpuN", type=Path, default=None,
-                        help="apin.run.v1 run.json for the cpu-N lane")
-    parser.add_argument("--gpuT4", "--gpu-T4", dest="gpuT4", type=Path, default=None,
-                        help="apin.run.v1 or gpu-T4 scorecard run.json for the gpu-T4 lane")
+    parser.add_argument("--cpu1", "--cpu-1", dest="cpu1", type=Path, nargs="+", default=None,
+                        help="one or more apin.run.v1 run.json files for the cpu-1 lane")
+    parser.add_argument("--cpuN", "--cpu-N", dest="cpuN", type=Path, nargs="+", default=None,
+                        help="one or more apin.run.v1 run.json files for the cpu-N lane")
+    parser.add_argument("--gpuT4", "--gpu-T4", dest="gpuT4", type=Path, nargs="+", default=None,
+                        help="one or more apin.run.v1 or gpu-T4 scorecard run.json files for the gpu-T4 lane")
     parser.add_argument("--in-json", "--in_json", dest="in_json", type=Path, default=default_in,
                         help="bake-off JSON to populate (default: %(default)s)")
     parser.add_argument("--out", type=Path, default=None,
@@ -487,13 +499,16 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     doc = _load_json(args.in_json)
+    def _load_one_or_many(paths: list[Path]) -> Any:
+        return _load_json(paths[0]) if len(paths) == 1 else tuple(_load_json(p) for p in paths)
+
     lane_docs: dict[str, Any] = {}
     if args.cpu1 is not None:
-        lane_docs["cpu-1"] = _load_json(args.cpu1)
+        lane_docs["cpu-1"] = _load_one_or_many(args.cpu1)
     if args.cpuN is not None:
-        lane_docs["cpu-N"] = _load_json(args.cpuN)
+        lane_docs["cpu-N"] = _load_one_or_many(args.cpuN)
     if args.gpuT4 is not None:
-        lane_docs["gpu-T4"] = _load_json(args.gpuT4)
+        lane_docs["gpu-T4"] = _load_one_or_many(args.gpuT4)
 
     populated = populate(doc, lane_docs, status=args.status)
     out_path = args.out if args.out is not None else args.in_json

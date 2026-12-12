@@ -345,6 +345,83 @@ class TestCli(unittest.TestCase):
                 all(v == "--" for e in out["engines"] for k, v in e.items() if k != "name")
             )
 
+    def test_worker_prefix_aliases_warm_cmdstan_and_multifile_lanes(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            in_json = root / "bakeoff_pending.json"
+            out_json = root / "out.json"
+            in_json.write_text(json.dumps(bakeoff_doc()), encoding="utf-8")
+            cpu1 = root / "cpu1.json"
+            cpu1.write_text(
+                json.dumps(
+                    apin_run(
+                        {
+                            "case_a": {
+                                "numenomics:/content/numenomics/target/release/numenomics-worker": 200.0,
+                                "cmdstan_nuts_diag_e_warm": 80.0,
+                                "cmdstan_nuts_dense_e_warm": 50.0,
+                            }
+                        }
+                    )
+                ),
+                encoding="utf-8",
+            )
+            gpu_b = root / "gpu_b.json"
+            gpu_c = root / "gpu_c.json"
+            gpu_b.write_text(
+                json.dumps(
+                    {
+                        "runs": [
+                            {
+                                "method": "numenomics_gpu_t4",
+                                "hardware_profile": "gpu-T4",
+                                "metrics": {"cases": [{"case": "gpu_blr", "bias_ess": 400.0}]},
+                            },
+                            {
+                                "method": "blackjax_nuts_t4",
+                                "hardware_profile": "gpu-T4",
+                                "metrics": {"cases": [{"case": "gpu_blr", "bias_ess": 200.0}]},
+                            },
+                        ]
+                    }
+                ),
+                encoding="utf-8",
+            )
+            gpu_c.write_text(
+                json.dumps(
+                    {
+                        "runs": [
+                            {
+                                "method": "numenomics_gpu_t4",
+                                "hardware_profile": "gpu-T4",
+                                "metrics": {"cases": [{"case": "gpu_hier", "bias_ess": 300.0}]},
+                            },
+                            {
+                                "method": "blackjax_nuts_t4",
+                                "hardware_profile": "gpu-T4",
+                                "metrics": {"cases": [{"case": "gpu_hier", "bias_ess": 30.0}]},
+                            },
+                        ]
+                    }
+                ),
+                encoding="utf-8",
+            )
+            rc = pb.main(
+                [
+                    "--cpu1", str(cpu1),
+                    "--gpuT4", str(gpu_b), str(gpu_c),
+                    "--in-json", str(in_json),
+                    "--out", str(out_json),
+                ]
+            )
+            self.assertEqual(rc, 0)
+            out = json.loads(out_json.read_text(encoding="utf-8"))
+            self.assertEqual(cell(out, "numenomics (this engine)", "cpu-1"), "1.00")
+            self.assertEqual(cell(out, "CmdStan 2.40.0 (diag_e)", "cpu-1"), "0.400")
+            self.assertEqual(cell(out, "CmdStan 2.40.0 (dense_e)", "cpu-1"), "0.250")
+            # Paired ratios on gpu_blr (0.5) and gpu_hier (0.1) -> median 0.300
+            self.assertEqual(cell(out, "BlackJAX 1.7.1 (NUTS)", "gpu-T4"), "0.300")
+
 
 if __name__ == "__main__":
     unittest.main()
