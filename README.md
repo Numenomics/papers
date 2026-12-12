@@ -2,9 +2,11 @@
 
 [Read the published builds](https://numenomics-papers.m0hawk.workers.dev) or [explore the interactive samplers](https://numenomics-mcmc-viz.m0hawk.workers.dev). These are working manuscripts and technical notes. Venue names indicate possible submission destinations.
 
-## Cascade working draft
+## Cascade working drafts
 
 [**Cascade for budgeted posterior inference**](15-cascade/manuscript/main.typ) describes the ensemble route, the conditions under which a pilot may choose a proposal, and the limits of the archived evidence. The [reproduction guide](15-cascade/README.md) rebuilds the results table and PDF. This draft stays outside the public reader while the comparison protocol is under review.
+
+[**Coupled final moves for a fitted posterior proposal**](15-cascade/manuscript/coupled.typ) studies how to coordinate the final proposals in Cascade vNext. The note derives a variance bound before acceptance, gives a counterexample after acceptance and reports a matched comparison on the public APIN development panel.
 
 ## Manuscript index
 
