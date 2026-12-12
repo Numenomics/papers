@@ -30,7 +30,7 @@ To test whether heavy-tailed driving noise and non-reversible curl drifts fix th
 - *Truncated $alpha_k$-stable subordination vs. Gaussian ($alpha_k equiv 2$):* wins *24/72 (33%)* overall (12/36 without curl: 5/20 main, 7/16 stress; 12/36 with curl: 8/20 main, 4/16 stress). It loses *0/4* on `neals_funnel_10d` (no curl, $+0.755 plus.minus 0.217$), *0/4* on `student_t_far6_10d` (with curl, $+0.129$), and *0/4* on `twisted_banana_10d` (no curl, $+0.546$).
 - *Skew-symmetric curl drift vs. no curl:* wins *36/72 (50%)* overall (17/36 under Gaussian noise: 9/20 main, 8/16 stress; 19/36 under subordination: 11/20 main, 8/16 stress).
 
-Unbiasedness of $Zhat_N$ still holds at any finite $K$ and even $N$ as an instance of extended-space AIS/SMC identities @neal2001annealed @delmoral2006sequential @chopin2020introduction (proved in `full_paper_v1.typ`), and a 64-replicate check at $N = 64$ on `blr` yields $overline(Zhat / Z) = 1.0570 plus.minus 0.0582$ ($z = 0.98$), consistent with unbiasedness in an easy near-Gaussian regime, though without guaranteeing finite second moments.
+Unbiasedness of $Zhat_N$ still holds at any finite $K$ and even $N$ as an instance of extended-space AIS/SMC identities @neal2001annealed @delmoral2006sequential @chopin2020introduction (derived in the archived v1 manuscript in git history), and a 64-replicate check at $N = 64$ on `blr` yields $overline(Zhat / Z) = 1.0570 plus.minus 0.0582$ ($z = 0.98$), consistent with unbiasedness in an easy near-Gaussian regime, though without guaranteeing finite second moments.
 
 = Why Both Mechanisms Failed to Help
 
@@ -48,7 +48,7 @@ There are no heavy-tailed jumps. The $alpha_k < 2$ vs. $alpha_k = 2$ contrast is
 
 Our curl term $w_phi^"curl" (x, t_k; tilde(s)) = tilde(J)_k tilde(s)$ uses a low-rank skew-symmetric matrix $tilde(J)_k = L_k (U_k V_k^top - V_k U_k^top) L_k^top = -tilde(J)_k^top$. For an untamed score $s_k = nabla log tilde(gamma)_k$, skew-symmetry forces both $nabla dot (tilde(J)_k s_k) = tr(tilde(J)_k nabla^2 log tilde(gamma)_k) equiv 0$ and $(tilde(J)_k s_k)^top s_k equiv 0$, so:
 $ nabla dot (tilde(gamma)_k tilde(J)_k s_k) equiv 0. $
-In the small-$h$ expansion of $EE[log G_k | x_(k-1) = x, tau_k]$ (Appendix A of `full_paper_v1.typ`), the skew-symmetric drift contributes *zero* to the leading-order mean log-weight, only zero-mean fluctuations. Without a mechanism to reduce weight variance, curl offers no systematic gain over 4 seeds.
+In the small-$h$ expansion of $EE[log G_k | x_(k-1) = x, tau_k]$ (derived in the archived v1 appendix in git history), the skew-symmetric drift contributes *zero* to the leading-order mean log-weight, only zero-mean fluctuations. Without a mechanism to reduce weight variance, curl offers no systematic gain over 4 seeds.
 
 == 3. Clamping $nu_0 >= 2.2$ Breaks Finite Variance on Cauchy
 

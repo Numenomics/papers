@@ -65,7 +65,7 @@ The Lean proof expresses the marginal hypothesis through test functions. The com
 
 We use the archived posterior suite for `9ed045a` on an eight-core x86-64 Colab worker. The runner executes three seeds per method and model entry with a 30-second subprocess limit. Eight entries are designated held out. The same ten-dimensional Neal funnel occurs in two collections. We count entries as scheduled and make no independence assumption across models.
 
-Cascade uses the default contract, including an evaluation budget of five million and $epsilon = 0.1$. The two comparison rows use the project's NUTS implementation with different metric adaptation and four chains of 500 retained draws each. The Fisher variant runs on a smaller subset. These configurations give different amounts of work to the methods even under a shared timeout.
+Cascade uses its default contract (five million evaluations, $epsilon = 0.1$). Both comparison rows are internal Rust NUTS variants (`Welford` position and `FisherGM` on 20 entries, 4 chains $times$ 500 draws), not the external `nutpie` 0.16.11 package; shared timeouts therefore allocate unequal work.
 
 #let counts = json("counts.json")
 #figure(
@@ -85,6 +85,12 @@ Cascade passes on the 250-dimensional Gaussian. The low-rank anisotropic Gaussia
 
 = Limits and the next comparison
 
-The archive gives reference mean errors for only four Cascade entries. It cannot tell us whether the runs that pass the screen estimate tail probabilities or separated mode masses accurately. Neither local NUTS configuration measures the performance of an external package. The structured route, the simulator and the continuous-time sampler require separate experiments.
+With reference errors on only four Cascade entries, passing the screen does not verify tail probabilities or mode weights. No external package is measured. The structured route, simulator, and continuous-time sampler require separate experiments.
 
 A useful next experiment pairs each opaque target with its compiled representation, where available. Hold the model, requested quantities, machine and total time fixed. Save the selected route, time spent in the pilot, raw diagnostic inputs, readout type, and reason for every incomplete result. First test whether continuing stationary sampling improves error at the same deadline. Then vary structural reduction with the stopping rule fixed. Report time to a prespecified error for each estimand, with timeouts retained, and reserve fresh model families for confirmation.
+
+#pagebreak(weak: true)
+
+= Coupled final moves for a fitted posterior proposal
+
+#include "coupled.typ"

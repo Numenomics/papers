@@ -14,7 +14,7 @@ def summarize(release):
     for method, name in [
         ("Cascade_vNext", "Cascade"),
         ("Plain_NUTS", "NUTS (position)"),
-        ("Nutpie", "NUTS (Fisher)"),
+        ("Nutpie", "Internal NUTS (FisherGM)"),
     ]:
         counts = collections.Counter()
         complete = passed = references = entries = 0
