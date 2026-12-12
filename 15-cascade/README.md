@@ -26,3 +26,16 @@ typst compile --root . 15-cascade/manuscript/coupled.typ 15-cascade/manuscript/c
 ```
 
 The [development study](https://github.com/Numenomics/planning/tree/main/research/cascade-next/007) includes the complete paired record. The table counts three seeds per problem on a single shared Colab CPU. It cannot establish performance on unseen families or a general variance reduction after acceptance.
+
+## Finding a second peak from transverse log-density gradients
+
+[Working note 010](manuscript/peaks.typ) studies how to choose a line of search after the pilot finds a single peak. For a two-component elliptical mixture with common shape, the gradient at each informative probe specifies a plane containing the center displacement. The draft derives this under exact local whitening and gives a conditional bound for a leading eigenvector. The implemented finite search can still overlook a component with half the probability mass.
+
+The [experiment record](https://github.com/Numenomics/planning/tree/main/research/cascade-next/010) compares the guided pilot with an extra random line at the same probe budget. The main table excludes the six single-peak controls per block. Each block shares one affine map. The two maps give limited evidence about transfer. Independent replication, stronger multimodal comparators, unequal shape matrices and a more complete prior-art review remain open.
+
+Run these commands from the papers repository with planning alongside it. The table check requires Python 3.11 or newer. The archived PDF used Typst 0.15.2.
+
+```bash
+python3 15-cascade/check_peaks.py | diff -u 15-cascade/manuscript/peaks.json -
+typst compile --root . 15-cascade/manuscript/peaks.typ 15-cascade/manuscript/peaks.pdf
+```

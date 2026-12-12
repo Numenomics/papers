@@ -1,0 +1,38 @@
+{
+  "development": {
+    "separated": {
+      "iid": 30,
+      "v03": 2,
+      "local_tails": 14,
+      "random_ray": 18,
+      "guided": 29,
+      "cmdstan": 1,
+      "cmdstan_dense": 2,
+      "nutpie": 2
+    },
+    "accepted_single": [
+      15,
+      12,
+      1
+    ],
+    "controls": 6
+  },
+  "validation": {
+    "separated": {
+      "iid": 30,
+      "v03": 0,
+      "local_tails": 11,
+      "random_ray": 14,
+      "guided": 30,
+      "cmdstan": 0,
+      "cmdstan_dense": 2,
+      "nutpie": 0
+    },
+    "accepted_single": [
+      17,
+      16,
+      0
+    ],
+    "controls": 6
+  }
+}
