@@ -1,5 +1,5 @@
 # R analysis pipeline for Paper 8:
-# Exact-Polished Black-Box Generalized INLA via Automatic Latent-Block Marginalization.
+# Polished Black-Box Generalized INLA via Automatic Latent-Block Marginalization.
 # Reads results/bench_runs.csv and results/bench_summary.csv, and emits vector
 # figures (SVG + PDF) and Typst table fragments.
 
@@ -61,7 +61,7 @@ runs <- runs %>%
   )
 
 # --------------------------------------------------------------------------- #
-# Figure 1: Standardized Mean Error & PSIS Pareto k-hat across all 6 targets
+# Figure 1: Standardized Mean Error & PSIS Pareto k-hat across all 7 targets
 # --------------------------------------------------------------------------- #
 
 df_acc <- summ %>%
@@ -89,7 +89,7 @@ p_acc <- ggplot(df_acc, aes(x = err_mean, y = target_label, color = method, shap
   scale_shape_manual(values = c(16, 17, 15, 18), name = "Method") +
   labs(
     title = "Posterior Mean Accuracy Across Seven Benchmarks",
-    subtitle = "RMS standardized mean error (log scale; mean +/- 1 SD over 3 seeds; Stein CV on unconstrained targets, PSIS on posteriordb)",
+    subtitle = "Mean +/- 1 SD over 3 seeds. Fallback runs use chain means.",
     x = "RMS Standardized Mean Error (log scale)",
     y = NULL
   ) +
@@ -123,7 +123,7 @@ p_k <- ggplot(df_k, aes(x = pareto_k_mean, y = target_label, color = method, sha
   scale_shape_manual(values = c(16, 18), name = "Method") +
   labs(
     title = "PSIS Pareto k-hat Diagnostics Across Seven Benchmarks",
-    subtitle = "Empirical tail index (mean +/- 1 SD over 3 seeds): k = 0.5 finite-variance threshold vs. k = 0.7 IMH policy gate",
+    subtitle = "Mean +/- 1 SD over 3 seeds. A fitted tail index cannot certify finite variance.",
     x = "PSIS Pareto k-hat (lower is better)",
     y = NULL
   ) +
@@ -156,7 +156,7 @@ p_lz <- ggplot(df_ab_lz, aes(x = method, y = log_z_err_mean, fill = method)) +
   scale_y_log10(labels = label_number(accuracy = 0.001)) +
   scale_fill_manual(values = method_colors, guide = "none") +
   labs(
-    title = "Marginal Likelihood Error Against Exact Ground Truth",
+    title = "Log Evidence Error Against Numerical Quadrature",
     subtitle = sprintf("Full joint polishing cuts Poisson (d=202) |d log Z| by %.1fx (%.3f to %.3f nats)", pois_lz_ratio, pois_unp_lz, pois_pol_lz),
     x = NULL,
     y = "|log Z_hat - log Z*| (log scale)"
@@ -173,7 +173,7 @@ df_stein <- bind_rows(
     transmute(target_label = as.character(target_label), variant = "Unpolished INLA", err = rms_mean_z_mean, sd = rms_mean_z_sd),
   summ %>%
     filter(as.character(target_label) %in% exact_targets, method == "Polished INLA") %>%
-    transmute(target_label = as.character(target_label), variant = "Polished INLA (raw)", err = rms_mean_z_mean, sd = rms_mean_z_sd),
+    transmute(target_label = as.character(target_label), variant = "Polished INLA (PSIS)", err = rms_mean_z_mean, sd = rms_mean_z_sd),
   summ %>%
     filter(as.character(target_label) %in% exact_targets, method == "Polished INLA") %>%
     transmute(target_label = as.character(target_label), variant = "Polished INLA (+Stein CV)", err = rms_mean_z_stein_mean, sd = rms_mean_z_stein_sd),
@@ -183,12 +183,12 @@ df_stein <- bind_rows(
 ) %>%
   mutate(
     target_label = factor(target_label, levels = exact_targets),
-    variant = factor(variant, levels = c("Unpolished INLA", "Polished INLA (raw)", "Polished INLA (+Stein CV)", "BlackJAX NUTS"))
+    variant = factor(variant, levels = c("Unpolished INLA", "Polished INLA (PSIS)", "Polished INLA (+Stein CV)", "BlackJAX NUTS"))
   )
 
 variant_cols <- c(
   "Unpolished INLA"           = unname(numenomics_palette["teal"]),
-  "Polished INLA (raw)"       = unname(numenomics_palette["light"]),
+  "Polished INLA (PSIS)"       = unname(numenomics_palette["light"]),
   "Polished INLA (+Stein CV)" = unname(numenomics_palette["primary"]),
   "BlackJAX NUTS"             = unname(numenomics_palette["accent"])
 )
@@ -208,7 +208,7 @@ p_stein <- ggplot(df_stein, aes(x = variant, y = err, fill = variant)) +
   facet_wrap(~target_label, scales = "free_y", nrow = 1) +
   scale_fill_manual(values = variant_cols, guide = "none") +
   labs(
-    title = "Joint Polishing and Stein Control Variates on Exact-Truth Targets",
+    title = "Posterior Mean Error Against Numerical Quadrature",
     subtitle = sprintf(
       "Empirical error reduction: Linear-Gaussian %.1fx (%.3f to %.3f); Poisson (d=42) %.1fx (%.3f to %.3f)",
       lg_raw_m / pmax(lg_st_m, 1e-9), lg_raw_m, lg_st_m,
@@ -270,7 +270,7 @@ p_eff <- ggplot(df_eff_panel, aes(x = val, y = target_label, fill = method)) +
   scale_fill_manual(values = method_colors[c("Polished INLA", "BlackJAX NUTS")], name = "Method") +
   labs(
     title = "Matched-Observable Accuracy and Synchronized Wall-Clock Time",
-    subtitle = "Cold-start end-to-end wall time (including JIT and diagnostics) vs. posterior mean error (mean +/- 1 SD, 3 seeds)",
+    subtitle = "Elapsed time including JIT as incurred and posterior mean error (mean +/- 1 SD, 3 seeds)",
     x = NULL,
     y = NULL
   ) +
@@ -283,7 +283,7 @@ save_fig_vec(p_eff, "results/figures/fig_efficiency", width = 6.8, height = 4.0)
 # Typst Tables
 # --------------------------------------------------------------------------- #
 
-# Table 1: Main benchmark summary across all 6 targets x 4 methods
+# Table 1: Main benchmark summary across all 7 targets x 4 methods
 fmt_opt <- function(m, s, digits = 3) {
   ifelse(is.na(m), "--", sprintf(paste0("%.", digits, "f +/- %.", digits, "f"), m, s))
 }
@@ -299,6 +299,7 @@ tab1 <- summ %>%
     mean_err_sd  = ifelse(method == "Polished INLA", rms_mean_z_stein_sd, rms_mean_z_sd),
     Target = as.character(target_label),
     Method = case_when(
+      method == "Polished INLA" & imh_triggered_count > 0 ~ paste0("INLA (", mean_estimator, ")"),
       method == "Polished INLA" & mean_estimator == "Stein CV" ~ "Polished INLA (Stein)",
       method == "Polished INLA" ~ "Polished INLA (PSIS)",
       TRUE ~ as.character(method)
@@ -322,7 +323,7 @@ write_typst_table(
   align = c("left", "left", "right", "right", "right", "right", "right", "right")
 )
 
-# Table 2: Automatic partition & self-certification diagnostics
+# Table 2: Automatic partition & fallback diagnostics
 nuts_divs <- summ %>%
   filter(method == "BlackJAX NUTS") %>%
   transmute(target, nuts_divs = sprintf("%.1f", divergences_mean), nuts_wall = wall_s_mean)
@@ -339,7 +340,7 @@ tab2 <- summ %>%
     `Chi / d_x` = ifelse(used_sparse_hessian == 1, sprintf("%d / %d", chromatic_number, d_x), sprintf("%d (dense)", d_x)),
     `Schur` = ifelse(is_quadratic_x == 1, "Yes", "No"),
     `Pareto k` = sprintf("%.2f +/- %.2f", pareto_k_mean, pareto_k_sd),
-    `IMH` = sprintf("%d/3", imh_triggered_count),
+    `Fallback` = sprintf("%d/3", imh_triggered_count),
     `NUTS Divs` = nuts_divs
   )
 

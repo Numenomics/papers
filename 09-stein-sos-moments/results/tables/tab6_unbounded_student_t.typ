@@ -5,7 +5,7 @@
   stroke: none,
   inset: (x: 6pt, y: 4.5pt),
   table.hline(stroke: 1.0pt),
-  table.header([*Unbounded Target (R^d)*], [*Obs.*], [*d / r*], [*delta\_W*], [*Certified Enclosure*], [*Truth*], [*Width*], [*Time*]),
+  table.header([*Unbounded Target (R^d)*], [*Obs.*], [*d / r*], [*delta\_W*], [*Certified Enclosure*], [*Ref.*], [*Width*], [*Time*]),
   table.hline(stroke: 0.6pt),
   [1D Student-t3(0.7, 1.2)], [E[X]], [8 / 10], [0.0142], [[+0.1889, +0.2188]], [+0.2042], [0.0298], [0.04s],
   [1D Student-t3(0.7, 1.2)], [E[U] (raw)], [8 / 10], [0.0142], [[+0.6440, +0.7552]], [+0.7000], [0.1111], [0.09s],

@@ -1,5 +1,5 @@
 """Upgrade 2: Loopy 3x3 Coupled Grid (d=9, treewidth 3) Sparse Stein-SOS
-and Harlequin #51-style Validated Adaptive Taylor Quadrature Baseline across d=1, 2, 9.
+and Harlequin #51-style Adaptive Taylor Quadrature Baseline across d=1, 2, 9.
 """
 
 from __future__ import annotations
@@ -28,7 +28,7 @@ RESULTS_DIR = Path(__file__).resolve().parents[2] / "results" / "data"
 
 
 # ---------------------------------------------------------------------------
-# Harlequin #51-style Validated Adaptive First-Order Taylor Quadrature
+# Harlequin #51-style Adaptive First-Order Taylor Quadrature
 # ---------------------------------------------------------------------------
 
 def _log_f1(x: np.ndarray) -> np.ndarray:
@@ -53,7 +53,7 @@ def _exp_clip(x: np.ndarray) -> np.ndarray:
 
 
 def _seg_int(g: np.ndarray, t1: np.ndarray, t2: np.ndarray, w: np.ndarray, k: int) -> np.ndarray:
-    """Exact closed-form int_{t1}^{t2} (t + w)^k exp(g t) dt for k in {0, 1, 2}."""
+    """Approximate int_{t1}^{t2} (t + w)^k exp(g t) dt for k in {0, 1, 2}."""
     gs = np.where(np.abs(g) < 1e-13, np.where(g < 0, -1e-13, 1e-13), g)
     ell = t2 - t1
     x = gs * ell
@@ -96,8 +96,8 @@ def validated_taylor_quadrature(
 ) -> dict:
     """Harlequin #51-style adaptive first-order mean-value Taylor quadrature on [-1, 1]^dim.
 
-    Returns certified enclosures for E[x_{target_coord}] and log Z using adaptive
-    worst-first branch-and-bound with exact 1D exponential surrogate integrals.
+    Estimates intervals for the mean and log Z by adaptive subdivision.
+    Series truncation and floating-point padding are heuristic.
     """
     t0 = time.perf_counter()
 
@@ -194,7 +194,7 @@ def validated_taylor_quadrature(
         if n_evals >= box_budget or (time.perf_counter() - t0) >= max_time_sec:
             break
 
-        # Priority: certified Z width per box
+        # Priority: estimated Z width per box
         err = b["zs_hi"] - b["zs_lo"]
         max_split = min(4000, max(1, (box_budget - n_evals) // 2))
         n_active = len(err)
@@ -356,7 +356,7 @@ def exact_3x3_grid_reference(coupling: float = 0.6, n_gl: int = 20) -> tuple[flo
 
 def run_exp_grid_and_quad():
     print("=" * 72)
-    print("UPGRADE 2: Loopy 3x3 Coupled Grid (d=9) + #51 Validated Quadrature Baseline")
+    print("UPGRADE 2: Loopy 3x3 Coupled Grid (d=9) + #51 Taylor Quadrature Baseline")
     print("=" * 72)
 
     # 2a. Verify 3x3 grid reference to machine precision (n_gl=16 vs 24)
@@ -429,8 +429,8 @@ def run_exp_grid_and_quad():
         w.writerows(grid_rows)
     print(f"Saved {out_grid}")
 
-    # 2b. Validated Adaptive Taylor Quadrature (#51-style) Baseline across d=1, 2, 9
-    print("\n--- Validated Adaptive Taylor Quadrature (#51-style) Crossover Benchmark ---")
+    # 2b. Adaptive Taylor Quadrature (#51-style) Baseline across d=1, 2, 9
+    print("\n--- Adaptive Taylor Quadrature (#51-style) Crossover Benchmark ---")
     quad_rows = []
 
     # Targets:

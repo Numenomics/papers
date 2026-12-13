@@ -1,36 +1,46 @@
-# Paper 9: Stein-Constrained Lasserre Moment-SOS Hierarchies
+# Paper 09 · Stein-constrained Lasserre moment-SOS hierarchies
 
-**Title:** Sampling-Free Certified Global Posterior Inference via Stein-Constrained Lasserre Moment-SOS Hierarchies
+[Read the paper](https://papers.numenomics.com/html/09-stein-sos-moments.html) · [Download the PDF](https://papers.numenomics.com/pdfs/09-stein-sos-moments.pdf)
 
-This directory contains the literature review, mathematical scaffold, Python implementation, R analysis pipeline, vector figures, Typst tables, and publication manuscript for **Sampling-Free Certified Global Posterior Inference via Stein-Constrained Lasserre Moment-SOS Hierarchies**.
+How much posterior mass lies in each mode? In the deep double well, four NUTS chains stayed in the positive mode with a split R-hat of 1.000. The order-10 moment relaxation gave a wide interval for the mean, $[-0.7241,0.7313]$. Splitting the domain at zero and using the common even part of the potential to compare basin masses narrowed it to $[0.25697,0.25711]$.
 
-## Overview
+## What the bounds cover
 
-Standard Bayesian inference methods—Markov chain Monte Carlo (MCMC), Hamiltonian Monte Carlo (HMC/NUTS), and variational inference (VI)—provide either asymptotic guarantees with unquantified finite-sample bias or fast point approximations without global containment certificates, especially on multimodal or non-convex posteriors. This work develops a **sampling-free, globally certified** framework for bounding posterior expectations $\mathbb{E}_p[f(x)]$ of unnormalized Gibbs/exponential-family densities $p(x) \propto \exp(V(x))$ on compact semi-algebraic domains $K \subset \mathbb{R}^d$ (such as $[-1, 1]^d$):
+On $[-1,1]^d$, integration by parts with $(1-x_i^2)x^\beta$ eliminates the two faces perpendicular to coordinate $i$. The resulting Stein equations constrain moments without requiring the normalizing constant. The Python verifier reconstructs each Gram matrix as an exact product $BB^\top$ and charges the full coefficient residual against the bound. Thermodynamic integration bounds $\log Z$. A change of variables covers Student-$t$ examples whose transformed densities have product Jacobi weights and a smooth bounded remainder.
 
-1. **Boundary-Vanishing Stein Moment Equations:** Using polynomial test functions $g_i(x) \cdot x^\beta$ that vanish on $\partial K$, integration by parts (Stokes' theorem) eliminates boundary integrals and yields exact linear identities on the raw moments $m_\alpha = \mathbb{E}_p[x^\alpha]$ without knowing the normalizing constant $Z$.
-2. **Lasserre Moment-SOS SDP Hierarchy:** Combining the Stein moment equations with Lasserre positive semidefinite (PSD) moment matrices $M_r(m) \succeq 0$ and Putinar localizing matrices $M_{r - d_j}(g_j m) \succeq 0$ produces a hierarchy of semidefinite programs whose optimal values monotonically tighten lower and upper bounds on $\mathbb{E}_p[f(x)]$.
-3. **A Posteriori Certified Dual SOS Bounds:** Extracting explicit PSD dual sum-of-squares (SOS) certificates and bounding residual norms rigorously certifies containment even under finite interior-point solver tolerances.
-4. **Correlative Sparsity & Taylor-Model Enclosures for Non-Polynomial Potentials:** Exploiting the correlative sparsity graph of $V(x)$ decomposes the SDP into independent or clique-coupled blocks, while interval/Taylor-model sup-norm enclosures $|V(x) - \hat{V}(x)| \le \delta_V$ extend certified containment from exact polynomial log-densities to general smooth non-polynomial posteriors.
+The six main experiments record 113 deterministic rows. Of these, 80 use rational arithmetic for the polynomial inputs as represented, including binary64 coefficients. The other 33 depend on an unproved two-ULP accuracy assumption for NumPy elementary functions. After removing six repeats and two rows without Stein equations, 105 rows remain. Reference values check the implementation. Agreement alone cannot certify a bound.
 
-## Directory Layout
+## Replay and reproduction
 
-- `literature/literature_notes.md`: Comprehensive literature positioning, gap analysis, and exact theorem statements to prove.
-- `manuscript/references.bib`: Verified peer-reviewed BibTeX bibliography.
-- `manuscript/main.typ`: Typst manuscript (to be authored).
-- `code/python/`: Core Python implementation and benchmark runner.
-- `code/R/`: R analysis scripts for publication figures and Typst tables.
-- `results/figures/` & `results/tables/`: Generated vector plots and Typst tables.
-- `reviews/`: Peer-review critiques and revision logs.
-
-## Reproducibility
-
-From `papers/09-stein-sos-moments/`:
+From this directory, run the following command with Python and NumPy to check both endpoints and the maximum residual norm for each of the 50 Experiment 1 rows. It reads `results/data/certificates_exp1.npz` and the CSV without invoking Clarabel. Only Experiment 1 includes archived factors and multipliers.
 
 ```bash
-# 1. Run the Python benchmark suite
-make bench
+python code/python/replay_exp1.py
+```
 
-# 2. Generate R figures and Typst tables, then compile manuscript/main.pdf
+With Typst installed, `make pdf` builds the manuscript from the checked-in figures and tables. To reproduce the main experiments and regenerate the first six tables, use the sibling Harlequin checkout, uv, R with ggplot2, dplyr, tidyr and scales, and Typst.
+
+```bash
+make bench
 make all
 ```
+
+The supplementary runs are separate. From this directory, use an environment with NumPy, SciPy and Clarabel. The regression tests also invoke R.
+
+```bash
+python code/python/test_stein_sos.py
+python code/python/run_tier1_upgrades.py
+python code/python/run_exp_grid_and_quad.py
+python code/python/run_exp_cheb_charnes_cooper.py
+python code/python/run_exp_rust_backport.py
+```
+
+These four runners write the basin, grid and quadrature, fractional SDP, and factorization CSVs. The R script leaves the checked-in supplementary tables 7–9 unchanged. The Taylor quadrature comparison uses heuristic floating-point padding.
+
+## Rust and formal verification
+
+The Rust implementation covers a separate one-dimensional problem on the real line. In Numenomics, `crates/numenomics-algo/src/stein_sos.rs` proposes polynomial and triangular Gram factors. In `crates/numenomics-core/src/cert.rs`, `SteinSosVerifier/v2` checks the target and reconstructs both polynomial identities using signed `Dyadic` values with base-$2^{32}$ limbs. Each nonzero residual coefficient of degree $k>0$ must meet the tolerance and have a supplied bound on $\mathbb E|X|^k$. The verifier assumes those bounds are valid, rounds the resulting margins outward and returns its own endpoints only after checking the claimed interval.
+
+In Pudding, `lean/Cascade/SteinSosCert.lean` proves the mathematical certificate under the hypotheses in `Milestone4Spec.lean`. The proofs in `CertFloatingPoint.lean` cover the abstract outward-rounding and limb truncation specifications in `Milestone5Spec.lean`. The Kani harnesses in `rust-verify/kani/src/cert_kani.rs` check mirrored interval operations and truncation from four limbs to three. Their scope excludes the full Rust execution, the multidimensional Python hierarchy and NumPy's elementary kernels.
+
+[Harlequin](https://atlas.numenomics.com) project 55 fits polynomial potentials on a grid and checks extra points. Project 39 trains a generator from scores. The [APIN audit arena](https://apin.numenomics.com) measures how well diagnostics detect faulty draws. Each answers a different question from replaying a moment certificate.

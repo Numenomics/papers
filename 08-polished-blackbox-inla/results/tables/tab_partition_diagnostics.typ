@@ -5,7 +5,7 @@
   stroke: none,
   inset: (x: 6pt, y: 4.5pt),
   table.hline(stroke: 1.0pt),
-  table.header([*Target*], [*d*], [*(d\_th, d\_x)*], [*Chi / d\_x*], [*Schur*], [*Pareto k*], [*IMH*], [*NUTS Divs*]),
+  table.header([*Target*], [*d*], [*(d\_th, d\_x)*], [*Chi / d\_x*], [*Schur*], [*Pareto k*], [*Fallback*], [*NUTS Divs*]),
   table.hline(stroke: 0.6pt),
   [Linear-Gaussian (d=52)], [52], [(2, 50)], [1 / 50], [Yes], [-0.75 +/- 0.07], [0/3], [0.0],
   [Poisson GLMM (d=42)], [42], [(1, 41)], [2 / 41], [No], [0.43 +/- 0.12], [0/3], [0.0],

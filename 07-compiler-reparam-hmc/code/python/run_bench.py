@@ -23,6 +23,7 @@ Outputs (strict RFC-8259 JSON with allow_nan=False, plus tidy CSVs):
 from __future__ import annotations
 
 import csv
+import hashlib
 import json
 import os
 import platform
@@ -295,6 +296,10 @@ def _safe_float(val: float | None) -> float | None:
 
 
 def _environment_metadata() -> dict[str, Any]:
+    sources = (
+        Path(__file__), THIS_DIR / "compiler_reparam.py", THIS_DIR / "models.py",
+        PAPER_DIR.parent / "shared/python/sota_and_posteriordb.py",
+    )
     git_rev = "unknown"
     try:
         out = subprocess.check_output(
@@ -318,6 +323,7 @@ def _environment_metadata() -> dict[str, Any]:
         "cpu_count": int(os.cpu_count() or 1),
         "xla_flags": os.environ.get("XLA_FLAGS", ""),
         "git_rev": git_rev,
+        "source_sha256": {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in sources},
     }
 
 
@@ -416,6 +422,7 @@ def run_all_benchmarks(
     compiler_summaries: list[dict[str, Any]] = []
     ablation_records: list[dict[str, Any]] = []
 
+    environment = _environment_metadata()
     current_config = {
         "seeds": list(seeds),
         "n_chains": int(n_chains),
@@ -430,6 +437,11 @@ def run_all_benchmarks(
             raise ValueError(
                 f"Cannot merge subset run into {json_path}: config mismatch "
                 f"(existing={prev_cfg}, current={current_config}). Run a full benchmark instead."
+            )
+        if prev.get("environment") != environment:
+            raise ValueError(
+                f"Cannot merge subset run into {json_path}: source or environment mismatch. "
+                "Run a full benchmark instead."
             )
         for r in prev["records"]:
             t_match = only_targets is None or r["target"] in only_targets
@@ -446,7 +458,9 @@ def run_all_benchmarks(
                 compiler_summaries.append(c)
         for a in prev.get("warmup_ablation", []):
             t_match = only_targets is None or a["target"] in only_targets
-            if not t_match:
+            # Replace ablations only when both fitted arms will actually rerun.
+            refit_both = only_methods is None or {"laplace_nuts", "compiler_reparam_nuts"} <= only_methods
+            if not (t_match and run_ablation and refit_both):
                 ablation_records.append(a)
 
     for target in targets:
@@ -599,7 +613,7 @@ def run_all_benchmarks(
     RESULTS_DIR.mkdir(parents=True, exist_ok=True)
     payload = {
         "config": current_config,
-        "environment": _environment_metadata(),
+        "environment": environment,
         "compiler_summaries": compiler_summaries,
         "records": records,
         "warmup_ablation": ablation_records,

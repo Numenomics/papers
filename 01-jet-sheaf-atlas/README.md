@@ -1,43 +1,55 @@
-# Paper 1: Jet-Sheaf Atlas
+# Jet-IS: Log-Radius Fourth-Order Taylor-Mode Importance Sampling
 
-**Title:** Jet-Sheaf Atlas: Radial Taylor-Mode Collapse on Sheaf-Glued Local Atlases
+[HTML](https://papers.numenomics.com/html/01-jet-sheaf-atlas.html) · [PDF](https://papers.numenomics.com/pdfs/01-jet-sheaf-atlas.pdf)
 
-This directory contains the self-contained JAX implementation, benchmark harness, R analysis pipeline, vector figures, Typst tables, and publication manuscript for Paper 1 (fusing Harlequin #77 `jax.jet` Radial-Ray Collapse and #79 Cech-Nerve Sheaf-Glued Local Atlas).
+Jet-IS fits a sinh-arcsinh Student-t proposal along each ray in log radius. A smooth partition of unity divides the target among local charts. The pilot can fit a triangular map through dimension 30. Above dimension 150 the automatic path tries a diagonal-plus-low-rank (DPLR) factor and checks the residual spectrum before using it. Execution uses fresh randomness and a frozen proposal.
 
-## Directory Layout
+The evidence estimator is unbiased in ideal arithmetic under the paper's assumptions. The bounded-weight result requires affine charts and a polynomial envelope. High effective sample size (ESS) can coexist with missed modes or inaccurate log evidence. On centered Eight Schools the seed with the highest ESS had the largest absolute log-evidence error.
 
-- `code/python/jet_sheaf_atlas.py`: Core JAX implementation (`FrozenAtlas`, `log_pou_weights`, 4th-order `jax.experimental.jet` `fit_ray_sas_t`, `sample_and_logq_ray`, `eval_chart_log_q`, `synchronize_cech_nerve`, `discover_charts`, `plan_atlas`, `execute_frozen_atlas`).
-- `code/python/run_bench.py`: Multi-seed benchmark runner across six Harlequin targets (`student_t_10d`, `gmm_4mode_10d`, `gmm_8mode_20d`, `ill_cond_gaussian_100d`, `rosenbrock_10d`, `neals_funnel_10d`).
-- `code/R/analyze.R`: R script generating vector figures (`.svg`, `.pdf`) and Typst tables (`.typ`) from `results/bench_results.csv`.
-- `results/`: Saved benchmark outputs (`bench_results.csv`, `bench_summary.json`, `figures/`, `tables/`).
-- `manuscript/main.typ` & `manuscript/references.bib`: Complete Typst manuscript and verified bibliography.
+## Implementations
 
-## Reproducibility (Local)
+The experiments use [the JAX implementation](code/python/jet_sheaf_atlas.py). The directory, method IDs and figures retain the names Jet-Sheaf and Jet-Atlas. The main runs recorded no overlap edges, so they give no estimate of the benefit of overlap synchronization.
 
-From `papers/01-jet-sheaf-atlas/`:
+Harlequin project 77 fits Gaussian mixtures in log radius. Project 79 constructs local atlases. The [Inference Atlas](https://atlas.numenomics.com) shows two related samplers. Its Jet-IS adapter calls the Numenomics Rust engine, which evaluates a jet at an affine chart center and draws a positive radius from a truncated Student-t with 3 degrees of freedom. Its sheaf example fits a separate two-dimensional mixture. The timings here apply to the JAX code.
 
-```bash
-# 1. Run the full Python benchmark suite (uses the harlequin uv environment)
-make bench
+Pudding's `Cascade/Affine.lean` proves the DPLR Woodbury inverse identity. Numenomics implements the general inverse in `transform.rs`. The paper's DPLR code uses orthonormal Ritz vectors. The Lean results cover the linear algebra only.
 
-# 2. Generate R figures and Typst tables, then compile manuscript/main.pdf
-make all
-```
+## Reproduce the results
 
-Or run each step directly:
+Run these commands from `papers/01-jet-sheaf-atlas/`. Typst uses the parent directory for shared imports. The saved figures and tables suffice for both builds.
 
 ```bash
-cd ../../harlequin && uv run python ../papers/01-jet-sheaf-atlas/code/python/run_bench.py
-cd ../papers/01-jet-sheaf-atlas
-Rscript code/R/analyze.R
-typst compile --root .. manuscript/main.typ manuscript/main.pdf
+make pdf
+typst compile --features html --format html --root .. manuscript/main.typ manuscript/main.html
 ```
 
-## Reproducibility (Google Colab)
+With a sibling Harlequin checkout and uv, `make bench` reruns the six analytical targets and replaces the main results. `make all` runs [the R analysis](code/R/analyze.R) on the available CSVs and builds the PDF. R needs ggplot2, dplyr, tidyr, readr, scales and jsonlite.
 
-1. Install JAX (`float64` enabled), SciPy, and NumPy:
-   ```python
-   !pip install -q jax scipy numpy
-   ```
-2. Upload `code/python/jet_sheaf_atlas.py` and import `discover_charts`, `plan_atlas`, and `execute_frozen_atlas`.
-3. Call `discover_charts(log_prob, dim, k0)` and `plan_atlas(log_prob, mus, Ls, k1)` with `plan_key`, then call `execute_frozen_atlas(log_prob, atlas, k2)` with an independent `exec_key`.
+| Experiment | Python runner in `code/python/` | Archived rows in `results/` |
+| --- | --- | --- |
+| Six analytical targets, seven methods, five seeds | `run_bench.py` | [210](results/bench_results.csv) |
+| BlackJAX and posteriorDB | `run_sota_posteriordb.py` | [84](results/sota_posteriordb.csv) |
+| Dense and DPLR factors | `run_highd_bench.py` | [216](results/highd_dplr_bench.csv) |
+| Map and shell ablations | `run_ablations.py` | [63](results/ablations_a_b1.csv) |
+| Rényi refinement | `run_ablations.py --only-b2` | [39](results/ablations_b2.csv) |
+| Compiled NUTS on the three paper targets | Separate Colab run | [18](results/colab_sota_nuts.csv) |
+
+For example, run `cd ../../harlequin && uv run python ../papers/01-jet-sheaf-atlas/code/python/run_bench.py` and return with `cd ../papers/01-jet-sheaf-atlas`. Substitute the other runners as needed. The full ablation runner writes `ablations.csv` with all three experiments. The manuscript embeds the ablation and Colab tables directly.
+
+At 500D the ratios of mean dense to mean DPLR wall time were 2.54 for the spiked Gaussian, 3.28 for the spiked Student-t and 3.12 for the mixture. These warmed runs include factor construction, planning and execution with supplied centers. They exclude discovery and automatic dispatch. The CSVs omit fitted bases, winning initializers and rejected starts.
+
+## Try a target in Colab
+
+Install `jax`, `scipy` and `numpy`, upload `jet_sheaf_atlas.py`, and define a scalar JAX log density `log_prob` on vectors of length `dim`. The module enables float64.
+
+```python
+import jax
+from jet_sheaf_atlas import run_auto_atlas
+
+plan_key, exec_key = jax.random.split(jax.random.PRNGKey(0))
+draws, log_weights, log_z, diagnostics = run_auto_atlas(
+    log_prob, dim, plan_key, exec_key
+)
+```
+
+For direct control of the dense path, split the planning key into `k0` and `k1`. Pass the outputs of `discover_charts(log_prob, dim, k0)` as `mus, Ls` to `plan_atlas(log_prob, mus, Ls, k1)`. Reserve an independent `k2` for `execute_frozen_atlas(log_prob, atlas, k2)`.

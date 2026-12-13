@@ -1,17 +1,17 @@
 """Multi-seed benchmark suite for Paper 8:
-Exact-Polished Black-Box Generalized INLA via Automatic Latent-Block Marginalization.
+Polished Black-Box Generalized INLA via Automatic Latent-Block Marginalization.
 
 Benchmarks 4 methods across 3 seeds on 7 hierarchical/regression posteriors:
-  1. linear_gaussian_d52      (d=52:  50 latent + 2 hyperparams, exact analytic truth)
-  2. poisson_glmm_d42         (d=42:  40 random effects + 2 hyperparams, exact 2D GH truth)
-  3. poisson_glmm_d202        (d=202: 200 random effects + 2 hyperparams, exact 2D GH truth)
+  1. linear_gaussian_d52      (d=52:  50 latent + 2 hyperparams, numerical quadrature reference)
+  2. poisson_glmm_d42         (d=42:  40 random effects + 2 hyperparams, numerical quadrature reference)
+  3. poisson_glmm_d202        (d=202: 200 random effects + 2 hyperparams, numerical quadrature reference)
   4. eight_schools_centered   (d=10:  posteriordb reference)
   5. eight_schools_noncentered(d=10:  posteriordb reference)
   6. blr                      (d=6:   posteriordb reference)
   7. linespots_beta_glmm_d47  (d=47:  real-world Linespots EXAM Beta GLMM, long-NUTS reference)
 
 Methods:
-  - Exact-Polished Black-Box INLA (ours)
+  - Polished Black-Box INLA (ours)
   - Unpolished Black-Box INLA (ablation: same partition & q(theta), no joint polish)
   - BlackJAX NUTS (diag mass matrix, 4 chains, full warmup + sampling grad evals)
   - BlackJAX Multi-Path Pathfinder (8 paths, 1024 IS draws + PSIS k-hat)
@@ -22,6 +22,7 @@ Outputs strict RFC-8259 JSON (allow_nan=False) and tidy CSVs under results/.
 from __future__ import annotations
 
 import csv
+import hashlib
 import json
 import math
 import sys
@@ -190,7 +191,7 @@ def build_poisson_glmm_d42(seed: int = 101) -> BenchmarkTarget:
     Uses exact overflow-safe Poisson log-likelihood (no rate cap) so exp(x) dominates
     y*x and the Gaussian prior everywhere, guaranteeing a strictly finite normalizing constant.
     Low-count Poisson observations induce genuine skewness in p(x_j | theta, y_j),
-    exposing inner-Laplace bias in Unpolished INLA that Exact-Polished INLA eliminates.
+    allowing comparison of the Gaussian approximation and the joint correction.
     """
     d_x = 40
     rng = np.random.default_rng(seed)
@@ -831,7 +832,7 @@ def main() -> None:
         nuts_samp = 500
 
         for seed in seeds:
-            # 1. Exact-Polished Black-Box INLA
+            # 1. Polished Black-Box INLA
             res_pol = run_polished_inla(
                 tgt.log_prob,
                 tgt.dim,
@@ -855,6 +856,8 @@ def main() -> None:
                 "blr",
             )
             pol_mean_est_label = "Stein CV" if uses_stein_eval else "PSIS (constrained)"
+            if res_pol.imh_triggered:
+                pol_mean_est_label = "Laplace-NUTS" if len(res_pol.x_idx) else "IMH"
             row_pol = {
                 "target": tgt.name,
                 "target_label": tgt.display_name,
@@ -885,7 +888,7 @@ def main() -> None:
                 "imh_triggered": res_pol.imh_triggered,
                 "imh_accept_rate": res_pol.imh_accept_rate,
                 "divergences": None,
-                "max_rhat": None,
+                "max_rhat": res_pol.imh_max_rhat,
                 "logp_evals": res_pol.eval_counts.logp_evals,
                 "grad_evals": res_pol.eval_counts.grad_evals,
                 "hvp_evals": res_pol.eval_counts.hvp_evals,
@@ -1103,7 +1106,7 @@ def main() -> None:
                 "target_label": sub[0]["target_label"],
                 "dim": sub[0]["dim"],
                 "method": meth,
-                "mean_estimator": sub[0]["mean_estimator"],
+                "mean_estimator": " / ".join(sorted({r["mean_estimator"] for r in sub})),
                 "d_theta": sub[0]["d_theta"],
                 "d_x": sub[0]["d_x"],
                 "is_quadratic_x": sub[0]["is_quadratic_x"],
@@ -1141,6 +1144,10 @@ def main() -> None:
     ref_diagnostics = {tgt.name: tgt.ref_diagnostics for tgt in targets}
     payload = _clean_json(
         {
+            "source_sha256": {
+                name: hashlib.sha256((THIS_DIR / name).read_bytes()).hexdigest()
+                for name in ("polished_inla.py", "run_bench.py")
+            },
             "seeds": seeds,
             "reference_diagnostics": ref_diagnostics,
             "runs": all_runs,
@@ -1156,7 +1163,7 @@ def main() -> None:
         "d_theta", "d_x", "is_quadratic_x", "chromatic_number", "used_sparse_hessian", "jitter_count",
         "rms_mean_z", "rms_mean_z_stein", "max_mean_z", "rms_sd_rel_err",
         "log_z_hat", "log_z_se_raw", "exact_log_z", "log_z_err", "pareto_k", "ess", "ess_ratio",
-        "imh_triggered", "divergences", "max_rhat",
+        "imh_triggered", "imh_accept_rate", "divergences", "max_rhat",
         "logp_evals", "grad_evals", "hvp_evals", "total_evals", "wall_s",
     ]
     with (RESULTS_DIR / "bench_runs.csv").open("w", newline="", encoding="utf-8") as f:

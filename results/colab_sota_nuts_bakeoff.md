@@ -1,15 +1,15 @@
-# Clean, Uncontended SOTA NUTS & INLA Bake-Off (Google Colab)
+# NUTS and Sparse Polished INLA Benchmark on Google Colab CPU
 
-**Hardware & Environment (Dedicated Idle Google Colab CPU VM — Zero Local Contention)**
+**Hardware and Environment (Google Colab CPU VM)**
 - **CPU**: AMD EPYC 7B12, 2 vCPUs (1 core / 2 threads), 12 GB RAM, Linux 6.6.159+ (`x86_64`)
 - **Software**: Python 3.13.18, `nutpie 0.16.11` (`bridgestan 2.9.0`), `CmdStan 2.40.0` (`cmdstanpy 1.3.2`), `JAX 0.11.1` (`cpu:0`, float64), `BlackJAX 1.7.1`, `NumPy 2.4.6`, `SciPy 1.16.3`
-- **Protocol**: 4 chains, 3 seeds (`0, 1, 2` → RNG seeds `7, 107, 207`), 400 warmup / 600 sampling draws (`target_accept = 0.8`), exact tie-aware Vehtari et al. (2021) folded rank-normalized split-$\hat{R}$ and bulk/tail ESS in unconstrained target coordinates. Paper 7 (`Compiler-Reparam HMC`) uses its tiered warmup (`150` when affine-preconditioned & flat, `400` otherwise) and charges **all** compiler + warmup + sampling gradient evaluations to `total_grad_evals`.
+- **Protocol**: 4 chains, 3 seeds (`0, 1, 2` → RNG seeds `7, 107, 207`), 400 warmup / 600 sampling draws (`target_accept = 0.8`), tie-aware Vehtari et al. (2021) folded rank-normalized split-$\hat{R}$ and bulk/tail ESS in unconstrained target coordinates. Paper 7 (`Compiler-Reparam HMC`) uses its tiered warmup (`150` when affine-preconditioned and flat, `400` otherwise) and charges all compiler, warmup, and sampling gradient evaluations to `total_grad_evals`.
 - **Artifacts**: [colab_sota_nuts_bakeoff.json](colab_sota_nuts_bakeoff.json) · [colab_sota_nuts_bakeoff.csv](colab_sota_nuts_bakeoff.csv)
-- **Note on `stanli`**: `stanli 0.34.0` is available on PyPI; this bake-off focuses cleanly on the 5 target engines (`nutpie`, `CmdStan`, `BlackJAX`, Paper 7, Paper 8).
+- **Scope**: `stanli 0.34.0` is available on PyPI; this run compares `nutpie`, `CmdStan`, `BlackJAX`, Paper 7, and Paper 8.
 
 ---
 
-## 1. Head-to-Head SOTA NUTS Bake-Off (`nutpie` vs `CmdStan` vs `BlackJAX` vs Paper 7)
+## 1. NUTS Comparison (`nutpie`, `CmdStan`, `BlackJAX`, and Paper 7)
 
 All values are means over 3 seeds (`max_rhat` is the worst-case max across seeds; `Divs` is total post-warmup divergences across all 3 seeds × 4 chains = 7,200 draws).
 
@@ -45,27 +45,27 @@ All values are means over 3 seeds (`max_rhat` is the worst-case max across seeds
 
 ---
 
-## 2. Which SOTA NUTS Engine Wins, and How Paper 7 Stacks Up vs the Best SOTA Baseline
+## 2. Relative Throughput Against the Fastest Standard NUTS Baseline
 
-| Target ($d$) | Fastest SOTA NUTS (`nutpie` / `CmdStan` / `BlackJAX`) | Best SOTA ESS/s | Paper 7 ESS/s (Warmed) | **Speedup vs Best SOTA (ESS/s)** | **Gradient Efficiency Gain (ESS/1kG vs Best SOTA)** |
+| Target ($d$) | Fastest Standard NUTS (`nutpie` / `CmdStan` / `BlackJAX`) | Best Standard ESS/s | Paper 7 ESS/s (Warmed) | **Warmed ESS/s Ratio** | **Gradient Efficiency Ratio (ESS/1kG)** |
 |---|---|---:|---:|---:|---:|
-| `neals_funnel_20d` ($d=20$) | `nutpie` (all 3 SOTA fail: $\hat{R} \ge 1.29$) | 60.6 | **16,555.4** | **273.2×** | **516.8×** (93.03 vs 0.18) |
+| `neals_funnel_20d` ($d=20$) | `nutpie` (all 3 baselines have $\hat{R} \ge 1.29$) | 60.6 | **16,555.4** | **273.2×** | **512.0×** (93.03 vs 0.1817 unrounded mean) |
 | `rosenbrock_10d` ($d=10$) | `nutpie` (902.9 vs CmdStan 860.3) | 902.9 | **32,320.7** | **35.8×** | **122.2×** (108.78 vs 0.89) |
 | `eight_schools_centered` ($d=10$) | `BlackJAX` (403.9 vs CmdStan 146.3 / nutpie 99.7) | 403.9 | **1,821.9** | **4.5×** *(18.3× vs nutpie)* | **6.7×** (7.84 vs 1.17) |
-| `eight_schools_noncentered` ($d=10$) | `nutpie` (12,739.5 vs CmdStan 11,477.1) | 12,739.5 | **13,528.0** | **1.06×** *(Do-No-Harm parity)* | **0.76×** (38.03 vs 50.22) |
+| `eight_schools_noncentered` ($d=10$) | `nutpie` (12,739.5 vs CmdStan 11,477.1) | 12,739.5 | **13,528.0** | **1.06×** *(identity gate selected)* | **0.76×** (38.03 vs 50.22) |
 | `bodyfat_gamma` ($d=15$) | `BlackJAX` (1,223.8 vs CmdStan 486.8 / nutpie 340.3) | 1,223.8 | **19,415.3** | **15.9×** *(39.9× vs CmdStan, 57.1× vs nutpie)* | **15.4×** (122.74 vs 7.99) |
 | `linespots_beta_glmm` ($d=47$) | `nutpie` (65.0 vs CmdStan 50.7 / BlackJAX 42.7) | 65.0 | **250.3** | **3.85×** *(4.94× vs CmdStan)* | **3.68×** (24.11 vs 6.55) |
 
-### Key SOTA Takeaways
-1. **`nutpie 0.16.11` is the fastest standard NUTS baseline on 4 of 6 targets** (`neals_funnel_20d`, `rosenbrock_10d`, `eight_schools_noncentered`, and `linespots_beta_glmm`), outperforming `CmdStan 2.40.0` by **1.28×–1.68×** in warmed wall-clock speed and up to **1.58×** in gradient efficiency thanks to Rust execution + Fisher-divergence mass-matrix adaptation.
-2. **Paper 7 (`Compiler-Reparam HMC`) beats the literal best of `nutpie`, `CmdStan`, and `BlackJAX` on ALL 6 targets in warmed ESS/s**, delivering **3.85×–273×** higher warmed Bulk ESS/s and **3.68×–517×** higher Bulk ESS/1kG on every target with non-trivial geometry (`neals_funnel_20d`, `rosenbrock_10d`, `eight_schools_centered`, `bodyfat_gamma`, `linespots_beta_glmm`), while preserving **1.06×** parity on the already-well-conditioned `eight_schools_noncentered` via its identity gate.
-3. **Even counting the full one-time compiler pass** (`Total Wall`), Paper 7 still achieves **59.9 ESS/s** on `linespots_beta_glmm` (vs `nutpie` 17.6, `CmdStan` 24.8, `BlackJAX` 42.7), **512.0 ESS/s** on `neals_funnel_20d` (vs `nutpie` 0.5, `CmdStan` 2.7), and **910.1 ESS/s** on `rosenbrock_10d` (vs `nutpie` 27.9, `CmdStan` 79.4).
+### Summary of NUTS Results
+1. **`nutpie 0.16.11` is the fastest of the three standard NUTS baselines on 4 of 6 targets** (`neals_funnel_20d`, `rosenbrock_10d`, `eight_schools_noncentered`, and `linespots_beta_glmm`), running **1.28×–1.68×** faster in warmed wall-clock time and up to **1.58×** higher in ESS per 1,000 gradients than `CmdStan 2.40.0`.
+2. **Paper 7 (`Compiler-Reparam HMC`) exceeds the fastest standard NUTS baseline on all 6 targets in warmed ESS/s**, reaching **3.85×–273.2×** higher warmed Bulk ESS/s and **3.68×–512.0×** higher Bulk ESS/1kG on the five non-trivial geometries (`neals_funnel_20d`, `rosenbrock_10d`, `eight_schools_centered`, `bodyfat_gamma`, `linespots_beta_glmm`), while selecting the identity map (**1.06×** warmed ESS/s) on `eight_schools_noncentered`.
+3. **Including the one-time compiler pass** (`Total Wall`), Paper 7 records **59.9 ESS/s** on `linespots_beta_glmm` (vs `nutpie` 17.6, `CmdStan` 24.8, `BlackJAX` 42.7), **512.0 ESS/s** on `neals_funnel_20d` (vs `nutpie` 0.5, `CmdStan` 2.7), and **910.1 ESS/s** on `rosenbrock_10d` (vs `nutpie` 27.9, `CmdStan` 79.4).
 
 ---
 
 ## 3. Paper 8 (`Sparse Polished INLA`) on Hierarchical Targets
 
-Evaluated on the exact same JAX targets (3 seeds, `n_pilot=128`, `n_samples=1024`, `imh_khat_threshold=0.7`) against `posteriordb` reference moments (Eight Schools) and the pooled 14,400-draw `CmdStan` + `nutpie` reference (`linespots_beta_glmm`).
+Evaluated on the same JAX hierarchical targets (3 seeds, `n_pilot=128`, `n_samples=1024`, `imh_khat_threshold=0.7`) against `posteriordb` reference moments (Eight Schools) and the pooled 14,400-draw `CmdStan` + `nutpie` reference (`linespots_beta_glmm`).
 
 | Target ($d$) | Wall Time (s) (mean / warmed) | Pareto $\hat{k}$ (mean / max) | ESS | IMH Triggered | Sparse Hessian ($\chi$) | Total Evals | RMS Mean $z$-err | Max Mean $z$-err | RMS SD Rel Err | Max SD Rel Err |
 |---|---:|---:|---:|---:|---|---:|---:|---:|---:|---:|
@@ -73,7 +73,7 @@ Evaluated on the exact same JAX targets (3 seeds, `n_pilot=128`, `n_samples=1024
 | **`eight_schools_noncentered`** ($d=10$) | **3.29s** / 3.20s | **-1.610** / -1.501 | **850.5** | 0 / 3 | Yes ($\chi=2$) | 5,798 | **0.0289** | 0.0592 | **0.0311** | 0.0528 |
 | **`linespots_beta_glmm`** ($d=47$, Paper 7 AUROC spec) | 39.29s / 38.43s | **1.017** / 1.178 | 3.3 | 3 / 3 | Yes ($\chi=8$) | 157,561 | 0.6012 | 1.6644 | 0.7555 | 0.9940 |
 
-### Paper 8 Takeaways
-1. **Centered Funnel Resolution**: On `eight_schools_centered`—where `nutpie` ($\hat{R}=1.246$, 75 divs) and `CmdStan` ($\hat{R}=1.262$, 289 divs) both fail to mix—`Sparse Polished INLA` converges in **3.71s** (warmed) with **$\hat{k} = -0.533 \ll 0.5$**, **0 divergences**, **758.7 ESS**, and **0.0250 RMS mean $z$-error** (3.0% RMS SD error).
-2. **Non-Centered Parity**: On `eight_schools_noncentered`, `Sparse Polished INLA` achieves **$\hat{k} = -1.610$**, **850.5 ESS**, and **0.0289 RMS mean $z$-error** in **3.20s** (warmed).
-3. **Honest Failure Detection on Paper 7's `linespots_beta_glmm` (AUROC spec)**: Paper 7's `linespots_beta_glmm` uses `AUROC` (strongly concentrated near 1.0 with hard `clip(mu, 1e-7, 1-1e-7)` and `Gamma(6.25, 0.125)` on $\phi$, differing from Paper 8's `EXAM` response + `log_phi ~ N(log 50, 0.75^2)`). On this sharply skewed likelihood, the inner Laplace proposal degrades—and **Paper 8's Pareto $\hat{k}$ guard honestly flags the failure** ($\hat{k} = 1.017 > 0.7$, triggering IMH fallback on 3/3 seeds and reporting `ESS = 3.3`) rather than silently returning biased moments.
+### Summary of Paper 8 Results
+1. **Centered Eight Schools**: On `eight_schools_centered`—where `nutpie` ($\hat{R}=1.246$, 75 divergences) and `CmdStan` ($\hat{R}=1.262$, 289 divergences) fail to mix—`Sparse Polished INLA` finishes in **3.71s** (warmed) with **$\hat{k} = -0.533 < 0.5$**, **758.7 importance-sampling ESS**, and **0.0250 RMS mean $z$-error** (3.0% RMS SD error).
+2. **Non-Centered Eight Schools**: On `eight_schools_noncentered`, `Sparse Polished INLA` reaches **$\hat{k} = -1.610$**, **850.5 ESS**, and **0.0289 RMS mean $z$-error** in **3.20s** (warmed).
+3. **Diagnostic Rejection on `linespots_beta_glmm` (AUROC spec)**: Paper 7's `linespots_beta_glmm` uses `AUROC` (concentrated near 1.0 with `clip(mu, 1e-7, 1-1e-7)` and `Gamma(6.25, 0.125)` on $\phi$, differing from Paper 8's `EXAM` response and `log_phi ~ N(log 50, 0.75^2)`). On this skewed likelihood, the inner Laplace proposal degrades, and the Pareto $\hat{k}$ diagnostic flags the mismatch ($\hat{k} = 1.017 > 0.7$, triggering IMH fallback on 3/3 seeds and reporting `ESS = 3.3`).

@@ -1,10 +1,10 @@
-"""Exact-Polished Black-Box Generalized INLA via Automatic Latent-Block Marginalization.
+"""Polished Black-Box Generalized INLA via Automatic Latent-Block Marginalization.
 
 Purely black-box JAX implementation requiring only an unnormalized log-density
 ``log_prob(z)`` on R^d.
 
 Pipeline:
-1. Automatic (theta, x) partitioning via scale-invariant third-order
+1. Automatic (theta, x) partitioning via scale-adjusted third-order
    curvature-coupling sensitivity (reverse-over-forward AD of probe quadratic
    forms v^T H(z) v).
 2. Exact quadratic / Schur-complement fast path when H_xx(theta, x) is constant
@@ -14,10 +14,10 @@ Pipeline:
    - 0.5 log det H_xx(theta), followed by a frozen two-stage defensive
    Student-t mixture proposal q(theta) paired with a closed-form normalized
    defensive conditional proposal q(x | theta).
-4. Exact joint importance polishing with unbiased log Z, Vehtari et al. (2024)
-   PSIS Pareto k-hat diagnostic, split-half Stein control variates, and a
-   joint (k-hat, ESS/M)-gated 4-chain Independence Metropolis-Hastings (IMH)
-   fallback with split-Rhat convergence diagnostics.
+4. Joint importance weights, PSIS (Vehtari et al. 2024) and split-half Stein
+   control variates. The tail and ESS rule switches to Laplace-preconditioned
+   NUTS by default with a latent block, or IMH without one. The reported log
+   evidence always comes from the original pool and can be biased.
 """
 
 from __future__ import annotations
@@ -99,7 +99,7 @@ class SparsityColoring:
 
 @dataclass
 class PolishedINLAResult:
-    """Complete output of Exact-Polished or Unpolished Black-Box INLA."""
+    """Complete output of Polished or Unpolished Black-Box INLA."""
 
     method: str
     dim: int
@@ -1613,7 +1613,7 @@ def _should_trigger_imh(
     imh_khat_soft: float,
     imh_ess_ratio_floor: float,
 ) -> bool:
-    """Joint Clean-IS certificate gate for triggering IMH fallback.
+    """Joint tail and raw ESS rule for switching to MCMC.
 
     Triggers whenever pareto_k >= imh_khat_threshold OR
     (pareto_k >= imh_khat_soft and ess_ratio < imh_ess_ratio_floor).
@@ -1720,7 +1720,7 @@ def _weighted_quantiles(draws: np.ndarray, weights: np.ndarray, qs: tuple[float,
 
 
 # --------------------------------------------------------------------------- #
-# Public API: Exact-Polished Black-Box Generalized INLA
+# Public API: Polished Black-Box Generalized INLA
 # --------------------------------------------------------------------------- #
 
 
@@ -1816,7 +1816,7 @@ def run_polished_inla(
     conditional_family: str = "shared_t",
     fallback_mode: str = "laplace_nuts",
 ) -> PolishedINLAResult:
-    """Run Exact-Polished Black-Box Generalized INLA on an unconstrained log-density."""
+    """Run Polished Black-Box Generalized INLA on an unconstrained log-density."""
     t0 = time.perf_counter()
     rng = np.random.default_rng(seed)
     counts = EvalCounts()
@@ -1897,7 +1897,7 @@ def run_polished_inla(
     if int(np.sum(np.isfinite(log_w))) < 8:
         raise RuntimeError("Polished INLA produced fewer than 8 finite importance weights.")
 
-    # Unbiased marginal likelihood Z_hat = (1/M) sum_m exp(log_w_m) (conditional on frozen q)
+    # Raw Z_hat is unbiased given the pilot under exact proposal marginals.
     log_z_hat = float(logsumexp(log_w) - np.log(n_samples))
     w_raw = np.exp(log_w - logsumexp(log_w))
     ess_is = float(1.0 / np.sum(w_raw**2))

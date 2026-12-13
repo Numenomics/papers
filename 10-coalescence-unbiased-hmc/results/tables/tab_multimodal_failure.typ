@@ -5,7 +5,7 @@
   stroke: none,
   inset: (x: 6pt, y: 4.5pt),
   table.hline(stroke: 1.0pt),
-  table.header([*delta*], [*Mode Dist.*], [*tau\_50*], [*tau\_90*], [*Mean min(tau,C)*], [*Same Met (med)*], [*Opp. Met*], [*Met (%)*]),
+  table.header([*δ*], [*Mode Dist.*], [*τ₅₀*], [*τ₉₀*], [*Mean min(τ,C)*], [*Same Met (med)*], [*Opp. Met*], [*Met (%)*]),
   table.hline(stroke: 0.6pt),
   [1.0], [2.83], [5.0], [10.5], [5.8], [23/23 (4.0)], [25/25], [100.0%],
   [1.5], [4.24], [7.0], [33.9], [13.2], [25/25 (5.0)], [23/23], [100.0%],

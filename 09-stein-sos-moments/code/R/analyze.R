@@ -424,7 +424,7 @@ tab2_df <- exp2 %>%
 write_typst_table(
   tab2_df,
   file.path(tab_dir, "tab2_mcmc_comparison.typ"),
-  col_names = c("Target", "Method", "Truth", "Interval / Enclosure", "Abs. Err.", "R-hat", "Time", "Contains"),
+  col_names = c("Target", "Method", "Ref.", "Interval / Enclosure", "Abs. Err.", "R-hat", "Time", "Contains"),
   align = c("left", "left", "right", "right", "right", "right", "right", "center")
 )
 
@@ -472,7 +472,7 @@ tab4_df <- exp4 %>%
 write_typst_table(
   tab4_df,
   file.path(tab_dir, "tab4_chordal_scaling.typ"),
-  col_names = c("d", "Mode", "Moments (Sp/Dn)", "Max Blk (Sp/Dn)", "Truth", "Certified Enclosure", "Width", "Time"),
+  col_names = c("d", "Mode", "Moments (Sp/Dn)", "Max Blk (Sp/Dn)", "Ref.", "Certified Enclosure", "Width", "Time"),
   align = c("right", "left", "right", "right", "right", "right", "right", "right")
 )
 
@@ -544,7 +544,7 @@ tab5_df <- exp5 %>%
 write_typst_table(
   tab5_df,
   file.path(tab_dir, "tab5_certified_logz.typ"),
-  col_names = c("Target", "Grid", "r", "Certified [log Z_lo, log Z_hi]", "Truth", "Width", "delta_V", "Time"),
+  col_names = c("Target", "Grid", "r", "Certified [log Z_lo, log Z_hi]", "Ref.", "Width", "delta_V", "Time"),
   align = c("left", "left", "right", "right", "right", "right", "right", "right")
 )
 
@@ -579,7 +579,7 @@ tab6_df <- exp6 %>%
 write_typst_table(
   tab6_df,
   file.path(tab_dir, "tab6_unbounded_student_t.typ"),
-  col_names = c("Unbounded Target (R^d)", "Obs.", "d / r", "delta_W", "Certified Enclosure", "Truth", "Width", "Time"),
+  col_names = c("Unbounded Target (R^d)", "Obs.", "d / r", "delta_W", "Certified Enclosure", "Ref.", "Width", "Time"),
   align = c("left", "left", "right", "right", "right", "right", "right", "right")
 )
 

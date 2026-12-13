@@ -1,67 +1,47 @@
-# Fuzzing Bayesian Samplers with Invertible Pushforward ASTs: Silent Failures, Init Traps, and What Actually Broke
+# Four chains agreed. All four missed 28.6% of the probability mass.
 
-Standard Bayesian convergence diagnostics, rank-normalized split-$\hat{R}$ and PSIS Pareto $\hat{k}$, share a classic blind spot. If all your Markov chains start inside the same basin of a multimodal posterior, split-$\hat{R}$ happily reports $\hat{R} \approx 1.00$ while missing an entire mode. If a Laplace or variational proposal never visits an isolated mode or heavy tail, $\hat{k}$ only inspects the importance weights on the support you *did* sample and can stay below $0.50$.
+On a three-dimensional Gaussian mixture, BlackJAX NUTS returned $\hat{R} = 1.006$ and zero divergences. None of the four chains visited the smaller component. We knew exactly how much probability they missed because we had built the mixture ourselves.
 
-We call this an **algorithmic silent failure**: a sampler emits clean diagnostics ($\hat{R} \le 1.05$ with zero divergences, or $\hat{k} \le 0.50$) while its posterior approximation is badly wrong ($e_{\text{true}} \ge 0.25$).
+We ran the same density with a different seed and coordinate system. This time one chain spent all 400 draws in the smaller component. The other three never went there. Pooling the draws gave us 25% for a component worth 28.6%. That estimate passed our accuracy check, even though $\hat{R} = 1.53$ correctly warned that the chains disagreed.
 
-To hunt for these failures automatically, we built **Bayes-AFL**, a greybox fuzzer that mutates invertible normalizing-flow-style ASTs instead of probabilistic program source code. Here is what the harness gets right, what actually broke when we ran it against BlackJAX and NumPyro, and how we fixed the worst prototype bugs in numenomics's Rust port.
+These are cases `ce_1` and `ce_0` in the [Bayes-AFL paper](https://papers.numenomics.com/html/03-bayes-afl.html). They illustrate why we record accuracy and diagnostic warnings separately.
 
----
+## How we know what the chains missed
 
-## The Fun Part: An Invertible Pushforward AST + Mode-TVD
+Rank-normalized split-$\hat{R}$ can stay near $1.00$ when all chains explore one basin. Pareto $\hat{k}$ can stay below $0.50$ when an importance sampler misses an isolated mode or heavy tail. The weights tell us about the places the proposal reached.
 
-Building an evolutionary fuzzer for Bayesian inference hits an obvious wall: if you need $10^5$ reference MCMC draws to score every mutated target, your fuzzing loop crawls.
+We count a silent failure when $e_{\text{true}} \ge 0.25$ and the diagnostic passes. For chains that means $\hat{R} \le 1.05$ with zero divergences. For weighted samples we use $\hat{k} \le 0.50$. The error on `ce_1` was $0.581$.
 
-Bayes-AFL sidesteps reference MCMC by mutating a typed **pushforward diffeomorphism AST** $P = (B, (T_1, \dots, T_K), c)$ in $D \in [2, 12]$:
-- **Base mixture $B$:** 1 to 5 diagonal Gaussian or Student-$t$ ($\nu \ge 2.5$) components.
-- **Smooth $C^\infty$ warps $T_k$:** five core warps (`FunnelWarp`, `RosenbrockShear`, `SinhArcsinh`, `PlanarPinch`, `OrthogonalMix`) plus three Stan-like hierarchical primitives (`PartiallyCenteredGroupFunnel`, `LocalGlobalHorseshoeWarp`, `CorrelatedLogisticSkewBlock`).
+Running another $10^5$ MCMC draws for every mutation would make this search expensive. Bayes-AFL generates targets we can sample directly. Its abstract syntax tree is $P = (B, (T_1, \dots, T_K), c)$ in $D \in [2, 12]$ dimensions. We draw $z \sim B$ from a mixture of 1 to 5 diagonal Gaussians or Student-$t$ components ($\nu \ge 2.5$), apply the warps to get $\theta = T(z)$ and hide the log normalizer with an offset $c$.
 
-Every primitive except `PlanarPinch` has a closed-form inverse (`PlanarPinch` inverts its 1D projection via 8 Newton steps to $< 2 \times 10^{-15}$ error). That gives us three things for free:
-1. Fast i.i.d. reference draws ($z \sim B$, $\theta = T(z)$).
-2. Analytical log-densities and VJP gradients (matching central differences to $4.52 \times 10^{-9}$ and `jax.grad` to $1.04 \times 10^{-12}$).
-3. **Latent-space Mode-TVD:** Instead of nearest-centroid mode assignment in warped space (which breaks when warps bend modes around each other), we pull weighted solver draws back to latent space $z_n = T^{-1}(\theta_n)$ and compute soft Bayes responsibilities against the base mixture.
+The five core $C^\infty$ warps are `FunnelWarp`, `RosenbrockShear`, `SinhArcsinh`, `PlanarPinch` and `OrthogonalMix`. We also tested `PartiallyCenteredGroupFunnel`, `LocalGlobalHorseshoeWarp` and `CorrelatedLogisticSkewBlock`. Only `PlanarPinch` needs a numerical inverse. Its one-dimensional solve takes 8 Newton steps, with error below $2 \times 10^{-15}$ for integer inputs from $-2$ to $2$ with $\alpha = 0.4$ and $b = 0$. In separate spot checks our analytical gradients agreed with central differences to $4.52 \times 10^{-9}$ and with `jax.grad` to $1.04 \times 10^{-12}$.
 
-We pair this with a Red Hygiene gate (which, because mutations clip to bounds first, passed 100% of candidates and went untested as a filter) and an **Oracle Solvability Gate** ($\tau_{\text{orc}} = 0.35$) so the fuzzer cannot cheat by inventing universally unsolvable traps.
+Warps can bend two components around each other. Assigning a draw to the nearest center then gives misleading counts. Instead we undo the transformation, $z_n = T^{-1}(\theta_n)$, and compute each component's share of the density at that point. Averaging those shares with the solver's weights estimates how much mass it gave each component. Mode-TVD is half the sum of absolute differences from the known weights. For a single component it is always zero, so we also check the shape of the draws.
 
----
+## What the search found
 
-## What the Experiments Actually Showed (No Sugarcoating)
+The seeded search and random search each ran three 32-iteration campaigns in 3D. A candidate qualified if a reference solver scored at most $\tau_{\text{orc}} = 0.35$. That leaves room for the reference run to fail our own accuracy cutoff. All candidates passed numerical hygiene after mutation clipped parameters to their bounds.
 
-### 1. Coverage guidance did not beat Random AST ($p \approx 0.25$)
-Across three 32-iteration 3D CPU campaigns (96 evaluations each):
-- **Seeded Bayes-AFL:** 18/96 solvable silent failures (per-seed: `11, 4, 3`; 15/96 if you require $e_{\text{true}} < 0.25$ from a solver family distinct from the failing stage).
-- **Random AST (unguided):** 6/96 solvable silent failures (per-seed: `3, 1, 2`), while visiting more raw bitmap tuples ($26.7 \pm 2.1$ vs. $20.7 \pm 3.1$).
+Seeded Bayes-AFL found 18/96 qualifying silent failures (11, 4, 3 by seed). Random AST found 6/96 (3, 1, 2) and visited more diagnostic states ($26.7 \pm 2.1$ versus $20.7 \pm 3.1$). Requiring $e_{\text{true}} < 0.25$ leaves 15/96 versus 6/96. One of the 15 used the same Laplace routine available to Gen-1 at Stage 1. Excluding that routine leaves 14/96 versus 6/96. The archive omits the failing stage, so we can’t tell whether the witness and failing solver used the same method.
 
-Two caveats make this a non-result for coverage guidance: first, Bayes-AFL starts from two curated seeds $S_0$ (one of which is a displaced bimodal mixture, and all 18 guided hits have $M \ge 2$), whereas Random AST draws 45% unimodal bases without $S_0$. Second, with 3 seeds and 11/18 hits landing in seed 0, a Welch $t$-test gives $p \approx 0.25$.
+We changed two things at once. Only the guided search started with two curated targets $S_0$, including a separated mixture. All 18 hits had $M \ge 2$, while random search chose single-component bases with probability 45%. Seed 0 contributed 11/18 hits. With only three campaigns per method, a Welch $t$-test gives $p \approx 0.25$. We don't know how much coverage feedback helped.
 
-### 2. Most cross-library silent failures came from init traps & separated mixtures, not warps
-When we froze 10 shrunk 3D counterexamples into `results/panel_programs.json` and inspected them:
-- **7 of 10 panel targets have no nonlinear warp at all** (4 `Identity`, 3 `OrthogonalMix` only), and the 10 cases span only 6 distinct base mixture geometries.
-- Across 115 cross-library runs in BlackJAX 1.7.1 and NumPyro 0.22.0, **6/50 fuzzed 3D panel runs failed silently** (4/5 configurations). On `ce_0` and `ce_1`—which are the *exact same unblinded density* under different rotations—BlackJAX NUTS (diag) flips from a flagged pass ($\hat{R} = 1.53$) to a silent failure ($\hat{R} = 1.006$, $e_{\text{true}} = 0.581$). Why? All NUTS chains start from $\mathcal{N}(0, I)$, while blinding shifts by $1.5\,\mathcal{N}(0, I)$ from an origin-centered majority mode, trapping every chain in one basin.
-- The other 65 cross-library runs (14/20 silent on Oracle-Solvable Red-Team, 6/15 on Hierarchical Latent-Class, 21/30 on Stress Red-Team) were **hand-written suites**, not fuzzer-discovered—and neither the Stress suite (0/30 accuracy passes, no oracle gate) nor `stan_horseshoe_lc_5d` ($e = 0.544$ under 1,024-particle SMC) has a solvability witness.
-- Meanwhile, Raw-IS Multi-Path Pathfinder (which bypasses PSIS) fits $\hat{k}$ to floating-point rounding noise whenever weights are uniform ($\text{ESS}/N = 1.000$), producing arbitrary values from `0.00` to `8.52` that decide whether `ce_1` and `rt_0` are labeled silent or flagged.
+## What survived a fresh run
 
-### 3. Greedy shrinking didn't preserve silence
-In Python, shrinking was a single greedy backward pass capped at 3–4 checks that accepted `silent_fail or e_true >= 0.80 * orig_e` on one run and never re-tested silence. In the 4D–5D hierarchical campaign (9/72 solvable silent failures), shrinking four candidates (`hce_0`–`hce_3`) cut deformation intensity by 48.9%, yet blinded re-evaluation produced **0/12 silent failures** across BayesSort Gen-1, BlackJAX NUTS, and BayesSort Gen-3.
+Python tries deleting warps and reducing their intensity. With just 3–4 checks, it accepts `silent_fail or e_true >= 0.80 * orig_e`. A warning can therefore appear and the simpler target can still qualify. In the 4D–5D hierarchical search, 9/72 runs failed silently and passed the reference check. We reduced four candidates (`hce_0`–`hce_3`), cutting total deformation intensity by 48.9%. After fresh blinding, none of 12 runs across BayesSort Gen-1, BlackJAX NUTS and Gen-3 failed silently.
 
-### 4. Hardening BayesSort to Gen-3 worked on the panel, at 2× cost and 40% false-alarm rate
-Adding a Phase-0 multi-start mode probe, spectral inverse-Hessian, chord valley test, and centered-prior SMC in Gen-3 cut panel silent failures from 3/10 (Gen-1/Gen-2) to **0/10** (10/10 accuracy passes) at 34,232 mean evaluations ($1.9\times$ standalone Tempered SMC), but flagged 4/10 accurate runs ($\hat{k} > 0.50$). On Tier B (its in-sample calibration set), Gen-3 hit 6/6 strict passes at 24,066 mean evals vs. 17,968 for standalone SMC (also 6/6 strict). Under direct 8D fuzzing (24 evals/gen), Gen-3 still committed 4/24 solvable silent failures (matching Gen-1).
+The frozen 3D panel has ten cases but only six sets of means and weights. Seven have no nonlinear warp (4 `Identity`, 3 `OrthogonalMix` only). On this panel, four of five configurations in BlackJAX 1.7.1 and NumPyro 0.22.0 contributed to the **6/50 silent failures**. Five of the six occurred on those seven plain mixtures. All NUTS variants started at $\mathcal{N}(0, I)$ after a random rotation and shift drawn from $1.5\,\mathcal{N}(0, I)$. We didn't vary starting scale independently.
 
----
+The other 65 of 115 synthetic runs used hand-written targets. We counted 14/20 silent failures on the oracle-screened suite, 6/15 on hierarchical latent classes and 21/30 on the stress suite. No stress run passed accuracy, and the suite had no reference gate. Even 1,024-particle SMC scored $e = 0.544$ on `stan_horseshoe_lc_5d`. We have no accurate solution for that case.
 
-## How `numenomics` Fixed the Fuzzer in Rust
+The raw-IS Multi-Path Pathfinder wrapper bypasses PSIS resampling. Six runs displayed $\text{ESS}/N = 1.000$, yet their fitted $\hat{k}$ ranged from `0.00` to `8.52`. Near-uniform weights make the fit sensitive to tiny differences, so I'd treat the silent labels on `ce_1` and `rt_0` with caution.
 
-When we ported Bayes-AFL to Rust (`crates/numenomics-algo/src/bayes_afl.rs`), we fixed three structural flaws from the Python prototype:
+## What changed in BayesSort and Rust
 
-1. **Full Zeller `ddmin` on diffeomorphism layers (`shrink_failing_program`):** Instead of a 3-check greedy pass, the Rust port runs true subset/complement partition refinement (`n_chunks` doubling when complements fail to reproduce) and explicitly checks dropping the last remaining layer.
-2. **Mixture-component pruning:** After layer minimization, it prunes redundant mixture components when $K > 1$, re-normalizes weights, checks grammar bounds, and then tests `0.5` and `0.75` warp-intensity scaling—reverting to the original program if Red Hygiene fails.
-3. **Non-vacuous `checks_run > 0` guards:** If every candidate fails hygiene (`checks_run == 0`), the Rust runner refuses to report a pass (`passed = checks_run > 0 && findings.is_empty()`) and returns an explicit `"inconclusive: 0 of N candidates passed hygiene (checks_run=0)"` refusal.
+Gen-3 looks for multiple modes before choosing a solver. It uses a spectral inverse Hessian, checks for a valley between modes and can switch to centered-prior SMC. Gen-1 and Gen-2 each failed silently on 3/10 frozen cases. Gen-3 passed accuracy on 10/10 and raised four warnings ($\hat{k} > 0.50$), leaving 0/10 silent failures. It used 34,232 evaluations on average, $1.9\times$ standalone tempered SMC. Gen-3 reports the worst stage's diagnostic and standalone SMC reports the last one.
 
----
+Both solvers earned 6/6 strict passes on Tier B, which we used to calibrate Gen-3. Gen-3 averaged 24,066 evaluations against 17,968 for SMC. In fresh 8D searches Gen-3 and Gen-1 each had 4/24 qualifying silent failures.
 
-## Concrete Next Steps
+Harlequin project 108 scores three returned models for attack fitness and branch diversity. Its reduction keeps at least 85% of the parent's fitness. The Rust implementation in `crates/numenomics-algo/src/bayes_afl.rs` tries dropping increasingly small chunks of layers, then the last layer, redundant mixture components and intensity factors of `0.5` and `0.75`. It restores the original if hygiene fails. The runner requires `passed = checks_run > 0 && findings.is_empty()`, so zero checks give an inconclusive result.
 
-If you want to push this line of work from a useful testing harness to a rigorous benchmark:
-- **Stein-audited targets (`#50`):** Use kernelized Stein discrepancy / score-based audits so targets without closed-form pushforward inverses can still be checked for mode and tail collapse.
-- **Statistical `ddmin`:** Replace single-run failure predicates inside `shrink_failing_program` with replicate-seeded confirmation so minimized counterexamples preserve silent-failure probability.
-- **Stronger oracles (`#06`/`#22`):** Enforce $\tau_{\text{orc}} < \tau_{\text{err}}$ from a solver family distinct from the target under test, and run matched-$S_0$, 20+ seed ablations alongside overdispersed NUTS initialization sweeps.
+The Rust replay still accepts any failure on one seed. To know whether a simpler case preserves the original problem, we'd repeat the same diagnostic test across seeds and require an independent witness with $\tau_{\text{orc}} < \tau_{\text{err}}$ (`#06`/`#22`). We'd also compare searches with the same $S_0$ across 20 or more seeds and vary the spread of NUTS starts. For targets where we can't invert the map, a Stein discrepancy is another check to investigate (`#50`).

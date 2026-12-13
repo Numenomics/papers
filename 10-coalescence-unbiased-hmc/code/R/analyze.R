@@ -144,15 +144,15 @@ p_scaling <- ggplot(scaling_plot_df, aes(x = R, y = rmse_mean, color = method, f
   geom_point(size = 1.8) +
   facet_wrap(~ target_label, ncol = 2, scales = "free_y") +
   scale_x_log10(breaks = c(4, 16, 64, 256, 512)) +
-  scale_y_log10(labels = label_number(accuracy = 0.01)) +
+  scale_y_log10(labels = label_number()) +
   scale_color_manual(values = scale_colors) +
   scale_fill_manual(values = scale_colors) +
   scale_linetype_manual(values = scale_linetypes) +
   labs(
-    title = "Parallel Error Scaling: Unbiased O(1/sqrt(R)) Decay vs. Biased Chain Plateau",
-    subtitle = "Dotted line shows exact O(1/sqrt(R)) slope; ribbons show +/- 1 SD over 40 bootstrap resamples",
+    title = "Error by replicate count under shifted initialization",
+    subtitle = "Dotted line: 1/sqrt(R). Ribbons: +/- 1 SD across 40 bootstrap resamples.",
     x = "Parallel replicates R (log scale)",
-    y = "Standardized posterior-mean RMSE (log scale)",
+    y = "Mean standardized RMSE (log scale)",
     color = "Sampler",
     fill = "Sampler",
     linetype = "Sampler"
@@ -184,7 +184,7 @@ p_tau_bar <- ggplot(sum_plot, aes(x = target_label, y = tau_50, color = method))
   scale_y_log10(labels = label_number(accuracy = 1)) +
   scale_color_manual(values = method_colors) +
   labs(
-    title = "Median and 90th-Percentile Meeting Times Across All 9 Benchmarks",
+    title = "Meeting times on nine targets",
     subtitle = "Points show median meeting time; upper whiskers show 90th percentile (log scale)",
     x = NULL,
     y = "Meeting time tau (steps, log scale)",
@@ -244,21 +244,29 @@ fmt_tau <- function(val, censored, above_cap, cap) {
 
 tab_main <- summary_df %>%
   transmute(
-    Target = target_label,
-    Method = method,
+    Target = sub("k=1e4", "κ=10⁴", target_label, fixed = TRUE),
+    Method = sub("L-lag", "L=10", method, fixed = TRUE),
     `tau_50` = fmt_tau(tau_50, tau_50_censored, tau_50_above_cap, safety_cap),
     `tau_90` = fmt_tau(tau_90, tau_90_censored, tau_90_above_cap, safety_cap),
     `tau_99` = fmt_tau(tau_99, tau_99_censored, tau_99_above_cap, safety_cap),
     `Met (%)` = sprintf("%.1f%%", met_rate * 100),
-    `Grads/Rep` = ifelse(met_rate < 1.0, sprintf("%.0f\u2020", mean_grad_evals), sprintf("%.0f", mean_grad_evals)),
-    `Std. Err.` = ifelse(met_rate < 1.0, sprintf("%.4f\u2020", rmse_std), sprintf("%.4f", rmse_std)),
+    `Grads` = ifelse(met_rate < 1.0, sprintf("%.0f\u2020", mean_grad_evals), sprintf("%.0f", mean_grad_evals)),
+    `RMSE` = ifelse(met_rate < 1.0, sprintf("%.4f\u2020", rmse_std), sprintf("%.4f", rmse_std)),
     `Max |z|` = sprintf("%.2f", max_z)
   )
 
-write_typst_table(
+# Fit all 40 rows and their caption on a letter page.
+write_main_table <- function(df, out_path, ...) {
+  write_typst_table(df, out_path, ...)
+  lines <- readLines(out_path)
+  lines[startsWith(lines, "  inset:")] <- "  inset: (x: 2pt, y: 1.6pt),"
+  writeLines(lines, out_path)
+}
+
+write_main_table(
   tab_main,
   file.path(tab_dir, "tab_main_benchmark.typ"),
-  col_names = c("Target", "Method", "tau_50", "tau_90", "tau_99", "Met (%)", "Grads/Rep", "Std. Err.", "Max |z|"),
+  col_names = c("Target", "Method", "τ₅₀", "τ₉₀", "τ₉₉", "Met (%)", "Grads", "RMSE", "Max |z|"),
   align = c("left", "left", "right", "right", "right", "right", "right", "right", "right")
 )
 
@@ -274,9 +282,9 @@ tab_scale <- scaling_df %>%
     Ratio = R4 / pmax(R512, 1e-9)
   ) %>%
   transmute(
-    Target = target_label,
+    Target = sub("k=1e4", "κ=10⁴", target_label, fixed = TRUE),
     Sampler = method,
-    `Grads/Rep` = sprintf("%.0f", mean_grad_evals_per_rep),
+    `Grads` = sprintf("%.0f", mean_grad_evals_per_rep),
     `RMSE (R=4)` = sprintf("%.4f", R4),
     `RMSE (R=64)` = sprintf("%.4f", R64),
     `RMSE (R=512)` = sprintf("%.4f", R512),
@@ -286,7 +294,7 @@ tab_scale <- scaling_df %>%
 write_typst_table(
   tab_scale,
   file.path(tab_dir, "tab_scaling_summary.typ"),
-  col_names = c("Target", "Sampler", "Grads/Rep", "RMSE (R=4)", "RMSE (R=64)", "RMSE (R=512)", "Gain (4->512)"),
+  col_names = c("Target", "Sampler", "Grads", "RMSE (R=4)", "RMSE (R=64)", "RMSE (R=512)", "Gain (4->512)"),
   align = c("left", "left", "right", "right", "right", "right", "right")
 )
 
@@ -305,21 +313,21 @@ tab_multi <- multi_df %>%
 write_typst_table(
   tab_multi,
   file.path(tab_dir, "tab_multimodal_failure.typ"),
-  col_names = c("delta", "Mode Dist.", "tau_50", "tau_90", "Mean min(tau,C)", "Same Met (med)", "Opp. Met", "Met (%)"),
+  col_names = c("δ", "Mode Dist.", "τ₅₀", "τ₉₀", "Mean min(τ,C)", "Same Met (med)", "Opp. Met", "Met (%)"),
   align = c("right", "right", "right", "right", "right", "right", "right", "right")
 )
 
 tab_qtm <- qtm_df %>%
   transmute(
     Suite = suite,
-    Method = method,
+    Method = sub("L-lag", "L=10", method, fixed = TRUE),
     R = sprintf("%d", n_replicates),
     `tau_50` = fmt_tau(tau_50, tau_50_censored, tau_50_above_cap, safety_cap),
     `tau_90` = fmt_tau(tau_90, tau_90_censored, tau_90_above_cap, safety_cap),
     `tau_99` = fmt_tau(tau_99, tau_99_censored, tau_99_above_cap, safety_cap),
     `Met (%)` = sprintf("%.1f%%", met_rate * 100),
-    `Grads/Rep` = ifelse(met_rate < 1.0, sprintf("%.0f\u2020", mean_grad_evals), sprintf("%.0f", mean_grad_evals)),
-    `Std. Err.` = ifelse(met_rate < 1.0, sprintf("%.4f\u2020", rmse_std), sprintf("%.4f", rmse_std)),
+    `Grads` = ifelse(met_rate < 1.0, sprintf("%.0f\u2020", mean_grad_evals), sprintf("%.0f", mean_grad_evals)),
+    `RMSE` = ifelse(met_rate < 1.0, sprintf("%.4f\u2020", rmse_std), sprintf("%.4f", rmse_std)),
     `Rep. Var` = sprintf("%.3f", rep_var_std),
     `Max |z|` = sprintf("%.2f", max_z)
   )
@@ -327,7 +335,7 @@ tab_qtm <- qtm_df %>%
 write_typst_table(
   tab_qtm,
   file.path(tab_dir, "tab_qtm_valleys.typ"),
-  col_names = c("Suite", "Method", "R", "tau_50", "tau_90", "tau_99", "Met (%)", "Grads/Rep", "Std. Err.", "Rep. Var", "Max |z|"),
+  col_names = c("Suite", "Method", "R", "τ₅₀", "τ₉₀", "τ₉₉", "Met (%)", "Grads", "RMSE", "Rep. Var", "Max |z|"),
   align = c("left", "left", "right", "right", "right", "right", "right", "right", "right", "right", "right")
 )
 

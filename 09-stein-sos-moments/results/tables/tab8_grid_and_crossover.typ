@@ -4,7 +4,7 @@
   stroke: none,
   inset: (x: 5pt, y: 4.5pt),
   table.hline(stroke: 1.0pt),
-  table.header([*Target ($d$)*], [*#51 Quad Width*], [*#51 Time*], [*Stein-SOS Width*], [*SOS Time*], [*SOS Config*], [*Winner*]),
+  table.header([*Target ($d$)*], [*Quad Width*], [*Quad Time*], [*Stein-SOS Width*], [*SOS Time*], [*SOS Config*], [*Narrower*]),
   table.hline(stroke: 0.6pt),
   [1D Skewed Quartic (1)], [1.03e-8], [0.16s], [3.10e-5], [0.03s], [Dense $r = 10$], [Quad],
   [1D Moderate Bimodal (1)], [1.85e-8], [0.15s], [6.62e-3], [0.05s], [Dense $r = 10$], [Quad],

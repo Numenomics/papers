@@ -1,9 +1,0 @@
-# Round 4 verification
-
-**Major Revision. Two blocking issues remain.** All seven supplied regressions pass on CPU in JAX 0.12.1 with float64. Two cases within the Round 3 findings still contradict the manuscript.
-
-1. **Tilted box mass (Round 3 item 2).** Take a standard-normal base, `M = 2**34`, box `[M, M+1]`, slope `M`, and intercept `-M²/2`. Completing the square gives a unit Gaussian centered at `M`, so the log mass is `log(Φ(1) − 1/2) = −1.074862327`. The eager and JIT routines both return **0**. At lines 1129–1131, the Gaussian peak absorbs the log integral before the affine term cancels the peak. Combine all peak terms before adding the normalized log integral, or reject unsupported inputs. The original narrow-box enclosure and intercept regression pass, and the wide-box accepted variance is 0.4992 against 0.5.
-
-2. **Captured constant output (Round 3 item 3).** Set `c = jnp.array(2.)` and return `c` directly from the target. With a standard-normal base, ceiling 2, and one box on `[-0.5, 0.5]`, the public evidence routine returns **[1.040084, 1.597877]**. The exact log evidence is **2**. The trace has no equations, so the backward pass leaves the output coefficient on the captured constant and returns an upper intercept of `1e-12`. Account for the constant output when initializing the backward pass. The original captured exponential passes, and both bounders accept genuine logaddexp and reject the spoofed primitive.
-
-The exterior generator now advances across coordinates, and the 4,096-draw joint regression passes. Evidence, sampling, and alpha optimization reject the mismatched target. The source hashes match both saved reruns. I independently replayed the three affected 12D alpha-CROWN scaling seeds and matched their counts, gaps, and endpoints. All 82 table rows agree with the CSVs. The manuscript’s 915,456 proposals reconcile to 890,880 core and 24,576 reference proposals, with zero recorded upper or lower violations.

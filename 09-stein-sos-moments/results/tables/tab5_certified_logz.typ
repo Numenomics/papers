@@ -5,7 +5,7 @@
   stroke: none,
   inset: (x: 6pt, y: 4.5pt),
   table.hline(stroke: 1.0pt),
-  table.header([*Target*], [*Grid*], [*r*], [*Certified [log Z\_lo, log Z\_hi]*], [*Truth*], [*Width*], [*delta\_V*], [*Time*]),
+  table.header([*Target*], [*Grid*], [*r*], [*Certified [log Z\_lo, log Z\_hi]*], [*Ref.*], [*Width*], [*delta\_V*], [*Time*]),
   table.hline(stroke: 0.6pt),
   [1D Skewed Quartic], [uniform(M=10)], [8], [[+0.5560, +0.5768]], [+0.5665], [0.0207], [0], [0.47s],
   [1D Skewed Quartic], [uniform(M=40)], [8], [[+0.5636, +0.5692]], [+0.5665], [0.0056], [0], [1.23s],

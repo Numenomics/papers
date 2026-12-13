@@ -652,7 +652,7 @@ if (file.exists(sota_json_path)) {
 }
 
 # =============================================================================
-# Typst Table 7: Real Un-Injected Sampler Mode-Drop Localization (Exp 1A + 1B)
+# Typst Table 7: Configured sampler failures (Exp 1A + 1B)
 # =============================================================================
 
 if (!is.null(summary_json$real_mode_drop_localization)) {
@@ -660,10 +660,10 @@ if (!is.null(summary_json$real_mode_drop_localization)) {
   nt <- rmd$n_trials
   tab7_df <- tibble(
     Condition = c(
-      "Clean Control (Safe BAR Plan)",
-      "1A. Real Un-Injected SMC Edge Drop",
-      "1B. Real Un-Injected NUTS Vertex Drop",
-      "1C. Tier A Direct IS (Naive vs. Safe)"
+      "Clean BAR control",
+      "1A. Forward SMC on one edge",
+      "1B. NUTS at one vertex",
+      "1C. Tier A without and with reverse check"
     ),
     Diagnostic = c(
       sprintf("Med. hol. %.2f (max %.2f)", rmd$clean_control$median_max_hol_z, rmd$clean_control$max_max_hol_z),
@@ -674,7 +674,7 @@ if (!is.null(summary_json$real_mode_drop_localization)) {
     Alarms = c(
       sprintf("%d/%d (%.1f%%)", rmd$clean_control$alarms, nt, 100 * rmd$clean_control$alarms / nt),
       sprintf("%d/%d (%.1f%%)", rmd$smc_edge_mode_drop$alarms, nt, 100 * rmd$smc_edge_mode_drop$alarms / nt),
-      sprintf("%d/%d (%d silent)", rmd$nuts_vertex_mode_drop$alarms, nt, rmd$nuts_vertex_mode_drop$n_silent_split_rhat_caught_by_holonomy),
+      sprintf("%d/%d (%d with split R-hat ≤ 1.01)", rmd$nuts_vertex_mode_drop$alarms, nt, rmd$nuts_vertex_mode_drop$n_silent_split_rhat_caught_by_holonomy),
       sprintf("%d/%d -> %d/%d", rmd$tier_a_safety_fix$naive_plan_clean_alarms, nt, rmd$tier_a_safety_fix$safe_plan_clean_alarms, nt)
     ),
     Shortlist = c(
@@ -693,7 +693,7 @@ if (!is.null(summary_json$real_mode_drop_localization)) {
   write_typst_table_compact(
     tab7_df,
     out_path = file.path(paper_root, "results/tables/tab7_real_mode_drop.typ"),
-    col_names = c("Condition (24 Trials)", "Organic Sampler Proof", "Hol. Alarm (>3)", "LOEO Top-3", "Top-1 Localization"),
+    col_names = c("Condition (24 Trials)", "Sampler evidence", "Hol. Alarm (>3)", "LOEO Top-3", "Top-1 Localization"),
     align = c("left", "left", "right", "right", "right")
   )
 }

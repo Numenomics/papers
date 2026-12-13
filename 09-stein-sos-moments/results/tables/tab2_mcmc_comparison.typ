@@ -5,7 +5,7 @@
   stroke: none,
   inset: (x: 6pt, y: 4.5pt),
   table.hline(stroke: 1.0pt),
-  table.header([*Target*], [*Method*], [*Truth*], [*Interval / Enclosure*], [*Abs. Err.*], [*R-hat*], [*Time*], [*Contains*]),
+  table.header([*Target*], [*Method*], [*Ref.*], [*Interval / Enclosure*], [*Abs. Err.*], [*R-hat*], [*Time*], [*Contains*]),
   table.hline(stroke: 0.6pt),
   [1D Bimodal (barrier 1.8)], [Stein-SOS], [+0.3225], [[+0.3190, +0.3257]], [0.0002], [--], [0.05s], [Yes],
   [1D Bimodal (barrier 1.8)], [NUTS (local init)], [+0.3225], [[+0.2788, +0.3661]], [0.0001], [1.002], [52.70s], [Yes],

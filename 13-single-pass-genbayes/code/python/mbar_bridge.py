@@ -1155,6 +1155,8 @@ def calibrate_path_from_bridge(
     n_crossings = len(upward_brackets) + len(downward_brackets)
     boundary_hit = "none"
 
+    root_tol = 1e-9
+
     def _refine_bracket(idx: int) -> float:
         a = float(eta_grid[idx])
         b = float(eta_grid[idx + 1])
@@ -1165,7 +1167,7 @@ def calibrate_path_from_bridge(
         if abs(fb) < 1e-12:
             return b
         try:
-            return float(brentq(lambda e: _eval_at_eta(float(e))[0] - 1.0, a, b, xtol=1e-9, rtol=1e-9, maxiter=60))
+            return float(brentq(lambda e: _eval_at_eta(float(e))[0] - 1.0, a, b, xtol=root_tol, rtol=root_tol, maxiter=60))
         except ValueError:
             t = float(np.clip(-fa / (fb - fa), 0.0, 1.0))
             return float(a + t * (b - a))
@@ -1193,6 +1195,12 @@ def calibrate_path_from_bridge(
         else:
             eta_psand = float(eta_grid[-1])
             boundary_hit = "upper"
+
+    # A bracket may itself end at a root on the outermost anchor.
+    if abs(eta_psand - eta_lo_bound) <= root_tol:
+        boundary_hit = "lower"
+    elif abs(eta_psand - eta_hi_bound) <= root_tol:
+        boundary_hit = "upper"
 
     rng = np.random.default_rng(seed)
     ratio_psand, cov_valid_psand, psis_psand, w_psand, mean_w_psand, cov_w_psand = _eval_at_eta(eta_psand)

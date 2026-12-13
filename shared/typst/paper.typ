@@ -116,53 +116,84 @@
     it
   }
 
-  // Title block
-  align(center)[
-    #text(size: 9pt, fill: luma(100), tracking: 0.08em)[#upper(venue) #h(8pt) $dot$ #h(8pt) #date]
-    #v(6pt)
-    #line(length: 100%, stroke: 1.5pt + black)
-    #v(8pt)
-    #text(size: 16pt, weight: "bold")[#title]
-    #if subtitle != none {
-      v(4pt)
-      text(size: 11pt, style: "italic", fill: luma(60))[#subtitle]
-    }
-    #v(8pt)
-    #line(length: 100%, stroke: 0.6pt + black)
-    #v(10pt)
-    #grid(
-      columns: calc.min(authors.len(), 3),
-      column-gutter: 18pt,
-      row-gutter: 8pt,
-      ..authors.map(a => align(center)[
-        #text(weight: "bold", size: 10pt)[#a.name]
-        #if "affiliation" in a and a.affiliation != "" [\ #text(size: 8.8pt, fill: luma(80))[#a.affiliation]]
-        #if "email" in a and a.email != "" [\ #text(size: 8.2pt, font: "DejaVu Sans Mono", fill: luma(90))[#a.email]]
-      ])
-    )
-  ]
+  // Typst 0.15 HTML export ignores align(...) and grid(...) wrappers; preserve body content when exporting HTML.
+  show align: it => context if target() == "html" { it.body } else { it }
+  show grid: it => context if target() == "html" { it.children.map(cell => cell.body).join() } else { it }
 
-  v(10pt)
-
-  // Abstract
-  block(
-    width: 100%,
-    inset: (x: 16pt, y: 10pt),
-    fill: rgb("#f8f9fa"),
-    radius: 3pt,
-    [
-      #align(center)[#text(weight: "bold", size: 9.5pt)[Abstract]]
-      #v(3pt)
-      #set text(size: 9.3pt)
+  context if target() == "html" {
+    html.elem("header", attrs: (class: "paper-header"))[
+      #html.elem("p", attrs: (class: "paper-venue"))[#venue · #date]
+      #html.elem("h1", attrs: (class: "paper-title"))[#title]
+      #if subtitle != none {
+        html.elem("p", attrs: (class: "paper-subtitle"))[#subtitle]
+      }
+      #if authors.len() > 0 {
+        html.elem("p", attrs: (class: "paper-authors"))[
+          #authors.map(a => {
+            let parts = (a.name,)
+            if "affiliation" in a and a.affiliation != "" { parts.push(a.affiliation) }
+            if "email" in a and a.email != "" { parts.push(a.email) }
+            parts.join(", ")
+          }).join(" · ")
+        ]
+      }
+    ]
+    html.elem("section", attrs: (class: "paper-abstract"))[
+      #html.elem("h2")[Abstract]
       #abstract
       #if keywords.len() > 0 {
-        v(5pt)
-        text(size: 8.8pt)[*Keywords:* #keywords.join(", ")]
+        html.elem("p", attrs: (class: "paper-keywords"))[*Keywords:* #keywords.join(", ")]
       }
-    ],
-  )
+    ]
+  } else {
+    // Title block
+    align(center)[
+      #text(size: 9pt, fill: luma(100), tracking: 0.08em)[#upper(venue) #h(8pt) $dot$ #h(8pt) #date]
+      #v(6pt)
+      #line(length: 100%, stroke: 1.5pt + black)
+      #v(8pt)
+      #text(size: 16pt, weight: "bold")[#title]
+      #if subtitle != none {
+        v(4pt)
+        text(size: 11pt, style: "italic", fill: luma(60))[#subtitle]
+      }
+      #v(8pt)
+      #line(length: 100%, stroke: 0.6pt + black)
+      #v(10pt)
+      #grid(
+        columns: calc.min(authors.len(), 3),
+        column-gutter: 18pt,
+        row-gutter: 8pt,
+        ..authors.map(a => align(center)[
+          #text(weight: "bold", size: 10pt)[#a.name]
+          #if "affiliation" in a and a.affiliation != "" [\ #text(size: 8.8pt, fill: luma(80))[#a.affiliation]]
+          #if "email" in a and a.email != "" [\ #text(size: 8.2pt, font: "DejaVu Sans Mono", fill: luma(90))[#a.email]]
+        ])
+      )
+    ]
 
-  v(10pt)
+    v(10pt)
+
+    // Abstract
+    block(
+      width: 100%,
+      inset: (x: 16pt, y: 10pt),
+      fill: rgb("#f8f9fa"),
+      radius: 3pt,
+      [
+        #align(center)[#text(weight: "bold", size: 9.5pt)[Abstract]]
+        #v(3pt)
+        #set text(size: 9.3pt)
+        #abstract
+        #if keywords.len() > 0 {
+          v(5pt)
+          text(size: 8.8pt)[*Keywords:* #keywords.join(", ")]
+        }
+      ],
+    )
+
+    v(10pt)
+  }
 
   body
 
