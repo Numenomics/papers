@@ -35,9 +35,7 @@ import sys
 import time
 from typing import Callable, Sequence
 
-import clarabel
 import numpy as np
-import scipy.sparse as sp
 
 
 PolyCoeff = float | int | Fraction
@@ -754,6 +752,9 @@ def _solve_one_direction(
     max_iter: int = 400,
 ) -> tuple[float, float, float, float, str, DualCertificate]:
     """Solve min c^T m and compute an exact a posteriori verified dual SOS lower bound."""
+    import clarabel
+    import scipy.sparse as sp
+
     N = len(alphas)
     n_stein = len(stein_rows)
     n_eq = 1 + n_stein

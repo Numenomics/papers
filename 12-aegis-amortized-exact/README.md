@@ -1,35 +1,40 @@
-# Paper 12: Aegis-ABI: Certified, Prior-Disentangled, Self-Healing Amortized Bayesian Inference
+# Paper 12 · Cycle-Regularized Pairwise Log-Bayes-Factor Graphs and Hodge Holonomy Auditing for Amortized Bayesian Model Comparison
 
-This directory contains the reproducible codebase, GPU benchmark suite, R statistical analysis pipeline, vector figures, Typst tables, and publication manuscript for **Aegis-ABI**.
+[Read the paper](https://papers.numenomics.com/html/12-aegis-amortized-exact.html) · [Download the PDF](https://papers.numenomics.com/pdfs/12-aegis-amortized-exact.pdf)
 
-## Directory Structure
+If three models agree on their pairwise evidence ratios, the log ratios sum to zero around the triangle. Paper 12 studies what happens when neural estimates violate this identity. Hodge projection gives consistent model probabilities. The residual measures disagreement among comparisons. A coherent error can change the winning model without changing that residual.
 
-- `code/python/aegis_abi/`: Modular Python implementation of all four Aegis-ABI layers (`diagnostics.py`, `hodge.py`, `calibrator.py`, `priors.py`) and unit tests (`code/python/tests/test_aegis_abi.py`).
-- `code/python/bench_gpu_exp1.py`: NVIDIA T4 GPU benchmark for Experiment 1 (imports/embeds `diagnostics.py`, `calibrator.py`, and `hodge.py`; runs the 5-task unified gauntlet: ID amortized inference, 12-setting / 11-distinct-prior zero-retrain sensitivity and PSIS-LOO on tractable and intractable simulators, Global SBC Illusion and local certification, 250-dataset self-healing misspecification gauntlet, and $K=5$ cycle-consistent model comparison).
-- `code/python/bench_gpu_exp2.py`: NVIDIA T4 GPU benchmark for Experiment 2 (imports/embeds `diagnostics.py`; runs Program-Conditioned PFN zero-shot generalization across 4 likelihood families, 5 repeats per edit, and held-out dimension $p=7$).
-- `code/python/parse_gpu_results.py`: Extracts structured JSON and tidy CSV datasets from GPU benchmark logs into `results/`.
-- `code/R/analyze.R`: Generates 5 vector SVG/PDF figures (`results/figures/`) and 7 Typst tables (`results/tables/`) using the shared plotting and table utilities.
-- `manuscript/main.typ`, `manuscript/references.bib`, `manuscript/main.pdf`: Typst manuscript, verified BibTeX bibliography, and compiled PDF.
+The paper covers Layer 4 of Aegis-ABI. Five training seeds share fixed simulations in each study.
 
-## Tested Environment
+- With five models, cycle regularization improved scale/location shift AUROC from 0.914 to 0.957 but reduced AUROC on the unseen sixth model from 0.988 to 0.972. At a coherent shift of 5 nats, fixed reference edges raised AUROC from 0.500 to 0.895. The calibrated cutoff flagged 21.0% of those shifts.
+- With twelve models, the 25-edge graph took 15.42 seconds to train on average, compared with 35.81 seconds for 66 edges. It localized 99.9% of injected single-edge faults. The experiment tests one synthetic corruption at a time.
 
-- **GPU Benchmarks (Colab NVIDIA T4):** JAX `0.11.1`, BlackJAX `1.7.1`, Optax, NumPy, SciPy (auto-installed via `_ensure_packages()` when absent on a fresh Colab VM).
-- **Local Unit Tests & Parsing:** Python `3.13.16` (tested with `numpy 2.5.5`, `scipy 1.18.1`, `pytest 9.2.0`; pass `PYTHON=/path/to/venv/bin/python` to `make test` if `pytest`/`numpy`/`scipy` live in a virtual environment).
-- **Statistical Analysis & Figures:** R `4.6.1` with `ggplot2`, `dplyr`, `tidyr`, `readr`, `jsonlite`, `scales`, `gridExtra`, and `grid`.
-- **Manuscript Build:** Typst `0.15.1`.
+## Build from the archived results
 
-## Reproducing
+Run these commands here with Typst installed. Both builds use the two SVG figures and three Typst tables already in `results/`.
 
 ```bash
-# Run unit tests (override PYTHON if using a virtual environment)
-make test PYTHON=/path/to/python
-
-# Run GPU experiments on Colab T4 and parse outputs
-make bench
-
-# Regenerate R figures, Typst tables, and PDF manuscript
-make all
-
-# Compile HTML5 version
+make pdf
 make html
 ```
+
+The outputs are `manuscript/main.pdf` and `manuscript/main.html`. The paper source is `manuscript/main.typ` and its bibliography is `manuscript/references.bib`.
+
+## Reproduce the experiments
+
+Use Python with NumPy, SciPy, JAX, Optax, Matplotlib and pytest. The [archived results](results/layer4_flagship_results.json) record JAX 0.12.1 on `cpu:0`. Wall times depend on the machine. The benchmark warms up JAX before timing the twelve-model training loops.
+
+```bash
+make test PYTHON=python3
+python3 code/python/bench_layer4_flagship.py
+python3 code/python/plot_layer4_flagship.py
+make pdf html
+```
+
+The benchmark overwrites the JSON and all three `results/tables/tab_l4_*.typ` files. To redraw just the figures from the archive, run only the plotting command. The graph algorithms live in `code/python/aegis_abi/hodge.py`. The earlier four-layer experiments, BayesFlow comparison and R analysis remain separate. The Makefile targets `bench`, `analyze` and the analysis step of `all` run that earlier workflow.
+
+## Implementation conventions
+
+Python uses the log evidence of model i minus that of model j. The Rust function `numenomics_algo::aegis_abi::solve_hodge_model_comparison` expects target minus source. For zero-based Python indices, pass `HodgeEdge::new(j, i, r_ij)`. Check `is_single_edge_identifiable` before interpreting a winning edge. Rust reports unweighted matched-filter scores even when the fit uses precisions. The twelve-model weighted deletion scores come from Python. The Rust `reference_model` fixes the origin of the potentials. The experiment adds a predictive model with its own trained edges.
+
+Pudding’s Lean proofs in `CascadeVNext/Phase3BayesMore.lean` and `CascadeVNext/StateGraphGls.lean` cover Bayes-factor transitivity and graph least squares. The detection rates here come from simulations. The [APIN](https://apin.numenomics.com) amortized and simulator-only arenas evaluate posterior inference. The [Harlequin benchmarks](https://eval.numenomics.com) include separate work on posterior auditors, evidence certificates and TailFlow-SBI.

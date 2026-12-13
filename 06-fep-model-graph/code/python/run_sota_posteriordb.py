@@ -9,10 +9,7 @@ Constructs a 16-model non-conjugate regression lattice on `posteriordb` `sblrc-b
   - Shared Half-Normal(0, 10) scale prior on sigma (no model is conjugate)
   => 16 models (d in {3, 4, 5}), 120 pairwise log-Bayes factors, 3 replicates.
 
-Note on scope boundary (documented in Paper 6): adding {1,2,3,4,5} jointly with
-{1,2,3,4} and {1,2,3,5} induces a ~480-nat (>50-sigma) posterior chasm where sigma
-drops ~200x; fixed-16-step linear Tier C SMC fails across that chasm while cycle-closure
-diagnostics flag the breakdown (chi2/df = 5.88).
+The five-predictor extension is evaluated separately in sblrc_20model_chasm.json. Cycle closure cannot detect a common offset across its two crossing edges.
 
 Compares against independent high-precision references (analytic beta + 1D quadrature
 for all 8 Gaussian models; 8 x 32,768 scrambled Sobol t_7 IS for all 8 Student-t_4 models):
@@ -837,9 +834,8 @@ def run_sblrc_16model_benchmark(results_dir: Path) -> None:
             ),
         },
         "chasm_scope_boundary_note": (
-            "Including M_12345 jointly with M_123/M_1234/M_1235 creates a ~480-nat (>50-sigma) "
-            "posterior chasm where fixed-16-step linear Tier C SMC fails (RMSE ~242.9 nats) "
-            "while cycle-closure chi2/df = 5.88 flags the breakdown."
+            "The five-predictor extension is evaluated separately in sblrc_20model_chasm.json. "
+            "Cycle closure cannot detect a common offset across its two crossing edges."
         ),
     }
     write_results_csv(csv_rows, results_dir / "sota_posteriordb.csv")

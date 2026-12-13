@@ -1,13 +1,13 @@
-"""Verification test suite for Exact-Polished Black-Box Generalized INLA.
+"""Verification test suite for Polished Black-Box Generalized INLA.
 
 Checks:
 1. Exact closed-form normalization of q(theta, x) = q(theta) q(x | theta).
 2. Automatic (theta, x) curvature-coupling recovery on linear-Gaussian, GLMM,
    Eight Schools, and BLR hierarchies.
-3. Exact Schur-complement fast path & finite-sample unbiasedness of log Z_hat.
-4. Elimination of inner-Laplace bias on skewed non-Gaussian conditionals
+3. Exact Schur-complement fast path & numerical accuracy of log Z_hat.
+4. Change in mean error on skewed non-Gaussian conditionals
    (Polished INLA vs. Unpolished INLA).
-5. PSIS Pareto k-hat diagnostic and k-hat-gated IMH exactness.
+5. PSIS Pareto k-hat diagnostic and IMH fallback behavior.
 """
 
 from __future__ import annotations
@@ -299,8 +299,8 @@ def test_psis_gpd_quantiles_all_regimes() -> None:
     assert np.allclose(w_tied, 1.0 / n)
 
     # 4b. Tied upper tail with non-constant bulk (upper 20% all equal -> nan, raw normalized weights)
-    lw_tied_upper = np.linspace(-5.0, 0.0, n)
-    lw_tied_upper[int(0.75 * n) :] = 0.0
+    # The upper 20 excesses are identical but strictly above the cutoff.
+    lw_tied_upper = np.repeat([0.0, 1.0], [80, 20])
     w_tu, k_tu = psis_smooth(lw_tied_upper)
     assert np.isnan(k_tu), f"Expected nan k_hat for tied upper tail, got {k_tu}"
     assert np.allclose(w_tu, np.exp(lw_tied_upper - logsumexp(lw_tied_upper)))
@@ -333,7 +333,8 @@ def test_imh_fallback_end_to_end() -> None:
         seed=3,
         n_pilot=64,
         n_samples=512,
-        imh_khat_threshold=-100.0,  # Force IMH fallback to trigger!
+        fallback_mode="imh",
+        imh_khat_threshold=-100.0,
     )
     assert res.imh_triggered, "Expected IMH fallback to trigger when threshold=-100.0"
     assert res.imh_accept_rate is not None and 0.1 < res.imh_accept_rate <= 1.0, (

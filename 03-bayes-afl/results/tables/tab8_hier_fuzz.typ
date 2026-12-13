@@ -5,7 +5,7 @@
   stroke: none,
   inset: (x: 6pt, y: 4.5pt),
   table.hline(stroke: 1.0pt),
-  table.header([*Target*], [*Shrunk AST (ddmin)*], [*Warps / Int.*], [*Solver*], [*Err*], [*TVD*], [*Diagnostic*], [*Outcome*]),
+  table.header([*Target*], [*Reduced AST*], [*Warps / Int.*], [*Solver*], [*Err*], [*TVD*], [*Diagnostic*], [*Outcome*]),
   table.hline(stroke: 0.6pt),
   [hce\_0 (4D)], [d4:normal(M=2):Horseshoe+Orth], [3->2 / 3.00->0.90], [BayesSort Gen-1], [0.156], [0.044], [$hat(k) = 0.077$], [Strict pass],
   [hce\_0 (4D)], [d4:normal(M=2):Horseshoe+Orth], [3->2 / 3.00->0.90], [BlackJAX NUTS], [0.392], [0.252], [$hat(R) = 1.047$ (1d)], [Flagged fail],

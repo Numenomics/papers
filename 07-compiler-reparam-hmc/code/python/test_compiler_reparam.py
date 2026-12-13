@@ -10,7 +10,7 @@ Checks:
      - Neal's funnel -> full non-centering (lambda = 0.5).
      - Mixed data-rich/data-poor hierarchical funnel -> lambda ~ 1 on data-poor,
        lambda = 0 (centered) on data-rich.
-     - Rosenbrock 10D -> 9 directed quadratic ridge edges with q ~ 1.0.
+     - Rosenbrock 10D -> 5 directed quadratic ridge edges with q ~ 1.0.
      - Ill-conditioned Gaussian -> Pass 1 & 2a skipped (0 Pass-1 grads), exact whitening.
 """
 
@@ -299,6 +299,7 @@ def test_hierarchical_funnel_100d_2parent_detection():
 def test_grad_counter_subgraph_ad_and_identity_flag():
     es_nc = load_posteriordb_model("eight_schools_noncentered")
     comp_full = compile_reparameterization(es_nc.log_prob, es_nc.dim)
+    assert comp_full.summary()["optimizer_runs"][0]["stage"] == "pass2b_lbfgs"
     assert comp_full.is_identity
     assert comp_full.grad_breakdown.get("pass1_jaxpr_taint_subgraph_grad", 0) == 1
     assert comp_full.primitive_counts.get("subgraph_ad", 0) == 1
@@ -363,6 +364,10 @@ def test_vehtari_diagnostics_ties_constant_and_antithetic():
     # 5. Standard i.i.d. chains: R-hat near 1.0 and ESS near C * N
     iid = rng.standard_normal((C, N, 3))
     diag_iid = compute_vehtari_diagnostics(iid)
+    # Exact binary rescaling preserves ties in the folded ranks around the median.
+    scaled = compute_vehtari_diagnostics(np.ldexp(iid, -54))
+    for key in ("max_rhat", "min_bulk_ess", "min_tail_ess"):
+        assert scaled[key] == pytest.approx(diag_iid[key])
     assert diag_iid["diag_invalid_coords"] == 0
     assert diag_iid["max_rhat"] < 1.02
     assert 0.7 * C * N < diag_iid["min_bulk_ess"] < 1.5 * C * N

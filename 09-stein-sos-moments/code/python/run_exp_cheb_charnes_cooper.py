@@ -19,7 +19,6 @@ import time
 import numpy as np
 from scipy import integrate
 import scipy.sparse as sp
-import clarabel
 
 from stein_sos import (
     CertifiedBound,
@@ -221,6 +220,8 @@ def solve_1d_cheb_stein_sos(
     If den_cheb is None (default {0: 1}), solves standard expectation E[num(X)].
     If den_cheb is provided, solves Charnes-Cooper fractional SDP for E[num(X)] / E[den(X)]!
     """
+    import clarabel
+
     t0 = time.perf_counter()
     if den_cheb is None:
         den_cheb = {0: Fraction(1)}
@@ -394,8 +395,11 @@ def certify_1d_charnes_cooper_unbounded(
 ) -> dict:
     """Certify E_pi[U^power] on R via 1D Chebyshev Charnes-Cooper fractional Stein-SOS."""
     t0 = time.perf_counter()
+    if power not in (1, 2) or alpha_base - power <= -1:
+        raise ValueError("Expected power 1 or 2 and shifted Jacobi weight above -1.")
+    if not math.isfinite(delta_w) or delta_w < 0:
+        raise ValueError("Expected a finite nonnegative surrogate error.")
     alpha_tilde = alpha_base - Fraction(power)
-    assert alpha_tilde > -1
     s_q = _to_fraction(scale)
 
     if power == 1:

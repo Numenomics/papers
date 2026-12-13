@@ -156,7 +156,7 @@ p2 <- ggplot(tax_df, aes(x = solver_label, y = frac, fill = outcome)) +
 save_fig_vector(p2, file.path(fig_dir, "fig2_solver_taxonomy"), width = 6.2, height = 3.2)
 
 # ---------------------------------------------------------------------------
-# Figure 3: Delta-Shrinking (ddmin) AST Compression
+# Figure 3: Greedy shrinking AST Compression
 # ---------------------------------------------------------------------------
 
 shrink_df <- as_tibble(summary_json$delta_shrinking$records) %>%
@@ -179,7 +179,7 @@ shrink_long <- shrink_df %>%
       levels = c("nodes", "warps"),
       labels = c("A. AST Node Count", "B. Diffeomorphic Warp Count")
     ),
-    stage_label = factor(stage, levels = c("before", "after"), labels = c("Before ddmin", "After ddmin"))
+    stage_label = factor(stage, levels = c("before", "after"), labels = c("Before shrinking", "After shrinking"))
   )
 
 p3 <- ggplot(shrink_long, aes(x = ce_label, y = count, fill = stage_label)) +
@@ -188,8 +188,8 @@ p3 <- ggplot(shrink_long, aes(x = ce_label, y = count, fill = stage_label)) +
   facet_wrap(~ quantity_label, scales = "free_x", ncol = 2) +
   scale_fill_manual(
     values = c(
-      "Before ddmin" = unname(numenomics_palette["light"]),
-      "After ddmin" = unname(numenomics_palette["primary"])
+      "Before shrinking" = unname(numenomics_palette["light"]),
+      "After shrinking" = unname(numenomics_palette["primary"])
     )
   ) +
   labs(
@@ -722,7 +722,7 @@ grid.draw(g5)
 invisible(dev.off())
 
 # ---------------------------------------------------------------------------
-# Table 8: Automated 4D-5D Stan-Like Hierarchical AST Fuzzing & ddmin
+# Table 8: Automated 4D-5D Stan-Like Hierarchical AST Fuzzing and greedy shrinking
 # ---------------------------------------------------------------------------
 
 hier_csv_path <- file.path(results_dir, "hier_fuzz.csv")
@@ -741,7 +741,7 @@ if (file.exists(hier_csv_path)) {
     mutate(
       solver_order = match(solver, c("bayessort_gen1", "blackjax_nuts_diag", "bayessort_gen3")),
       Target = sprintf("%s (%dD)", hce_id, dim),
-      `Shrunk AST (ddmin)` = short_warp(sig_after),
+      `Reduced AST` = short_warp(sig_after),
       `Warps / Int.` = sprintf("%d->%d / %.2f->%.2f", warps_before, warps_after, intensity_before, intensity_after),
       Solver = recode(
         solver,
@@ -765,7 +765,7 @@ if (file.exists(hier_csv_path)) {
     arrange(hce_id, solver_order) %>%
     transmute(
       Target,
-      `Shrunk AST (ddmin)`,
+      `Reduced AST`,
       `Warps / Int.`,
       Solver,
       Err = sprintf("%.3f", e_true),

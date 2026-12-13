@@ -1,52 +1,47 @@
-# Speculative Parallel-in-Time HMC on a T4 GPU: 3.38× on 1.15M Rows, `float32` Pathwise Decorrelation, and When You Should Just `vmap` Chains
+# When eight guesses beat a tree of 31 proposals
 
-On a dataset with $N = 100{,}000$ or $1{,}152{,}000$ rows, a single HMC chain wastes most of its time waiting on GDDR6 memory reads for one parameter vector at a time. Multi-chain `jax.vmap` solves *throughput* when you want 32 chains, but it cannot make a single chain advance faster.
+On a Tesla T4, one chain took 2.743 seconds to run 1,750 transitions on a 1.15M-row meta-regression. We cut that to 0.812 seconds by guessing the next eight decisions and checking the proposals together. A tree that covered every possible decision for five steps took 1.335 seconds.
 
-We tested **Speculative Parallel-in-Time HMC** on an NVIDIA Tesla T4 (`float32`, 4 sequential chains): freeze a Phase-1 Laplace quadratic surrogate, draft $L_{\text{draft}} = 12$–$16$ leapfrog steps using only the surrogate (zero target gradients, exact detailed balance in real arithmetic), and verify multiple speculative states in one GEMM-batched `log_prob_batch` call.
+On logistic regression with $N = 100{,}000$ rows, the tree won. The difference comes down to how many of those guesses we could use and what each batch cost.
 
-We compared two schedules:
-- **Linear-Lookahead ($K$):** draft $K$ sequential steps, verify all $K$ in one batch, commit up to the first accept/reject mismatch.
-- **Binary-Tree ($D$):** draft all $2^D - 1$ nodes of a depth-$D$ accept/reject tree in parallel, verify in one batch, and deterministically commit $D$ transitions per batch regardless of acceptance rate.
+## What the GPU checks
 
-Here is what the benchmarks actually showed, including where the method wins, where `float32` breaks pathwise coupling, and when you should just `vmap` chains instead.
+We fit a Laplace approximation once. Each Hamiltonian Monte Carlo proposal takes $L_{\text{draft}} = 12$–$16$ leapfrog steps with the frozen approximation, so it needs zero target gradients after fitting. The endpoint still faces a Metropolis test using the true Hamiltonian. This correction gives detailed balance in real arithmetic.
 
----
+With linear lookahead we draft $K$ steps in sequence. The approximation and the target use the same uniform draw to decide whether to accept. When they disagree, we keep the corrected step and start a new batch. A correctly predicted rejection lets us continue.
 
-## The Two-Factor Decomposition: Surrogate vs. Scheduling
+The binary tree drafts both outcomes at every level. A depth-$D$ tree checks $2^D - 1$ proposals together in `log_prob_batch` and returns $D$ transitions per full batch. At $D = 5$ that costs 31 evaluations even if every prediction would have been right.
 
-Most of the headline speedup comes from switching to the frozen surrogate kernel itself, not from speculative parallelism:
+## Where the time went
 
-1. **Factor 1 (Frozen surrogate kernel vs. unbatched HMC/NUTS):** Across our four large-$N$ 6-suite targets, `Serial Surrogate HMC` runs **5.86×–8.50×** faster than tuned unbatched BlackJAX HMC and **19.68×–56.42×** faster than BlackJAX NUTS.
-2. **Factor 2 (Speculative scheduling `vs. Surr`, warm kernels):**
-   - On the 6-benchmark suite, Binary-Tree ($D = 5$) adds **0.91×–1.58×** over `Serial Surrogate HMC` (peaking at **1.58×** on `logreg_100k_d128`, 0.328 s/chain, 2,570.7 Bulk-ESS/s = 15.7× HMC, 20.3× NUTS; trailing at **0.91×** on `poisson_glmm_100k_d64` where $B = 1$ `log_prob` is too fast to amortize 5-level tree drafting). Across the three converged 6-suite targets, Binary-Tree spans **0.36×–15.7×** Bulk-ESS/s vs. unbatched HMC (trailing on `curved_student_t_100k_d32` where exact gradients track the curved paraboloid better).
-   - Linear-Lookahead ($K = 8$) hits **1.31×** on `logreg_100k_d128` and drops to **0.30×–0.76×** on the rest of the 6-benchmark suite.
-3. **The 1.15M-Row Reversal (`osf`, $N = 1,152,000, d = 60$):** On the 276.5 MB `osf` meta-regression, the frozen Laplace surrogate reaches **96.45% acceptance** ($\hat{q}_{\text{post}} = 0.9679$) and $B = 8$ is $1.25\times$ cheaper per batch than $B = 31$. Linear-Lookahead ($K = 8$) commits 7.11 steps/batch and jumps to **3.38×** over `Serial Surrogate HMC` (0.812 s/chain; **112.76×** over NUTS; 94.4 Bulk-ESS/s = **23.3×** NUTS), beating Binary-Tree ($D = 5$) at **2.05×**.
-4. **Cold XLA compilation flips Factor 2:** Static tree unrolling makes cold compile heavier (on `logreg_100k_d128`, 4-chain cold totals are 17.19 s for Tree vs. 14.13 s for Serial Surrogate and 13.63 s for Linear—still 1.85× faster than cold HMC and 4.97× than cold NUTS).
+We ran four chains one after another in `float32`. On the four large targets in our six-model suite, switching to serial surrogate HMC already gave 5.86×–8.50× the speed of tuned unbatched BlackJAX HMC and 19.68×–56.42× the speed of NUTS. To see what batching added, we kept the surrogate fixed.
 
----
+On `logreg_100k_d128` the tree took 0.328 seconds per warm chain, a 1.58× speedup over serial. Linear ($K = 8$) reached 1.31×. Including compilation, the four chains took 17.19 seconds for the tree, 14.13 for serial and 13.63 for linear. The cold tree still ran 1.85× faster than HMC and 4.97× faster than NUTS.
 
-## `float32` Pathwise Decorrelation
+Across those four large targets the tree ranged from 0.91× to 1.58×. On `poisson_glmm_100k_d64` a single `log_prob` call was cheap enough that drafting five levels lost time. Linear managed 0.30×–0.76× on the three large targets besides logistic regression. On the neural network and Eight Schools controls it fell to 0.11× and 0.08×. Neither speculative method passed our diagnostic screen on those controls or Covertype.
 
-In `float64` CPU unit tests, both speculative schedules match `Serial Surrogate HMC` to `0.00e+00`. On a T4 running `float32` at $N = 10^5$–$10^6$, $|\log \tilde{p}|$ sits around $10^5$ (1 ULP $\approx 8 \times 10^{-3}$, rising to $0.03$–$0.06$ nats on `osf`). Scalar `sgemv` vs. batched `sgemm` reduction order introduces 1-ULP coordinate rounding from step 0 and occasional Metropolis-Hastings threshold flips (earliest flip at step 18–57 on `covtype`, step 72 on `logreg`, 132–168/7,000 differing flags on `osf`).
+On logistic regression the tree produced 2,570.7 minimum bulk effective samples per second, 15.7× HMC and 20.3× NUTS. On `curved_student_t_100k_d32` it reached only 0.36× HMC. That target passed our study screen but had $\hat R = 1.017$ and tail ESS of just 82–83 for the speculative runs. I would want longer chains before trusting that comparison.
 
-Once a chain flips, trajectories **decorrelate** completely from the serial reference (`Max |Diff|` up to 1.98), though posterior moments still match independent NUTS within `max |z| = 2.05`–`2.94` (1.0%–2.6% median SD error).
+## Why the larger run favored linear lookahead
 
----
+The OSF simulation archive has $N = 1{,}152{,}000$ rows and $d = 60$ columns, a 276.5 MB design matrix. Linear accepted 96.45% of proposals. Its predictions agreed with the final decisions even more often ($\hat{q}_{\text{post}} = 0.9679$). We kept 7.11 steps per batch on average. A standalone check at $B = 31$ cost $1.25\times$ as much as one at $B = 8$.
 
-## When You Should Just `vmap` Chains (and Missing Baselines)
+That gave linear a 3.38× warm gain over the serial surrogate and the tree 2.05×. Against unbatched NUTS the linear time ratio was 112.76×. The effective sample rate was 94.4 per second, or 23.3× NUTS. Even with 96% acceptance, the surrogate methods yielded only about 5% effective draws in the slowest coordinate (291–312 / 5,600).
 
-If your goal is multi-chain throughput rather than single-chain latency, **just `vmap` chains**:
-- From our own `roofline.csv` on `logreg_100k_d128`, `vmap(value_and_grad)` takes 0.449 ms at $B = 1$ and 1.088 ms at $B = 31$. Thirty-one vmapped exact-HMC chains ($L = 5$) would deliver ~5,700 transitions/s (~2,000 Bulk-ESS/s vs. Binary-Tree's 2,571 Bulk-ESS/s), and 31 vmapped `Serial Surrogate` chains would hit ~33,000 transitions/s.
-- Because all benchmarks used a **quadratic Laplace surrogate**, two cheaper baselines were left on the table: precomputing the $L$-step affine map $A^L$ (one $2d \times 2d$ matvec instead of 12–16 sequential ones), and running Laplace Independence MH (verifying $B$ independent proposals with zero speculation waste when acceptance is 90%–96%).
-- Using diagonal mass $M^{-1} = \text{diag}(H_{\text{MAP}})^{-1}$ instead of dense Cholesky from $H_{\text{MAP}}$ also left `covtype_200k` unresolved ($\hat{R} = 1.180$) and capped `osf` ESS/draw at ~5% (291–312 / 5,600).
+## Where replay diverges
 
----
+Our matched-arithmetic `float64` CPU tests gave `0.00e+00` position difference. Even in double precision, a dense batched matrix product can round differently. On the T4, `sgemv` and `sgemm` can sum in different orders. At $N = 10^5$–$10^6$ and $|\log \tilde{p}|$ around $10^5$, one `float32` ULP is about $8 \times 10^{-3}$ nats, rising to $0.03$–$0.06$ on OSF.
 
-## Two Numerical Lessons from `numenomics`'s Rust Port
+We saw 1-ULP coordinate differences from step 0. The first different decisions came at steps 18–57 on Covertype and 72 on logistic regression. After that the chains could be testing different proposals. The 132–168 disagreements in 7,000 OSF transitions include those downstream effects. The largest coordinate gap was 1.98 on Covertype. On the three large suite targets passing our screen, independent NUTS comparisons gave maximum absolute z-scores of 2.05–2.94 and median SD errors of 1.0%–2.6%. OSF used the timed NUTS run as its reference.
 
-When we ported the engine to Rust (`crates/numenomics-gpu/src/speculative_hmc.rs`), we baked in two numerical safeguards:
+## What I would benchmark next
 
-1. **Shift-invariant Hamiltonian difference (`compute_neg_delta_h`):** Computes `(lp_prop - lp_curr) + (k0 - k1)` after verifying all four terms are finite, avoiding catastrophic cancellation when $|\ell| \approx 10^5$ dwarfs kinetic energy $K$.
-2. **Prefix-safe batch error fallback:** If `log_density_batch` errors on a speculative batch, the commit loop falls back to evaluating proposals `j = 0..k_active` one-by-one so a numerical error on a discarded tail proposal never aborts a valid prefix commit.
+For throughput across many chains, I would try `vmap` first. On logistic regression, `vmap(value_and_grad)` took 0.449 ms at $B = 1$ and 1.088 ms at $B = 31$. At $L = 5$ that suggests about 5,700 transitions/s or 2,000 bulk ESS/s compared with the tree's measured 2,571. If 31 serial surrogate chains cost one tree batch, they could reach about 33,000 transitions/s. Both projections need a timed run.
 
-**Planned upgrades (`#13`/`#20`/`#69`):** `#13` adds vmapped multi-chain controls, Cholesky mass preconditioning, and adaptive tree schedules; `#20` adds `float64` / MAP-centered log-likelihood differences to eliminate `float32` threshold flips; and `#69` adds non-quadratic surrogates alongside precomputed $A^L$ and Laplace-IMH baselines.
+A quadratic draft lets us precompute $A^L$ and replace 12–16 updates with one $2d \times 2d$ matrix product. A Laplace independence sampler could check $B$ proposals without discarding branches, though its acceptance could differ from the 90%–96% we saw with HMC. I would also compare our diagonal mass $M^{-1} = \text{diag}(H_{\text{MAP}})^{-1}$ (with curvature floors where needed) with a dense Cholesky factor of $H_{\text{MAP}}$, especially on Covertype ($\hat{R} = 1.180$ for the tree).
+
+## What the Rust implementation does
+
+In `crates/numenomics-gpu/src/speculative_hmc.rs`, `compute_neg_delta_h` checks four finite inputs before computing `(lp_prop - lp_curr) + (k0 - k1)`. This protects small kinetic differences when $|\ell| \approx 10^5$ dwarfs kinetic energy $K$. If `log_density_batch` fails, the engine retries rows one by one until the first disagreement. A bad proposal in the discarded suffix cannot invalidate an earlier step.
+
+The [Harlequin Atlas](https://atlas.numenomics.com) uses the CPU/WebAssembly variant that predicts acceptance until the first rejection. The coupled Rust variant can predict rejections too. For many chains, `RowMhmcSoa` batches gradients across chains in lockstep. Pudding's Lean proof concerns a different delayed-acceptance schedule with identical indexed decisions. Harlequin's two MALA experiments and APIN's `gpu-T4` targets are separate from the [JAX benchmarks in Paper 11](https://papers.numenomics.com/html/11-speculative-parallel-hmc.html).

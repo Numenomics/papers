@@ -1,7 +1,7 @@
 """Master publication benchmark suite for Paper 13:
 Single-Pass Calibrated Generalized Bayes via MBAR Path-Sandwich Bridges.
 
-Runs four comprehensive experiments with synchronized warm timings, matched MCMC budgets,
+Runs four comprehensive experiments with synchronized warm timings, method-specific MCMC budgets,
 verified MBAR residuals (< 1e-11), strict interior [eta_1, eta_M] search, comparable
 single-anchor path diagnostics, same-meat plug-in / exact conjugate comparators,
 dependence-aware GPC & blocked CV on AR(1), exact LOO & direct-refit audits, and
@@ -340,7 +340,7 @@ def run_experiment_1(
                 draws_br, etas_arr, ll_br, ds.X_train, ds.y_train, ds.spec,
                 eta_grid=eta_grid_path, n_out=2000, seed=seed_base + 3,
                 compute_loo=compute_loo_now, loo_stride=5, r_eff=diag_br.r_eff,
-                resample_on_failure=True,
+                ratio_mode="raw", resample_on_failure=True,
             )
             assert cal.samples_psand is not None
             m_psand = evaluate_posterior(cal.samples_psand, ds.theta_kl, ds.X_test, ds.y_test, ds.spec)
@@ -725,7 +725,7 @@ def run_experiment_2() -> tuple[list[dict], list[dict], dict[str, float]]:
             cal3 = calibrate_path_from_bridge(
                 draws_m3, etas_m3, ll_m3, ds.X_train, ds.y_train, ds.spec,
                 eta_grid=eta_grid, n_out=2000, seed=seed_base + 3, compute_loo=False,
-                r_eff=diag_m3.r_eff, resample_on_failure=True,
+                r_eff=diag_m3.r_eff, ratio_mode="raw", resample_on_failure=True,
             )
             assert cal3.samples_psand is not None
             m_m3 = evaluate_posterior(cal3.samples_psand, ds.theta_kl, ds.X_test, ds.y_test, ds.spec)
@@ -761,7 +761,7 @@ def run_experiment_2() -> tuple[list[dict], list[dict], dict[str, float]]:
             cal5 = calibrate_path_from_bridge(
                 draws_m5, etas_m5, ll_m5, ds.X_train, ds.y_train, ds.spec,
                 eta_grid=eta_grid, n_out=2000, seed=seed_base + 5, compute_loo=False,
-                r_eff=diag_m5.r_eff, resample_on_failure=True,
+                r_eff=diag_m5.r_eff, ratio_mode="raw", resample_on_failure=True,
             )
             assert cal5.samples_psand is not None
             m_m5 = evaluate_posterior(cal5.samples_psand, ds.theta_kl, ds.X_test, ds.y_test, ds.spec)
@@ -800,7 +800,7 @@ def run_experiment_2() -> tuple[list[dict], list[dict], dict[str, float]]:
                 cal6 = calibrate_path_from_bridge(
                     draws_m6, etas_m6, ll_m6, ds.X_train, ds.y_train, ds.spec,
                     eta_grid=eta_grid, n_out=2000, seed=seed_base + 15, compute_loo=False,
-                    r_eff=diag_m6.r_eff, resample_on_failure=True,
+                    r_eff=diag_m6.r_eff, ratio_mode="raw", resample_on_failure=True,
                 )
                 assert cal6.samples_psand is not None
                 m_m6 = evaluate_posterior(cal6.samples_psand, ds.theta_kl, ds.X_test, ds.y_test, ds.spec)
@@ -1025,12 +1025,12 @@ def run_experiment_3(n_splits: int = 40) -> tuple[list[dict], list[dict]]:
     cal_ep_hc2 = calibrate_path_from_bridge(
         draws_ep_br, etas_ep_arr, ll_ep_br, X_ep, y_ep, spec_ep,
         score_mode_override="hc2", eta_grid=eta_grid, n_out=2000, seed=3003,
-        compute_loo=False, r_eff=diag_ep_br.r_eff, resample_on_failure=True,
+        compute_loo=False, r_eff=diag_ep_br.r_eff, ratio_mode="raw", resample_on_failure=True,
     )
     cal_ep_cl = calibrate_path_from_bridge(
         draws_ep_br, etas_ep_arr, ll_ep_br, X_ep, y_ep, spec_ep,
         cluster_ids=subj_ep, score_mode_override="cluster", eta_grid=eta_grid,
-        n_out=2000, seed=3004, compute_loo=False, r_eff=diag_ep_br.r_eff, resample_on_failure=True,
+        n_out=2000, seed=3004, compute_loo=False, r_eff=diag_ep_br.r_eff, ratio_mode="raw", resample_on_failure=True,
     )
     draws_ep_lhw, eta_ep_lhw, mcmc_ep_lhw, cal_ep_lhw, diag_ep_lhw = run_lyddon_plugin(
         X_ep, y_ep, spec_ep, seed=3005
@@ -1165,7 +1165,7 @@ def run_experiment_3(n_splits: int = 40) -> tuple[list[dict], list[dict]]:
         cal_hc2 = calibrate_path_from_bridge(
             dr_br, et_br, ll_br, Xa, ya, spec_ep, score_mode_override="hc2",
             eta_grid=eta_grid, n_out=2000, seed=3300 + s_idx, compute_loo=False,
-            r_eff=dg_br.r_eff, resample_on_failure=True,
+            r_eff=dg_br.r_eff, ratio_mode="raw", resample_on_failure=True,
         )
         assert cal_hc2.samples_psand is not None
         am, aj, wd, jv = _evaluate_disjoint_split_agreement(cal_hc2.samples_psand, theta_b)
@@ -1187,7 +1187,7 @@ def run_experiment_3(n_splits: int = 40) -> tuple[list[dict], list[dict]]:
         cal_cl = calibrate_path_from_bridge(
             dr_br, et_br, ll_br, Xa, ya, spec_ep, cluster_ids=sa, score_mode_override="cluster",
             eta_grid=eta_grid, n_out=2000, seed=3400 + s_idx, compute_loo=False,
-            r_eff=dg_br.r_eff, resample_on_failure=True,
+            r_eff=dg_br.r_eff, ratio_mode="raw", resample_on_failure=True,
         )
         assert cal_cl.samples_psand is not None
         am, aj, wd, jv = _evaluate_disjoint_split_agreement(cal_cl.samples_psand, theta_b)
@@ -1331,7 +1331,7 @@ def run_experiment_3(n_splits: int = 40) -> tuple[list[dict], list[dict]]:
         cal_bo = calibrate_path_from_bridge(
             dr_br, et_br, ll_br, Xa, ya, spec_bo, eta_grid=eta_grid,
             n_out=2000, seed=4300 + s_idx, compute_loo=False,
-            r_eff=dg_br.r_eff, resample_on_failure=True,
+            r_eff=dg_br.r_eff, ratio_mode="raw", resample_on_failure=True,
         )
         assert cal_bo.samples_psand is not None
         am, aj, wd, jv = _evaluate_disjoint_split_agreement(cal_bo.samples_psand, theta_b)
@@ -1458,7 +1458,7 @@ def run_experiment_4(n_datasets: int = 30) -> tuple[list[dict], list[dict]]:
             cal = calibrate_path_from_bridge(
                 dr_br, et_br, ll_br, ds.X_train, ds.y_train, ds.spec,
                 eta_grid=eta_grid, n_out=2000, seed=7200 + idx, compute_loo=False,
-                r_eff=dg_br.r_eff, resample_on_failure=True,
+                r_eff=dg_br.r_eff, ratio_mode="raw", resample_on_failure=True,
             )
             assert cal.samples_psand is not None
 
@@ -1518,7 +1518,7 @@ def run_experiment_4(n_datasets: int = 30) -> tuple[list[dict], list[dict]]:
             cal = calibrate_path_from_bridge(
                 dr_br, et_br, ll_br, ds.X_train, ds.y_train, ds.spec,
                 eta_grid=eta_grid, n_out=2000, seed=8100 + idx, compute_loo=False,
-                r_eff=dg_br.r_eff, resample_on_failure=True,
+                r_eff=dg_br.r_eff, ratio_mode="raw", resample_on_failure=True,
             )
             assert cal.samples_psand is not None
             samp = cal.samples_psand

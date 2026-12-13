@@ -3,11 +3,11 @@
 
 #show: paper.with(
   title: "Why Subordinated Lévy Steps and Curl Drifts Didn't Help SMC Bridges",
-  subtitle: "And How Terminal Pareto khat Hid a 2-Nat Bias",
+  subtitle: "What terminal weights missed on Rosenbrock",
   authors: ((name: "Maximilian Scholz"),),
   venue: "Technical Note",
   abstract: [
-    We tested whether truncated $alpha_k$-stable subordination and a low-rank skew-symmetric curl drift improve finite-step controlled diffusion bridges. Across a matched factorial experiment on nine 10D targets (72 paired comparisons per factor), neither mechanism helped: truncated subordination won 24/72 comparisons and curl drift won 36/72. Both failures have structural causes. Capping the subordinator over 24 steps shrinks median step variance below Brownian motion instead of producing heavy-tailed jumps, and the skew-symmetric curl term is divergence-free under the reference density and vanishes at leading order in mean log-weight. Meanwhile, our reliability audit uncovered a diagnostic trap: on 10D Rosenbrock, partial resampling raises terminal ESS to $12.5%$ and keeps terminal Pareto $khat$ below the single-step cutoff, while initial-ancestor survival drops to $6.7%$ and hides a $-2.15$ nat evidence bias. Accuracy gains came from the adaptive Student-$t$ base, energy-spread annealing, partial resampling, and Phase-1 Laplace preconditioning.
+    We tested two ways to improve a 24-step sequential Monte Carlo bridge on nine 10-dimensional targets. Capped stable noise reduced absolute log-evidence error in 24 of 72 paired comparisons. Adding curl did so in 36 of 72. Neither change showed a consistent advantage. On Rosenbrock, the combined adaptive bridge ended with an effective sample size of $12.5%$, yet only $6.7%$ of initial particles had descendants. Across four seeds the mean log-evidence error was $-2.15$ nats. The terminal weights alone gave little indication of how much ancestry the bridge had lost.
   ],
   keywords: (
     "Bayesian inference",
@@ -22,45 +22,82 @@
 #show table: set text(size: 8.0pt)
 #show table: set par(justify: false)
 
-= The Matched $2 times 2$ Result
+= The matched $2 times 2$ experiment
 
-Controlled diffusion bridges estimate normalizing constants $Z = integral_(RR^d) ptilde(x) dif x$ by transporting $N$ particles from a tractable base $p_0$ through geometric potentials $tilde(gamma)_k(x) = p_0(x)^(1 - beta_k) ptilde(x)^(beta_k)$ in $K$ discrete steps. At small $K$, fixed Gaussian bridges suffer severe weight collapse on heavy-tailed or curved targets.
+We estimate $Z = integral_(RR^d) ptilde(x) dif x$ by moving $N$ particles from a base density $p_0$ through $tilde(gamma)_k(x) = p_0(x)^(1 - beta_k) ptilde(x)^(beta_k)$, with $beta_0 = 0$ and $beta_K = 1$. At $K = 24, N = 1024$, we varied the noise law and switched curl on or off. All four variants used an adaptive Student-$t$ base, an annealing grid fitted to the spread of energy differences, antithetic pairs and partial resampling.
 
-To test whether heavy-tailed driving noise and non-reversible curl drifts fix this at $K = 24, N = 1024$, we built a two-phase bridge (Phase 1 planning with detached-rollout log-variance training @richter2020vargrad @nusken2021solving; Phase 2 frozen execution) and ran a matched $2 times 2$ factorial cross over nine 10D targets (five main analytical targets + four stress targets, 4 seeds each $= 72$ paired $|log Zhat|$ comparisons per factor):
-- *Truncated $alpha_k$-stable subordination vs. Gaussian ($alpha_k equiv 2$):* wins *24/72 (33%)* overall (12/36 without curl: 5/20 main, 7/16 stress; 12/36 with curl: 8/20 main, 4/16 stress). It loses *0/4* on `neals_funnel_10d` (no curl, $+0.755 plus.minus 0.217$), *0/4* on `student_t_far6_10d` (with curl, $+0.129$), and *0/4* on `twisted_banana_10d` (no curl, $+0.546$).
-- *Skew-symmetric curl drift vs. no curl:* wins *36/72 (50%)* overall (17/36 under Gaussian noise: 9/20 main, 8/16 stress; 19/36 under subordination: 11/20 main, 8/16 stress).
+For each seed we shared planning keys across variants and used a separate shared key for execution. We fitted each plan on eight batches of 128 particles using detached rollouts and a log-variance loss @richter2020vargrad @nusken2021solving. With resampling, the loss sums stepwise variances. Its smoothness penalty compares successive whitened displacements in the same array slot, which can change ancestry. The base covariance update adds a $0.1 I$ ridge before eigenvalue clipping. We froze the plan before execution.
 
-Unbiasedness of $Zhat_N$ still holds at any finite $K$ and even $N$ as an instance of extended-space AIS/SMC identities @neal2001annealed @delmoral2006sequential @chopin2020introduction (derived in the archived v1 manuscript in git history), and a 64-replicate check at $N = 64$ on `blr` yields $overline(Zhat / Z) = 1.0570 plus.minus 0.0582$ ($z = 0.98$), consistent with unbiasedness in an easy near-Gaussian regime, though without guaranteeing finite second moments.
+Each entry counts seeds with a smaller $|log Zhat|$ after adding the indicated component. All nine targets have $log Z = 0$. The columns reuse runs, so the paired outcomes are dependent.
 
-= Why Both Mechanisms Failed to Help
+#table(
+  columns: (1.7fr, 1fr, 1fr, 1fr, 1fr),
+  align: (left, center, center, center, center),
+  stroke: none,
+  table.header([Target], [Lévy, no curl], [Lévy, curl], [Curl, Gaussian], [Curl, Lévy]),
+  table.hline(),
+  [Student-$t$], [2], [1], [2], [2],
+  [Student-$t$ mixture], [1], [3], [2], [2],
+  [Four-mode Gaussian], [1], [0], [2], [1],
+  [Rosenbrock], [1], [2], [1], [2],
+  [Neal's funnel], [0], [2], [2], [4],
+  [Main suite], [5/20], [8/20], [9/20], [11/20],
+  table.hline(),
+  [Shifted Cauchy], [1], [1], [1], [2],
+  [Far Student-$t$ mixture], [2], [0], [2], [2],
+  [Rotated Gaussian], [4], [1], [4], [1],
+  [Twisted banana], [0], [2], [1], [3],
+  [Stress suite], [7/16], [4/16], [8/16], [8/16],
+  table.hline(),
+  [Both suites], [12/36], [12/36], [17/36], [19/36],
+)
 
-== 1. The Implemented "Lévy" Kernel Shrinks Steps Instead of Jumping
+Capped subordination beat Gaussian noise ($alpha_k equiv 2$) in 24/72 comparisons (33%). Curl won 36/72 (50%). Without curl, subordination went 0/4 on both `neals_funnel_10d` and `twisted_banana_10d`. Absolute error rose by $+0.755 plus.minus 0.217$ nats (mean and sample SD) and $+0.546$ nats on average, respectively. With curl, it went 0/4 on `student_t_far6_10d` ($+0.129$ nats).
 
-We draw a positive $(alpha_k/2)$-stable subordinator $tau_k$ via Chambers-Mallows-Stuck @chambers1976method, cap it to $tau_k^"cap" = "clip"(tau_k, 10^(-4), tau_max)$ with $tau_max in [3.5, 6.0]$, and set the step innovation variance to:
-$ sigma_k^2 := 2 (Delta t_k)^(2 / alpha_k) tau_k^"cap". $
-At $K = 24$ ($Delta t_k = 1/24$), the factor $(Delta t_k)^(2/alpha_k - 1)$ equals $0.30$ at $alpha_k = 1.45$ and $0.51$ at $alpha_k = 1.65$. Because $tau_k^"cap"$ is bounded ($P(tau > tau_max) = 5.0%$--$14.7%$), the kernel takes *smaller* typical steps than Brownian motion:
-- At $alpha = 1.45$: median $sigma_k^2$ is *$0.27 times$ Brownian* (mean $0.41 times$ at $tau_max = 3.5$, $0.50 times$ at $tau_max = 6.0$, max $1.05 times$--$1.80 times$).
-- At $alpha = 1.65$: median $sigma_k^2$ is *$0.45 times$ Brownian* (mean $0.64 times$--$0.72 times$).
+= What the two changes do
 
-There are no heavy-tailed jumps. The $alpha_k < 2$ vs. $alpha_k = 2$ contrast is confounded with a step-size reduction, which also explains why `Adapt. Lévy (No Curl)` improves on `aniso_rot_gauss_10d` ($kappa = 400$: RMSE $0.057$ vs. $0.196$, $4/4$ paired wins, one-sided sign-test $p = 0.0625$) while combining it with curl (`Adaptive Lévy-Curl + WFR`, RMSE $0.212$) reverts to the control.
+== Capping the random scale
 
-== 2. Curl Vanishes at Leading Order in Finite-$K$ Jarzynski Work
+We draw a positive $(alpha_k/2)$-stable subordinator $tau_k$ using Chambers–Mallows–Stuck @chambers1976method. In whitened coordinates the innovation has conditional variance
+$ sigma_k^2 := 2 (Delta t_k)^(2 / alpha_k) tau_k^"cap", quad tau_k^"cap" = "clip"(tau_k, 10^(-4), tau_max). $
+The planner starts the cap at 8.0. On each of the first four passes it retains 40% of the previous value and adds 60% of a target in $[3.5, 6.0]$. The fitted cap can therefore exceed 6.0, as it did on Rosenbrock (6.0512).
 
-Our curl term $w_phi^"curl" (x, t_k; tilde(s)) = tilde(J)_k tilde(s)$ uses a low-rank skew-symmetric matrix $tilde(J)_k = L_k (U_k V_k^top - V_k U_k^top) L_k^top = -tilde(J)_k^top$. For an untamed score $s_k = nabla log tilde(gamma)_k$, skew-symmetry forces both $nabla dot (tilde(J)_k s_k) = tr(tilde(J)_k nabla^2 log tilde(gamma)_k) equiv 0$ and $(tilde(J)_k s_k)^top s_k equiv 0$, so:
+At $K = 24$ ($Delta t_k = 1/24$), the variance relative to Brownian noise is $(Delta t_k)^(2/alpha_k - 1) tau_k^"cap"$. The time factor is $0.30$ at $alpha_k = 1.45$ and $0.51$ at $alpha_k = 1.65$. For illustration, at caps 3.5 and 6.0 the probability $P(tau > tau_max)$ ranges from $5.0%$ to $14.7%$ across these two indices.
+
+- At $alpha = 1.45$, the median variance ratio is $0.27$. Raising the cap from 3.5 to 6.0 increases the mean from $0.41$ to $0.50$ and the maximum from $1.05$ to $1.80$.
+- At $alpha = 1.65$, the median is $0.45$ and the mean rises from $0.64$ to $0.72$.
+
+The bounded Gaussian scale mixture loses the stable law's power-law tails. Changing $alpha_k$ also changes the typical step size and the pilot trajectories. We did not run a Gaussian control matched for step variance.
+
+On `aniso_rot_gauss_10d` ($kappa = 400$), RMSE was $0.196$ for the adaptive Gaussian control, $0.057$ for `Adapt. Lévy (No Curl)`, $0.077$ for curl alone and $0.212$ for `Adaptive Lévy-Curl + WFR`. Each single change won $4/4$ pairs (one-sided sign-test $p = 0.0625$ before multiple comparisons). This stress test left the anisotropy in place. Laplace whitening would solve the Gaussian geometry directly.
+
+== Curl with and without score taming
+
+Up to a scalar multiplier, our curl term $w_phi^"curl" (x, t_k; tilde(s)) = tilde(J)_k tilde(s)$ uses a skew-symmetric matrix with a low-rank factorization $tilde(J)_k = L_k (U_k V_k^top - V_k U_k^top) L_k^top = -tilde(J)_k^top$. For an untamed score $s_k = nabla log tilde(gamma)_k$, skew-symmetry forces both $nabla dot (tilde(J)_k s_k) = tr(tilde(J)_k nabla^2 log tilde(gamma)_k) equiv 0$ and $(tilde(J)_k s_k)^top s_k equiv 0$, so
 $ nabla dot (tilde(gamma)_k tilde(J)_k s_k) equiv 0. $
-In the small-$h$ expansion of $EE[log G_k | x_(k-1) = x, tau_k]$ (derived in the archived v1 appendix in git history), the skew-symmetric drift contributes *zero* to the leading-order mean log-weight, only zero-mean fluctuations. Without a mechanism to reduce weight variance, curl offers no systematic gain over 4 seeds.
+In a smooth, untamed small-$h$ expansion at fixed $tau_k$, this removes the curl contribution to the leading conditional mean $EE[log G_k | x_(k-1) = x, tau_k]$. Individual increments still fluctuate. The experiment tames the score with strength 0.35. Multiplying the score by a spatial factor $a(x)$ adds $tilde(gamma)_k nabla a dot (tilde(J)_k s_k)$ to the weighted divergence. The cancellation need not survive, and the identity gives no finite-$K$ variance prediction.
 
-== 3. Clamping $nu_0 >= 2.2$ Breaks Finite Variance on Cauchy
+= Evidence and its second moment
 
-On `cauchy_shifted_10d` ($nu = 1.0$), clamping the adaptive Student-$t$ base to $nu_0 in [2.2, 3.5]$ while bounding step scale and taming drift keeps the terminal marginal tail index at $nu_0 >= 2.2 >= 2 nu = 2.0$. Consequently $EE[W^2]$ diverges (consistent with observed $khat in [0.46, 0.71]$): the reported 4-seed finite-sample RMSE ($0.077$--$0.152$, where `t-Base Gauss (No Curl)` scores $0.077$ and dynamic $alpha_k < 2$ without curl doubles RMSE to $0.152$) estimates an infinite-variance quantity.
+Assume finite, positive base and target densities almost everywhere, $0 < Z < infinity$, and a fixed plan with nonsingular Gaussian transitions. Conditional on the scale, the incremental weight $G_k$ is the ratio of successive potentials times the reverse transition density divided by the forward density. The common scale law cancels, including its atoms. Integrating out the previous position leaves the next potential @neal2001annealed @delmoral2006sequential @chopin2020introduction.
 
-= Spotlight: How Terminal Pareto $khat$ Hid a $-2.15$ Nat Bias
+At a resampling step, systematic selection gives parent $i$ expected offspring $N w_i^lambda / sum_j w_j^lambda$. Each copy carries $w_i^(1-lambda)$ and we accumulate the common multiplier $(sum_j w_j^lambda)/N$. Multiplication recovers $w_i$ in expectation. Antithetic coupling preserves each marginal transition. Thus the expected unnormalized terminal measure equals the target for finite $K$ and even $N$, including $EE[Zhat_N] = Z$. Taking logs can introduce bias. For one frozen Laplace plan on `blr`, 64 executions at $N = 64$ gave $"mean"(Zhat / Z) = 1.0570 plus.minus 0.0582$ (Monte Carlo standard error, $z = 0.98$).
 
-Even where the adaptive package helped, our reliability audit uncovered a dangerous diagnostic trap (@fig:ess, @fig:frontier).
+== The shifted Cauchy
+
+On `cauchy_shifted_10d` ($nu = 1.0$), the adaptive base has $nu_0 in [2.2, 3.5]$, hence $nu_0 >= 2.2 > 2 nu = 2.0$. For fixed $N,K$, reaching radius $r$ requires either a starting radius above $r/2$ or a displacement above $r/(2K)$ along some lineage. The drift is bounded and the Gaussian scales are capped. A union bound over all starts and steps gives probability $O(r^(-nu_0))$ that any terminal particle lies outside radius $r$, even with cloning.
+
+Let $W_r$ be the estimated unnormalized mass outside that radius. Its expectation is of order $r^(-nu)$. By Cauchy–Schwarz,
+$ EE[Zhat_N^2] >= EE[W_r^2] >= EE[W_r]^2 / P(W_r > 0). $
+The lower bound grows at least as $r^(nu_0 - 2 nu)$. Thus the evidence estimate has infinite second moment, as does a single unresampled path weight ($EE[W^2] = infinity$). This argument says nothing about the second moment of the log estimate.
+
+Across the four adaptive variants, mean terminal $khat$ ranged from $0.46$ to $0.71$. Four-seed log-evidence RMSE ranged from $0.077$ for `t-Base Gauss (No Curl)` to $0.152$ for dynamic $alpha_k < 2$ without curl. The full Gaussian comparison also changes base location and scale calibration. Cauchy projections have infinite first absolute moment, so sliced $W_1$ here compares two finite clouds only.
+
+= What the terminal weights missed on Rosenbrock
 
 #figure(
   image("../results/figures/fig1_ess_ablation.svg", width: 96%),
-  caption: [Terminal ESS (%) across five 10D targets ($K = 24, N = 1024$). Partial resampling raises terminal ESS (e.g., $0.18% -> 12.5%$ on Rosenbrock) even when genealogy collapse leaves $-2.15$ nats of bias.],
+  caption: [Terminal ESS (%) across five 10D targets ($K = 24, N = 1024$). On Rosenbrock the Gaussian bridge averaged $0.18%$ and the combined adaptive bridge averaged $12.5%$.],
 ) <fig:ess>
 
 #figure(
@@ -68,14 +105,21 @@ Even where the adaptive package helped, our reliability audit uncovered a danger
   caption: [Terminal ESS vs. terminal Pareto $khat$ across all 160 main runs (8 variants $times$ 5 targets $times$ 4 seeds), colored by $|log Zhat_N|$. Red points left of $khat = 0.67$ show low terminal $khat$ and high terminal ESS coexisting with large evidence errors under frequent cloning.],
 ) <fig:frontier>
 
-Partial tempered resampling ($lambda_k in [0, 0.75]$) clones high-weight particles and carries $(1 - lambda_k) log w$ down the selected ancestry. On `rosenbrock_10d` (`Adaptive Lévy-Curl + WFR`), active cloning averages $22.8$ of $24$ steps, mean minimum pre-clone ESS drops to $5.5%$, mean maximum pre-clone $khat$ reaches $0.88$, and *initial-ancestor survival collapses to $6.7%$*. Yet terminal resampling erases the visible weight skew: terminal ESS rises to $12.5%$ ($68 times$ the uncalibrated Gaussian bridge's $0.18%$), mean terminal $khat$ sits below the single-step IS cutoff ($0.668$ at $N = 1024$), and all 16 adaptive runs on Rosenbrock have negative $log Zhat$ errors with *$-2.153$ nats bias* ($-0.543$ nats on `neals_funnel_10d` at $8.5%$ ancestor survival). Unbiasedness $EE[Zhat] = Z$ holds only through rare large draws.
+The combined adaptive bridge resampled on average $22.8$ times in $24$ steps ($lambda_k in [0, 0.75]$). Only the first 23 steps were eligible. Mean minimum pre-clone ESS was $5.5%$, mean maximum pre-clone $khat$ was $0.88$ and just $6.7%$ of initial particles left descendants. Terminal ESS averaged $12.5%$, about $68 times$ the Gaussian bridge's $0.18%$ (@fig:ess).
 
-= What Actually Worked and What Harlequin Fixes Next
+The mean terminal $khat$ of $0.6669$ was just below the single-step importance sampling guideline of $0.668$ at $N = 1024$ @vehtari2024pareto. Two seeds exceeded it. Seed 0 ended with $khat = 0.488$ and ESS of $20.7%$, yet missed $log Z$ by $-2.557$ nats (@fig:frontier). We used BlackJAX tail selection. This diagnostic describes remaining weights and cannot recover discarded lineages.
 
-Across @tab:ablation, @tab:stress, @tab:sota_pdb, and @tab:laplace_pdb, the real gains came from the *adaptive Student-$t$ base, energy-spread $beta_k$ grid, antithetic pairing, and partial resampling package* (cutting Rosenbrock $log Z$ RMSE from $5.213$ to $1.978$--$2.331$ and GMM RMSE from $0.553$ to $0.202$--$0.305$ in $0.28$--$0.69$ s post-JIT CPU time, excluding $6.7$--$10.7$ s XLA compilation), and from *Frozen Phase-1 Laplace preconditioning* on posteriordb:
-- On `blr`, Laplace preconditioning cuts 4-seed RMSE from $256.5$ to $0.108$ nats, though $K = 0$ `Laplace t5 IS` reaches $0.015$ RMSE at $1/50$ the cost ($1{,}024$ vs. $51{,}200$ evals).
-- On non-Gaussian `eight_schools_noncentered` ($log Z = -32.004$), `Laplace t5 IS` collapses ($0.857$ RMSE, ESS $0.8%$, $khat = 1.22$), whereas `Laplace + Lévy-Curl` reaches $0.474$ RMSE vs. $1.056$ for untuned RWMH BlackJAX SMC and $1.359$ for `Laplace + Adapt. Gauss` (where seed 1 drives $92.8%$ of squared error; on the other 3 seeds Gaussian scores $0.42$ vs. $0.54$).
-- On `neals_funnel_10d`, adaptive bridges trail both RWMH BlackJAX SMC ($0.896$) and NUTS ($1.00$ 1-SWD). Note that external BlackJAX SMC used an untuned $0.5/sqrt(d)$ RWMH kernel at ~12,000 density evals, and no gradient-based SMC or neural transport baseline (CMCD, NETS, SCLD) was run at matched budget.
+All 16 adaptive Rosenbrock errors were negative. The four combined runs averaged $-2.153$ nats, compared with $-0.543$ nats on `neals_funnel_10d` at $8.5%$ ancestor survival. The tables use “bias” for the sample mean error.
+
+= What improved accuracy
+
+Across @tab:ablation and @tab:stress, “Adapt. Gauss” and “t-Base Gauss” name the same adaptive Student-$t$ base with Gaussian innovations. Relative to the plain Gaussian bridge, the four adaptive configurations reduced Rosenbrock log-evidence RMSE from $5.213$ to $1.978$–$2.331$ and four-mode Gaussian mixture RMSE from $0.553$ to $0.202$–$0.305$. The comparison changes several settings together. Mean CPU times for planning plus execution across adaptive cells were $0.28$–$0.69$ s on seeds 1–3. The first Gaussian runs took $6.7$–$10.7$ s including XLA compilation.
+
+The external comparisons (@tab:sota_pdb, @tab:laplace_pdb) used different budgets. BlackJAX SMC used 512 particles with five untuned random-walk Metropolis moves of scale $0.5/sqrt(d)$ per temperature, about 12,000 proposals on the single Student-$t$ target. We used its terminal weights. We did not benchmark gradient-based SMC, CMCD, NETS or SCLD at equal cost.
+
+- On Neal's funnel the combined bridge had RMSE $1.109$ versus $0.896$ for BlackJAX SMC. Sliced $W_1$ was $5.35$ versus $1.00$ for NUTS. On twisted banana the combined bridge beat SMC on only one seed despite lower RMSE.
+- On `blr`, the origin-centred bridge scored $256.5$ nats RMSE and the Laplace version $0.108$. Initial scale also changed from 1.6 to 1.25 and degrees of freedom from 2.5 to 3.0. Direct `Laplace t5 IS` ($K = 0$) scored $0.015$ using $1/50$ as many rollout evaluations ($1024$ densities versus 51,200 values and gradients). Both Laplace methods also require optimization and a Hessian.
+- On `eight_schools_noncentered` ($log Z = -32.004$), direct IS scored $0.857$ (ESS $0.8%$, $khat = 1.22$), BlackJAX SMC $1.056$, `Laplace + Lévy-Curl` $0.474$ and `Laplace + Adapt. Gauss` $1.359$. The bridges split the four pairs. Gaussian seed 1 accounted for $92.8%$ of its squared error. On the other three seeds Gaussian scored $0.42$ versus $0.54$.
 
 #figure(
   include "../results/tables/ablation_main.typ",
@@ -84,23 +128,24 @@ Across @tab:ablation, @tab:stress, @tab:sota_pdb, and @tab:laplace_pdb, the real
 
 #figure(
   include "../results/tables/stress_suite.typ",
-  caption: [Four-seed stress suite ($K = 24, N = 1024$ for bridges; $N = 512$ for weighted RWMH BlackJAX SMC).],
+  caption: [Four-seed stress suite with $K = 24, N = 1024$ for bridges and $N = 512$ for weighted random-walk BlackJAX SMC.],
 ) <tab:stress>
 
 #figure(
   include "../results/tables/sota_posteriordb.typ",
-  caption: [Four-seed external comparison on 10D analytical targets and posteriordb models (unmatched budgets; see text).],
+  caption: [Above the rule we report empirical sliced $W_1$, mode-mass total variation and log-evidence RMSE. Below it we report RMS standardized mean error, relative SD error and mean log evidence (RMSE in parentheses where quadrature is available). All summaries use four seeds.],
 ) <tab:sota_pdb>
 
 #figure(
   include "../results/tables/laplace_posteriordb.typ",
-  caption: [Frozen Phase-1 Laplace preconditioning on posteriordb ($N_"exec" = 1024$): $K = 0$ `Laplace t5 IS` vs. $K = 24$ whitened bridges.],
+  caption: [Frozen Laplace preconditioning on posteriordb ($N_"exec" = 1024$). We compare $K = 0$ `Laplace t5 IS` with $K = 24$ whitened bridges.],
 ) <tab:laplace_pdb>
 
-*How Harlequin addresses these failure modes:*
-- *Issue \#98 (Genealogy-aware & adaptive resampling diagnostics):* Tracks initial-ancestor survival and pre-clone step $khat$ alongside terminal ESS so cloning-masked bias cannot pass as healthy.
-- *Issue \#06 (Matched-budget gradient SMC & neural transport oracles):* Benchmarks bridges against compute-matched HMC-SMC and Laplace-IS controls instead of untuned RWMH SMC.
-- *Issue \#50 (Stein-audited & tail-consistent verification):* Audits tail-index consistency ($nu_0 < 2 nu$ when targeting heavy-tailed posteriors) and score-based discrepancy on finite-$K$ bridges.
+= Related implementations
+
+The #link("https://atlas.numenomics.com")[Inference Atlas] replays the numenomics Rust sampler in batches of 16. It uses a Gaussian base, Metropolis corrections and annealed importance weights. Harlequin project 42 fits a Student-$t$ mixture for independence Metropolis, 86 fits a Liouville flow and 98 uses a Cauchy reference with radial and Student-$t$ moves.
+
+For heavy-tailed multimodal targets, numenomics also ships `MultiChartResidualBridge`. Radial maps give each mode a chart. A broad defensive chart contributes to the mixture $q$. The bridge tempers $log pi - log q$, jumps between charts at fixed latent position and swaps adjacent temperatures in deterministic even/odd order. Pudding proves smoothness of the radial map and detailed balance of the chart jumps in `MultiChartTailBridge.lean`. Its `TemperedSmc.lean` proves resampling and evidence identities under explicit assumptions. These results concern mathematical components. Only the JAX bridge and its listed controls entered this study.
 
 #heading(numbering: none)[AI Assistance Disclosure]
 This work was developed with research, implementation, and drafting assistance from Gemini 4 Neon and Gemini 4 Hydrogen.

@@ -47,21 +47,6 @@
         "dim": 47,
         "max_abs_lp_diff": 8.100187187665142e-13,
         "max_abs_grad_diff": 2.5579538487363607e-13
-      },
-      "gmm_4mode_10d": {
-        "dim": 10,
-        "max_abs_lp_diff": 7.105427357601002e-15,
-        "max_abs_grad_diff": 3.552713678800501e-14
-      },
-      "neals_funnel_10d": {
-        "dim": 10,
-        "max_abs_lp_diff": 3.552713678800501e-15,
-        "max_abs_grad_diff": 4.440892098500626e-16
-      },
-      "oscillator_12d_kappa1e6": {
-        "dim": 12,
-        "max_abs_lp_diff": 1.4551915228366852e-11,
-        "max_abs_grad_diff": 2.9103830456733704e-11
       }
     }
   },

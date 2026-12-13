@@ -1,6 +1,6 @@
 #import "/shared/typst/paper.typ": proposition, proof
 
-Can coordinating a batch of proposals reduce sampling noise without altering marginal Metropolis transitions? For a single final move from saved states, a centered random frame yields Gaussian innovations obeying a linear-average variance bound that can break after acceptance despite exact marginal invariance, motivating tests on a public benchmark.
+In #link("https://github.com/Numenomics/planning/tree/main/research/cascade-next/007")[round 007] we took one final Metropolis step from each saved state. Coupling the proposals across states preserves each transition law. A centered random frame bounds the variance of linear averages of the Gaussian innovations. The accept-or-reject step can reverse the gain.
 
 == The construction
 
@@ -30,7 +30,7 @@ The frame is Haar distributed in the subspace perpendicular to the constant vect
   $ op("Var")(1/n sum_(i=1)^n h^T Z_i) = norm(h)^2/n (1 + (n-1) mu_d^2 rho/d) <= norm(h)^2/n. $
 ]
 
-The proposition extends to a common affine map. Purely radial functions of $Z_i$ get no reduction from the frame, since the radii are independent. In the full frame case $d=n-1$ the directions form a regular simplex. Neither a nonlinear map nor a Metropolis decision is covered by this bound.
+The same bound applies after a common affine map, with $h$ replaced by the corresponding linear coefficient. Purely radial functions of $Z_i$ get no reduction from the frame, since the radii are independent. In the full frame case $d=n-1$ the directions form a regular simplex. Neither a nonlinear map nor a Metropolis decision is covered by this bound.
 
 == What survives Metropolis correction?
 
@@ -44,30 +44,34 @@ For each row, the probability of accepting a proposal $y$ from $x$ is $min(1, pi
 
 #link("https://arxiv.org/abs/math/0505631")[Craiu and Meng (2005)] study antithetic coupling of parallel Markov chains, including Latin hypercube methods. #link("https://proceedings.mlr.press/v97/choromanski19a.html")[Choromanski et al. (2019)] study orthogonal Monte Carlo variance reduction. Here the orthonormal objects are centered columns across a batch. We normalize rows and resample radii. No priority claim is intended.
 
-The #link("https://github.com/Numenomics/pudding/blob/d5a76e7/lean/CascadeVNext/Ensemble.lean")[finite Lean calculation] checks a two-state marginal identity and a failure of product stationarity. The continuous argument, frame law, pseudorandom numbers and floating-point implementation lie outside that check.
+The #link("https://github.com/Numenomics/pudding/blob/d5a76e7/lean/CascadeVNext/Ensemble.lean")[finite Lean calculation] proves a two-state marginal identity and gives a counterexample to product stationarity. The continuous argument, frame law, pseudorandom numbers and floating-point implementation lie outside that check.
 
 == Does the extra step explain the gain?
 
-We compared three trusted Rust workers on the public APIN Frontier panel. All receive the same transformed log-density and gradient oracle, draw limit of 600 and ceiling of 100,000 evaluations. The first worker fits an affine, conditional or radial proposal in a pilot, freezes it, and applies an independence Metropolis correction. A failed fit falls back to a local Metropolis chain. The second and third workers apply the extra move only when a proposal was fitted. They use independent or coupled innovations, respectively.
+We compared three trusted Rust workers on the public #link("https://apin.numenomics.com")[APIN] Frontier panel. Each had the same transformed log-density and gradient oracle, a limit of 600 draws and a budget of 100,000 evaluations. The first worker fits an affine, conditional or radial proposal in a pilot, freezes it, and applies an independence Metropolis correction. A failed fit falls back to a local Metropolis chain. The second and third workers apply the extra move only when a proposal was fitted. They use independent or coupled innovations, respectively.
 
-Each row below counts Standard passes at 15 seconds for three matched seeds. The runner rotates worker order and pins all three to one CPU on a shared Colab VM. Every run stays in the denominator. The table comes from the #link("https://github.com/Numenomics/planning/blob/main/research/cascade-next/007/control/frontier.json")[public development record]. These runs did not undergo the competition's independent verification.
+We counted Standard passes by 15 seconds for three matched seeds per problem. The runner rotated worker order and pinned all three workers to one CPU on a shared Colab VM. We kept every run in the #link("https://github.com/Numenomics/planning/blob/main/research/cascade-next/007/control/frontier.json")[public development record]. These runs did not undergo the competition's independent verification.
 
 #let results = json("coupled.json")
-#align(center, table(
+#table(
   columns: (1fr, auto, auto, auto),
   align: (left, center, center, center),
   stroke: none, inset: (x: 7pt, y: 5pt),
   fill: (x, y) => if y == 0 or y == 7 { rgb("#e3efed") },
   table.header([*Problem*], [*Original*], [*Independent*], [*Coupled*]),
   ..results.flatten().map(v => [#v]),
-))
+)
 
-Coupling retained all eight passes of the independent final-move control and gained six. Three gains came from the ill-conditioned Gaussian. Holding the proposal count fixed rules out a difference in the number of requested final moves. The comparison changes both the dependence of directions and the assignment of component strata. It does not separate those effects. A distinct comparison on 36 known-law and six hierarchical runs verified identical oracle counts for the two final-move variants. Their median end-to-end times in that comparison were 186 ms and 188 ms.
+Coupling retained all eight passes of the independent final-move control and gained six. Three gains came from the ill-conditioned Gaussian, two from the Student distribution and one from the funnel. The independent and coupled workers requested the same number of final moves. Coupling changed the directions and the assignment of component strata together, so we cannot tell which helped. A distinct comparison on 36 known-law and six hierarchical runs verified identical oracle counts for the two final-move variants. Their median end-to-end times in that comparison were 186 ms and 188 ms.
 
-The aggregate conceals a reversal. On the third Student mixture replicate the normalized error rose from 1.65 for independent moves to 5.44 for coupled moves. Both missed the cutoff. The construction controls a linear average under a Gaussian law. Neither a heavy-tailed mixture nor a distributional discrepancy shares that guarantee.
+On the third Student mixture replicate, however, the normalized error rose from 1.65 for independent moves to 5.44 for coupled moves. Both missed the cutoff. The construction controls a linear average under a Gaussian law. Neither a heavy-tailed mixture nor a distributional discrepancy shares that guarantee.
 
-== What to test next
+== What the later trials tested
 
-Use more independent problem instances, report the full distribution of errors and measure effective costs for specified estimands. Separate stratification from the frame by switching one at a time. Compare methods with matched initialization and include all failed fits. A paper claiming a general improvement would also need independent reproduction on new posterior families.
+The #link("https://github.com/Numenomics/planning/tree/main/research/cascade-next")[development series] changed protocols across rounds. In #link("https://github.com/Numenomics/planning/tree/main/research/cascade-next/018")[round 018] the question was whether a single-driver warp fitted during warmup improved HMC. At 19,976 gradients per run, the warp beat the affine control on median marginal distance in only one of four instances. It gained no passes on the centered or two-scale hierarchies. The team retired the warp after that round. This comparison left the effect of coupling in round 007 unresolved.
+
+#link("https://papers.numenomics.com/html/16-sota-posterior-engine.html")[Paper 16] studies `SotaPlan` in Numenomics v0.5.1, with optional #link("https://github.com/Numenomics/pudding/blob/main/lean/Cascade/MultiDriverCgtt.lean")[multi-driver transport] and evaluation by APIN Referee v2. Its coupled burn-in uses meeting times. Here we couple only the final proposals.
+
+To isolate the effect of the frame, switch it and stratification on and off separately. Match initialization, include failed fits and report the full distribution of errors and costs for specified estimands over more independent instances. A general improvement would need independent reproduction on new posterior families.
 
 #text(size: 9.5pt)[#link("https://github.com/Numenomics/numenomics/tree/daf7078/crates/cascade-next/src/transport")[Sampler and independent control] · #link("https://github.com/Numenomics/apin/blob/78603d8/contenders_cascade/trial.py")[Trial runner] · #link("https://github.com/Numenomics/planning/tree/main/research/cascade-next/007")[Evidence and limitations]]

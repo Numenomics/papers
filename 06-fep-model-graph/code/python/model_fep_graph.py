@@ -1709,8 +1709,8 @@ def _assemble_edge_covariance_pair(
     """Assemble both unshrunk IF covariance Sigma_IF and working shrunk Sigma_Delta.
 
     When `shrinkage is None` (default), uses decaying O(N^{-1/2}) correlation-preserving
-    shrinkage alpha_N = min(0.08, 1.0 / sqrt(N_eff)) with O(N^{-1})-scaled jitter so that
-    N * Sigma_Delta -> V_Delta asymptotically as N -> infinity.
+    shrinkage alpha_N = min(0.08, 1.0 / sqrt(N_eff)) with O(N^{-1})-scaled jitter for stability.
+    Fixed edge variance floors preclude a general scaled covariance limit.
     Returns (sigma_working, sigma_if_raw, alpha_used).
     """
     n_edges = len(edges)

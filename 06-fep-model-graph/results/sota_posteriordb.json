@@ -269,5 +269,5 @@
     "smc_to_fep_bridge_evals": 20.602459016393443,
     "smc_to_fep_plus_nuts_all_evals": 7.006386210576174
   },
-  "chasm_scope_boundary_note": "Including M_12345 jointly with M_123/M_1234/M_1235 creates a ~480-nat (>50-sigma) posterior chasm where fixed-16-step linear Tier C SMC fails (RMSE ~242.9 nats) while cycle-closure chi2/df = 5.88 flags the breakdown."
+  "chasm_scope_boundary_note": "The five-predictor extension is evaluated separately in sblrc_20model_chasm.json. Cycle closure cannot detect a common offset across its two crossing edges."
 }

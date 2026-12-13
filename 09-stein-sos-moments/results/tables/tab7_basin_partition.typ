@@ -6,7 +6,7 @@
   table.hline(stroke: 1.0pt),
   table.header([*Method (1D Deep Bimodal)*], [*TI Grid*], [*Certified $EE[x]$*], [*Width*], [*Gain*], [*Certified $log Z$*], [*Time*]),
   table.hline(stroke: 0.6pt),
-  [Unpartitioned ($r = 10$)], [--], [[-0.7241, +0.7313]], [1.4553], [1.0#sym.times], [[+9.7068, +10.3054]], [0.04s],
+  [Unpartitioned ($r = 10$)], [--], [[-0.7241, +0.7313]], [1.4553], [1.0#sym.times], [[+9.7068, +10.3054]], [0.05s],
   [Basin TI ($V_0 = 0$, general)], [$M = 40$], [[+0.2198, +0.2927]], [0.0728], [20.0#sym.times], [[+9.9952, +10.1103]], [1.02s],
   [Basin TI ($V_0 = 0$, general)], [$M = 100$], [[+0.2414, +0.2724]], [0.0310], [47.0#sym.times], [[+10.0289, +10.0778]], [2.55s],
   [Basin TI ($V_0 = V_"even"$)], [$M = 10$], [[+0.25694, +0.25714]], [1.87e-4], [7,773#sym.times], [--], [0.34s],

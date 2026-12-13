@@ -5,121 +5,122 @@ from __future__ import annotations
 
 import os
 import subprocess
+import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
 PAPERS = [
-    # Tier 1: Flagship Top-Venue Papers
+    # Theory and Certification
     (
         16,
-        "Tier 1 · Flagship",
+        "Theory & Certification",
         "16-sota-posterior-engine",
         "A Two-Phase Posterior Engine with Split-Reference Evaluation",
         "Working Preprint",
     ),
     (
         15,
-        "Tier 1 · Flagship",
+        "Theory & Certification",
         "15-cascade",
-        "Cascade for budgeted posterior inference",
+        "Cascade for Budgeted Posterior Inference",
         "Working Draft",
     ),
     (
         5,
-        "Tier 1 · Flagship",
+        "Theory & Certification",
         "05-crown-os-star",
         "CROWN-Accelerated Piecewise-Tilted OS* Exact Sampling",
         "NeurIPS / ICML / JMLR",
     ),
     (
         9,
-        "Tier 1 · Flagship",
+        "Theory & Certification",
         "09-stein-sos-moments",
         "Sampling-Free Certified Global Posterior Inference via Stein-Constrained Lasserre Moment-SOS Hierarchies",
         "NeurIPS / ICML / JMLR",
     ),
     (
         12,
-        "Tier 1 · Flagship",
+        "Theory & Certification",
         "12-aegis-amortized-exact",
         "Cycle-Regularized Pairwise Log-Bayes-Factor Graphs and Hodge Holonomy Auditing for Amortized Bayesian Model Comparison",
         "NeurIPS / ICML / JMLR",
     ),
     (
         14,
-        "Tier 1 · Flagship",
+        "Theory & Certification",
         "14-psis-hurwitz-concentration",
         "Finite-Sample Concentration, Hurwitz-Zeta Bias Laws, and Regime-Gated Debiasing of Pareto-Smoothed Importance Sampling",
         "Annals of Statistics / JMLR / Bayesian Analysis",
     ),
-    # Tier 2: Specialized-Journal & Workshop Papers
+    # Methods and Applications
     (
         1,
-        "Tier 2 · Specialized",
+        "Methods & Applications",
         "01-jet-sheaf-atlas",
         "Jet-IS: Log-Radius Fourth-Order Taylor-Mode Importance Sampling",
         "Statistics & Computing / JCGS / SIAM SISC",
     ),
     (
         2,
-        "Tier 2 · Specialized",
+        "Methods & Applications",
         "02-spatial-jit-km",
         "Mixed-Precision Canonical Shears and Anchored Matrix-Free Krylov-Magnus HMC",
         "SIAM SISC / Statistics & Computing",
     ),
     (
         6,
-        "Tier 2 · Specialized",
+        "Methods & Applications",
         "06-fep-model-graph",
         "FEP-Style Cycle-Closure Perturbation Graphs for Multi-Model Bayesian Inference",
         "Bayesian Analysis / JCGS",
     ),
     (
         7,
-        "Tier 2 · Specialized",
+        "Methods & Applications",
         "07-compiler-reparam-hmc",
         "White-Box Compiler-Pass Reparameterization and Local Flattening for Hamiltonian Monte Carlo",
         "Statistics & Computing / Workshop",
     ),
     (
         8,
-        "Tier 2 · Specialized",
+        "Methods & Applications",
         "08-polished-blackbox-inla",
         "Polished Black-Box Generalized INLA via Automatic Latent-Block Marginalization",
         "Bayesian Analysis / JCGS",
     ),
     (
         10,
-        "Tier 2 · Specialized",
+        "Methods & Applications",
         "10-coalescence-unbiased-hmc",
         "Coalescence Engineering for Unbiased Parallel Hamiltonian Monte Carlo",
         "Statistics & Computing / BayesComp",
     ),
     (
         13,
-        "Tier 2 · Specialized",
+        "Methods & Applications",
         "13-single-pass-genbayes",
         "Single-Pass Calibrated Generalized Bayes via MBAR Path-Sandwich Bridges",
         "Computational Statistics / Workshop",
     ),
-    # Tier 3: Cut Technical Notes & Blog Drafts
+    # Technical Notes and Blog Drafts
     (
         3,
-        "Tier 3 · Blog / Note",
+        "Technical Note",
         "03-bayes-afl",
         "Fuzzing Bayesian Samplers with Invertible Pushforward ASTs",
         "Technical Note / Blog Draft",
     ),
     (
         4,
-        "Tier 3 · Blog / Note",
+        "Technical Note",
         "04-levy-curl-transport",
         "Why Subordinated Lévy Steps and Curl Drifts Didn't Help SMC Bridges",
         "Negative-Result Note / Blog Draft",
     ),
     (
         11,
-        "Tier 3 · Blog / Note",
+        "Technical Note",
         "11-speculative-parallel-hmc",
         "Speculative Parallel-in-Time HMC on a T4 GPU",
         "Systems Engineering Note / Blog Draft",
@@ -182,6 +183,14 @@ READER_CSS = """
   pre, code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.88em; }
   a { color: var(--accent); }
   math[display="block"] { overflow-x: auto; padding: 0.35rem 0; }
+  .paper-header { border-top: 2px solid var(--fg); border-bottom: 1px solid var(--border); padding: 1.1rem 0 1rem; margin-bottom: 1.4rem; text-align: center; }
+  .paper-venue { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; font-size: 0.78rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); margin: 0 0 0.55rem; text-align: center; }
+  .paper-title { margin: 0 0 0.35rem; font-size: 1.85rem; line-height: 1.25; }
+  .paper-subtitle { font-style: italic; color: var(--muted); margin: 0 0 0.65rem; text-align: center; }
+  .paper-authors { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; font-size: 0.92rem; font-weight: 600; margin: 0; text-align: center; }
+  .paper-abstract { background: var(--surface); border: 1px solid var(--border); border-radius: 6px; padding: 0.9rem 1.2rem; margin: 0 0 1.8rem; font-size: 0.95rem; }
+  .paper-abstract h2 { font-size: 0.95rem; border-bottom: none; margin: 0 0 0.45rem; padding: 0; text-align: center; }
+  .paper-keywords { font-size: 0.88rem; margin: 0.6rem 0 0; }
 </style>
 """
 
@@ -213,42 +222,53 @@ def main() -> None:
         html_raw = html_dir / f"{slug}.raw.html"
         html_out = html_dir / f"{slug}.html"
 
+        pdf_out.unlink(missing_ok=True)
+        html_raw.unlink(missing_ok=True)
+        html_out.unlink(missing_ok=True)
+
         print(f"Compiling {slug} (PDF + HTML5)...")
-        subprocess.run(
-            ["typst", "compile", "--root", str(root), str(src), str(pdf_out)],
-            check=True,
-        )
-        res = subprocess.run(
-            ["typst", "compile", "--features", "html", "--format", "html", "--root", str(root), str(src), str(html_raw)],
-            capture_output=True,
-            text=True,
-        )
-        has_html = res.returncode == 0 and html_raw.exists()
-        if has_html:
-            html = html_raw.read_text(encoding="utf-8")
-            nav = (
-                f'<div class="num-chrome">'
-                f"{NUM_BAR_HTML}"
-                f'<nav class="num-nav" aria-label="Paper navigation">'
-                f'<div class="num-nav-inner">'
-                f'<a href="../">&larr; All Papers</a>'
-                f'<span class="nav-title">{title}</span>'
-                f'<a href="../pdfs/{slug}.pdf">PDF</a>'
-                f"</div></nav></div>"
+        try:
+            subprocess.run(
+                ["typst", "compile", "--root", str(root), str(src), str(pdf_out)],
+                check=True,
             )
-            html = html.replace("</head>", READER_CSS + "</head>", 1)
-            html = html.replace("<body>", "<body>" + nav, 1)
-            html_out.write_text(html, encoding="utf-8")
+            res = subprocess.run(
+                ["typst", "compile", "--features", "html", "--format", "html", "--root", str(root), str(src), str(html_raw)],
+                capture_output=True,
+                text=True,
+            )
+            if res.returncode != 0 or not html_raw.exists():
+                if res.stderr:
+                    print(res.stderr, file=sys.stderr)
+                raise subprocess.CalledProcessError(res.returncode or 1, res.args, res.stdout, res.stderr)
+        except Exception:
+            pdf_out.unlink(missing_ok=True)
             html_raw.unlink(missing_ok=True)
+            html_out.unlink(missing_ok=True)
+            raise
+
+        html = html_raw.read_text(encoding="utf-8")
+        nav = (
+            f'<div class="num-chrome">'
+            f"{NUM_BAR_HTML}"
+            f'<nav class="num-nav" aria-label="Paper navigation">'
+            f'<div class="num-nav-inner">'
+            f'<a href="../">&larr; All Papers</a>'
+            f'<span class="nav-title">{title}</span>'
+            f'<a href="../pdfs/{slug}.pdf">PDF</a>'
+            f"</div></nav></div>"
+        )
+        html = html.replace("</head>", READER_CSS + "</head>", 1)
+        html = html.replace("<body>", "<body>" + nav, 1)
+        html_out.write_text(html, encoding="utf-8")
+        html_raw.unlink(missing_ok=True)
 
         size_str = human_size(pdf_out)
-        html_btn = f'<a class="btn primary" href="html/{slug}.html">Read HTML</a>' if has_html else ""
-        pdf_cls = "btn" if has_html else "btn primary"
         cards.append(
             f'<article class="card">'
             f'<div class="meta"><span class="badge">Paper {num:02d} &middot; {tier}</span><span class="venue">{venues}</span></div>'
             f"<h2>{title}</h2>"
-            f'<div class="actions">{html_btn}<a class="{pdf_cls}" href="pdfs/{slug}.pdf">PDF ({size_str})</a></div>'
+            f'<div class="actions"><a class="btn primary" href="html/{slug}.html">Read HTML</a><a class="btn" href="pdfs/{slug}.pdf">PDF ({size_str})</a></div>'
             f"</article>"
         )
 

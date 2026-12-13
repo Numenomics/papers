@@ -5,7 +5,7 @@
   stroke: none,
   inset: (x: 6pt, y: 4.5pt),
   table.hline(stroke: 1.0pt),
-  table.header([*d*], [*Mode*], [*Moments (Sp/Dn)*], [*Max Blk (Sp/Dn)*], [*Truth*], [*Certified Enclosure*], [*Width*], [*Time*]),
+  table.header([*d*], [*Mode*], [*Moments (Sp/Dn)*], [*Max Blk (Sp/Dn)*], [*Ref.*], [*Certified Enclosure*], [*Width*], [*Time*]),
   table.hline(stroke: 0.6pt),
   [2], [Chordal-Sparse], [45 / 45], [15 / 15], [-0.1925], [[-0.2007, -0.1722]], [2.842e-02], [0.09s],
   [2], [Dense], [45 / 45], [15 / 15], [-0.1925], [[-0.2007, -0.1722]], [2.842e-02], [0.16s],

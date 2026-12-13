@@ -71,6 +71,7 @@ class GradCounter:
     grad_evals: int = 0
     breakdown: dict[str, int] = field(default_factory=dict)
     primitive_counts: dict[str, int] = field(default_factory=dict)
+    optimizer_runs: list[dict[str, Any]] = field(default_factory=list)
 
     def add(
         self,
@@ -130,7 +131,7 @@ def inspect_jaxpr_for_scale_ops(
 
     Identifies (1) whether any scale primitive (`exp`, `exp2`, `expm1`, `pow`,
     including nested `jit`/`softplus` sub-jaxprs) exists in the traced
-    computation graph, and (2) the exact subset of input coordinate indices
+    computation graph, and (2) a probe-based estimate of the input coordinate indices
     `exp_coords` that flow into those primitives.
     """
     try:
@@ -339,6 +340,7 @@ class CompiledReparameterization:
     compile_grad_evals: int
     grad_breakdown: dict[str, int]
     primitive_counts: dict[str, int] = field(default_factory=dict)
+    optimizer_runs: list[dict[str, Any]] = field(default_factory=list)
     aff_active: bool = True
     rho_aff: float = 0.0
     kappa_P: float = 1.0
@@ -422,6 +424,7 @@ class CompiledReparameterization:
             "recommended_warmup": int(self.recommended_warmup),
             "compile_grad_evals": int(self.compile_grad_evals),
             "grad_breakdown": {k: int(v) for k, v in self.grad_breakdown.items()},
+            "optimizer_runs": self.optimizer_runs,
             "primitive_counts": {k: int(v) for k, v in self.primitive_counts.items()},
         }
 
@@ -459,6 +462,10 @@ def _quick_lbfgs_mode(
         method="L-BFGS-B",
         options={"maxiter": maxiter, "ftol": 1e-14, "gtol": 1e-9},
     )
+    counter.optimizer_runs.append({
+        "stage": label, "success": bool(res.success), "status": int(res.status),
+        "message": str(res.message), "iterations": int(res.nit), "evaluations": int(res.nfev),
+    })
     x_star = np.asarray(res.x, dtype=np.float64)
     if not np.all(np.isfinite(x_star)):
         return init
@@ -1204,6 +1211,7 @@ def compile_reparameterization(
         compile_grad_evals=counter.grad_evals,
         grad_breakdown=dict(counter.breakdown),
         primitive_counts=dict(counter.primitive_counts),
+        optimizer_runs=counter.optimizer_runs,
         aff_active=aff_active,
         rho_aff=rho_aff,
         kappa_P=kappa_P,

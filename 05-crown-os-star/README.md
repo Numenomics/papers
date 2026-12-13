@@ -1,41 +1,42 @@
-# Paper 5: CROWN-Accelerated Piecewise-Tilted OS* Exact Sampling
+# Paper 05 · CROWN-Accelerated Piecewise-Tilted OS\* Exact Sampling
 
-Reproducibility package for **CROWN-Accelerated Piecewise-Tilted OS* Exact Sampling** (Harlequin #109): Tier 0 finite-time exact i.i.d. Bayesian sampling on unbounded $\mathbb{R}^d$ via backward linear bound propagation over JAX computation graphs (`jaxpr`), closed-form tilted Gaussian box integration, disjoint exterior tail slabs, and certified deterministic evidence enclosures $[\log L_{\text{tot}}, \log U_{\text{tot}}]$.
+[HTML](https://papers.numenomics.com/html/05-crown-os-star.html) · [PDF](https://papers.numenomics.com/pdfs/05-crown-os-star.pdf) · [Sampler atlas](https://atlas.numenomics.com)
 
-## Repository layout
+An affine upper bound on a log likelihood shifts the mean of a Gaussian proposal inside each box. The Python sampler partitions a finite core and samples the exterior by the first coordinate that leaves it. Given sound bounds and exact arithmetic, rejection produces independent posterior draws with mean proposal count $U_{\mathrm{tot}}/Z$ per draw. A finite batch can accept none.
 
-- `code/python/crown_os_star.py`: Core fp64 JAX implementation of forward IBP, backward sign-switched CROWN over `jaxpr`, McCormick bilinear relaxations, tail-stable `log_std_normal_interval_prob`, Robert extreme-tail truncated normal sampling, exact exterior tail slabs, monotonic partition refinement, orthogonal pre-whitening $Q$, and certified evidence enclosures.
-- `code/python/run_bench.py`: Benchmark suite covering 2D to 12D Bayesian logistic regression, a non-log-concave and nonlinear model zoo (4D 2-mode GMM, 4D Student-$t$ robust regression, 7D tanh and ReLU BNNs), pre-whitening rotation $Q$ ablation ($\rho = 0.85$), and evidence enclosure convergence vs. box count $K$.
-- `code/R/analyze.R`: Statistical aggregation, vector figure generation (`.svg` and `.pdf` in `results/figures/`), and Typst table emission (`results/tables/`).
-- `manuscript/main.typ`: Typst manuscript source compiling to `manuscript/main.pdf`.
-- `results/`: Generated CSV/JSON benchmark outputs, figures, and Typst table fragments.
+## Reading the results
 
-## Local reproduction
+The paper extends Harlequin project 109. Its JAX implementation in `code/python/crown_os_star.py` searches for a partition and samples in float64. The reported acceptance rates are empirical. The NumPy verifier in `certified_ieee754.py` recomputes evidence bounds for selected partitions. It assumes outward interval operations, four-ULP host transcendental bounds, and valid model inputs and ceilings. It does not certify the random draws.
 
-### 1. Run Python benchmarks
+For example, the 6D regression comparison uses 64 boxes after QR standardization and reports 98.6% acceptance and a float64 width of 0.0469 nats. The separate outward-rounded run uses 128 boxes and gives 0.0476 nats. The QR factors and padded ceiling are inputs to that check. The archived core and comparison summaries record a sampler SHA-256 beginning `c6e23b39`. The shipped copy begins `29e73f45`.
 
-From the workspace root (using the `harlequin` `uv` environment with `jax` in `float64`):
+## Rust and formal verification
+
+- In Numenomics, `numenomics-algo/src/crown_os.rs` samples inside the supplied box. The atlas defines its target on that viewport. The independent `CrownOsVerifier` in `numenomics-core/src/cert.rs` checks the partition and affine bounds against a trusted target. Its upper bound on $Z$ includes an exterior mass ceiling and uses cell volumes times maximum envelope heights. The proposal weights integrate the exponential slopes separately.
+- Pudding’s `lean/Cascade/CrownCert.lean` proves the real-valued cell and global mass bounds in `Milestone4Spec.lean`. `CertFloatingPoint.lean` proves the abstract rounding and partition results in `Milestone5Spec.lean`. The five certificate harnesses in `rust-verify/kani/src/cert_kani.rs` check mirrored arithmetic, including factored endpoint selection for products and squares. Host transcendental accuracy and the Python implementation remain outside those proofs.
+- The separate `numenomics-cert-pdmp` crate integrates tilted reference measures in `enclosure.rs` and verifies residual bounds in `cert_core.rs`. Pudding’s `lean/CascadeVNext/CertifiedCore.lean` covers the corresponding mass, total variation and allocation results. [APIN Eval](https://eval.numenomics.com) evaluates diagnostic and evidence tasks separately from these proofs.
+
+## Reproduction
+
+Run these commands from the workspace containing sibling `papers` and `harlequin` checkouts. The PDF target uses Typst and the archived tables and figures.
+
+```bash
+make -C papers/05-crown-os-star pdf
+```
+
+To rerun the core benchmarks with Harlequin’s uv environment and rebuild the figures, tables and PDF, run
 
 ```bash
 make -C papers/05-crown-os-star bench
-```
-
-This writes `results/bench_results.csv`, `results/convergence_results.csv`, and `results/bench_summary.json`, verifying zero soundness violations across every checked proposal.
-
-### 2. Generate figures, Typst tables, and compile PDF
-
-```bash
 make -C papers/05-crown-os-star all
 ```
 
-Requires R (`ggplot2`, `dplyr`, `tidyr`, `readr`, `jsonlite`, `scales`) and `typst`.
+The benchmark writes `bench_results.csv`, `convergence_results.csv` and `bench_summary.json` in `results/`. The R analysis uses ggplot2, dplyr, tidyr, readr, jsonlite and scales. It also reads archived results from other suites. The benchmark target leaves those suites untouched.
 
-## Google Colab quickstart
+The other drivers in `code/python/` include `run_sota_posteriordb.py` for BlackJAX comparisons, `run_scaleup_bench.py` for selected outward checks and structured targets, `sparse_hub_crown.py` for hierarchical models, and separate factorial, concentration and asinh experiments. Run the numerical regressions and 50-digit cross-check from the workspace with
 
-```python
-!pip install -q jax jaxlib scipy numpy
-# Upload or clone crown_os_star.py and run_bench.py, then:
-!JAX_ENABLE_X64=1 python run_bench.py
+```bash
+cd harlequin
+uv run python ../papers/05-crown-os-star/code/python/test_all_regressions.py
+uv run --with mpmath python ../papers/05-crown-os-star/code/python/verify_mpmath_crosscheck.py
 ```
-
-On a Colab GPU runtime, JAX accelerates batched `vmap` proposal evaluation and backward CROWN passes automatically.

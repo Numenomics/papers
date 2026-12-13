@@ -1,37 +1,39 @@
-# Paper 8: Exact-Polished Black-Box Generalized INLA
+# Paper 08 · Polished Black-Box Generalized INLA via Automatic Latent-Block Marginalization
 
-**Title:** Exact-Polished Black-Box Generalized INLA via Automatic Latent-Block Marginalization
+[Read the paper](https://papers.numenomics.com/html/08-polished-blackbox-inla.html) · [Download the PDF](https://papers.numenomics.com/pdfs/08-polished-blackbox-inla.pdf) · [Sampler Atlas](https://atlas.numenomics.com/)
 
-This directory contains the literature synthesis, verified bibliography, implementation scaffold, benchmark harness, R analysis pipeline, and Typst manuscript for Paper 8.
+The JAX solver takes a differentiable, unnormalized log density. It uses changes in curvature to choose a latent block, fits a conditional Gaussian approximation and scores fresh draws against the full joint density. For a quadratic conditional with an unmodified positive definite solve, the conditional weight cancels. Otherwise the correction can reduce error, at the cost of more variable weights.
 
-## Core Thesis
+In three-seed Poisson experiments, the mean error fell from 0.252 to 0.039 at dimension 42 and from 0.235 to 0.043 at dimension 202. The latter result includes two NUTS fallbacks. BlackJAX NUTS had lower mean error on both models and on Linespots, where the reference uncertainty obscured any gain from polishing.
 
-Integrated Nested Laplace Approximations (INLA) and adaptive Gauss–Hermite quadrature (AGHQ) achieve orders-of-magnitude speedups over general-purpose MCMC on hierarchical latent Gaussian models, yet suffer from two structural barriers: (i) they require users to explicitly separate hyperparameters $\theta$ from conditionally Gaussian latent fields $x$ in specialized modeling DSLs, and (ii) they retain a persistent, uncalibrated approximation bias whenever $p(x \mid \theta, y)$ departs from Gaussianity or $\theta$ quadrature is coarse.
+## Reading the diagnostics
 
-This paper introduces **Exact-Polished Black-Box Generalized INLA**, a purely black-box inference algorithm operating solely on an unnormalized log-density $\log p(z)$ and its automatic derivatives:
+The JAX solver escalates when `pareto_k >= 0.7` or when `pareto_k >= 0.5` and raw Kish ESS falls below 5% of the pool. Treat the whole interval `0.5 <= pareto_k < 0.7` as a warning. A tied or undersized tail gives an undefined estimate and does not trigger escalation. With a latent block the default fallback runs four Laplace-preconditioned NUTS chains. With no latent block it uses independence Metropolis–Hastings (IMH).
 
-1. **Automatic Latent-Block Discovery & Schur-Complement Marginalization:** Automatically partitions $z = (\theta, x)$ by detecting coordinates with strong curvature-coupling (where the conditional latent Hessian $H_{xx}(\theta)$ varies rapidly across $\theta$) versus conditionally near-Gaussian nuisance blocks $x$, contracting out $x$ via exact Schur complements when quadratic and conditional Laplace $g(\theta) = \log p(\theta, x^*(\theta)) - \tfrac{1}{2}\log\det H_{xx}(\theta)$ in general.
-2. **Adaptive Heavy-Tailed Hyperparameter Quadrature:** Constructs a tractable, normalized defensive Student-$t$ mixture proposal $q(\theta, x) = q(\theta)\, q(x \mid \theta)$ centered on the marginal mode of $g(\theta)$ via two-stage active/adaptive quadrature (warped scrambled Sobol / MIS), preventing mode-collapse on hierarchical funnels.
-3. **Asymptotically Exact Polishing & Certification:** Eliminates the persistent Laplace bias via Pareto-smoothed importance sampling (PSIS) with $\hat{k}$ finite-variance diagnostics, Stein zero-variance control variates, and optional delayed-acceptance / marginalized MCMC polishing when $\hat{k} \ge 0.7$.
+The [Bayes-AFL audit](../results/bayes_afl_self_redteam.md#33-paper-8-polished-black-box-inla-polished_inlapy) found seven silent failures in 30 adversarial cases under the earlier IMH policy. A chain can accept 31–61% of proposals while missing the tails of a funnel or horseshoe. High ESS can also hide a separate mode. Check runs from dispersed starting points and compare tail quantiles and mode occupancy. Escalation leaves the original importance estimate of the normalizing constant unchanged.
 
-## Directory Layout
+## Related implementations
 
-- `literature/literature_notes.md`: Literature positioning, taxonomy of prior art, structural gaps, and quantitative baselines/targets to beat.
-- `manuscript/references.bib`: 40 verified peer-reviewed BibTeX references.
-- `manuscript/main.typ`: Typst manuscript (to be populated).
-- `code/python/`: Self-contained JAX/NumPy implementation and multi-seed benchmark runner (`run_bench.py`).
-- `code/R/`: R analysis script (`analyze.R`) for vector figures and Typst tables.
-- `results/figures/` & `results/tables/`: Generated figures and summary tables.
-- `reviews/`: Internal and adversarial review logs.
+Harlequin project 61 uses a variance split and Gauss–Hermite quadrature. The Atlas calls Numenomics’ Rust `run_polished_inla_hessian`, which uses a Schur proposal and fresh IMH proposals. The benchmarks here use [the JAX implementation](code/python/polished_inla.py).
 
-## Reproducibility
+Numenomics’ IR planner can eliminate log-quadratic blocks from factor structure. Its vNext sampler and Harlequin project 117 also use Laplace transport with block conditional sampling and importance resampling (CSIR). Section 10 of Pudding’s `VNEXT_SPEC_MAPPING.md` maps the Lean proofs to the transport and CSIR code. Those proofs cover the change of variables, invariance for a fixed pool size and evidence from fresh candidates. They give no guarantee about the JAX partition or diagnostic thresholds.
 
-From `papers/08-polished-blackbox-inla/`:
+## Reproducing the results
+
+Run these commands from this directory with Typst installed. The analysis uses R and the benchmark scripts use the sibling Harlequin environment.
 
 ```bash
-# 1. Run the Python benchmark suite
-make bench
+make pdf
+typst compile --root .. --features html --format html manuscript/main.typ manuscript/main.html
+make analyze
+```
 
-# 2. Generate R figures and Typst tables, then compile manuscript/main.pdf
+[The main table](results/tables/tab_main_benchmark.typ) uses the archived seven-model runs. At dimension 202 the earlier threshold sent only seed 2 to IMH (mean error 0.059). The [Poisson comparison](results/tier2_poisson_fixes.json) uses the joint rule, which sent seeds 0 and 2 to IMH (0.080) or NUTS (0.043). The [six-model cloud comparison](results/colab_sota_nuts.csv) used the joint rule with IMH. Its Linespots response is EXAM. The [separate bake-off](../results/colab_sota_nuts_bakeoff.md) used AUROC.
+
+The following commands overwrite local benchmark outputs. The current defaults change the fallback decisions in the archived main table. The Poisson comparison in [the manuscript](manuscript/main.typ) is typeset separately from the tables generated by R.
+
+```bash
+make bench
+(cd ../../harlequin && uv run python ../papers/08-polished-blackbox-inla/code/python/run_tier2_poisson_fixes.py)
 make all
 ```

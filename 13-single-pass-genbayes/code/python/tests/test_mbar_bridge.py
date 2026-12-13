@@ -772,3 +772,29 @@ def test_r3_minor2_mean_specific_mcse_original_draws():
     assert mcse_vec.shape == (2,)
     assert mcse_vec[0] == pytest.approx(_mcse_mean_1d(ar), rel=1e-12)
     assert mcse_vec[1] == pytest.approx(mcse_mean, rel=1e-12)
+
+
+def test_bulk_ess_terminal_lag_and_odd_split():
+    chains = np.random.default_rng(123).normal(size=(4, 12)) + np.arange(4)[:, None]
+    assert _bulk_ess_1d(chains) == pytest.approx(17.62308235)
+    odd = np.insert(chains, 6, 1000.0, axis=1)
+    assert _bulk_ess_1d(odd) == pytest.approx(_bulk_ess_1d(chains))
+
+
+@pytest.mark.parametrize("endpoint, status", [(0, "boundary_low"), (-1, "boundary_high")])
+def test_root_on_outer_anchor_withholds_draws(monkeypatch, endpoint, status):
+    import mbar_bridge
+
+    X = np.ones((24, 1))
+    y = np.tile([-1.0, 1.0], 12)
+    spec = ModelSpec(name="endpoint", family="gaussian", prior_std=1.0, sigma_model=1.0, score_mode="hc2")
+    etas = np.geomspace(0.04, 1.25, 3)
+    samples = np.random.default_rng(1).normal(size=(3, 100, 1))
+    ll = np.stack([pointwise_loglik_np(draws, X, y, spec) for draws in samples])
+    # Make the ratio cross exactly at the chosen anchor, including the final recheck.
+    ratios = iter([1.0 + eta - etas[endpoint] for eta in etas] + [1.0])
+    monkeypatch.setattr(mbar_bridge, "safe_calibration_ratio", lambda *args, **kwargs: (next(ratios), True))
+    result = calibrate_path_from_bridge(samples, etas, ll, X, y, spec, eta_grid=etas, compute_loo=False)
+    assert result.status == status
+    assert not result.pass_flag
+    assert result.samples_psand is None

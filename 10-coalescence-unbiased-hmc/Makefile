@@ -1,4 +1,4 @@
-.PHONY: all pdf analyze bench clean
+.PHONY: all pdf analyze bench matched test clean
 
 all: analyze pdf
 
@@ -13,3 +13,9 @@ bench:
 
 clean:
 	rm -f manuscript/main.pdf
+
+matched:
+	cd ../../harlequin && uv run python "../papers/$(notdir $(CURDIR))/code/python/run_tier2_unconfounded.py"
+
+test:
+	cd ../../harlequin && uv run python "../papers/$(notdir $(CURDIR))/code/python/test_unbiased_hmc.py"
