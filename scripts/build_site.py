@@ -126,6 +126,27 @@ PAPERS = [
     ),
 ]
 
+NUM_BAR_HTML = """<nav class="num-bar" aria-label="Numenomics sites">
+  <div class="num-bar-inner">
+    <a href="https://numenomics.com">Numenomics</a>
+    <a href="https://apin.numenomics.com">apin</a>
+    <a href="https://atlas.numenomics.com">Atlas</a>
+    <a href="https://eval.numenomics.com">Eval</a>
+    <a href="https://papers.numenomics.com" aria-current="page">Papers</a>
+    <a class="num-bar-gh" href="https://github.com/Numenomics">GitHub</a>
+  </div>
+</nav>"""
+
+NUM_BAR_CSS = """
+  .num-bar { background: var(--card, var(--surface)); border-bottom: 1px solid var(--border); font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; font-size: 0.82rem; line-height: 1.25; }
+  .num-bar-inner { max-width: 880px; margin: 0 auto; padding: 0.45rem 1.25rem; min-height: 34px; display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem 1.15rem; }
+  .num-bar a { color: var(--muted); text-decoration: none; font-weight: 500; white-space: nowrap; }
+  .num-bar a:hover { color: var(--fg); text-decoration: underline; text-underline-offset: 0.24em; }
+  .num-bar a[aria-current="page"] { color: var(--fg); font-weight: 700; text-decoration: underline; text-decoration-color: var(--fg); text-decoration-thickness: 1.5px; text-underline-offset: 0.24em; }
+  .num-bar .num-bar-gh { margin-left: auto; }
+  @media (max-width: 480px) { .num-bar .num-bar-gh { margin-left: 0; } }
+"""
+
 READER_CSS = """
 <style id="numenomics-reader">
   :root { color-scheme: light dark; --bg: #fcfcfd; --fg: #1b222c; --muted: #5a6577; --border: #e1e6ef; --accent: #1f3a5f; --surface: #f4f6fa; }
@@ -133,10 +154,20 @@ READER_CSS = """
     :root { --bg: #0f141c; --fg: #e5ebf3; --muted: #9aa7bc; --border: #273245; --accent: #82b1ec; --surface: #161d29; }
   }
   * { box-sizing: border-box; }
-  body { font-family: "New Computer Modern", "Libertinus Serif", Georgia, Cambria, "Times New Roman", serif; background: var(--bg); color: var(--fg); max-width: 820px; margin: 0 auto; padding: 4.5rem 1.4rem 4rem; line-height: 1.65; font-size: 17px; }
-  .num-nav { position: fixed; top: 0; left: 0; right: 0; z-index: 100; background: var(--surface); border-bottom: 1px solid var(--border); padding: 0.55rem 1.25rem; display: flex; justify-content: space-between; align-items: center; gap: 1rem; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; font-size: 0.86rem; }
-  .num-nav a { color: var(--accent); text-decoration: none; font-weight: 600; }
-  .num-nav .nav-title { color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 60vw; }
+  html { scroll-padding-top: 5.5rem; }
+  body { font-family: "New Computer Modern", "Libertinus Serif", Georgia, Cambria, "Times New Roman", serif; background: var(--bg); color: var(--fg); max-width: 820px; margin: 0 auto; padding: 5.75rem 1.4rem 4rem; line-height: 1.65; font-size: 17px; }
+  .num-chrome { position: fixed; top: 0; left: 0; right: 0; z-index: 100; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+  .num-bar { background: var(--bg); border-bottom: 1px solid var(--border); font-size: 0.8rem; line-height: 1.2; overflow-x: auto; scrollbar-width: none; }
+  .num-bar::-webkit-scrollbar { display: none; }
+  .num-bar-inner { max-width: 820px; margin: 0 auto; padding: 0 1.4rem; height: 32px; display: flex; align-items: center; gap: 1.05rem; white-space: nowrap; }
+  .num-bar a { color: var(--muted); text-decoration: none; font-weight: 500; }
+  .num-bar a:hover { color: var(--fg); text-decoration: underline; text-underline-offset: 0.22em; }
+  .num-bar a[aria-current="page"] { color: var(--fg); font-weight: 700; text-decoration: underline; text-decoration-color: var(--fg); text-decoration-thickness: 1.5px; text-underline-offset: 0.22em; }
+  .num-bar .num-bar-gh { margin-left: auto; }
+  .num-nav { background: var(--surface); border-bottom: 1px solid var(--border); font-size: 0.86rem; }
+  .num-nav-inner { max-width: 820px; margin: 0 auto; padding: 0.5rem 1.4rem; display: flex; justify-content: space-between; align-items: center; gap: 1rem; }
+  .num-nav a { color: var(--accent); text-decoration: none; font-weight: 600; white-space: nowrap; }
+  .num-nav .nav-title { color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
   h1, h2, h3, h4 { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; line-height: 1.3; margin-top: 1.8em; margin-bottom: 0.6em; }
   h1 { font-size: 1.8rem; }
   h2 { font-size: 1.35rem; border-bottom: 1px solid var(--border); padding-bottom: 0.25rem; }
@@ -196,11 +227,14 @@ def main() -> None:
         if has_html:
             html = html_raw.read_text(encoding="utf-8")
             nav = (
-                f'<nav class="num-nav">'
+                f'<div class="num-chrome">'
+                f"{NUM_BAR_HTML}"
+                f'<nav class="num-nav" aria-label="Paper navigation">'
+                f'<div class="num-nav-inner">'
                 f'<a href="../">&larr; All Papers</a>'
                 f'<span class="nav-title">{title}</span>'
                 f'<a href="../pdfs/{slug}.pdf">PDF</a>'
-                f"</nav>"
+                f"</div></nav></div>"
             )
             html = html.replace("</head>", READER_CSS + "</head>", 1)
             html = html.replace("<body>", "<body>" + nav, 1)
@@ -232,8 +266,10 @@ def main() -> None:
     @media (prefers-color-scheme: dark) {{
       :root {{ --bg: #0f141c; --fg: #e7ecf3; --card: #161d29; --border: #283347; --accent: #7aa7e0; --muted: #98a4b8; }}
     }}
-    body {{ font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--fg); margin: 0; padding: 2.5rem 1.25rem; line-height: 1.5; }}
-    main {{ max-width: 880px; margin: 0 auto; }}
+    * {{ box-sizing: border-box; }}
+    body {{ font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--fg); margin: 0; padding: 0; line-height: 1.5; }}
+{NUM_BAR_CSS}
+    main {{ max-width: 880px; margin: 0 auto; padding: 2.25rem 1.25rem 3rem; }}
     header {{ margin-bottom: 2rem; border-bottom: 1px solid var(--border); padding-bottom: 1rem; }}
     h1 {{ margin: 0 0 0.35rem; font-size: 1.75rem; }}
     .sub {{ color: var(--muted); font-size: 0.92rem; margin: 0; }}
@@ -250,6 +286,7 @@ def main() -> None:
   </style>
 </head>
 <body>
+  {NUM_BAR_HTML}
   <main>
     <header>
       <h1>Numenomics Research Papers</h1>
@@ -263,23 +300,29 @@ def main() -> None:
 </html>
 """
     (site / "index.html").write_text(index_html, encoding="utf-8")
-    not_found_html = """<!doctype html>
+    not_found_html = f"""<!doctype html>
 <html lang="en">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>404 · Numenomics Research Papers</title>
   <style>
-    :root { color-scheme: light dark; --bg: #f8f9fb; --fg: #18202c; --accent: #1f3a5f; --muted: #5a6577; }
-    @media (prefers-color-scheme: dark) { :root { --bg: #0f141c; --fg: #e7ecf3; --accent: #7aa7e0; --muted: #98a4b8; } }
-    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--fg); max-width: 640px; margin: 4rem auto; padding: 0 1.25rem; line-height: 1.5; }
-    a { color: var(--accent); font-weight: 600; text-decoration: none; }
+    :root {{ color-scheme: light dark; --bg: #f8f9fb; --fg: #18202c; --card: #ffffff; --border: #dfe4ec; --accent: #1f3a5f; --muted: #5a6577; }}
+    @media (prefers-color-scheme: dark) {{ :root {{ --bg: #0f141c; --fg: #e7ecf3; --card: #161d29; --border: #283347; --accent: #7aa7e0; --muted: #98a4b8; }} }}
+    * {{ box-sizing: border-box; }}
+    body {{ font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--fg); margin: 0; padding: 0; line-height: 1.5; }}
+{NUM_BAR_CSS}
+    main {{ max-width: 640px; margin: 3.5rem auto; padding: 0 1.25rem; }}
+    main a {{ color: var(--accent); font-weight: 600; text-decoration: none; }}
   </style>
 </head>
 <body>
-  <h1>404 · Manuscript not found</h1>
-  <p style="color: var(--muted)">The requested path does not match a published manuscript.</p>
-  <p><a href="/">&larr; Return to Numenomics Research Papers</a></p>
+  {NUM_BAR_HTML}
+  <main>
+    <h1>404 · Manuscript not found</h1>
+    <p style="color: var(--muted)">The requested path does not match a published manuscript.</p>
+    <p><a href="/">&larr; Return to Numenomics Research Papers</a></p>
+  </main>
 </body>
 </html>
 """

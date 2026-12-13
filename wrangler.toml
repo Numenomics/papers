@@ -1,5 +1,6 @@
 name = "numenomics-papers"
 compatibility_date = "2026-12-01"
+routes = [{ pattern = "papers.numenomics.com", custom_domain = true }]
 
 [assets]
 directory = "./site"
