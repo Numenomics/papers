@@ -8,7 +8,7 @@ Our bridge can copy particles with high weights. At each resampling step it sele
 
 On `rosenbrock_10d`, the combined adaptive Lévy-curl bridge resampled an average of 22.8 times in 24 steps. We disabled resampling on the last step. Across four seeds the minimum pre-clone ESS averaged 5.5%, the maximum pre-clone $\hat{k}$ averaged 0.88 and ancestor survival averaged 6.7%.
 
-Terminal ESS averaged 12.5%, about $68\times$ the plain Gaussian bridge's $0.18\%$. Mean terminal $\hat{k}$ was 0.6669, just below the 0.668 guideline at $N = 1024$. Two of the four runs exceeded it. The [plot of all 160 runs](../results/figures/fig3_reliability_frontier.svg) shows how often a modest terminal tail estimate accompanied a large error.
+Terminal ESS averaged 12.5%, about $68\times$ the plain Gaussian bridge's $0.18\%$. Mean terminal $\hat{k}$ was 0.6669, just below the 0.668 guideline at $N = 1024$. Two of the four runs exceeded it. Across the 160 main runs, a modest terminal tail estimate sometimes accompanied a large error.
 
 All 16 adaptive Rosenbrock runs underestimated $\log Z$. The four runs with both Lévy noise and curl averaged $-2.153$ nats of error. On `neals_funnel_10d` the same configuration averaged $-0.543$ nats with $8.5\%$ ancestor survival. We now read the terminal weights alongside the pre-clone diagnostics and the ancestry counts.
 
@@ -40,13 +40,13 @@ For smooth untamed scores this cancels the leading curl contribution in the smal
 
 With a frozen plan and full-support densities, the path weights and resampling correction give $\mathbb{E}[\hat{Z}_N] = Z$ at finite $K$ and even $N$. Taking logs changes that guarantee.
 
-On `cauchy_shifted_10d` ($\nu = 1.0$), the adaptive base has $\nu_0 \in [2.2, 3.5]$, so $\nu_0 \ge 2\nu = 2.0$. With bounded drift and capped scales, too few paths reach the far tail. Those that do must carry enough weight to recover its mass in expectation. The path weight has $\mathbb{E}[W^2] = \infty$, and the [technical note](https://papers.numenomics.com/html/04-levy-curl-transport.html) shows why even the resampled evidence estimate has infinite variance.
+On `cauchy_shifted_10d` ($\nu = 1.0$), the adaptive base has $\nu_0 \in [2.2, 3.5]$, so $\nu_0 \ge 2\nu = 2.0$. With bounded drift and capped scales, too few paths reach the far tail. Those that do must carry enough weight to recover its mass in expectation. The path weight has $\mathbb{E}[W^2] = \infty$. Even after resampling, the estimated mass beyond radius $r$ has mean of order $r^{-\nu}$ but is positive with probability at most $O(r^{-\nu_0})$ for fixed particle and step counts. By Cauchy–Schwarz, its second moment grows at least as fast as $r^{\nu_0-2\nu}$. Since $\nu_0 > 2\nu$ here, the full evidence estimate has infinite variance.
 
 Mean terminal $\hat{k}$ ranged from 0.46 to 0.71. The four-seed RMSEs of 0.077 for `t-Base Gauss (No Curl)` and 0.152 for dynamic $\alpha_k < 2$ without curl measure **log** evidence error. The second-moment argument doesn't apply to those errors.
 
 ## Where accuracy improved
 
-The four adaptive variants shared a fitted Student-$t$ base, an energy-spread $\beta_k$ schedule, antithetic pairs and partial resampling. Compared with the plain Gaussian bridge, they cut Rosenbrock RMSE from $5.213$ to $1.978$–$2.331$ and Gaussian mixture RMSE from $0.553$ to $0.202$–$0.305$. Planning and execution averaged $0.28$–$0.69$ s across adaptive configurations on CPU after warm-up. The first Gaussian runs took $6.7$–$10.7$ s including XLA compilation.
+The four adaptive variants shared a fitted Student-$t$ base, an energy-spread $\beta_k$ schedule, antithetic pairs and partial resampling. Compared with the plain Gaussian bridge, they cut Rosenbrock RMSE from $5.213$ to $1.978$–$2.331$ and Gaussian mixture RMSE from $0.553$ to $0.202$–$0.305$. Fitting and running the bridge took an average of $0.28$–$0.69$ s across adaptive configurations on CPU after warm-up. The first Gaussian runs took $6.7$–$10.7$ s including XLA compilation.
 
 On Neal's funnel the combined bridge trailed BlackJAX random-walk SMC on evidence RMSE ($0.896$ for SMC) and NUTS on sliced distance. The budgets differed, and SMC used an untuned $0.5/\sqrt{d}$ proposal.
 
@@ -54,8 +54,10 @@ On `blr`, the Laplace configuration reduced RMSE from $256.5$ to $0.108$ nats. I
 
 On `eight_schools_noncentered` ($\log Z = -32.004$), direct IS scored $0.857$ RMSE with ESS $0.8\%$ and $\hat{k} = 1.22$. The Laplace Lévy-curl bridge scored $0.474$ versus $1.359$ for its Gaussian counterpart. Each won two pairs. Dropping Gaussian seed 1 from both leaves Gaussian ahead on the other three seeds, $0.42$ versus $0.54$.
 
-## Which bridge is in the Atlas?
+## What could we change about the base?
 
-The [Inference Atlas](https://atlas.numenomics.com) replays the numenomics Rust sampler, which uses Metropolis-adjusted annealed importance sampling. Harlequin's projects 42, 86 and 98 explore Student-$t$ independence proposals, Liouville flow matching and a Cauchy-reference SMC bridge, respectively.
+For the shifted Cauchy, we'd try starting from a Cauchy too. A Student-$t$ reference with the same tail decay as the target would remove the mismatch behind the infinite-variance argument. We'd still need to check whether the variance is finite.
 
-For heavy-tailed multimodal targets, numenomics also ships a separate bridge that fits radial charts around modes and tempers the residual $\log \pi - \log q$. It alternates even and odd pairs of temperatures for swaps. Pudding proves smoothness of the radial map and detailed balance for chart jumps. Its separate tempered SMC proofs address expected mass. None of those implementations entered the JAX factorial comparison.
+When modes are far apart, we could centre a radial map on each mode we find and include a broad component in the mixture $q$ in case we miss one. We'd then temper the difference $\log \pi - \log q$ between the target and mixture log densities. Replicas could propose swaps between neighbouring temperatures, alternating even and odd pairs in a fixed order.
+
+A particle could also jump from one mode to another by keeping its latent coordinates and switching maps. With symmetric proposals, the Metropolis rule applied to the chart probabilities at those coordinates gives detailed balance. We can also make each map twice continuously differentiable, even at its centre, by using a $C^2$ scale function of squared distance. Neither calculation tells us how often particles would change modes. Our JAX experiment tested capped noise and curl with the same adaptive base in all four variants.

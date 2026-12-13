@@ -1,5 +1,5 @@
 """
-Harlequin #36 `asinh` Coordinate Warp for Heavy-Tailed Priors in CROWN-OS*.
+`asinh` Coordinate Warp for Heavy-Tailed Priors in CROWN-OS*.
 
 Under a factorized Student-t(nu) prior with location mu_j and scale s_j > 0
 (including Cauchy at nu = 1), applying the exact smooth bijection

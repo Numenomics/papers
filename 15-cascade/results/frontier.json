@@ -1,0 +1,1643 @@
+{
+  "cpu": 1,
+  "order": [
+    [
+      "exact_bimodal_2d",
+      0,
+      1926195023,
+      "guarded"
+    ],
+    [
+      "exact_bimodal_2d",
+      0,
+      1926195023,
+      "uncoupled"
+    ],
+    [
+      "exact_bimodal_2d",
+      0,
+      1926195023,
+      "ensemble"
+    ],
+    [
+      "exact_bimodal_2d",
+      1,
+      1866349248,
+      "uncoupled"
+    ],
+    [
+      "exact_bimodal_2d",
+      1,
+      1866349248,
+      "ensemble"
+    ],
+    [
+      "exact_bimodal_2d",
+      1,
+      1866349248,
+      "guarded"
+    ],
+    [
+      "exact_bimodal_2d",
+      2,
+      78456218,
+      "ensemble"
+    ],
+    [
+      "exact_bimodal_2d",
+      2,
+      78456218,
+      "guarded"
+    ],
+    [
+      "exact_bimodal_2d",
+      2,
+      78456218,
+      "uncoupled"
+    ],
+    [
+      "exact_multimodal_4d",
+      0,
+      299489983,
+      "uncoupled"
+    ],
+    [
+      "exact_multimodal_4d",
+      0,
+      299489983,
+      "ensemble"
+    ],
+    [
+      "exact_multimodal_4d",
+      0,
+      299489983,
+      "guarded"
+    ],
+    [
+      "exact_multimodal_4d",
+      1,
+      2615560129,
+      "ensemble"
+    ],
+    [
+      "exact_multimodal_4d",
+      1,
+      2615560129,
+      "guarded"
+    ],
+    [
+      "exact_multimodal_4d",
+      1,
+      2615560129,
+      "uncoupled"
+    ],
+    [
+      "exact_multimodal_4d",
+      2,
+      1995006029,
+      "guarded"
+    ],
+    [
+      "exact_multimodal_4d",
+      2,
+      1995006029,
+      "uncoupled"
+    ],
+    [
+      "exact_multimodal_4d",
+      2,
+      1995006029,
+      "ensemble"
+    ],
+    [
+      "exact_student_t_4d",
+      0,
+      3519793775,
+      "ensemble"
+    ],
+    [
+      "exact_student_t_4d",
+      0,
+      3519793775,
+      "guarded"
+    ],
+    [
+      "exact_student_t_4d",
+      0,
+      3519793775,
+      "uncoupled"
+    ],
+    [
+      "exact_student_t_4d",
+      1,
+      3403382346,
+      "guarded"
+    ],
+    [
+      "exact_student_t_4d",
+      1,
+      3403382346,
+      "uncoupled"
+    ],
+    [
+      "exact_student_t_4d",
+      1,
+      3403382346,
+      "ensemble"
+    ],
+    [
+      "exact_student_t_4d",
+      2,
+      28330129,
+      "uncoupled"
+    ],
+    [
+      "exact_student_t_4d",
+      2,
+      28330129,
+      "ensemble"
+    ],
+    [
+      "exact_student_t_4d",
+      2,
+      28330129,
+      "guarded"
+    ],
+    [
+      "exact_funnel_10d",
+      0,
+      224521955,
+      "guarded"
+    ],
+    [
+      "exact_funnel_10d",
+      0,
+      224521955,
+      "uncoupled"
+    ],
+    [
+      "exact_funnel_10d",
+      0,
+      224521955,
+      "ensemble"
+    ],
+    [
+      "exact_funnel_10d",
+      1,
+      3740558244,
+      "uncoupled"
+    ],
+    [
+      "exact_funnel_10d",
+      1,
+      3740558244,
+      "ensemble"
+    ],
+    [
+      "exact_funnel_10d",
+      1,
+      3740558244,
+      "guarded"
+    ],
+    [
+      "exact_funnel_10d",
+      2,
+      1991895543,
+      "ensemble"
+    ],
+    [
+      "exact_funnel_10d",
+      2,
+      1991895543,
+      "guarded"
+    ],
+    [
+      "exact_funnel_10d",
+      2,
+      1991895543,
+      "uncoupled"
+    ],
+    [
+      "ill_cond_gaussian_100d",
+      0,
+      841328868,
+      "uncoupled"
+    ],
+    [
+      "ill_cond_gaussian_100d",
+      0,
+      841328868,
+      "ensemble"
+    ],
+    [
+      "ill_cond_gaussian_100d",
+      0,
+      841328868,
+      "guarded"
+    ],
+    [
+      "ill_cond_gaussian_100d",
+      1,
+      2753150390,
+      "ensemble"
+    ],
+    [
+      "ill_cond_gaussian_100d",
+      1,
+      2753150390,
+      "guarded"
+    ],
+    [
+      "ill_cond_gaussian_100d",
+      1,
+      2753150390,
+      "uncoupled"
+    ],
+    [
+      "ill_cond_gaussian_100d",
+      2,
+      973108341,
+      "guarded"
+    ],
+    [
+      "ill_cond_gaussian_100d",
+      2,
+      973108341,
+      "uncoupled"
+    ],
+    [
+      "ill_cond_gaussian_100d",
+      2,
+      973108341,
+      "ensemble"
+    ],
+    [
+      "student_t_mix_10d",
+      0,
+      3492510917,
+      "ensemble"
+    ],
+    [
+      "student_t_mix_10d",
+      0,
+      3492510917,
+      "guarded"
+    ],
+    [
+      "student_t_mix_10d",
+      0,
+      3492510917,
+      "uncoupled"
+    ],
+    [
+      "student_t_mix_10d",
+      1,
+      3661707713,
+      "guarded"
+    ],
+    [
+      "student_t_mix_10d",
+      1,
+      3661707713,
+      "uncoupled"
+    ],
+    [
+      "student_t_mix_10d",
+      1,
+      3661707713,
+      "ensemble"
+    ],
+    [
+      "student_t_mix_10d",
+      2,
+      723928824,
+      "uncoupled"
+    ],
+    [
+      "student_t_mix_10d",
+      2,
+      723928824,
+      "ensemble"
+    ],
+    [
+      "student_t_mix_10d",
+      2,
+      723928824,
+      "guarded"
+    ]
+  ],
+  "arms": {
+    "guarded": {
+      "primary_score": 0.421604,
+      "open_score": 0.421604,
+      "s_exploratory": 1.0,
+      "s_standard": 0.444444,
+      "s_precision": 0.0,
+      "wall_s_median": 0.078851,
+      "n_replicates": 3,
+      "n_ok_runs": 18,
+      "cases": [
+        {
+          "case_id": "exact_bimodal_2d",
+          "open_score": 1.019603,
+          "s_standard": 1.0,
+          "wall_s": 0.069701,
+          "diagnosis": "ok",
+          "mean_err": 0.038955,
+          "spread_err": 0.017251,
+          "tail_err": 0.020756,
+          "asinh_mmd": 0.034078
+        },
+        {
+          "case_id": "exact_multimodal_4d",
+          "open_score": 0.67839,
+          "s_standard": 0.666667,
+          "wall_s": 0.076838,
+          "diagnosis": "tail_mismatch",
+          "mean_err": 0.034733,
+          "spread_err": 0.026236,
+          "tail_err": 0.0143,
+          "asinh_mmd": 0.034387
+        },
+        {
+          "case_id": "exact_student_t_4d",
+          "open_score": 1.065968,
+          "s_standard": 1.0,
+          "wall_s": 0.079123,
+          "diagnosis": "ok",
+          "mean_err": 0.023356,
+          "spread_err": 0.063652,
+          "tail_err": 0.012783,
+          "asinh_mmd": 0.03356
+        },
+        {
+          "case_id": "exact_funnel_10d",
+          "open_score": -0.034244,
+          "s_standard": 0.0,
+          "wall_s": 0.065521,
+          "diagnosis": "scale_mismatch",
+          "mean_err": 0.041616,
+          "spread_err": 0.128699,
+          "tail_err": 0.01842,
+          "asinh_mmd": 0.034737
+        },
+        {
+          "case_id": "ill_cond_gaussian_100d",
+          "open_score": -0.08338,
+          "s_standard": 0.0,
+          "wall_s": 0.109778,
+          "diagnosis": "tail_mismatch",
+          "mean_err": 0.112578,
+          "spread_err": 0.086939,
+          "tail_err": 0.029268,
+          "asinh_mmd": 0.039259
+        },
+        {
+          "case_id": "student_t_mix_10d",
+          "open_score": -0.116715,
+          "s_standard": 0.0,
+          "wall_s": 0.144878,
+          "diagnosis": "mode_drop",
+          "mean_err": 0.056566,
+          "spread_err": 0.150712,
+          "tail_err": 0.016005,
+          "asinh_mmd": 0.030543
+        }
+      ],
+      "open_ended": {
+        "accuracy_bits": 0.030768,
+        "speed_bits": 0.910216,
+        "p10_open_score": 0.296434,
+        "failure_floor": -8.0
+      },
+      "runs": [
+        {
+          "case": "exact_bimodal_2d",
+          "rep": 0,
+          "status": "ok",
+          "error": null,
+          "seconds": 0.069445753,
+          "normalized_error": 0.8302297643788314,
+          "open_score": 1.0094638573908006,
+          "standard": {
+            "b_fast": true,
+            "b_std": true,
+            "b_high": true
+          }
+        },
+        {
+          "case": "exact_bimodal_2d",
+          "rep": 1,
+          "status": "ok",
+          "error": null,
+          "seconds": 0.072618922,
+          "normalized_error": 0.7395413733873386,
+          "open_score": 1.0499976278552938,
+          "standard": {
+            "b_fast": true,
+            "b_std": true,
+            "b_high": true
+          }
+        },
+        {
+          "case": "exact_bimodal_2d",
+          "rep": 2,
+          "status": "ok",
+          "error": null,
+          "seconds": 0.069701067,
+          "normalized_error": 0.8482379194801037,
+          "open_score": 0.9993476057710644,
+          "standard": {
+            "b_fast": true,
+            "b_std": true,
+            "b_high": true
+          }
+        },
+        {
+          "case": "exact_multimodal_4d",
+          "rep": 0,
+          "status": "ok",
+          "error": null,
+          "seconds": 0.076837627,
+          "normalized_error": 0.7630133150600832,
+          "open_score": 1.0241659134628316,
+          "standard": {
+            "b_fast": true,
+            "b_std": true,
+            "b_high": true
+          }
+        },
+        {
+          "case": "exact_multimodal_4d",
+          "rep": 1,
+          "status": "ok",
+          "error": null,
+          "seconds": 0.078355802,
+          "normalized_error": 0.7588282370066654,
+          "open_score": 1.0223059389102083,
+          "standard": {
+            "b_fast": true,
+            "b_std": true,
+            "b_high": true
+          }
+        },
+        {
+          "case": "exact_multimodal_4d",
+          "rep": 2,
+          "status": "ok",
+          "error": null,
+          "seconds": 0.076576711,
+          "normalized_error": 1.0263673343999224,
+          "open_score": -0.011302821547296922,
+          "standard": {
+            "b_fast": false,
+            "b_std": false,
+            "b_high": false
+          }
+        },
+        {
+          "case": "exact_student_t_4d",
+          "rep": 0,
+          "status": "ok",
+          "error": null,
+          "seconds": 0.079123458,
+          "normalized_error": 0.5304294525503264,
+          "open_score": 1.1757047418550486,
+          "standard": {
+            "b_fast": true,
+            "b_std": true,
+            "b_high": true
+          }
+        },
+        {
+          "case": "exact_student_t_4d",
+          "rep": 1,
+          "status": "ok",
+          "error": null,
+          "seconds": 0.079367509,
+          "normalized_error": 0.9192907435322389,
+          "open_score": 0.936210740046678,
+          "standard": {
+            "b_fast": true,
+            "b_std": true,
+            "b_high": true
+          }
+        },
+        {
+          "case": "exact_student_t_4d",
+          "rep": 2,
+          "status": "ok",
+          "error": null,
+          "seconds": 0.07857791,
+          "normalized_error": 0.6544055359588006,
+          "open_score": 1.0859878008904358,
+          "standard": {
+            "b_fast": true,
+            "b_std": true,
+            "b_high": true
+          }
+        },
+        {
+          "case": "exact_funnel_10d",
+          "rep": 0,
+          "status": "ok",
+          "error": null,
+          "seconds": 0.0798202,
+          "normalized_error": 1.124268581765141,
+          "open_score": -0.05087007426210518,
+          "standard": {
+            "b_fast": false,
+            "b_std": false,
+            "b_high": false
+          }
+        },
+        {
+          "case": "exact_funnel_10d",
+          "rep": 1,
+          "status": "ok",
+          "error": null,
+          "seconds": 0.062670831,
+          "normalized_error": 1.0724936012758477,
+          "open_score": -0.03039470977155869,
+          "standard": {
+            "b_fast": false,
+            "b_std": false,
+            "b_high": false
+          }
+        },
+        {
+          "case": "exact_funnel_10d",
+          "rep": 2,
+          "status": "ok",
+          "error": null,
+          "seconds": 0.065520601,
+          "normalized_error": 1.050669102404855,
+          "open_score": -0.02146596091234925,
+          "standard": {
+            "b_fast": false,
+            "b_std": false,
+            "b_high": false
+          }
+        },
+        {
+          "case": "ill_cond_gaussian_100d",
+          "rep": 0,
+          "status": "ok",
+          "error": null,
+          "seconds": 0.109778254,
+          "normalized_error": 1.4363695670280012,
+          "open_score": -0.15726619496989336,
+          "standard": {
+            "b_fast": false,
+            "b_std": false,
+            "b_high": false
+          }
+        },
+        {
+          "case": "ill_cond_gaussian_100d",
+          "rep": 1,
+          "status": "ok",
+          "error": null,
+          "seconds": 0.094828068,
+          "normalized_error": 1.0578462186024546,
+          "open_score": -0.02442253795759714,
+          "standard": {
+            "b_fast": false,
+            "b_std": false,
+            "b_high": false
+          }
+        },
+        {
+          "case": "ill_cond_gaussian_100d",
+          "rep": 2,
+          "status": "ok",
+          "error": null,
+          "seconds": 0.133468846,
+          "normalized_error": 1.170717850993137,
+          "open_score": -0.0684522404853077,
+          "standard": {
+            "b_fast": false,
+            "b_std": false,
+            "b_high": false
+          }
+        },
+        {
+          "case": "student_t_mix_10d",
+          "rep": 0,
+          "status": "ok",
+          "error": null,
+          "seconds": 0.144877899,
+          "normalized_error": 1.067398926973981,
+          "open_score": -0.02832676188380136,
+          "standard": {
+            "b_fast": false,
+            "b_std": false,
+            "b_high": false
+          }
+        },
+        {
+          "case": "student_t_mix_10d",
+          "rep": 1,
+          "status": "ok",
+          "error": null,
+          "seconds": 0.146429893,
+          "normalized_error": 1.2559339648992314,
+          "open_score": -0.09896680545706646,
+          "standard": {
+            "b_fast": false,
+            "b_std": false,
+            "b_high": false
+          }
+        },
+        {
+          "case": "student_t_mix_10d",
+          "rep": 2,
+          "status": "ok",
+          "error": null,
+          "seconds": 0.141106529,
+          "normalized_error": 1.6705243349356456,
+          "open_score": -0.22285280649392908,
+          "standard": {
+            "b_fast": false,
+            "b_std": false,
+            "b_high": false
+          }
+        }
+      ]
+    },
+    "uncoupled": {
+      "primary_score": 0.386418,
+      "open_score": 0.386418,
+      "s_exploratory": 0.944444,
+      "s_standard": 0.444444,
+      "s_precision": 0.0,
+      "wall_s_median": 0.080407,
+      "n_replicates": 3,
+      "n_ok_runs": 18,
+      "cases": [
+        {
+          "case_id": "exact_bimodal_2d",
+          "open_score": 1.235407,
+          "s_standard": 1.0,
+          "wall_s": 0.069071,
+          "diagnosis": "ok",
+          "mean_err": 0.046195,
+          "spread_err": 0.003729,
+          "tail_err": 0.00714,
+          "asinh_mmd": 0.025215
+        },
+        {
+          "case_id": "exact_multimodal_4d",
+          "open_score": 0.995116,
+          "s_standard": 1.0,
+          "wall_s": 0.080259,
+          "diagnosis": "ok",
+          "mean_err": 0.071821,
+          "spread_err": 0.039734,
+          "tail_err": 0.013622,
+          "asinh_mmd": 0.032287
+        },
+        {
+          "case_id": "exact_student_t_4d",
+          "open_score": 0.26912,
+          "s_standard": 0.333333,
+          "wall_s": 0.080554,
+          "diagnosis": "tail_mismatch",
+          "mean_err": 0.030388,
+          "spread_err": 0.068723,
+          "tail_err": 0.025441,
+          "asinh_mmd": 0.0402
+        },
+        {
+          "case_id": "exact_funnel_10d",
+          "open_score": 0.14791,
+          "s_standard": 0.333333,
+          "wall_s": 0.064288,
+          "diagnosis": "funnel_neck_bias",
+          "mean_err": 0.040268,
+          "spread_err": 0.143722,
+          "tail_err": 0.01864,
+          "asinh_mmd": 0.031315
+        },
+        {
+          "case_id": "ill_cond_gaussian_100d",
+          "open_score": -0.182978,
+          "s_standard": 0.0,
+          "wall_s": 0.121688,
+          "diagnosis": "tail_mismatch",
+          "mean_err": 0.098148,
+          "spread_err": 0.074702,
+          "tail_err": 0.035478,
+          "asinh_mmd": 0.041765
+        },
+        {
+          "case_id": "student_t_mix_10d",
+          "open_score": -0.146065,
+          "s_standard": 0.0,
+          "wall_s": 0.148366,
+          "diagnosis": "scale_mismatch",
+          "mean_err": 0.07361,
+          "spread_err": 0.175224,
+          "tail_err": 0.018034,
+          "asinh_mmd": 0.030457
+        }
+      ],
+      "open_ended": {
+        "accuracy_bits": -0.009013,
+        "speed_bits": 0.609025,
+        "p10_open_score": 0.215035,
+        "failure_floor": -8.0
+      },
+      "runs": [
+        {
+          "case": "exact_bimodal_2d",
+          "rep": 0,
+          "status": "ok",
+          "error": null,
+          "seconds": 0.069008243,
+          "normalized_error": 0.43445037560067795,
+          "open_score": 1.2920943400961642,
+          "standard": {
+            "b_fast": true,
+            "b_std": true,
+            "b_high": true
+          }
+        },
+        {
+          "case": "exact_bimodal_2d",
+          "rep": 1,
+          "status": "ok",
+          "error": null,
+          "seconds": 0.070907827,
+          "normalized_error": 0.4619499067022787,
+          "open_score": 1.2595430302137722,
+          "standard": {
+            "b_fast": true,
+            "b_std": true,
+            "b_high": true
+          }
+        },
+        {
+          "case": "exact_bimodal_2d",
+          "rep": 2,
+          "status": "ok",
+          "error": null,
+          "seconds": 0.069071088,
+          "normalized_error": 0.5960115336541228,
+          "open_score": 1.1545821896338468,
+          "standard": {
+            "b_fast": true,
+            "b_std": true,
+            "b_high": true
+          }
+        },
+        {
+          "case": "exact_multimodal_4d",
+          "rep": 0,
+          "status": "ok",
+          "error": null,
+          "seconds": 0.080259215,
+          "normalized_error": 0.716428092720272,
+          "open_score": 1.0420649411821288,
+          "standard": {
+            "b_fast": true,
+            "b_std": true,
+            "b_high": true
+          }
+        },
+        {
+          "case": "exact_multimodal_4d",
+          "rep": 1,
+          "status": "ok",
+          "error": null,
+          "seconds": 0.080056792,
+          "normalized_error": 0.8666666666666678,
+          "open_score": 0.9599338172851939,
+          "standard": {
+            "b_fast": true,
+            "b_std": true,
+            "b_high": true
+          }
+        },
+        {
+          "case": "exact_multimodal_4d",
+          "rep": 2,
+          "status": "ok",
+          "error": null,
+          "seconds": 0.091590542,
+          "normalized_error": 0.7677317324044285,
+          "open_score": 0.9833501961259896,
+          "standard": {
+            "b_fast": true,
+            "b_std": true,
+            "b_high": true
+          }
+        },
+        {
+          "case": "exact_student_t_4d",
+          "rep": 0,
+          "status": "ok",
+          "error": null,
+          "seconds": 0.079641442,
+          "normalized_error": 1.333332879497462,
+          "open_score": -0.12493858878446382,
+          "standard": {
+            "b_fast": false,
+            "b_std": false,
+            "b_high": false
+          }
+        },
+        {
+          "case": "exact_student_t_4d",
+          "rep": 1,
+          "status": "ok",
+          "error": null,
+          "seconds": 0.081448869,
+          "normalized_error": 0.8997999577731963,
+          "open_score": 0.939896504685579,
+          "standard": {
+            "b_fast": true,
+            "b_std": true,
+            "b_high": true
+          }
+        },
+        {
+          "case": "exact_student_t_4d",
+          "rep": 2,
+          "status": "ok",
+          "error": null,
+          "seconds": 0.080554244,
+          "normalized_error": 1.0176478989861115,
+          "open_score": -0.007597540300983091,
+          "standard": {
+            "b_fast": false,
+            "b_std": false,
+            "b_high": false
+          }
+        },
+        {
+          "case": "exact_funnel_10d",
+          "rep": 0,
+          "status": "ok",
+          "error": null,
+          "seconds": 0.064872735,
+          "normalized_error": 2.1201875606879383,
+          "open_score": -0.32637428214039876,
+          "standard": {
+            "b_fast": false,
+            "b_std": false,
+            "b_high": false
+          }
+        },
+        {
+          "case": "exact_funnel_10d",
+          "rep": 1,
+          "status": "ok",
+          "error": null,
+          "seconds": 0.064287821,
+          "normalized_error": 1.514419628016359,
+          "open_score": -0.18024622977504454,
+          "standard": {
+            "b_fast": false,
+            "b_std": false,
+            "b_high": false
+          }
+        },
+        {
+          "case": "exact_funnel_10d",
+          "rep": 2,
+          "status": "ok",
+          "error": null,
+          "seconds": 0.063924458,
+          "normalized_error": 0.9915221274874175,
+          "open_score": 0.950349064287084,
+          "standard": {
+            "b_fast": true,
+            "b_std": true,
+            "b_high": true
+          }
+        },
+        {
+          "case": "ill_cond_gaussian_100d",
+          "rep": 0,
+          "status": "ok",
+          "error": null,
+          "seconds": 0.121181243,
+          "normalized_error": 1.4191096991438183,
+          "open_score": -0.15201596831962794,
+          "standard": {
+            "b_fast": false,
+            "b_std": false,
+            "b_high": false
+          }
+        },
+        {
+          "case": "ill_cond_gaussian_100d",
+          "rep": 1,
+          "status": "ok",
+          "error": null,
+          "seconds": 0.121687931,
+          "normalized_error": 1.8560205421743081,
+          "open_score": -0.2685827786196848,
+          "standard": {
+            "b_fast": false,
+            "b_std": false,
+            "b_high": false
+          }
+        },
+        {
+          "case": "ill_cond_gaussian_100d",
+          "rep": 2,
+          "status": "ok",
+          "error": null,
+          "seconds": 0.169563734,
+          "normalized_error": 1.343797822708943,
+          "open_score": -0.1283339330878004,
+          "standard": {
+            "b_fast": false,
+            "b_std": false,
+            "b_high": false
+          }
+        },
+        {
+          "case": "student_t_mix_10d",
+          "rep": 0,
+          "status": "ok",
+          "error": null,
+          "seconds": 0.148366357,
+          "normalized_error": 1.1409586255812119,
+          "open_score": -0.057269895945326325,
+          "standard": {
+            "b_fast": false,
+            "b_std": false,
+            "b_high": false
+          }
+        },
+        {
+          "case": "student_t_mix_10d",
+          "rep": 1,
+          "status": "ok",
+          "error": null,
+          "seconds": 0.146401766,
+          "normalized_error": 1.4601962258174053,
+          "open_score": -0.16441122158128382,
+          "standard": {
+            "b_fast": false,
+            "b_std": false,
+            "b_high": false
+          }
+        },
+        {
+          "case": "student_t_mix_10d",
+          "rep": 2,
+          "status": "ok",
+          "error": null,
+          "seconds": 0.161846626,
+          "normalized_error": 1.6463234470242307,
+          "open_score": -0.21651516347526423,
+          "standard": {
+            "b_fast": false,
+            "b_std": false,
+            "b_high": false
+          }
+        }
+      ]
+    },
+    "ensemble": {
+      "primary_score": 0.770555,
+      "open_score": 0.770555,
+      "s_exploratory": 0.944444,
+      "s_standard": 0.777778,
+      "s_precision": 0.133333,
+      "wall_s_median": 0.081122,
+      "n_replicates": 3,
+      "n_ok_runs": 18,
+      "cases": [
+        {
+          "case_id": "exact_bimodal_2d",
+          "open_score": 1.22917,
+          "s_standard": 1.0,
+          "wall_s": 0.070612,
+          "diagnosis": "ok",
+          "mean_err": 0.006399,
+          "spread_err": 0.010008,
+          "tail_err": 0.00962,
+          "asinh_mmd": 0.013802
+        },
+        {
+          "case_id": "exact_multimodal_4d",
+          "open_score": 1.07112,
+          "s_standard": 1.0,
+          "wall_s": 0.078279,
+          "diagnosis": "ok",
+          "mean_err": 0.00408,
+          "spread_err": 0.036953,
+          "tail_err": 0.016458,
+          "asinh_mmd": 0.024472
+        },
+        {
+          "case_id": "exact_student_t_4d",
+          "open_score": 1.07859,
+          "s_standard": 1.0,
+          "wall_s": 0.082584,
+          "diagnosis": "ok",
+          "mean_err": 0.01747,
+          "spread_err": 0.066398,
+          "tail_err": 0.016161,
+          "asinh_mmd": 0.030989
+        },
+        {
+          "case_id": "exact_funnel_10d",
+          "open_score": 0.643184,
+          "s_standard": 0.666667,
+          "wall_s": 0.064831,
+          "diagnosis": "joint_mismatch (asinh-MMD gate)",
+          "mean_err": 0.03274,
+          "spread_err": 0.084331,
+          "tail_err": 0.0153,
+          "asinh_mmd": 0.028126
+        },
+        {
+          "case_id": "ill_cond_gaussian_100d",
+          "open_score": 0.876659,
+          "s_standard": 1.0,
+          "wall_s": 0.138487,
+          "diagnosis": "ok",
+          "mean_err": 0.010441,
+          "spread_err": 0.015841,
+          "tail_err": 0.018579,
+          "asinh_mmd": 0.034433
+        },
+        {
+          "case_id": "student_t_mix_10d",
+          "open_score": -0.275392,
+          "s_standard": 0.0,
+          "wall_s": 0.15139,
+          "diagnosis": "scale_mismatch",
+          "mean_err": 0.036483,
+          "spread_err": 0.143238,
+          "tail_err": 0.013066,
+          "asinh_mmd": 0.028402
+        }
+      ],
+      "open_ended": {
+        "accuracy_bits": 0.140071,
+        "speed_bits": 1.480373,
+        "p10_open_score": 0.569972,
+        "failure_floor": -8.0
+      },
+      "runs": [
+        {
+          "case": "exact_bimodal_2d",
+          "rep": 0,
+          "status": "ok",
+          "error": null,
+          "seconds": 0.069534928,
+          "normalized_error": 0.38480213861294743,
+          "open_score": 1.3431460204698107,
+          "standard": {
+            "b_fast": true,
+            "b_std": true,
+            "b_high": true
+          }
+        },
+        {
+          "case": "exact_bimodal_2d",
+          "rep": 1,
+          "status": "ok",
+          "error": null,
+          "seconds": 0.083147125,
+          "normalized_error": 0.34191080646525596,
+          "open_score": 1.3556485562517229,
+          "standard": {
+            "b_fast": true,
+            "b_std": true,
+            "b_high": true
+          }
+        },
+        {
+          "case": "exact_bimodal_2d",
+          "rep": 2,
+          "status": "ok",
+          "error": null,
+          "seconds": 0.070612287,
+          "normalized_error": 0.8636319143374727,
+          "open_score": 0.988716180595481,
+          "standard": {
+            "b_fast": true,
+            "b_std": true,
+            "b_high": true
+          }
+        },
+        {
+          "case": "exact_multimodal_4d",
+          "rep": 0,
+          "status": "ok",
+          "error": null,
+          "seconds": 0.078744724,
+          "normalized_error": 0.7745087045575356,
+          "open_score": 1.0123479665237576,
+          "standard": {
+            "b_fast": true,
+            "b_std": true,
+            "b_high": true
+          }
+        },
+        {
+          "case": "exact_multimodal_4d",
+          "rep": 1,
+          "status": "ok",
+          "error": null,
+          "seconds": 0.078279429,
+          "normalized_error": 0.658308156807324,
+          "open_score": 1.084231941346362,
+          "standard": {
+            "b_fast": true,
+            "b_std": true,
+            "b_high": true
+          }
+        },
+        {
+          "case": "exact_multimodal_4d",
+          "rep": 2,
+          "status": "ok",
+          "error": null,
+          "seconds": 0.077022754,
+          "normalized_error": 0.6157364687164374,
+          "open_score": 1.1167806039812693,
+          "standard": {
+            "b_fast": true,
+            "b_std": true,
+            "b_high": true
+          }
+        },
+        {
+          "case": "exact_student_t_4d",
+          "rep": 0,
+          "status": "ok",
+          "error": null,
+          "seconds": 0.084284189,
+          "normalized_error": 0.771339640802911,
+          "open_score": 0.999366294755152,
+          "standard": {
+            "b_fast": true,
+            "b_std": true,
+            "b_high": true
+          }
+        },
+        {
+          "case": "exact_student_t_4d",
+          "rep": 1,
+          "status": "ok",
+          "error": null,
+          "seconds": 0.079660831,
+          "normalized_error": 0.6464300073538487,
+          "open_score": 1.088341077665626,
+          "standard": {
+            "b_fast": true,
+            "b_std": true,
+            "b_high": true
+          }
+        },
+        {
+          "case": "exact_student_t_4d",
+          "rep": 2,
+          "status": "ok",
+          "error": null,
+          "seconds": 0.082583648,
+          "normalized_error": 0.553317236988992,
+          "open_score": 1.1480637709500612,
+          "standard": {
+            "b_fast": true,
+            "b_std": true,
+            "b_high": true
+          }
+        },
+        {
+          "case": "exact_funnel_10d",
+          "rep": 0,
+          "status": "ok",
+          "error": null,
+          "seconds": 0.063935683,
+          "normalized_error": 0.994114089244098,
+          "open_score": 0.9491771187493263,
+          "standard": {
+            "b_fast": true,
+            "b_std": true,
+            "b_high": true
+          }
+        },
+        {
+          "case": "exact_funnel_10d",
+          "rep": 1,
+          "status": "ok",
+          "error": null,
+          "seconds": 0.069523404,
+          "normalized_error": 1.3074074878320285,
+          "open_score": -0.11641096794427826,
+          "standard": {
+            "b_fast": false,
+            "b_std": false,
+            "b_high": false
+          }
+        },
+        {
+          "case": "exact_funnel_10d",
+          "rep": 2,
+          "status": "ok",
+          "error": null,
+          "seconds": 0.064830622,
+          "normalized_error": 0.7027619522314952,
+          "open_score": 1.0967866673852666,
+          "standard": {
+            "b_fast": true,
+            "b_std": true,
+            "b_high": true
+          }
+        },
+        {
+          "case": "ill_cond_gaussian_100d",
+          "rep": 0,
+          "status": "ok",
+          "error": null,
+          "seconds": 0.138486787,
+          "normalized_error": 0.8438067154264794,
+          "open_score": 0.8525378550720898,
+          "standard": {
+            "b_fast": true,
+            "b_std": true,
+            "b_high": true
+          }
+        },
+        {
+          "case": "ill_cond_gaussian_100d",
+          "rep": 1,
+          "status": "ok",
+          "error": null,
+          "seconds": 0.13582028,
+          "normalized_error": 0.6632929225731624,
+          "open_score": 0.9612973281016044,
+          "standard": {
+            "b_fast": true,
+            "b_std": true,
+            "b_high": true
+          }
+        },
+        {
+          "case": "ill_cond_gaussian_100d",
+          "rep": 2,
+          "status": "ok",
+          "error": null,
+          "seconds": 0.211122848,
+          "normalized_error": 0.7431481116083161,
+          "open_score": 0.816142005717486,
+          "standard": {
+            "b_fast": true,
+            "b_std": true,
+            "b_high": true
+          }
+        },
+        {
+          "case": "student_t_mix_10d",
+          "rep": 0,
+          "status": "ok",
+          "error": null,
+          "seconds": 0.151389528,
+          "normalized_error": 1.1936463836698337,
+          "open_score": -0.07687568662026995,
+          "standard": {
+            "b_fast": false,
+            "b_std": false,
+            "b_high": false
+          }
+        },
+        {
+          "case": "student_t_mix_10d",
+          "rep": 1,
+          "status": "ok",
+          "error": null,
+          "seconds": 0.159734301,
+          "normalized_error": 1.0322601784454195,
+          "open_score": -0.013789173862929056,
+          "standard": {
+            "b_fast": false,
+            "b_std": false,
+            "b_high": false
+          }
+        },
+        {
+          "case": "student_t_mix_10d",
+          "rep": 2,
+          "status": "ok",
+          "error": null,
+          "seconds": 0.144886002,
+          "normalized_error": 5.438890130610428,
+          "open_score": -0.7355102858511036,
+          "standard": {
+            "b_fast": false,
+            "b_std": false,
+            "b_high": false
+          }
+        }
+      ]
+    }
+  },
+  "sha256": {
+    "guarded": "362d7a2b27507f5b26c5aec4e797bd32ca40e32d06daa238e1bb635e4ec6b849",
+    "uncoupled": "e4c1a1dc5dbc8080c7c975f3fd96e70f2643b6e9895ae3dd515bcb3566aac78e",
+    "ensemble": "cfb5afc208db166ee40872cb249df67a478a343d4e3423048844cf4a73cc2478",
+    "broker": "93df8cb54dc67f6b465222e4c652580c4805d99d450685ae83f21f3f7e7a3c96",
+    "trial.py": "54d32ae331d60fbebda988ecebc6684326cfaec42a625f1eaf2a71fe7930f85d"
+  },
+  "kind": "local-development",
+  "suite": "frontier",
+  "hardware": "cpu-1",
+  "split": "public",
+  "paired_standard": [
+    {
+      "base": "guarded",
+      "candidate": "uncoupled",
+      "seconds": 1.0,
+      "retained": 6,
+      "gained": [
+        [
+          "exact_funnel_10d",
+          2
+        ],
+        [
+          "exact_multimodal_4d",
+          2
+        ]
+      ],
+      "lost": [
+        [
+          "exact_student_t_4d",
+          0
+        ],
+        [
+          "exact_student_t_4d",
+          2
+        ]
+      ],
+      "neither": 8
+    },
+    {
+      "base": "guarded",
+      "candidate": "uncoupled",
+      "seconds": 5.0,
+      "retained": 6,
+      "gained": [
+        [
+          "exact_funnel_10d",
+          2
+        ],
+        [
+          "exact_multimodal_4d",
+          2
+        ]
+      ],
+      "lost": [
+        [
+          "exact_student_t_4d",
+          0
+        ],
+        [
+          "exact_student_t_4d",
+          2
+        ]
+      ],
+      "neither": 8
+    },
+    {
+      "base": "guarded",
+      "candidate": "uncoupled",
+      "seconds": 15.0,
+      "retained": 6,
+      "gained": [
+        [
+          "exact_funnel_10d",
+          2
+        ],
+        [
+          "exact_multimodal_4d",
+          2
+        ]
+      ],
+      "lost": [
+        [
+          "exact_student_t_4d",
+          0
+        ],
+        [
+          "exact_student_t_4d",
+          2
+        ]
+      ],
+      "neither": 8
+    },
+    {
+      "base": "guarded",
+      "candidate": "ensemble",
+      "seconds": 1.0,
+      "retained": 8,
+      "gained": [
+        [
+          "exact_funnel_10d",
+          0
+        ],
+        [
+          "exact_funnel_10d",
+          2
+        ],
+        [
+          "exact_multimodal_4d",
+          2
+        ],
+        [
+          "ill_cond_gaussian_100d",
+          0
+        ],
+        [
+          "ill_cond_gaussian_100d",
+          1
+        ],
+        [
+          "ill_cond_gaussian_100d",
+          2
+        ]
+      ],
+      "lost": [],
+      "neither": 4
+    },
+    {
+      "base": "guarded",
+      "candidate": "ensemble",
+      "seconds": 5.0,
+      "retained": 8,
+      "gained": [
+        [
+          "exact_funnel_10d",
+          0
+        ],
+        [
+          "exact_funnel_10d",
+          2
+        ],
+        [
+          "exact_multimodal_4d",
+          2
+        ],
+        [
+          "ill_cond_gaussian_100d",
+          0
+        ],
+        [
+          "ill_cond_gaussian_100d",
+          1
+        ],
+        [
+          "ill_cond_gaussian_100d",
+          2
+        ]
+      ],
+      "lost": [],
+      "neither": 4
+    },
+    {
+      "base": "guarded",
+      "candidate": "ensemble",
+      "seconds": 15.0,
+      "retained": 8,
+      "gained": [
+        [
+          "exact_funnel_10d",
+          0
+        ],
+        [
+          "exact_funnel_10d",
+          2
+        ],
+        [
+          "exact_multimodal_4d",
+          2
+        ],
+        [
+          "ill_cond_gaussian_100d",
+          0
+        ],
+        [
+          "ill_cond_gaussian_100d",
+          1
+        ],
+        [
+          "ill_cond_gaussian_100d",
+          2
+        ]
+      ],
+      "lost": [],
+      "neither": 4
+    },
+    {
+      "base": "uncoupled",
+      "candidate": "ensemble",
+      "seconds": 1.0,
+      "retained": 8,
+      "gained": [
+        [
+          "exact_funnel_10d",
+          0
+        ],
+        [
+          "exact_student_t_4d",
+          0
+        ],
+        [
+          "exact_student_t_4d",
+          2
+        ],
+        [
+          "ill_cond_gaussian_100d",
+          0
+        ],
+        [
+          "ill_cond_gaussian_100d",
+          1
+        ],
+        [
+          "ill_cond_gaussian_100d",
+          2
+        ]
+      ],
+      "lost": [],
+      "neither": 4
+    },
+    {
+      "base": "uncoupled",
+      "candidate": "ensemble",
+      "seconds": 5.0,
+      "retained": 8,
+      "gained": [
+        [
+          "exact_funnel_10d",
+          0
+        ],
+        [
+          "exact_student_t_4d",
+          0
+        ],
+        [
+          "exact_student_t_4d",
+          2
+        ],
+        [
+          "ill_cond_gaussian_100d",
+          0
+        ],
+        [
+          "ill_cond_gaussian_100d",
+          1
+        ],
+        [
+          "ill_cond_gaussian_100d",
+          2
+        ]
+      ],
+      "lost": [],
+      "neither": 4
+    },
+    {
+      "base": "uncoupled",
+      "candidate": "ensemble",
+      "seconds": 15.0,
+      "retained": 8,
+      "gained": [
+        [
+          "exact_funnel_10d",
+          0
+        ],
+        [
+          "exact_student_t_4d",
+          0
+        ],
+        [
+          "exact_student_t_4d",
+          2
+        ],
+        [
+          "ill_cond_gaussian_100d",
+          0
+        ],
+        [
+          "ill_cond_gaussian_100d",
+          1
+        ],
+        [
+          "ill_cond_gaussian_100d",
+          2
+        ]
+      ],
+      "lost": [],
+      "neither": 4
+    }
+  ]
+}

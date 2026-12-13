@@ -12,24 +12,28 @@ For independent Pareto weights, increasing the number of smoothed weights reduce
 - For $0<\hat k<1$, let $s=(1+\hat k)/\sqrt M$. The regularization uses $r=(1-\hat k)/(1.5s)$ and $\lambda=r^2/(1+r^2)$. The offset interpolates from $1/2$ to the approximate Hurwitz zero at $\max(0,\min(\hat k,1-0.5s))$. The corrected GPD quantiles use $\min(\hat k,0.96)$.
 - Set $v=\operatorname{clip}((\hat k-0.5s-0.68)/0.12,0,1)$. The corrected arm gets weight $v^2(3-2v)$. Outside the open shape interval or with `signed_integrand=True`, Algorithm 1 returns capped midpoint PSIS. The separate `snis_integrand_split_estimate` smooths positive and negative contributions independently.
 
-The Rust crate `numenomics-diag` defaults to ungated `HzPsisMode::SeReg`. It returns normalized log weights and raw Kish ESS. For finite fits it reports `Good` below 0.5, `WarnInfiniteVar` from 0.5 to below 0.7 and `Fail` from 0.7 onward. These quality labels are independent of the gate. Rust defaults to undefined for tied tails. Python returns unchanged weights and a zero sentinel for tied tails or insufficient draws.
-
-Harlequin's `atlas/rust/src/samplers/psis_is.rs` applies the same gate to separately normalized arms. Intermediate blends can differ from Algorithm 1. Its standalone `shared/metrics.py` diagnostic uses a ceiling for the square-root term, at least five tail observations, positive excesses only and a different grid average without prior shrinkage.
-
-Algorithm 2 in `khat_second_order_diagnostic` compares a nested-tail heuristic with changing the standard diagnostic cutoff. Both buffers default to $z=1$. Their relative performance varies with the false-alarm rate. Pudding's Lean proofs cover defensive raw importance sampling and auxiliary inequalities. Appendix A gives the arguments for the smoothed estimators.
+Algorithm 2 in `khat_second_order_diagnostic` compares a nested-tail heuristic with changing the standard diagnostic cutoff. Both buffers default to $z=1$. Their relative performance varies with the false-alarm rate. Appendix A gives the proofs for the smoothed estimators. Appendix B describes the fit and the Bayesian reference calculations.
 
 ## Reproduction
 
-Run these commands from this directory. The checked-in figures and tables suffice for both Typst builds.
+Run these commands from this directory in the papers checkout. The Typst builds use the shared templates in the parent directory and the checked-in figures and tables. The separate literature notes have been removed.
 
 ```bash
 make pdf
 make html
-make test
+python -m pytest -q code/python/test_psis_theory.py
 ```
 
-The [Makefile](Makefile) uses the sibling Harlequin environment through `uv` for Python. With NumPy, SciPy and pytest installed, `python -m pytest -q code/python/test_psis_theory.py` also runs the 19 tests. The tests read the archive and use temporary files for write checks.
+The builds write `manuscript/main.pdf` and `manuscript/main.html`. The 19 [tests](code/python/test_psis_theory.py) require NumPy, SciPy and pytest. They read the archive and use temporary files for write checks.
 
-To regenerate the results, `make bench` runs [the experiment suite](code/python/run_experiments.py) and **overwrites the CSV and JSON files** in [results](results/). Then `make all` runs [the R analysis](code/R/analyze.R) and compiles [the manuscript](manuscript/main.typ) to PDF. Run `make html` again to refresh HTML. The R script uses ggplot2, dplyr, tidyr, readr, scales and gridExtra.
+To regenerate the results, run the [experiment suite](code/python/run_experiments.py) with NumPy and SciPy installed. The first command **overwrites the CSV and JSON files** in [results](results/). The [R analysis](code/R/analyze.R) rebuilds the figures and tables using ggplot2, dplyr, tidyr, readr, scales and gridExtra.
+
+```bash
+python code/python/run_experiments.py
+make analyze
+make pdf html
+```
+
+The [Makefile](Makefile) also offers `make test` and `make bench` for checkouts with the sibling Harlequin environment and `uv`. The direct Python commands above work without that checkout.
 
 The archive used for the reported comparisons has SHA-256 `c1b881901f3300e61c0b7fbfe77eb75593d70eb48ff0ba0cb1d0053afbd7ec97` over the concatenated CSV files in filename order. This identifies the snapshot across partial runs.

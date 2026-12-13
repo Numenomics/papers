@@ -9,7 +9,7 @@ analyze:
 	Rscript code/R/analyze.R
 
 bench:
-	cd ../../harlequin && uv run python "../papers/$(notdir $(CURDIR))/code/python/run_bench.py"
+	python code/python/run_bench.py
 
 clean:
 	rm -f manuscript/main.pdf

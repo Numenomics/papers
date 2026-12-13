@@ -1,6 +1,5 @@
 #import "/shared/typst/paper.typ": *
 #import "/shared/typst/notation.typ": *
-#import "/shared/typst/protocol.typ": hodge-loeo-xref
 
 #show: paper.with(
   title: "Cycle-Regularized Pairwise Log-Bayes-Factor Graphs and Hodge Holonomy Auditing for Amortized Bayesian Model Comparison",
@@ -91,7 +90,17 @@ $
 $ <eq:l4-loss>
 where $E_m := {e = (i, j) in E : m in {i, j}}$ is the set of edges incident to model $m$ and $C = I_(|E|) - B L^+ B^top$ is the orthogonal projector onto the cycle space $ker(B^top)$ (with graph Laplacian $L = B^top B$ and Moore-Penrose pseudoinverse $L^+$). On a regular graph this equals the mean of the per-observation losses. On an irregular graph, observations from higher-degree vertices contribute more binary comparisons. Without the penalty, an observation from $M_i$ supplies no training signal to edge $(j,k)$ when $i in.not {j,k}$. With $lambda_"cyc" = 0.025$, all edges contribute to the cycle loss even on those observations. Training uses no target OOD examples.
 
-At test time, discrete Hodge projection reconciles raw edge predictions $hat(r)(y)$ into zero-sum-centered log-evidence potentials $hat(s)(y) = L^+ B^top hat(r)(y)$ and posterior model probabilities $hat(P)(M_k | y) = op("softmax")(hat(s)(y) + log pi)$ for arbitrary log prior probabilities $log pi_k = log P(M_k)$. The cycle-space residual norm $H(y) = norm(C hat(r)(y))_2$ provides an OOD score requiring no extra simulations, and can also be normalized as $H_"rel"(y) = H(y) / (norm(hat(r)(y))_2 + 1)$ or combined with Summary-MMD into a standardized hybrid score $H_"hyb"(y) = z(H(y)) + z("MMD"(y))$ fitted on a disjoint reference split. Our method #hodge-loeo-xref([Paper 06 on FEP model graphs]).
+At test time, discrete Hodge projection reconciles raw edge predictions $hat(r)(y)$ into zero-sum-centered log-evidence potentials $hat(s)(y) = L^+ B^top hat(r)(y)$ and posterior model probabilities $hat(P)(M_k | y) = op("softmax")(hat(s)(y) + log pi)$ for arbitrary log prior probabilities $log pi_k = log P(M_k)$. The cycle-space residual norm $H(y) = norm(C hat(r)(y))_2$ provides an OOD score requiring no extra simulations, and can also be normalized as $H_"rel"(y) = H(y) / (norm(hat(r)(y))_2 + 1)$ or combined with Summary-MMD into a standardized hybrid score $H_"hyb"(y) = z(H(y)) + z("MMD"(y))$ fitted on a disjoint reference split.
+
+When comparisons have different precisions, let $W = op("diag")(w_e)$ with $w_e > 0$. The weighted Hodge projection fits the centered potentials that minimize $Q(s) = sum_e w_e (hat(r)_e - (B s)_e)^2$. The normal equations give
+$
+  L_W = B^top W B, quad hat(s)_W = L_W^+ B^top W hat(r), quad epsilon = hat(r) - B hat(s)_W, quad B^top W epsilon = 0.
+$
+To assess how much one comparison contributes to disagreement, remove it and refit with the other weights fixed. For a nonbridge edge $e$, the Sherman–Morrison leave-one-edge-out identity gives the decrease in the minimized sum of squares
+$
+  Delta Q_e = (w_e epsilon_e^2) / (1 - H_(e e)), quad H_(e e) = w_e (B L_W^+ B^top)_(e e).
+$
+The leverage $H_(e e)$ measures how strongly the fitted comparison responds to its own input. A high-leverage edge can pull the fit toward itself and leave a small residual even when its deletion substantially reduces disagreement (@prop:sparse-loeo).
 
 == Discrete Hodge Decomposition and 1-Sparse Fault Identifiability
 
@@ -185,29 +194,37 @@ $
 
 For example, on $K_5$ ($w_0 = 1$) with $b = [5, 0, 0, 0, 0]^top$, $norm(bar(b))_2^2 = 20$ and $norm(B b)_2^2 = 100$, giving $norm(C_"anc" delta r_"aug")_2 = sqrt(100 / 6) approx 4.0825$ nats, compared with a numerical residual near $10^(-15)$ for the unanchored shift. Here $C_"anc"$ maps an edge vector to its weighted least-squares residual. The formula gives the norm of the change in that vector. By the reverse triangle inequality it bounds the absolute change in the scalar score from above. A joint shift $delta r_"aug" = B_"anc" tilde(b)$ of candidate and reference edges still lies in $ker(C_"anc")$.
 
-== Implementation and numerical stability
+== Sign conventions and numerical stability
 
-The Python experiments use $s_i - s_j$ for edge $(i,j)$. The Rust solver `solve_hodge_model_comparison` in `numenomics-algo` takes $s_v - s_u$, so the same estimate goes on the edge from $j$ to $i$. Its reference index sets the zero of relative log evidence. Adding $M_0$ requires new comparisons. The solver reports unweighted matched-filter scores even for a weighted fit. We compute weighted LOEO scores in Python.
+We record $s_i - s_j$ for $(i,j)$. Under a target-minus-source convention, the arrow $i arrow.r j$ carries $s_j - s_i$. To keep the same numerical estimate, reverse the arrow. Setting one potential to zero shifts all fitted potentials by a common constant and leaves the posterior unchanged. Adding $M_0$ changes the fit because it supplies new comparisons.
 
-The Rust implementation also guards against overflow. Near $10^(308)$, forming $s_i + log pi_i$ can overflow before normalization. The solver computes $(s_i + log pi_i) - (s_"best" + log pi_"best")$ by compensated summation @shewchuk1997adaptive over $[s_i, log pi_i, -s_"best", -log pi_"best"]$. Above $10^(300)$ it scales the terms by $1/8$ and restores the factor of $8$ after summation.
+The five-model study ranks faults by the unweighted matched filter $S_e$ in @eq:matched-filter. The twelve-model study also ranks them by the weighted deletion score $Delta Q_e$. Computing $S_e$ from $C hat(r)$ always gives the unweighted diagnostic, even when the posterior uses weighted potentials. The two scores agree for $W = I$.
 
-For its separate local posterior diagnostics, Rust factors $d_"scale" = max_j |y_("obs", j) - mu_j|$ out of the Mahalanobis norm before a Cholesky solve or diagonal fallback. A zero scale gives $0$ and a nonfinite scale gives $+infinity$. When the reference bank and observation are supplied, a failed or nonfinite Mahalanobis, energy or MMD calculation gives an infinite diagnostic score. These checks are separate from the experimental hybrid $H_"hyb"$.
+Near $10^(308)$, forming $s_i + log pi_i$ can overflow before normalization. To compute the difference $(s_i + log pi_i) - (s_"best" + log pi_"best")$ from the largest log posterior weight, the reference implementation uses compensated summation @shewchuk1997adaptive over $[s_i, log pi_i, -s_"best", -log pi_"best"]$. Above $10^(300)$ the calculation scales the terms by $1/8$ and restores the factor of $8$ after summation.
 
 = Experimental Evaluation
 
 We trained each method five times with JAX 0.12.1 and Optax on CPU. Within each study we fixed the simulations and varied initialization and minibatch keys, including between regularized and unregularized fits. The reported means and standard deviations describe training variability on these datasets. Paired two-sided $t$-tests use five seed pairs and no adjustment for multiple comparisons. They do not measure uncertainty from drawing new test sets.
 
-We used empirical 95th-percentile order statistics on a stratified calibration split. A separate reference split supplied the hybrid standardization constants. Fixed model counts limit the interpretation of these cutoffs, so we report observed false-positive rates. Each edge network takes 40 transformed observations and six summary statistics as input and has hidden layers of width 44 and 20. We used 2,500 AdamW updates at $K=5$ and 2,000 at $K=12$.
+We used empirical 95th-percentile order statistics on a stratified calibration split. A separate reference split supplied the hybrid standardization constants. Fixed model counts limit the interpretation of these cutoffs, so we report observed false-positive rates.
+
+In both studies we used 40 equally spaced points on $[-1,1]$. We drew the noise precision $1/sigma^2$ from a gamma distribution with shape 2 and rate 0.5. Conditional on $sigma$, each regression coefficient, including the intercept, had an independent $Normal(0,sigma^2)$ prior. Independent Gaussian errors had standard deviation $sigma$. The Student model used $sigma$ as its scale, and the stationary autoregressions used it as the innovation standard deviation.
+
+Each edge network takes $arcsinh(y/2)$ and six summaries. We used the inverse hyperbolic sine of the mean and of the largest absolute observation, the log standard deviations of the series and its first and second differences, and the lag-one autocorrelation. We added $10^(-4)$ to each standard deviation before taking logs or normalizing the autocorrelation. The two hidden layers have 44 and 20 units with SiLU activations. We used batches of 256 and 2,500 AdamW updates at $K=5$ or 2,000 at $K=12$, with weight decay $10^(-4)$ and a cosine learning rate schedule from $0.0025$ to 5% of that rate.
 
 == Multi-Seed $K = 5$ Model-Comparison and OOD Benchmark
 
 We fit $K = 5$ time-series regression models to $N = 40$ points on $x in [-1, 1]$. The candidates were $M_1$ Linear Gaussian, $M_2$ Quadratic Gaussian, $M_3$ Sinusoidal Gaussian (256-point Gauss-Legendre over $omega in [pi, 3 pi]$), $M_4$ Linear Student-$t_(2.5)$ (32,768-draw unclipped $t_8$ importance sampling, mean MCSE 0.022), and $M_5$ Stationary AR(1) Gaussian (256-point Gauss-Legendre over $rho in [0.25, 0.95]$). Each fit trains on 25,000 ID simulations (5,000 per model), calibrates on disjoint stratified reference (200 per model) and calibration (300 per model) splits, and evaluates on 200 test datasets per condition.
 - *Condition A (ID Clean).* 40 datasets per model (200 total, numerical Bayes reference accuracy 74.5%).
-- *Condition B (Unmodeled $M_6$).* Step function plus sinusoidal chirp (200 datasets).
+- *Condition B (Unmodeled $M_6$).* We drew a step height parameter $a$ uniformly on $[1.5,3]$ and a breakpoint uniformly on $[-0.3,0.3]$. The signal jumps from $-a$ to $a$. We added $0.8 sin(10 x^2)$ and independent Gaussian noise with standard deviation 0.25 (200 datasets).
 - *Condition C (Scale/Location Shift).* $4.5 y_0 plus.minus 6$ from random base models (200 datasets).
 - *Condition D (Single-Edge Faults).* Synthetic $plus.minus Normal(5, 1)$ corruption injected on each of the 10 edges.
 
-Parameter counts are similar across standalone models (30,565 for each for Softmax and Evidential and 29,890 for the 10 pairwise edge networks). Anchored Holonomy adds 5 anchor edge networks (44,835 total parameters, trained against 5,000 broad-reference $M_0$ draws with no OOD exposure), and Hybrid (H + MMD) combines the pairwise graph with the Softmax embedding (60,455 total parameters).
+We scored Softmax predictions by entropy and Dirichlet predictions by vacuity $K / sum_k alpha_k$, where $alpha_k$ is one plus the softplus of output $k$. Summary-MMD uses the last hidden layer of the Softmax classifier, standardized against the reference split. For each query we compute one plus the mean Gaussian kernel value over distinct reference pairs minus twice the mean kernel value between the query and the reference points. We average over four squared bandwidths, multiplying the median squared reference distance (floored at $10^(-3)$) by $0.5, 1, 2$ and $4$. Hybrid uses leave-one-out reference scores to standardize this term. Summary-MMD reports Softmax confidence and Hybrid reports cycle-regularized Hodge confidence.
+
+Half the reference trajectories for $M_0$ used independent Student-$t_3$ noise with a random offset. The other half combined three sinusoids with random phases, frequencies and amplitudes, a random offset and Gaussian noise. We drew noise scales log-uniformly on $[0.4,4]$ and $[0.3,2.5]$, respectively. Each anchor training batch paired 128 candidate draws with 128 reference draws. We used $w_0 = 1$.
+
+Parameter counts are similar across standalone models (30,565 each for Softmax and Evidential and 29,890 for the 10 pairwise edge networks). Anchored Holonomy adds 5 anchor edge networks (44,835 total parameters, trained against 5,000 broad-reference $M_0$ draws with no OOD exposure), and Hybrid (H + MMD) combines the pairwise graph with the Softmax embedding (60,455 total parameters).
 
 #figure(
   image("../results/figures/fig_l4_k5_multiseed_and_anchor.svg", width: 98%),
@@ -244,6 +261,8 @@ For the four shifts, @prop:anchor gives $Delta H_"anc" = sqrt(K / (K+1)) norm(ba
 
 We used $K = 12$ time-series regression models on $x in [-1, 1]$ ($N = 40$) with closed-form conjugate Normal-Inverse-Gamma marginal likelihoods. The models were Constant, Linear, Quadratic, Cubic, Low/Mid/High-frequency Sinusoids, Step, Piecewise-Linear Hinge, Exponential Trend, Stationary AR(1) ($rho = 0.75$), and Damped Cosine (exact Bayes Oracle ID accuracy 54.2% across 240 ID test datasets). OOD suites comprise 240 unmodeled $M_(13)$ (sawtooth plus high-frequency chirp) datasets and 240 scale/location-shifted ($4.5 y_0 plus.minus 6$) datasets. Per model we drew 2,500 training examples, 150 reference examples, 200 calibration examples and 20 ID test examples.
 
+The sinusoidal models include sine and cosine terms at angular frequencies $pi, 2.5 pi$ and $4.5 pi$, respectively. The step and hinge break at zero. The hinge model includes a linear term. The exponential and damped terms are $exp(1.5 x)$ and $exp(-1.5 |x|) cos(3 pi x)$. For $M_(13)$ we drew $a$ uniformly on $[1.8,3.2]$ and added independent Gaussian noise of standard deviation 0.25 to $a (2.5 x - floor(2.5 x) - 0.5) + 1.2 sin(14 x^2)$. We repeated the single-edge corruption from Condition D at each fault location.
+
 Using pairwise Bhattacharyya distances on the reference split, our Kruskal MST plus Pass A/B/C chord builder produces a sparse 2-edge-connected, 1-sparse-identifiable graph with 25 edges (11 MST edges plus 14 chords, forming 14 fundamental cycles) compared with 66 edges for dense $K_(12)$, a $2.64 times$ reduction in edges and parameters (74,725 vs. 197,274). We estimate edge variances $hat(v)_e = op("Var")_"val"((C hat(r))_e) / C_(e, e)$ on the calibration split without ground-truth $log Z$ and evaluate weighted Graph Laplacian reconciliation plus Sherman-Morrison LOEO blame @eq:sm-loeo across 5 independent seeds. We used the same calibration split for the weights and the weighted score cutoff. Training times exclude graph construction and JAX compilation. Each timer stops when the final training loss is ready.
 
 #figure(
@@ -266,7 +285,7 @@ The best detector depended on the shift. Summary-MMD flagged more examples of th
 
 For a flagged observation, the LOEO scores show which deletion would reduce disagreement most. Condition D gives the score exactly one corrupted edge to find. Several simultaneous faults could reinforce or cancel each other. When the evidence matters for a decision, the suspect comparison warrants an independent estimate. A small cycle residual alone cannot certify posterior accuracy.
 
-Pudding's Lean development in `CascadeVNext` formalizes Bayes-factor transitivity and the graph least-squares identities for orthogonality and zero residuals. The anchor calculation and empirical detection rates here have a separate scope. In particular, the #link("https://apin.numenomics.com")[APIN] amortized and SBI arenas evaluate posterior inference, while our experiments evaluate comparisons between models.
+The Lean 4 formalization proves Bayes-factor transitivity and the graph least-squares identities. For positive marginal likelihoods, multiplying the Bayes factors for $(i,j)$ and $(j,k)$ cancels the middle likelihood and gives the factor for $(i,k)$. The least-squares residual is orthogonal to every fitted gradient, and exact differences give zero residual. The proof of @prop:anchor is separate. The detection and localization rates are simulation estimates.
 
 = Conclusion
 

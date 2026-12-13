@@ -2,13 +2,13 @@
 
 [Read the published builds](https://papers.numenomics.com) or [explore the interactive samplers](https://atlas.numenomics.com). These are working manuscripts and technical notes; venue names indicate candidate submission targets.
 
-## Cascade and v0.5.1 engine drafts
+## Budgeted and two-phase inference drafts
 
-[**Cascade for Budgeted Posterior Inference**](15-cascade/manuscript/main.typ) describes the ensemble route, the conditions under which a pilot may select a proposal without biasing normalizing-constant estimates, and the limits of the archived 24-model experiment. The [reproduction guide](15-cascade/README.md) rebuilds the summary tables and PDF.
+[**Cascade for Budgeted Posterior Inference**](15-cascade/manuscript/main.typ) analyzes pilot-selected proposals and tempering schedules, gives conditions under which pilot selection preserves unbiased normalizing-constant estimation, and evaluates completion and diagnostic behavior across a 24-model benchmark suite. The [local guide](15-cascade/README.md) rebuilds the summary tables and PDF from archived data in `15-cascade/results/`.
 
-[**Coupled final moves for a fitted posterior proposal**](15-cascade/manuscript/coupled.typ) analyzes coordinated final independence-Metropolis proposals in Cascade vNext. The note derives a pre-acceptance linear-average variance bound, gives a post-acceptance counterexample, and reports a matched comparison on the public APIN development panel.
+[**Coupled final moves for a fitted posterior proposal**](15-cascade/manuscript/coupled.typ) analyzes coordinated final independence-Metropolis proposals using a centered random orthogonal frame, proving a pre-acceptance linear-average variance bound, giving a post-acceptance counterexample, and reporting a paired six-target comparison.
 
-[**A Two-Phase Posterior Engine with Split-Reference Evaluation**](16-sota-posterior-engine/manuscript/main.typ) specifies conditional routing across `SotaPlan` stages L1 to L4 (discovery, conditional transport, bridge, and readout) in Numenomics `v0.5.1`, the `apin` Referee v2 split-reference scorer, and the three-lane Colab comparison table populated in [`bakeoff_pending.json`](16-sota-posterior-engine/manuscript/bakeoff_pending.json) (which retains its original filename). Because `15-cascade/manuscript/main.typ` includes `coupled.typ`, `scripts/build_site.py` publishes all three drafts under `15-cascade` and `16-sota-posterior-engine`.
+[**A Two-Phase Posterior Engine with Split-Reference Evaluation**](16-sota-posterior-engine/manuscript/main.typ) specifies conditional routing across multi-basin discovery, active-driver conditional transport, multi-chart residual bridging, and stationary readout, together with split-reference cross-product risk estimation and a three-lane CPU/GPU empirical comparison ([`16-sota-posterior-engine/README.md`](16-sota-posterior-engine/README.md)). Because `15-cascade/manuscript/main.typ` includes `coupled.typ`, `scripts/build_site.py` publishes all three drafts under `15-cascade` and `16-sota-posterior-engine`.
 
 ## Manuscript index
 
@@ -52,9 +52,11 @@ All 16 manuscript directories (`01` to `16`) compile in `scripts/build_site.py` 
 - `manuscript/`: Typst source (`main.typ`) and BibTeX bibliographies (`references.bib`), typeset with [`shared/typst/paper.typ`](shared/typst/paper.typ). Earlier refocused drafts remain in git history (or `manuscript/archive_v1_*.typ` where retained).
 - `blog/`: Markdown blog drafts (`post.md`) for technical notes (`03`, `04`, `11`).
 - `code/R/`: R scripts that compute summary diagnostics, emit Typst table fragments, and plot SVG figures (`ggplot2`).
-- `code/python/`: Python and JAX reference implementations and benchmark scripts sharing targets, gates, and metrics with `harlequin/shared/` and `apin/models/`.
-- `literature/`: BibTeX files and background notes.
+- `code/python/`: Python and JAX reference implementations and benchmark scripts.
+- `literature/`: Supplemental BibTeX files.
 - `results/`: Archived benchmark outputs (`.csv`, `.json`) and generated figures and tables included by `manuscript/main.typ`.
+
+Companion open-source repositories provide the [Rust reference engine](https://github.com/Numenomics/numenomics), [mechanized Lean 4 / Verus / Kani proofs](https://github.com/Numenomics/pudding), [interactive 2D visualizations](https://atlas.numenomics.com), and [continuously updated benchmarks](https://apin.numenomics.com).
 
 ## Quickstart
 

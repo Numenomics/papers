@@ -19,7 +19,7 @@ Independently verifies our outward-rounded IEEE-754 binary64 verifier
          log L_cert <= log L_mp <= log U_mp <= log U_cert.
 
 Run with:
-  uv --directory .../harlequin run --with mpmath python verify_mpmath_crosscheck.py
+  python code/python/verify_mpmath_crosscheck.py
 
 Writes:
   - results/mpmath_crosscheck.json
