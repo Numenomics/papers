@@ -26,7 +26,7 @@
 
 We estimate $Z = integral_(RR^d) ptilde(x) dif x$ by moving $N$ particles from a base density $p_0$ through $tilde(gamma)_k(x) = p_0(x)^(1 - beta_k) ptilde(x)^(beta_k)$, with $beta_0 = 0$ and $beta_K = 1$. At $K = 24, N = 1024$, we varied the noise law and switched curl on or off. All four variants used an adaptive Student-$t$ base, an annealing grid fitted to the spread of energy differences, antithetic pairs and partial resampling.
 
-For each seed we shared planning keys across variants and used a separate shared key for execution. We fitted each plan on eight batches of 128 particles using detached rollouts and a log-variance loss @richter2020vargrad @nusken2021solving. With resampling, the loss sums stepwise variances. Its smoothness penalty compares successive whitened displacements in the same array slot, which can change ancestry. The base covariance update adds a $0.1 I$ ridge before eigenvalue clipping. We froze the plan before execution.
+For each seed we used the same random keys across variants to fit the plans and a separate shared key for execution. We fitted each plan on eight batches of 128 particles using detached rollouts and a log-variance loss @richter2020vargrad @nusken2021solving. With resampling, the loss sums stepwise variances. Its smoothness penalty compares successive whitened displacements in the same array slot, which can change ancestry. The base covariance update adds a $0.1 I$ ridge before eigenvalue clipping. We froze the plan before execution.
 
 Each entry counts seeds with a smaller $|log Zhat|$ after adding the indicated component. All nine targets have $log Z = 0$. The columns reuse runs, so the paired outcomes are dependent.
 
@@ -113,7 +113,7 @@ All 16 adaptive Rosenbrock errors were negative. The four combined runs averaged
 
 = What improved accuracy
 
-Across @tab:ablation and @tab:stress, “Adapt. Gauss” and “t-Base Gauss” name the same adaptive Student-$t$ base with Gaussian innovations. Relative to the plain Gaussian bridge, the four adaptive configurations reduced Rosenbrock log-evidence RMSE from $5.213$ to $1.978$–$2.331$ and four-mode Gaussian mixture RMSE from $0.553$ to $0.202$–$0.305$. The comparison changes several settings together. Mean CPU times for planning plus execution across adaptive cells were $0.28$–$0.69$ s on seeds 1–3. The first Gaussian runs took $6.7$–$10.7$ s including XLA compilation.
+Across @tab:ablation and @tab:stress, “Adapt. Gauss” and “t-Base Gauss” name the same adaptive Student-$t$ base with Gaussian innovations. Relative to the plain Gaussian bridge, the four adaptive configurations reduced Rosenbrock log-evidence RMSE from $5.213$ to $1.978$–$2.331$ and four-mode Gaussian mixture RMSE from $0.553$ to $0.202$–$0.305$. The comparison changes several settings together. Across adaptive configurations, mean CPU times to fit and execute a plan were $0.28$–$0.69$ s on seeds 1–3. The first Gaussian runs took $6.7$–$10.7$ s including XLA compilation.
 
 The external comparisons (@tab:sota_pdb, @tab:laplace_pdb) used different budgets. BlackJAX SMC used 512 particles with five untuned random-walk Metropolis moves of scale $0.5/sqrt(d)$ per temperature, about 12,000 proposals on the single Student-$t$ target. We used its terminal weights. We did not benchmark gradient-based SMC, CMCD, NETS or SCLD at equal cost.
 
@@ -141,11 +141,13 @@ The external comparisons (@tab:sota_pdb, @tab:laplace_pdb) used different budget
   caption: [Frozen Laplace preconditioning on posteriordb ($N_"exec" = 1024$). We compare $K = 0$ `Laplace t5 IS` with $K = 24$ whitened bridges.],
 ) <tab:laplace_pdb>
 
-= Related implementations
+= Future work on heavy-tailed targets
 
-The #link("https://atlas.numenomics.com")[Inference Atlas] replays the numenomics Rust sampler in batches of 16. It uses a Gaussian base, Metropolis corrections and annealed importance weights. Harlequin project 42 fits a Student-$t$ mixture for independence Metropolis, 86 fits a Liouville flow and 98 uses a Cauchy reference with radial and Student-$t$ moves.
+The shifted Cauchy suggests a direct test. Keep the transition kernels fixed and replace the fitted base with a Cauchy reference. More generally, a Student-$t$ base with $nu_0 = nu$ matches the target's polynomial tail decay. The lower bound above then ceases to imply infinite variance. Finite variance would still require a separate proof.
 
-For heavy-tailed multimodal targets, numenomics also ships `MultiChartResidualBridge`. Radial maps give each mode a chart. A broad defensive chart contributes to the mixture $q$. The bridge tempers $log pi - log q$, jumps between charts at fixed latent position and swaps adjacent temperatures in deterministic even/odd order. Pudding proves smoothness of the radial map and detailed balance of the chart jumps in `MultiChartTailBridge.lean`. Its `TemperedSmc.lean` proves resampling and evidence identities under explicit assumptions. These results concern mathematical components. Only the JAX bridge and its listed controls entered this study.
+For separated modes, we could fit a radial map around each mode found in a pilot run and add a broad defensive component to the mixture density $q$ to cover regions the pilot missed. Starting from $q$, we would temper the residual $log pi - log q$ for target density $pi$. Parallel tempering could alternate deterministically between even and odd pairs of adjacent temperatures for Metropolis swaps @syed2022nonreversible.
+
+Two properties can be checked analytically. A radial map $z -> m + a(norm(z)^2) z$ centred at $m$ is $C^2$ even at the centre if $a$ is $C^2$, by composition. To jump between modes, hold the latent coordinate $z$ fixed and propose a new chart. With a symmetric proposal, accepting by the Metropolis ratio of the conditional chart probabilities gives the same probability flux in both directions. This proves detailed balance for the chart jump. The JAX factorial experiment varied only the noise law and curl. It did not test these alternative bases or measure how often chart jumps or swaps move particles between modes.
 
 #heading(numbering: none)[AI Assistance Disclosure]
 This work was developed with research, implementation, and drafting assistance from Gemini 4 Neon and Gemini 4 Hydrogen.

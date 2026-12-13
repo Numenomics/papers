@@ -32,11 +32,13 @@ Nested Laplace methods instead integrate $x$ out conditionally on $theta$: INLA 
 
 Our JAX implementation starts from an unnormalized log-density $ell(z) = log tilde(p)(z)$ on $RR^d$. We use third derivatives to choose the split and a three-point test to identify candidates for a one-step Schur solve. Two sparsity probes and greedy star coloring @coleman1984estimation @gebremedhin2005coloring reduce the cost of evaluating $H_(x x)$. We then freeze a defensive proposal $q(theta, x) = q(theta) q(x | theta)$ @owen2000safe. The weights $w = tilde(p) / q$ target the joint density even when the conditional Gaussian fit is poor. We study how split-half Stein control variates @oates2017control and a switch to Laplace-preconditioned NUTS affect the estimated means.
 
-== Related implementations
+== Other ways to handle latent blocks
 
-Harlequin project 61 selects two coordinates by their Laplace variances and integrates over a Gauss–Hermite grid. The #link("https://atlas.numenomics.com/")[Sampler Atlas] instead calls the Numenomics Rust implementation, which accepts a supplied split or a finite-difference heuristic. It builds a Schur proposal at the joint mode and uses fresh independence Metropolis–Hastings (IMH) proposals when the estimated tail index reaches 0.7 by default or a defined fit fails the quality check. Rust flags $0.5 <= hat(k) < 0.7$ as a warning. An undefined tail index bypasses IMH. The Atlas supplies the split for the funnel and Eight Schools. The Polished INLA timings here refer to the JAX solver.
+One way to choose the outer integral is to select two coordinates by their Laplace variances and use Gauss–Hermite quadrature. Another is to construct a Schur proposal at the joint mode, using a supplied partition or one estimated by finite differences. In this variant, the funnel and Eight Schools use supplied partitions. The sampler draws fresh independence Metropolis–Hastings (IMH) proposals if the estimated tail index reaches 0.7 or a defined tail fit fails a quality check. It flags $0.5 <= hat(k) < 0.7$ as a warning and skips IMH when the index is undefined. All Polished INLA timings here use the JAX method described below.
 
-With a model graph, the Numenomics IR planner can recognize log-quadratic factors and integrate a Gaussian block analytically. A separate approach in Harlequin project 117 and Numenomics vNext uses a Laplace fit as a change of variables. After warmup, vNext freezes a linear approximation to each conditional mode and can alternate HMC with block conditional sampling and importance resampling (CSIR). Pudding’s Lean proofs for Interior Laplace Transport and Block CSIR establish the change of variables and invariance for a fixed candidate count. Only the fresh candidates enter the unbiased block evidence estimate. Including the stationary incumbent biases it upward. These results concern the block sampler and leave the quality of our numerical partition and tail diagnostics open.
+When the factor graph is known, we can collect the factors involving a block. If their joint log density is quadratic in that block with positive definite precision, completing the square integrates the block out analytically.
+
+Interior Laplace transport keeps the block in the state. After warmup, the sampler freezes a linear approximation to the conditional mode and uses it to recenter the block. It can then alternate Hamiltonian Monte Carlo with conditional sampling and importance resampling (CSIR). In a CSIR update the current state competes with fresh candidates for resampling. Only the fresh candidates contribute to the unbiased estimate of block evidence. At stationarity the incumbent already follows the conditional target, so including its weight can bias the estimate upward. Proofs mechanized in Lean 4 establish the change of variables, invariance for a fixed candidate count and unbiasedness of the fresh-candidate estimate. They give no guarantee about the numerical partition or tail diagnostics used here.
 
 = Method
 
@@ -211,17 +213,21 @@ A single build cost 15.9 to 26.6 s for CmdStan and 28.8 to 41.7 s for nutpie. In
 
 On centered Eight Schools, nutpie averaged 10.7 divergences ($hat(R) = 1.063$, error 0.071) and CmdStan 32.3 ($hat(R) = 1.048$, error 0.077). The weighted estimate had error 0.025 ($hat(k) = -0.53$). Divergences are inapplicable to importance sampling.
 
-A separate cloud experiment in the shared Colab bake-off used the Linespots AUROC response and a Gamma precision prior. Its mean $hat(k)$ was 1.017 and all three runs switched to IMH, with mean ESS 3.3 and mean error 0.6012. That experiment uses a different likelihood and reference from the EXAM analysis here.
+A separate cloud experiment used the Linespots AUROC response and a Gamma precision prior. Its mean $hat(k)$ was 1.017 and all three runs switched to IMH, with mean ESS 3.3 and mean error 0.6012. That experiment uses a different likelihood and reference from the EXAM analysis here.
 
 = Discussion and limitations
 
 == What the diagnostics missed
 
-The Bayes-AFL adversarial study (counterexamples 8A–8C in `bayes_afl_self_redteam.md`) recorded seven silent failures in 30 cases under the earlier IMH policy. These selected cases illustrate failure mechanisms. They do not estimate the failure rate of the current NUTS fallback.
+We tested the earlier single-chain IMH fallback on 30 adversarial cases. We constructed targets by applying invertible transformations to distributions we could sample exactly. The test included ten three-dimensional multimodal targets, four rotated hierarchical targets in four or five dimensions and 16 iterations of energy-guided fuzzing. For each case we compared the estimates with 20,000 exact reference draws. We used a cutoff of 0.25 for standardized moment error and 0.15 for the total variation distance between estimated and reference mode probabilities, computed by averaging mode responsibilities.
 
-On a rotated five-dimensional horseshoe, the partition left only one latent coordinate. The old rule accepted $hat(k) = 0.585$ with ESS 39.6 (3.9% of the pool). The current joint rule would escalate this case. It still accepts $0.5 <= hat(k) < 0.7$ when the ESS fraction reaches 5%. Even a high ESS can describe only a single basin. On a two-mode target, $hat(k) = 0.608$ and ESS 755.3 accompanied a mode-mass total variation error of 0.270. A single marginal optimum can miss a separated mode, and all four fallback chains may start in the same basin.
+Seven of the 30 cases passed the diagnostics despite exceeding at least one error cutoff. We selected these cases to expose failure mechanisms, so the count does not estimate the failure rate of the current NUTS fallback.
 
-The audit accepted IMH runs with acceptance at least 0.20 and ESS at least 30. On heavy-tailed funnels and horseshoes, chains accepted 31–61% of proposals while sampling the central region and missing the tails. A unimodal funnel gave acceptance 0.605 and ESS 95.6 despite error 0.347. Check tail quantiles and mode occupancy against runs from dispersed starting points. Neither acceptance nor agreement among chains initialized from one pool rules out missing mass.
+On rotated horseshoe targets, the old rule retained pre-asymptotic estimates in the range $0.5 <= hat(k) < 0.7$. In five dimensions the partition left only one latent coordinate. The fit gave $hat(k) = 0.585$ with ESS 39.6 (3.9% of the pool). The current joint rule would escalate this case, though it still accepts estimates in that range when the ESS fraction reaches 5%.
+
+We accepted IMH runs with acceptance at least 0.20 and ESS at least 30. On heavy-tailed funnels and horseshoes, single chains accepted 31–61% of proposals while remaining in the bulk of the distribution and missing the tails. A unimodal funnel gave acceptance 0.605 and ESS 95.6 despite error 0.347.
+
+A proposal centered on a single marginal optimum can miss a separated mode. On a two-mode target, $hat(k) = 0.608$ and ESS 755.3 accompanied a mode-mass total variation error of 0.270. Even four fallback chains may start in the same basin when they draw from one pool. To check for missing mass, compare tail quantiles and mode occupancy across runs from dispersed starting points.
 
 == Where the method helps
 

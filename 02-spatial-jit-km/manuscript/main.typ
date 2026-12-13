@@ -139,7 +139,7 @@ The proof in @app:proofs also covers standalone KM by taking $cal(S) = RR^(2 d)$
   5. Accept the selected endpoint with probability $exp(log alpha)$. On rejection take $(q, -p)$. In either case refresh $p arrow.l rho p + sqrt(1 - rho^2) s^(-1) dot.o xi$.
 ] <alg:spatial-jit-km>
 
-For a state-independent segment count $K_t in {1, dots, K_(max)}$, the composition $(K_(op("MH")))^(K_t)$ followed by a full refresh ($rho = 0$) preserves $pi$. Each segment can select its own tier and anchor. KM-ChEES-MultiSeg uses a two-stage warmup (100 + 120 steps) and randomized Halton jitter in production. The ChEES heuristic @hoffman2021chees tunes $h_(op("fast"))$ and $K_(max) in {1, dots, 8}$ using nominal fast-tier time even when a step bounces or takes another tier. The oscillator uses a fixed step size and anchor width. The fused implementation carries $(U_(op("fp64"))(q), g_(op("bf16"))(q), sigma_(op("curv"))(q))$ between segments inside `jax.lax.map`.
+For a state-independent segment count $K_t in {1, dots, K_(max)}$, the composition $(K_(op("MH")))^(K_t)$ followed by a full refresh ($rho = 0$) preserves $pi$. Each segment can select its own tier and anchor. KM-ChEES-MultiSeg uses a two-stage warmup (100 + 120 steps) and randomized Halton jitter in production. The ChEES heuristic @hoffman2021chees tunes $h_(op("fast"))$ and $K_(max) in {1, dots, 8}$ using nominal fast-tier time even when a step bounces or takes another tier. The oscillator uses a fixed step size and anchor width. The fused implementation carries $(U_(op("fp64"))(q), g_(op("bf16"))(q), sigma_(op("curv"))(q))$ between segments and processes one chain at a time.
 
 = Experimental Evaluation
 
@@ -214,7 +214,7 @@ With 64 chains, warmup and sampling took $5.18$ s for bf16, $6.81$ s for fp32 an
 
 == Window-adapted NUTS and Eight Schools
 
-We compared fixed-length 3-Tier KM-MP and KM-ChEES-MultiSeg (`jax.lax.map`) with BlackJAX window-adapted NUTS @cabezas2024blackjax @hoffman2014nouturn (`jax.vmap`). All methods started warmup at the same four $Normal(0, 0.5^2 I)$ positions per seed. We retained 480 draws per chain for each of 3 seeds. NUTS used 400 warmup steps. The five targets include both parameterizations of Eight Schools from `posteriordb` @magnusson2025posteriordb (@fig:chees-multiseg, @tab:sota-pdb). In a separate exact-start check with 64 chains on the quartic funnel, the two segment schedules gave terminal maximum $|z| = 1.51$ and $1.72$ in standard errors of the terminal mean.
+We compared fixed-length 3-Tier KM-MP and KM-ChEES-MultiSeg with BlackJAX window-adapted NUTS @cabezas2024blackjax @hoffman2014nouturn. We ran both KM methods one chain at a time and vectorized NUTS across chains. All methods started warmup at the same four $Normal(0, 0.5^2 I)$ positions per seed. We retained 480 draws per chain for each of 3 seeds. NUTS used 400 warmup steps. The five targets include both parameterizations of Eight Schools from `posteriordb` @magnusson2025posteriordb (@fig:chees-multiseg, @tab:sota-pdb). In a separate exact-start check with 64 chains on the quartic funnel, the two segment schedules gave terminal maximum $|z| = 1.51$ and $1.72$ in standard errors of the terminal mean.
 
 #figure(
   image("../results/figures/fig5_chees_multiseg.svg", width: 76%),
@@ -263,7 +263,10 @@ We used 3 seeds, 4 chains and $q_0 ~ Normal(0, 0.5^2 I_d)$ before KM pre-relaxat
 2. *Rotated Stiff Wall (300D):* $Normal(0, I_(300))$ interior with rank-3 rotated one-sided softplus walls ($kappa = (10^6, 3 times 10^5, 10^5), R = 0.8, beta = 100$; 600 draws; KM warmup uses 30 clipped-GD + 160 KM steps; 1D quadrature reference $EE[u] = (-0.3770, -0.3741, -0.3714)$).
 
 #figure(
-  text(size: 6.5pt)[#include "../results/tables/table5_high_d_stiff.typ"],
+  text(size: 6.5pt)[
+    #show "vmap": [batched]
+    #include "../results/tables/table5_high_d_stiff.typ"
+  ],
   caption: [High-dimensional ($d = 256, 300$) CPU wall-clock benchmark (3-seed means for multi-seed rows, 4 chains, cold starts before KM pre-relaxation). KM-MP reuses compiled XLA kernels across later seeds while NUTS recompiles per seed. Dense NUTS hit the 120 s end-to-end process timeout.],
 ) <tab:high-d-stiff>
 
@@ -271,7 +274,7 @@ On the 256D oscillator, all cascade steps used KM. Its Min-ESS was $191.5$ ($hat
 
 On the 300D wall, the cascade used the three tiers on $65\%$, $17\%$ and $18\%$ of steps. Min-ESS reached $308.0$ ($hat(R) = 1.032$) with maximum $|Delta EE[u_j]| = 0.045$. Diagonal NUTS reached $408.1$ Min-ESS but flagged $50.0\%$ of draws as divergent. The cascade’s sampling rate was $10.4 times$ higher ($1032.3$ vs. $99.3$ ESS/s). The ratio including compilation on seed 0 was $2.31 times$ ($64.59$ vs. $27.98$).
 
-Without pre-relaxation, bf16-only HMC had 1, 2 and 2 stuck chains out of four (mean $1.7/4$). After fp64 gradient descent moved the starts into the interior, it reached $129.2$ Min-ESS and $3696.4$ sampling ESS/s. On matched seed 0, `jax.vmap` took $0.389$ and $0.371$ s on the oscillator and wall, respectively. The corresponding `jax.lax.map` times were $0.428$ and $0.449$ s.
+Without pre-relaxation, bf16-only HMC had 1, 2 and 2 stuck chains out of four (mean $1.7/4$). After fp64 gradient descent moved the starts into the interior, it reached $129.2$ Min-ESS and $3696.4$ sampling ESS/s. On matched seed 0, vectorizing across chains took $0.389$ and $0.371$ s on the oscillator and wall, respectively. Processing one chain at a time took $0.428$ and $0.449$ s, respectively.
 
 
 == When does switching pay?
@@ -288,10 +291,12 @@ The oscillator favors KM because a small basis captures a fixed stiff subspace. 
 
 Near tier boundaries, reverse mismatches rejected roughly $15\%$–$31\%$ of proposals in some funnel settings. A stochastic choice with a GIST correction @bou-rabee2026gist could avoid hard boundaries. Its cost and mixing remain open questions. Neither the finite-precision checks nor the exact-start experiments give a bound on stationary bias.
 
-The related Numenomics window sampler fixes a diagonal-plus-low-rank harmonic model around a mode. It shares the symmetric residual kicks, but selects from a random-origin window. Pudding’s Lean developments cover leapfrog reversal and the frozen split-harmonic flow. The proofs below supply the measurable-force, random-anchor and tier-selection arguments for this sampler.
+One alternative fixes a diagonal-plus-low-rank harmonic model at a mode found during warmup. It retains the symmetric residual kicks and samples from a trajectory window. For a two-state window, choose the forward or inverse step with equal probability, then select between the current state and its neighbor in proportion to their Boltzmann weights. For an invertible step, this random choice of origin gives pairwise detailed balance. Always stepping forward can violate it.
+
+Lean 4 proofs over the reals establish volume preservation for the canonical kick and drift shears with continuously differentiable forces, reversibility of leapfrog and the frozen split-harmonic step, and the two-state window result. The proofs in @app:proofs treat measurable forces, random anchors and tier selection. The formalization does not cover the full cascade or mixed-precision IEEE-754 roundoff.
 
 #heading(numbering: none)[AI Assistance Disclosure]
-Gemini 4 Neon and Gemini 4 Hydrogen assisted with research, implementation and drafting. OpenAI Codex assisted with the cross-repository checks and editing.
+Gemini 4 Neon and Gemini 4 Hydrogen assisted with research, implementation and drafting. OpenAI Codex assisted with implementation checks and editing.
 
 #counter(heading).update(0)
 #set heading(numbering: "A.1", supplement: [Appendix])
@@ -327,7 +332,7 @@ For $U(q) = q^2 / 2, s = 1, h_(op("fast")) = 0.1, n_(op("fast")) = 1, tau_1 = 10
 
 = Hessian-aligned anchors on a 128D funnel <app:hanra>
 
-On multiplicative rotated funnels $U(z, x) = 1/2 z^2 / sigma_z^2 + 1/2 norm(x)_2^2 + 1/2 sum_(j=1)^r tau_j(z) (v_j^top x)^2 - 1/2 sum_(j=1)^r log(1 + tau_j(z))$, isotropic anchors perturb $V a_x$ by $O(sigma_a sqrt(r)) >> tau(z)^(-1/2)$, so the force error can grow on the scale $O(tau'(a_z) sigma_a^2)$. The Hessian-aligned option (HANRA-v2) uses deterministic orthogonal restarts in $k$-step CGS-Lanczos at $q$ and $q'$. It draws from $r(a | q, p) = Normal(mu(q, p), s Lambda(q)^(-1) s)$ with $Lambda(q) = sigma_a^(-2) I_d + 0.25 W_k(q)^top diag(omega^2) W_k(q)$. A bounded Newton correction centers the anchor and $(1 + (c_a omega_j)^2)^(-1)$ damps velocity. Theorem 1 allows any positive measurable conditional density evaluated in both directions. The modal log determinant assumes orthonormal active rows. The two endpoint bases and the anchor basis require three Lanczos passes. An optional fourth-order force-gradient variant (FG-KM) gave a round-trip error of $7.44 times 10^(-15)$ in $d = 16$.
+On multiplicative rotated funnels $U(z, x) = 1/2 z^2 / sigma_z^2 + 1/2 norm(x)_2^2 + 1/2 sum_(j=1)^r tau_j(z) (v_j^top x)^2 - 1/2 sum_(j=1)^r log(1 + tau_j(z))$, isotropic anchors perturb $V a_x$ by $O(sigma_a sqrt(r)) >> tau(z)^(-1/2)$, so the force error can grow on the scale $O(tau'(a_z) sigma_a^2)$. The Hessian-aligned option uses deterministic orthogonal restarts in $k$-step CGS-Lanczos at $q$ and $q'$. It draws from $r(a | q, p) = Normal(mu(q, p), s Lambda(q)^(-1) s)$ with $Lambda(q) = sigma_a^(-2) I_d + 0.25 W_k(q)^top diag(omega^2) W_k(q)$. A bounded Newton correction centers the anchor and $(1 + (c_a omega_j)^2)^(-1)$ damps velocity. Theorem 1 allows any positive measurable conditional density evaluated in both directions. The modal log determinant assumes orthonormal active rows. The two endpoint bases and the anchor basis require three Lanczos passes. An optional fourth-order force-gradient variant (FG-KM) gave a round-trip error of $7.44 times 10^(-15)$ in $d = 16$.
 
 We used one seed, 4 chains and 600 draws with $kappa = (10^5, 3 times 10^4, 10^4)$. KM started directly at exact draws. NUTS took 300 adaptation steps first. The isotropic width was $0.50$ on both gates. Aligned widths were $0.25$ on the smooth gate and $0.30$ on the sharp gate.
 
@@ -337,7 +342,7 @@ On the smooth gate ($beta = 4$), isotropic KM recorded no crossings. Aligned KM 
 
 The 400-step comparison used 3 seeds, 4 chains, $rho = 0.75$, $Delta H_1 = Delta H_2 = 0.9$, $m = 6$ for $d <= 20$ and $m = 10$ for $d = 100$. The 100D Gaussian used the 80th pilot percentile and a fast step capped at $0.22$. Other standard targets used the 90th percentile. The custom two-level control retries with four subdivisions per coarse step after failed energy admission and checks reverse membership.
 
-Across the five standard targets, the cascade’s mean maximum $hat(R)$ ranged from $1.013$ on Eight Schools to $2.188$ on the 100D Gaussian. With uniform weights the cascade and fp64 HMC gave $0.69$ vs. $2.30$ ESS/1kG on Neal’s funnel and $51.76$ vs. $101.65$ on Eight Schools. The bf16-only method gave roughly $6 times$–$36 times$ the cascade’s reported CPU ESS/s. The short-run archive charges start probes separately, whereas the current fused executor caches them.
+Across the five standard targets, the cascade’s mean maximum $hat(R)$ ranged from $1.013$ on Eight Schools to $2.188$ on the 100D Gaussian. With uniform weights the cascade and fp64 HMC gave $0.69$ vs. $2.30$ ESS/1kG on Neal’s funnel and $51.76$ vs. $101.65$ on Eight Schools. The bf16-only method gave roughly $6 times$–$36 times$ the cascade’s reported CPU ESS/s. The short runs count each initial probe separately. The fused implementation reuses the preceding endpoint probe.
 
 For the oscillator ($tau_1 = 50, tau_2 = 200, h_(op("stiff")) = 0.20, sigma_a = 1.5$), the cascade and Always-KM both gave $266.6$ Min-ESS and $13.33$ modeled ESS/1kG. The 533-step fp64 control covered $0.7995$ units of time versus $0.80$ for KM. It gave $406.0$ Min-ESS but only $0.475$ ESS/1kG, a $28.05 times$ advantage for KM in modeled efficiency. On seeds 1 and 2, mean recorded times were $32.5$ ms for the cascade, $38.3$ ms for Always-KM and $266.8$ ms for fp64 HMC. The $8.2 times$ timing ratio thus applies to the cascade. Across 32 anchors, the median largest principal angle to the 3D stiff subspace was $0.0002 degree$ and the largest relative Ritz residual was $6.17 times 10^(-15)$.
 

@@ -4,7 +4,7 @@ import json
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-RECORD = HERE.parents[1] / "planning/research/cascade-next/007/control/frontier.json"
+RECORD = HERE / "results/frontier.json"
 METHODS = ("guarded", "uncoupled", "ensemble")
 CASES = {
     "exact_bimodal_2d": "Bimodal, 2D",

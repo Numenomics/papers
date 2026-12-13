@@ -35,11 +35,23 @@ ProbFuzz @dutta2018probfuzz checks generated programs for crashes and accuracy e
 
 Bayes-AFL represents each target as an abstract syntax tree (AST) $P = (B, (T_1, dots, T_K), c)$ in dimension $D in [2, 12]$. The base $B$ has $M in [1, 5]$ diagonal Gaussian or independent Student-$t$ components ($nu >= 2.5$), with $pi_m >= 0.05$, $mu_m in [-6, 6]^D$ and $sigma_m in [0.1, 5.0]^D$. The offset $c in RR$ hides the log normalizer.
 
-The grammar allows $K <= 6$ smooth $C^infinity$ warps and mutation caps the stack at $5$. The five core operations are `FunnelWarp`, `RosenbrockShear`, `SinhArcsinh`, `PlanarPinch` and `OrthogonalMix`. The hierarchical experiments add `PartiallyCenteredGroupFunnel`, `LocalGlobalHorseshoeWarp` and `CorrelatedLogisticSkewBlock`. For a Student-$t$ base, $2q < nu$ suffices for finite second moments, where $q$ is the product of the layers' polynomial growth bounds. A quadratic shear can double $q$. The hierarchical campaign used Gaussian bases and linear-growth layers ($q = 1$) by design.
+The grammar allows $K <= 6$ smooth $C^infinity$ warps $T: RR^D -> RR^D$ ($y = T(x)$), and mutation caps the stack at $5$. Five warps form the core set:
+- *Funnel warp* ($|alpha| <= 1.5$, conditioning axis $a$): with $s(x_a) = 1.75 alpha tanh(x_a / 3.5)$, $y_a = x_a$ and $y_j = e^(s(x_a)) x_j$ for $j != a$. Its inverse divides $y_j$ by $e^(s(y_a))$, $log |det J_T (x)| = (D - 1) s(x_a)$, and bounded $s$ gives polynomial growth exponent $p(T) = 1$.
+- *Rosenbrock shear* ($|alpha| <= 0.8$, offset $c_0 in RR$, axis $a$): $y_a = x_a$ and $y_j = x_j + alpha (x_a^2 - c_0)$ for $j != a$. Its inverse subtracts $alpha (y_a^2 - c_0)$, $log |det J_T (x)| = 0$, and $p(T) = 2$ when $alpha != 0$ ($1$ when $alpha = 0$).
+- *Sinh-arcsinh* ($|beta_j| <= 1.8$, $tau_j in [0.4, 2.2]$): $u_j = tau_j op("arsinh")(x_j) + beta_j$ and $y_j = sinh(u_j)$, with inverse $x_j = sinh((op("arsinh")(y_j) - beta_j) / tau_j)$, $log |det J_T (x)| = sum_(j=1)^D [log cosh(u_j) + log tau_j - 1/2 log(1 + x_j^2)]$, and $p(T) = max(1, max_j tau_j)$.
+- *Planar pinch* (unit $u in RR^D$, $|alpha| <= 0.85$, bias $b in RR$): $y = x + alpha tanh(u^top x + b) u$. Along $u$, $g(s) = s + alpha tanh(s + b)$ satisfies $g'(s) = 1 + alpha op("sech")^2(s + b) >= 1 - |alpha| >= 0.15 > 0$, so $g$ is a $C^infinity$ bijection of $RR$ with $x = y - (u^top y - g^(-1)(u^top y)) u$, $log |det J_T (x)| = log g'(u^top x)$, and $p(T) = 1$.
+- *Orthogonal mix* ($Q^top Q = I_D$, optional shift $b in RR^D$): $y = Q x + b$, with inverse $x = Q^top (y - b)$, $log |det J_T (x)| = 0$, and $p(T) = 1$.
 
-To sample, draw $z tilde B$ and set $theta = (T_K compose dots.c compose T_1)(z)$. The change-of-variables formula gives the log density. We compute its gradient by vector–Jacobian products. Maximum discrepancies were $4.52 times 10^(-9)$ against central differences in the core checks and $1.04 times 10^(-12)$ against `jax.grad` in the hierarchical checks.
+The hierarchical experiments add three linear-growth warps ($p(T) = 1$, cap $c = 3.5$):
+- *Partially centered group funnel* (distinct $a_mu, a_tau$, group $G subset.eq {1, dots, D} backslash {a_mu, a_tau}$, $|alpha|, |gamma| <= 1.35$, $|ell_0| <= 1.5$): with $ell(x_(a_tau)) = alpha c tanh(x_(a_tau) / c) + ell_0$, $y_j = gamma x_(a_mu) + e^(ell(x_(a_tau))) x_j$ for $j in G$ and $y_k = x_k$ otherwise, inverted by $x_j = e^(-ell(y_(a_tau))) (y_j - gamma y_(a_mu))$ with $log |det J_T (x)| = |G| ell(x_(a_tau))$.
+- *Local–global horseshoe warp* (global axis $a_tau$, disjoint pairs $(a_(lambda,m), a_(beta,m))$, $alpha_tau, alpha_lambda in [0, 1.35]$, $ell_"slab" in [-0.5, 3.0]$, $|s_tau| <= 2.0$): with $u_m = alpha_tau c tanh(x_(a_tau) / c) + s_tau + alpha_lambda c tanh(x_(a_(lambda,m)) / c)$ and $tilde(ell)_m = u_m - 1/2 log(1 + e^(2(u_m - ell_"slab")))$, $y_(a_(beta,m)) = e^(tilde(ell)_m) x_(a_(beta,m))$ and other coordinates stay fixed, inverted by multiplying $y_(a_(beta,m))$ by $e^(-tilde(ell)_m)$ with $log |det J_T (x)| = sum_m tilde(ell)_m$.
+- *Correlated logistic skew block* ($s_j^+, s_j^- in [0.2, 3.5]$, $epsilon >= 0.1$, correlation Cholesky factor $L(rho)$ with AR(1) $|rho| <= 0.95$ or equicorrelated $-1/(D - 1) < rho <= 0.95$): with $a_j = 1/2 (s_j^+ + s_j^-)$, $b_j = 1/2 (s_j^+ - s_j^-)$, and $phi_j(x_j) = a_j x_j + b_j (sqrt(x_j^2 + epsilon^2) - epsilon)$, sets $y = L(rho) phi(x)$. Because $phi_j'(x_j) = a_j + b_j x_j / sqrt(x_j^2 + epsilon^2) in [min(s_j^+, s_j^-), max(s_j^+, s_j^-)] subset.eq [0.2, 3.5]$, each $phi_j$ is bi-Lipschitz with closed-form inverse $x_j = (a_j w_j - b_j sqrt(w_j^2 + s_j^+ s_j^- epsilon^2)) / (s_j^+ s_j^-)$ for $w = L(rho)^(-1) y + b epsilon$, and $log |det J_T (x)| = log det L(rho) + sum_(j=1)^D log phi_j'(x_j)$.
 
-Only `PlanarPinch` needs a numerical inverse. It solves $g(s) = s + alpha tanh(s + b)$ along one direction. With $alpha = 0.4$, $b = 0$ and integer inputs from $-2$ to $2$, eight Newton steps from $g(s)$ recovered $s$ to within $2 times 10^(-15)$. This spot check gives no uniform error bound.
+Since each layer satisfies $norm(T_k (x)) <= C_k (1 + norm(x)^(p(T_k)))$, the composition satisfies $norm(T(z)) <= C (1 + norm(z)^q)$ with $q = product_(k=1)^K p(T_k)$. Under a Student-$t(nu)$ base, $2 q < nu$ guarantees finite second moments $E[norm(T(Z))^2] < infinity$; under a Gaussian base, all polynomial moments are finite for every $q$. The hierarchical campaign used Gaussian bases and $q = 1$ layers throughout.
+
+To sample, draw $z tilde B$ and set $theta = (T_K compose dots.c compose T_1)(z)$. The change-of-variables formula gives the log density. We compute its gradient by vector–Jacobian products. Maximum discrepancies were $4.52 times 10^(-9)$ against central differences in the core checks and $1.04 times 10^(-12)$ against automatic differentiation in JAX in the hierarchical checks.
+
+Only the planar pinch needs a numerical inverse. It solves $g(s) = s + alpha tanh(s + b)$ along one direction. With $alpha = 0.4$, $b = 0$ and integer inputs from $-2$ to $2$, eight Newton steps from $g(s)$ recovered $s$ to within $2 times 10^(-15)$. This spot check gives no uniform error bound.
 
 == Measuring component mass
 
@@ -59,7 +71,7 @@ The coverage bitmap records the router stage, silent-failure and clean-diagnosti
 
 = Search results and solver comparisons
 
-On an AMD Ryzen 9 5900X, `code/python/run_bench.py` took 77 seconds, `run_hier_fuzz.py` took 58 seconds and `run_sota_posteriordb.py` took 855 seconds of wall time.
+On an AMD Ryzen 9 5900X, the 3D pushforward campaign took 77 seconds, the 4D–5D hierarchical campaign took 58 seconds and the cross-library suite including real posteriors took 855 seconds of wall time.
 
 == Seeding and coverage changed together
 
@@ -79,13 +91,13 @@ The reference check admitted 18/19 silent failures (94.7%) in the guided runs an
 
 The guided search started with two curated targets $S_0$, including a separated mixture with weights $(0.75, 0.25)$. All 18 hits had $M >= 2$. Random AST sampled unimodal bases with probability 45%. A Welch $t$-test on three campaign counts per method gives $p approx 0.25$. Even with more seeds, this design would confound seeding with coverage.
 
-Three guided witnesses scored in $[0.25, 0.35]$. Two used `pathfinder_is`, the diagonal Laplace IS routine that Gen-1 also uses at Stage 1. Requiring $e_"true" < 0.25$ leaves 15/96 versus 6/96. One of the 15 also used `pathfinder_is` ($0.2383$). Excluding that routine leaves 14/96 versus 6/96. The witness records omit the failing stage, so we cannot verify a distinct-family count.
+Three guided witnesses scored in $[0.25, 0.35]$. Two used the same diagonal Laplace IS routine as Gen-1 at Stage 1. Requiring $e_"true" < 0.25$ leaves 15/96 versus 6/96. One of the 15 also used diagonal Laplace IS ($0.2383$). Excluding that routine leaves 14/96 versus 6/96. The witness records omit the failing stage, so we cannot verify a distinct-family count.
 
 == What survived shrinking?
 
-The Python runner greedily simplifies up to 4 silent failures per campaign (backward warp deletion plus $0.5 times$ and $0.75 times$ intensity trials, capped at 3 checks in 3D and 4 in 4D–5D). Across 11 promoted 3D cases, it cuts aggregate warps from 15 to 9 ($-40.0%$) and deformation intensity from $3.300$ to $1.293$ ($-60.8%$, @fig-shrinking). The runner accepts `silent_fail or e_true >= 0.80 * orig_e` on one stochastic run and reverts to the parent if hygiene or the reference check fails. The stored witness belongs to the parent. There is no final check for silence before blinding.
+The greedy search simplifies up to 4 silent failures per campaign (backward warp deletion plus $0.5 times$ and $0.75 times$ intensity trials, capped at 3 checks in 3D and 4 in 4D–5D). Across 11 promoted 3D cases, it cuts aggregate warps from 15 to 9 ($-40.0%$) and deformation intensity from $3.300$ to $1.293$ ($-60.8%$, @fig-shrinking). We accept a reduction if a single run fails silently or retains at least 80% of the original error. If the reduced target fails the numerical checks or the reference check, we restore the parent. The stored witness belongs to the parent. There is no final check for silence before blinding.
 
-In the 4D–5D hierarchical campaign (`run_hier_fuzz.py`, 72 evaluations, 9/72 qualifying silent failures), shrinking four candidates (`hce_0`–`hce_3`) cuts warps from 10 to 8 and intensity by $48.9%$, yet blinded re-evaluation yields *0/12 silent failures* across Gen-1, BlackJAX NUTS, and Gen-3 (@tab-hier-fuzz).
+In the 4D–5D hierarchical campaign (9/72 qualifying silent failures), shrinking four candidates (`hce_0`–`hce_3`) cuts warps from 10 to 8 and intensity by $48.9%$, yet blinded re-evaluation yields *0/12 silent failures* across Gen-1, BlackJAX NUTS, and Gen-3 (@tab-hier-fuzz).
 
 #figure(
   image("../results/figures/fig3_delta_shrinking.svg", width: 96%),
@@ -99,7 +111,7 @@ In the 4D–5D hierarchical campaign (`run_hier_fuzz.py`, 72 evaluations, 9/72 q
 
 == The frozen 3D panel
 
-Seven of ten targets in `results/panel_programs.json` have no nonlinear warp (4 `Identity`, 3 `OrthogonalMix` only). There are six distinct sets of means and weights. Cases `ce_0`, `ce_1` and `ce_2` share one set, as do the pairs `ce_4`/`ce_5` and `ce_6`/`ce_7`. Base families can differ within a set.
+Seven of ten targets in the frozen 3D panel have no nonlinear warp (4 unchanged, 3 with only orthogonal mixing). There are six distinct sets of means and weights. Cases `ce_0`, `ce_1` and `ce_2` share one set, as do the pairs `ce_4`/`ce_5` and `ce_6`/`ce_7`. Base families can differ within a set.
 
 Each standalone solver starts with a 12-start scout (@tab-taxonomy, @fig-taxonomy). Diagonal Laplace IS failed silently on 4/10. Local HMC started all 4 chains at the first mode $+ 0.15 cal(N)(0, I)$ and ran 65 warmup and 85 sampling iterations. Its only silent failure was `ce_0`. Tempered SMC used a proposal mixture centered in part on scouted modes, 240 particles, 12 temperatures and two rejuvenation moves. Its one silent failure, `ce_7`, scored $0.2554$, just above the cutoff.
 
@@ -155,21 +167,25 @@ The cost columns count logical NUTS integration steps, synchronized SMC target c
   caption: [Cross-library silent-failure rates (Panel A) and mean reported evaluation budgets on the 3D panel (Panel B).],
 ) <fig-cross-library>
 
-= Which experiment does each implementation run?
+= Alternative search and evaluation protocols
 
-Harlequin project 108 tests project 102's Gen-2 BayesSort router. Each split starts with two targets and makes six mutations. The harness blinds three returned targets and scores attack fitness plus branch diversity. The recorded scores were 0.317 held in and 0.334 held out, against random baselines of 0.237 and 0.293. Its one-check reduction asks for at least 85% of parent fitness. These scores and the paper's 32-iteration discovery counts answer different questions.
+A shorter search tested the Gen-2 BayesSort router. Each split starts with two targets and makes six mutations. The harness blinds three returned targets and scores attack fitness plus branch diversity. The recorded scores were 0.317 held in and 0.334 held out, against random baselines of 0.237 and 0.293. A single check accepts a reduction if it retains at least 85% of the parent’s fitness. These scores and the paper's 32-iteration discovery counts answer different questions.
 
-In numenomics, `run_bayes_afl` accepts a solver callback. Its default reference check uses defensive mixture IS after 12 starts, then, if needed, a proposal centered on transformed base means for mixtures. This second check has access to information withheld from the solver. The Rust tests cover inverse maps, gradients, mode collapse, rejection of degenerate inputs, deterministic search and refusal on invalid dimensions. The report requires `passed = checks_run > 0 && findings.is_empty()`, so a campaign with no candidates through hygiene is inconclusive.
+A separate search protocol lets the evaluator choose the solver under test. Its default reference check uses defensive mixture IS after 12 starts, then, if needed, a proposal centered on transformed base means for mixtures. This second check has access to information withheld from the solver. Tests cover inverse maps, gradients, mode collapse, rejection of degenerate inputs, deterministic search and refusal on invalid dimensions. A campaign passes only if it tests at least one candidate and finds no failures. If no candidate clears the numerical checks, the result is inconclusive.
 
-The Rust reducer `shrink_failing_program` follows the complement step of delta debugging @zeller2002simplifying. It drops chunks of layers, doubles the partition count on failure and tries removing a lone remaining layer. It then prunes mixture components while $M > 1$, renormalizes weights and tries intensity factors 0.5 and 0.75. Failed final hygiene restores the parent. The replay accepts any failure class on one seed. It can turn a silent failure into a flagged one and does not repeat the solvability check on the child.
+In that callback harness, candidate reduction begins with the complement step of delta debugging @zeller2002simplifying, distinct from the single-step greedy reducer used in our 4D–5D hierarchical campaign above. It drops chunks of layers, doubles the partition count on failure and tries removing a lone remaining layer. It then prunes mixture components while $M > 1$, renormalizes weights and tries intensity factors 0.5 and 0.75. Failed final hygiene restores the parent. The replay accepts any failure class on one seed. It can turn a silent failure into a flagged one and does not repeat the solvability check on the child.
 
-APIN's Frontier Stan cases use a separate blinding scheme. For each case and block, `salted_affine` derives $u = Q "diag"(s) z + b$ from a salt, with log-uniform scales in $[0.5, 2]$ and shifts in $[-2, 2]$. The log Jacobian is $sum_i log s_i$. APIN's `RefereeV2` uses held-back functionals and split references. For independent unbiased references $A, B$ independent of an estimate $Q_0$, the expectation of $(Q_0 - A)(Q_0 - B)$ equals its mean squared error. Pudding's `Cascade/RefereeRisk.lean` proves this identity under moment and independence assumptions. `Cascade/Transform.lean` proves change-of-variables results for specified transforms. Neither result certifies the numerical AST evaluator or removes finite-sample error from Mode-TVD.
+An alternative blinding scheme draws a random orthogonal matrix $Q$, log-uniform scales $s_i in [0.5, 2]$ and shifts $b_i in [-2, 2]$ for each case and parameter block. A salt fixes the random draws for replay. The map $u = Q "diag"(s) z + b$ has log absolute Jacobian determinant $sum_i log s_i$.
 
-A separate study in the #link("https://papers.numenomics.com")[paper series] (`results/bayes_afl_self_redteam.md` at the repository root) used the same ten 3D cases, four hierarchical targets and a 16-iteration search for selected solvers. It compared moments against 20,000 draws and imposed a separate Mode-TVD limit of 0.15. For example, Compiler-Reparam HMC failed silently on 2/30 runs under that protocol. We keep those counts separate from the five configurations above.
+For a held-out functional with true value $mu$, let $Q_0$ be the solver estimate and $A, B$ two unbiased reference estimates from independent samples. If $A, B, Q_0$ are mutually independent and have finite second moments, then
+$ E[(Q_0 - A)(Q_0 - B)] = E[(Q_0 - mu)^2]. $
+Thus the product estimates mean squared error without bias. Mechanized proofs in Lean 4 establish this split-reference risk identity and the change-of-variables formula for specific transformations. The proofs do not certify the numerical AST evaluator or eliminate finite-sample error in Mode-TVD.
+
+A follow-up evaluated selected solvers on the same ten 3D and four 4D–5D targets and ran a 16-iteration search. With moments measured against 20,000 reference draws and a separate Mode-TVD limit of 0.15, Compiler-Reparam HMC failed silently on 2/30 runs, which we count separately from the five configurations above.
 
 = What the panel can establish
 
-The panel gives a reproducible example of agreement inside one basin. Each solver–target cell is one run, and several targets share a base. The counts cannot estimate the probability of failure on a new model. A useful follow-up would hold $S_0$ fixed across uniform and coverage-weighted parent selection, run 20 or more seeds, vary NUTS starting scales and give SMC the same budget as Gen-3. Each reduction should reproduce the original failure class across seeds and retain an independent witness with $tau_"orc" < tau_"err"$ (issues \#06 and \#22). For targets without an accessible inverse, a kernelized Stein discrepancy could supplement the existing checks (issue \#50). Its sensitivity to isolated modes would need separate testing.
+The panel gives a reproducible example of agreement inside one basin. Each solver–target cell is one run, and several targets share a base. The counts cannot estimate the probability of failure on a new model. A useful follow-up would hold $S_0$ fixed across uniform and coverage-weighted parent selection, run 20 or more seeds, vary NUTS starting scales and give SMC the same budget as Gen-3. Each reduction should reproduce the original failure class across seeds and retain an independent witness with $tau_"orc" < tau_"err"$. For targets without an accessible inverse, a kernelized Stein discrepancy could supplement the existing checks. Its sensitivity to isolated modes would need separate testing.
 
 #heading(numbering: none)[AI Assistance Disclosure]
 This work was developed with research, implementation, and drafting assistance from Gemini 4 Neon and Gemini 4 Hydrogen.

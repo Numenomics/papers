@@ -1,4 +1,4 @@
-"""Recompute the working paper's table from the archived Harlequin release."""
+"""Recompute the working paper's table from the bundled posterior results."""
 
 import collections
 import json
@@ -40,5 +40,6 @@ def summarize(release):
 
 
 if __name__ == "__main__":
-    release = json.loads(Path(sys.argv[1]).read_text())
+    path = Path(sys.argv[1]) if len(sys.argv) > 1 else Path(__file__).resolve().parent / "results/9ed045a.json"
+    release = json.loads(path.read_text())
     print(json.dumps(summarize(release), indent=2))

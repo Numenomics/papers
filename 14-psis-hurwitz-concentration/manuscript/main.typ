@@ -55,7 +55,7 @@ Let $W_1, dots, W_S tilde.op^"i.i.d." F$ be positive weights with finite mean $Z
    $ <eq:oracle-psis>
 2. *Sample-Maximum-Clipped PSIS*, $Zhat_"PSIS"^"cap"(delta)$: caps smoothed weights at $W_((S))$, separating *clipped oracle* $Zhat_"PSIS"^"oracle, cap"(1 / 2)$ from *standard fitted PSIS* $Zhat_"PSIS"^"cap"(1 / 2)$ (Zhang-Stephens fit with weakly informative prior shrinkage).
 3. *Fitted Uncapped Midpoint PSIS*, $Zhat_"PSIS"^"uncap"(1 / 2)$: identical fit at $delta = 1 / 2$ without capping.
-4. *Hurwitz-Zeta Debiased PSIS (HZ-PSIS)*: uses SE-regularized $delta_"reg"(khat, M)$ (Algorithm 1), uncapped or capped, alongside *HZ-PSIS (Analytic)* and *Direct GPD Mean* (Appendix B).
+4. *Hurwitz-Zeta Debiased PSIS (HZ-PSIS)*: uses SE-regularized $delta_"reg"(khat, M)$ (Algorithm 1), uncapped or capped, with two additional comparisons in Appendix B, rescaling midpoint excesses and integrating the fitted tail mean.
 
 Recall $zeta(s, a) = sum_(n=0)^infinity (n + a)^(-s)$ continues meromorphically to $bb(C) without {1}$ with residue $1$ at $s = 1$ and satisfies $zeta(s, 1 / 2) = (2^s - 1) zeta(s) < 0$ for $s in (0, 1)$ @apostol1976introduction @olver2010nist.
 
@@ -212,24 +212,32 @@ $
 $ <eq:gate-alpha>
 The gate begins to open at $khat approx 0.71$ for $S = 50,000$ and $0.76$ for $S = 2,000$. It opens fully at $k_"lcb" >= 0.80$ provided $khat < 1$. These tuning constants were fixed for the comparisons. We did not test their sensitivity on independent families.
 
-For sign-changing integrands the caller can disable the correction. A separate estimator @vehtari2024psis smooths $w h_+$, $w h_-$ and $w$ independently, then divides the difference of the first two sums by the third. We also compare Ionides truncation @ionides2008truncated, $tilde(w)_i = min(w_i, sqrt(S) macron(w))$. For the Student-$t$ experiment, $n = 10$, $rho = 0.2$ and $M asymp sqrt(S)$ give $sqrt(M) A(S / M) asymp S^(0.15) -> infinity$. Theorem 4's finite-$lambda$ limit does not cover this experiment.
+For sign-changing integrands we set the gate to zero in the signed fallback. A separate estimator @vehtari2024psis smooths $w h_+$, $w h_-$ and $w$ independently, then divides the difference of the first two sums by the third. We also compare Ionides truncation @ionides2008truncated, $tilde(w)_i = min(w_i, sqrt(S) macron(w))$. For the Student-$t$ experiment, $n = 10$, $rho = 0.2$ and $M asymp sqrt(S)$ give $sqrt(M) A(S / M) asymp S^(0.15) -> infinity$. Theorem 4's finite-$lambda$ limit does not cover this experiment.
 
 #algorithm(title: "Regime-Gated Hurwitz-Zeta Debiased PSIS (Gated HZ-PSIS)")[
   The inputs are positive weights $w_1, dots, w_S$ and a flag for signed integrands. We use $c_"reg" = 1.5$ and $k_"cap" = 0.96$.
-  1. Set $M = min(floor(0.2 S), floor(3 sqrt(S)))$. If $S < 5$, $M < 5$ or $M >= S$, return $w$ with the Python sentinel $khat = 0$.
-  2. Sort stably and set $u = w_((S - M))$, $x_j = w_((S - M + j)) - u$. If $x_M <= 0$, return $w$ with $khat = 0$. Fit Zhang–Stephens on $x_j / x_M$. Use $khat = (M khat_"raw" + 5) / (M + 10)$ and $hat(sigma) = tilde(sigma) x_M$. If $hat(sigma) <= 0$, return $w$ and the fitted shape.
+  1. Set $M = min(floor(0.2 S), floor(3 sqrt(S)))$. The fit requires at least five tail observations, hence $S >= 25$. If $M < 5$ or $M >= S$, return $w$ with $khat = 0$ to mark an unavailable fit.
+  2. Sort stably and set $u = w_((S - M))$, $x_j = w_((S - M + j)) - u$. If $x_M <= 0$, return $w$ with $khat = 0$. Fit the Zhang–Stephens model to $x_j / x_M$ as in Appendix B. Use $khat = (M khat_"raw" + 5) / (M + 10)$ and $hat(sigma) = tilde(sigma) x_M$. If $hat(sigma) <= 0$, return $w$ and the fitted shape.
   3. Compute $tilde(w)_((S - M + j))^"cap" = min(u + F_"GPD"^(-1)((j - 0.5) / M; khat, hat(sigma)), w_((S)))$. Set $alpha = 0$ if _signed-integrand_, else @eq:gate-alpha. If $alpha = 0$, return $tilde(w)^"cap", khat$.
   4. Else compute $delta_"reg"$ via @eq:delta-reg, $tilde(w)_((S - M + j))^"HZ" = u + F_"GPD"^(-1)((j - delta_"reg") / M; min(khat, k_"cap"), hat(sigma))$, and return $(1 - alpha) tilde(w)^"cap" + alpha tilde(w)^"HZ"$ in original order with $khat$.
 ]
 
-The blend preserves positivity, rank order and scale equivariance. The body weights stay unchanged. Normalize only after blending for self-normalized estimates.
+The blend preserves positivity, rank order and scale equivariance. The body weights stay unchanged. For evidence we average the blended weights on their original scale. For a self-normalized expectation we divide the weighted sum of integrand values by the sum of the blended weights.
+
+Let $A = sum_i tilde(w)_i^"cap"$ and $B = sum_i tilde(w)_i^"HZ"$. In the normalized blend, the fraction of total mass from the offset arm is
+$
+  (alpha B) / ((1 - alpha) A + alpha B).
+$
+Normalizing each arm first would give the offset arm weight $alpha$. For $0 < alpha < 1$ the two coefficients differ whenever $A != B$. All gated comparisons use Algorithm 1 on the original scale.
 
 == Tail diagnostics
+
+We classify finite fits independently of the gate. A fitted shape $khat < 0.5$ implies finite variance under the fitted GPD. For $0.5 <= khat < 0.7$ the fitted variance is infinite, and for $khat >= 0.7$ we flag the estimate as unreliable. These fixed cutoffs serve a different purpose from the sample-size rule in the introduction. If the tail is too short or all excesses vanish, the zero returned in Algorithm 1 marks a missing diagnostic and carries no information about tail shape.
 
 #algorithm(title: "Nested-tail diagnostics")[
   1. From the unshrunk fit compute $T_j = log(1 + khat_"raw" X_j / hat(sigma))$ when $khat_"raw" > 10^(-4)$ and $hat(sigma) > 0$. Write $m_r = M^(-1) sum_(j=1)^M T_j^r$. Use $khat_"GMR" = m_2 / (2 m_1)$ when $m_1 > 10^(-12)$. Otherwise use $khat_"raw"$.
   2. Refit without shrinkage above the inner threshold with $M_"in" = max(20, floor(M / 2))$ when $M_"in" < M - 2$. Set $Delta_"in" = khat_"inner" - khat_"raw"$, or zero if the refit is unavailable. The point estimate is $khat_"2nd" = khat_"GMR" + Delta_"in" / 2$.
-  3. Write $b(x) = (1 + max(x, 0)) / sqrt(M)$. Compare $khat_"safe"(z) = khat_"GMR" + max(0, Delta_"in" / 2) + z b(khat_"GMR")$ with $khat_"Fisher"(z) = khat_"std" + z b(khat_"std")$, where $khat_"std" = khat$. Both implementations default to $z = 1$.
+  3. Write $b(x) = (1 + max(x, 0)) / sqrt(M)$. Compare $khat_"safe"(z) = khat_"GMR" + max(0, Delta_"in" / 2) + z b(khat_"GMR")$ with $khat_"Fisher"(z) = khat_"std" + z b(khat_"std")$, where $khat_"std" = khat$. We use $z = 1$ for both scores unless we vary the cutoff.
 ]
 
 For the sweep in Appendix C, testing $khat_"Fisher"(z) >= 0.7$ amounts to testing $khat_"std" >= (0.7 - z / sqrt(M)) / (1 + z / sqrt(M))$. The Fisher adjustment moves the cutoff along the standard diagnostic's ROC curve. Neither score gives a calibrated confidence bound.
@@ -343,13 +351,22 @@ $ &+0.65752321, +0.20234519, +0.06225501, +0.02542046, +0.01206707, \
   &+0.00632740, +0.00355059, +0.00207678, +0.00122682, +0.00069100, +0.00031244. $
 The full-precision implementation achieves $|hat(delta)_"Cheb"(k) - delta^*(k)| <= 7.5 times 10^(-5)$ over 50,000 grid points (max $7.426 times 10^(-5)$ near $k = 0.0201$). The absolute residual coefficients $|zeta(k, hat(delta)_"Cheb"(k))|$ are $7.9 times 10^(-4)$, $4.9 times 10^(-3)$ and $1.5 times 10^(-2)$ at $k = 0.70, 0.90, 0.96$. Compare these with $|zeta(k, 1 / 2)|$ for the relative residual. Above 0.995 the offset routine switches to Newton iteration.
 
-In Experiment 3, *HZ-PSIS (Analytic)* rescales midpoint exceedances toward $(1 - lambda) macron(q)_"mid" + lambda hat(sigma) / (1 - k_"eval")$, and *Direct GPD Mean* replaces the tail sum by $M(u + hat(sigma) / (1 - k_"eval"))$ ($k_"eval" = min(khat, 0.96)$). Both revert to capped midpoint smoothing outside $0 < khat < 1$. The numerical bias and RMSE solvers search $[10^(-100), 1 - 10^(-14)]$ in log shape.
+In Experiment 3, the column HZ (Ana) uses a common multiplier on the midpoint GPD excesses at $k_"eval"$. It changes their mean from $macron(q)_"mid"$ to $(1 - lambda) macron(q)_"mid" + lambda hat(sigma) / (1 - k_"eval")$, and *Direct GPD Mean* replaces the tail sum by $M(u + hat(sigma) / (1 - k_"eval"))$ ($k_"eval" = min(khat, 0.96)$). Both revert to capped midpoint smoothing outside $0 < khat < 1$. The numerical bias and RMSE solvers search $[10^(-100), 1 - 10^(-14)]$ in log shape.
 
-*Implementation conventions.* The Rust crate `numenomics-diag` takes log weights, permits zero mass on individual particles and returns normalized log weights. It computes Kish ESS from the raw weights. The default `SeReg` mode implements the ungated offset. Other modes are `StandardMidpoint`, `PureOffset` and `Analytic`. For $S < 25$ the default tail has fewer than five observations and the Rust fit fails. The default policy leaves tied tails undefined. For finite fits the quality labels are `Good` below 0.5, `WarnInfiniteVar` from 0.5 up to 0.7 and `Fail` from 0.7 onward. These cutoffs classify the fit independently of the gate.
+*Fitting the excesses.* For Algorithm 1, let $y_j = x_j / x_M$ in increasing order and take $q = y_(floor(M / 4 + 0.5))$. If $q = 0$, use the smallest positive $y_j$ for $q$ and retain the zeros in the fit. With $J = 30 + floor(sqrt(M))$, evaluate the Zhang–Stephens grid @zhang2009new
+$
+  t_i = 1 + (1 - sqrt(J / (i - 1 / 2))) / (3 q), quad i = 1, dots, J.
+$
+Write $K(t) = M^(-1) sum_(j=1)^M log(1 - t y_j)$ and $D(t) = -K(t) / t$, with $D(0) = macron(y)$. Average the grid points $t_i$ with weights proportional to $exp(-M (log D(t_i) + K(t_i) + 1))$, omitting nonfinite fits and nonpositive scales. At the resulting $macron(t)$, set $khat_"raw" = K(macron(t))$ and $tilde(sigma) = D(macron(t))$. Averaging the grid shapes directly would generally give a different estimate. Algorithm 1 shrinks only the shape. The excess quantile at probability $p$ is $sigma ((1 - p)^(-k) - 1) / k$, with limit $-sigma log(1 - p)$ at $k = 0$.
 
-The #link("https://atlas.numenomics.com")[Harlequin Atlas] applies the same gate to separately normalized midpoint and offset weights. If their original sums are $A$ and $B$, normalizing Algorithm 1's blend gives the offset arm coefficient $alpha B / ((1 - alpha) A + alpha B)$, whereas Atlas uses $alpha$. Interior blends can therefore differ. The experiments use Python's original weight scale. Harlequin's separate `pareto_khat` in `shared/metrics.py` requires 20 draws, uses $max(5, min(ceil(3 sqrt(S)), floor(S / 5)))$, discards zero excesses and averages grid shapes without the prior shrinkage. We use the fit in Algorithm 1 throughout.
+*Bayesian reference values.* In Eight Schools, the observed effects were $(28, 8, -3, 7, -1, 1, 18, 12)$ with standard errors $(15, 10, 16, 11, 9, 11, 10, 18)$. The high-leverage variant changed the first pair to $(48, 9)$. We used $y_i | theta_i tilde.op Normal(theta_i, s_i^2)$ and $theta_i | mu, tau tilde.op Normal(mu, tau^2)$ with independent $Normal(0, 5^2)$ and half-Cauchy(scale 5) priors on $mu$ and $tau$. After integrating out the school effects, we computed each reference log predictive density as the difference between log evidences with and without that school. Gauss–Legendre quadrature used 200 nodes for $mu in [-30, 50]$ and 160 for $v in (0, pi / 2)$ with $tau = 5 tan v$. For each full posterior draw we sampled the school effect conditionally, smoothed the reciprocal likelihood weights and took the log of the weighted mean likelihood. Total LOO error sums school errors within each replicate.
 
-*Scope of the formal results.* In Pudding, `Cascade.DefensiveIS` and `Cascade.Chi2` establish raw evidence unbiasedness and second-moment guarantees under specified defensive proposals, including a Gaussian ESS fraction floor of 0.50 under the matching assumptions. `CascadeVNext.Phase3Concentration` proves auxiliary inequalities including a Bennett exponential bound. `LocalTails` treats mixture and allocation identities. The PSIS proofs in Appendix A are separate mathematical arguments.
+For the simulated evidence tasks, $H$ denotes the Hessian of the negative log posterior at its mode. All proposals were centered there. We estimated each reference log evidence by taking the log of the mean raw weight from an independent Student-$t$ sample. The pilot shapes used the largest 1,000 of 200,000 Gaussian proposal weights without prior shrinkage.
+
+- Logistic regression used 80 observations, an intercept and five Gaussian predictors, with correlation 0.75 between the first two predictors. We replaced two predictor rows with high-leverage values and reversed their simulated outcomes. The six coefficients had independent $Normal(0, 2.5^2)$ priors. Gaussian proposal covariances were $op("diag")(1 / H_(i i))$ and $0.85^2 H^(-1)$. The reference used 400,000 draws with three degrees of freedom and scale matrix $1.35^2 H^(-1)$.
+- The simulated radon model had 20 group means with Gaussian errors of standard deviation $0.75 / sqrt(n_j)$ for group sizes drawn uniformly from 2 through 11. Group effects followed $mu + tau t_4$, with independent priors $mu tilde.op Normal(1.4, 1)$ and $log tau tilde.op Normal(-0.3, 0.5^2)$. We generated effects at $mu = 1.4$, $tau = 0.45$ and set the first two to 2.95 and 2.65. We floored the numerical Hessian eigenvalues at $10^(-3)$ before inversion. The Gaussian proposal used covariance $H^(-1)$ and the reference used 500,000 draws with four degrees of freedom and scale matrix $1.25^2 H^(-1)$.
+
+*Scope of mechanized proofs.* Lean 4 proofs cover unbiasedness of the raw evidence estimate under defensive sampling, second-moment bounds for specified proposals, mixture and allocation identities, and a Bennett exponential inequality. For example, the matched Gaussian proposal mixture has density $g >= 0.50 p$ for the standard Gaussian target $p$. Thus $integral p^2 / g <= 2$, giving a population ESS fraction of at least $0.50$. Appendix A gives the proofs for smoothed weights. Those results have not been mechanized here.
 
 #heading(level: 1, numbering: none)[Appendix C: Auxiliary Sweeps and Diagnostic Calibration]
 

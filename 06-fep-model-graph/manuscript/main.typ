@@ -1,6 +1,6 @@
 #import "/shared/typst/paper.typ": *
 #import "/shared/typst/notation.typ": *
-#import "/shared/typst/protocol.typ": smc-protocol, hodge-loeo-xref
+#import "/shared/typst/protocol.typ": smc-protocol
 
 #show: paper.with(
   title: "FEP-Style Cycle-Closure Perturbation Graphs for Multi-Model Bayesian Inference",
@@ -127,6 +127,8 @@ $
 $ <eq:edge-cov-hac>
 Here $hat(Gamma)_(m,c)(ell)$ sums outer products of influence vectors $ell$ draws apart within chain $c$. Tier C enters @eq:edge-cov diagonally only. Let $B in RR^(|E| times M)$ be the incidence matrix ($B_(e, j) = +1$, $B_(e, i) = -1$), $Omega = Sigma_Delta^(-1)$, and $L_Omega = B^top Omega B$ with spectral pseudoinverse $L_Omega^+$.
 
+Since $B bold(1) = 0$, adding the same constant to every log evidence leaves all pairwise log-Bayes factors unchanged. On a connected graph this is the only ambiguity. The pseudoinverse selects the mean-zero solution. To recover absolute log evidences, anchor one reference model $a$ at a known or independently estimated $log Z_a$ and add $log Z_a - hat(z)_(a, "rel")$ to every fitted potential.
+
 #proposition(title: "Oracle GLS Optimality and Asymptotic Equivalence (Aitken / Gauss-Markov)")[
   Let $G = (V, E)$ be connected with $hat(Delta) = B z_"true" + eta$, $EE[eta] = 0$, $Cov(eta) = Sigma_Delta succ 0$, $Omega = Sigma_Delta^(-1)$, and $L_Omega = B^top Omega B$. Then:
   1. $hat(z)_"rel"^"GLS" = L_Omega^+ B^top Omega hat(Delta)$ is the unique BLUE of every contrast $a^top z_"true"$ ($a^top bold(1) = 0$) and attains the Cramér-Rao bound $a^top L_Omega^+ a$ in the Gaussian edge-summary experiment $hat(Delta) tilde.op Normal(B z_"true", Sigma_Delta)$.
@@ -151,11 +153,23 @@ Define $M_Omega := Omega - Omega B L_Omega^+ B^top Omega$, $u := M_Omega hat(Del
   follows $|Normal(0, 1)|$, reducing to $(|r_k|) / sqrt(hat(v)_k (1 - H_(k k)))$ when $Omega = W_E$.
 ]
 
-Since $M_Omega = C^top (C Sigma_Delta C^top)^(-1) C$, edges with $c_(:, e_1) = plus.minus c_(:, e_2)$ (a 2-edge cut) have identical $|t_(e_1)^"blame"| = |t_(e_2)^"blame"|$ for every $Sigma_Delta succ 0$. We compute equivalence classes from $C$ ($10^(-8)$ tolerance), report unique-hit, tied-hit, and shortlist rates separately, and expand top-3 audits across boundary ties. When both diagnostics are available, combined scores $z_k^"comb" = Phi^(-1)(1 - 1/2 exp(-((t_k^"blame")^2 + (z_k^"bi")^2) / 2))$ rank edges without a calibrated null distribution. Otherwise we rank by LOEO alone. For diagonal weights, the fit #hodge-loeo-xref([Paper 12 (Aegis, amortized model comparison)]). Appendix B distinguishes the scores returned by the two Rust implementations.
+Let $C$ be the matrix whose rows are the signed indicators of the fundamental cycles. Since $M_Omega = C^top (C Sigma_Delta C^top)^(-1) C$, edges with $c_(:, e_1) = plus.minus c_(:, e_2)$ (a 2-edge cut) have identical $|t_(e_1)^"blame"| = |t_(e_2)^"blame"|$ for every $Sigma_Delta succ 0$. We compute equivalence classes from $C$ ($10^(-8)$ tolerance), report unique-hit, tied-hit, and shortlist rates separately, and expand top-3 audits across boundary ties. When both diagnostics are available, combined scores $z_k^"comb" = Phi^(-1)(1 - 1/2 exp(-((t_k^"blame")^2 + (z_k^"bi")^2) / 2))$ rank edges without a calibrated null distribution. Otherwise we rank by LOEO alone.
+
+For diagonal precision $W = W_E = diag(w_e)$, write $hat(r) = hat(Delta)$ for the observed edge ratios on the log scale. The weighted graph Laplacian $L_W = B^top W B$ gives the mean-zero potential and residual
+$
+  hat(s)_W = L_W^+ B^top W hat(r), quad epsilon = hat(r) - B hat(s)_W.
+$
+The weighted Hodge projection $B hat(s)_W$ minimizes the weighted sum of squared residuals. The normal equations $B^top W epsilon = 0$ make the residual orthogonal to every gradient in the weighted inner product. Deleting edge $e$ with incidence row $b_e^top$ subtracts $w_e b_e b_e^top$ from $L_W$. If the graph stays connected, the Sherman–Morrison formula on $bold(1)^perp$ gives the decrease in the minimized sum of squares after refitting,
+$
+  Delta Q_e = Q_"cycle" - Q_"cycle"^((-e)) = (w_e epsilon_e^2) / (1 - H_(e e)) = (t_e^"blame")^2.
+$
+A bridge has $H_(e e) = 1$ and no alternative path against which to check its estimate.
+
+The standardized cycle sum $h_C$ measures the discrepancy on one cycle in units of its estimated standard deviation. Relative holonomy $norm(r)_2 / (1 + norm(hat(Delta))_2)$ summarizes the residual over the whole graph and scales it by the size of the observed contrasts. For edge rankings, the unweighted cycle projector $P = I - B (B^top B)^+ B^top$ gives the fault score $((P hat(Delta))_e)^2 / norm(P e_e)_2^2$, where $e_e$ is the unit vector for a non-bridge edge. This equals the deletion statistic for $W = I$ because $P^2 = P = P^top$ and $P = I - H$ in that case. Unequal precisions can change the ranking.
 
 == Two-phase holonomy refinement and incremental online attachment
 
-Algorithm 1 separates Phase-1 planning ($kappa_"plan"$) from Phase-2 execution ($kappa_"exec" perp kappa_"plan"$), freezing topology, pseudo-priors, tiers, and SMC scales in an immutable plan $Pi$ so execution noise cannot affect routing @taylor2015statistical. Fitting and checking overlap on the same pilot draws can still make overlap look too favorable. Incremental attachment ($M -> M + 1$) connects each new model to its $k in {2, 3}$ closest Bhattacharyya neighbors using only cached Phase-1 metadata (Appendix B).
+Algorithm 1 separates Phase-1 design ($kappa_"plan"$) from Phase-2 execution ($kappa_"exec" perp kappa_"plan"$), freezing topology, pseudo-priors, tiers, and SMC scales in an immutable plan $Pi$ so execution noise cannot affect routing @taylor2015statistical. Fitting and checking overlap on the same pilot draws can still make overlap look too favorable. Incremental attachment ($M -> M + 1$) connects each new model to its $k in {2, 3}$ closest Bhattacharyya neighbors using only cached Phase-1 metadata (Appendix B).
 
 #algorithm(title: "Two-Phase Generalized Cycle-Closure Perturbation Graph")[
   *Inputs:* Models ${M_1, dots, M_M}$, Phase-1 pilot draws ($kappa_"plan"$), independent Phase-2 draws ($kappa_"exec" perp kappa_"plan"$), $tau_"hol" = 3.0$, $K_"ref" = 3$, mixture count $C >= 1$.
@@ -285,11 +299,11 @@ Independent Warp-III gave the lowest errors of the two approaches on all three r
 
 In @eq:edge-cov-hac, Andrews' bandwidth $B_c = floor(1.1447 (hat(alpha)(1) L_c)^(1/3))$ is clipped to $[max(1, floor(L_c^(1/3))), min(L_c - 1, max(1, floor(L_c / 3)))]$. $L_Omega^+$ checks rank $M - 1$ with $tau_"eig" = max(10^(-12), 10^(-11) lambda_max(L_Omega))$ (pinning $hat(z)_0 = 0$; covariances centered). Incremental attachment ($M -> M + 1$) selects $k in {2, 3}$ neighbors ($O(M log M)$), adding $k - 1 >= 1$ cycles from cached Phase-1 metadata only.
 
-*Implementation scope.* The experiments use the paper's JAX extension of Harlequin project 110. For bidirectional SMC, the current code divides each endpoint into disjoint segments and takes every second draw within each. The 20-model run used this split. The archived hard-edge and Linespots runs used the earlier first-half initialization.
+*SMC initialization.* In the 20-model experiment we divided the draws at each endpoint into disjoint segments and took every second draw within each segment to initialize bidirectional SMC. The earlier hard-edge and Linespots experiments used the first half of the draws.
 
-The Numenomics Rust implementation accepts a connected graph and routes on production draws after fitting the lifts on pilot halves. Tier A pools both directions by precision and requires $khat < 0.5$ by default. Rust measures BAR overlap as the sum of the two sample means of $p(1-p)$ for the directional logistic probabilities $p$. Its default cutoff of $0.02$ is on a different scale from the JAX cutoff of $0.05$. Tier C runs forward SMC. Both its diagonal fit and the #link("https://papers.numenomics.com/html/12-aegis-amortized-exact.html")[Aegis Hodge projection] use $r_e = hat(Delta)_e - (hat(z)_j - hat(z)_i)$. Aegis reports relative holonomy $norm(r)_2 / (1 + norm(hat(Delta))_2)$, distinct from the standardized cycle sum $h_C$ here. Its fault ranking uses the unweighted cycle projector $P = I - B (B^top B)^+ B^top$ and score $((P hat(Delta))_e)^2 / norm(P e_e)_2^2$ for a non-bridge edge with unit vector $e_e$. The Rust FEP solver instead uses the weighted deletion statistic $(t_e^"blame")^2$.
+*Routing variants.* The experiments use the pilot rules in Algorithm 1. A simpler variant uses diagonal weights and allows forward importance sampling whenever the destination has no private coordinates, even if the source does. For a fixed connected graph, a second variant fits the lifts on the first half of each sample and chooses the estimator on the production half. It pools both Tier A directions by precision, requires $khat < 0.5$ by default and runs Tier C only in the forward direction. For BAR it sums the two directional sample means of $p(1-p)$, where $p$ is the logistic probability for each draw. The cutoff of $0.02$ for this measure and the experimental cutoff of $0.05$ for $hat(I)_(i j)$ use different scales.
 
-The #link("https://apin.numenomics.com")[apin evidence arena] scores absolute log evidence. Pairwise contrasts alone leave the additive constant undetermined.
+*Scope of the proof.* A mechanized proof in Lean 4 establishes weighted residual orthogonality for diagonal graph least squares and zero circulation for conservative edge ratios on the log scale. The proof does not cover pilot routing or covariance estimation. A bound on the evidence over a compact domain would require separate assumptions. Cycle residuals alone cannot bound the absolute error because they vanish for every shift of the form $B b$.
 
 #heading(level: 1, numbering: none)[Appendix C: Secondary Ablations]
 

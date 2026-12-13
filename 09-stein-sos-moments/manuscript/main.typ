@@ -192,7 +192,10 @@ Without symmetry assumptions ($V_0 equiv 0$), general basin TI ($M = 100$) cuts 
 
 == Experiment 3: Certified Non-Polynomial Transfer
 
-We evaluate Theorem 5 on two 2D smooth non-polynomial targets on $[-1, 1]^2$: (1) *2D Bayesian Logistic Regression* with $n = 8$ binary observations, $V(x) = -1 / 2 (x_1^2 + x_2^2) - sum_(j=1)^8 log(1 + exp(-y_j w_j^top x))$, and (2) *2D Student-$t$ + Trigonometric*, $V(x) = -2.0 log(1 + 1.5(x_1 - 0.25)^2 + 1.5(x_2 + 0.2)^2) + 0.8 cos(1.5 x_1) - 0.6 x_1 x_2$. Surrogates $hat(V)$ of degrees $d_(hat(V)) in {2, 4, 6}$ are fit on Chebyshev-Lobatto nodes and $delta_V$ is enclosed on a $64 times 64$ grid ($55$ to $203$ ms across all 18 conditional rows).
+We evaluate Theorem 5 on two 2D smooth non-polynomial targets on $[-1, 1]^2$: (1) *2D Bayesian Logistic Regression* with $n = 8$ binary observations, $V(x) = -1 / 2 (x_1^2 + x_2^2) - sum_(j=1)^8 log(1 + exp(-y_j w_j^top x))$, and (2) *2D Student-$t$ + Trigonometric*, $V(x) = -2.0 log(1 + 1.5(x_1 - 0.25)^2 + 1.5(x_2 + 0.2)^2) + 0.8 cos(1.5 x_1) - 0.6 x_1 x_2$. For the logistic model, the design matrix and labels are
+$ W = mat(1.2, -0.8, 0.9, -1.3, 0.4, -0.6, 1.5, -0.3; 0.5, 1.1, -0.7, -0.4, 1.4, -1.2, -0.2, 0.9)^top, $
+$ y = (1, 1, -1, -1, 1, -1, 1, 1)^top, quad w_j^top = W_(j, dot). $
+Surrogates $hat(V)$ of degrees $d_(hat(V)) in {2, 4, 6}$ are fit on Chebyshev-Lobatto nodes and $delta_V$ is enclosed over $64 times 64$ boxes ($55$ to $203$ ms across all 18 conditional rows).
 
 #figure(
   include "../results/tables/tab3_nonpoly_transfer.typ",
@@ -250,7 +253,7 @@ The surrogate error calculation still uses $n^d$ boxes for $n$ subdivisions per 
 
 = AI Assistance Disclosure
 
-Gemini 4 Neon and Gemini 4 Hydrogen assisted with the software, benchmarks and manuscript drafts. The proofs were checked by reading. Numerical checks used quadrature, closed-form moments and rational replay of the archived Experiment 1 certificates.
+Gemini 4 Neon and Gemini 4 Hydrogen assisted with the software, benchmarks and manuscript drafts. We checked the proofs in Appendix A by reading. Numerical checks used quadrature, closed-form moments and rational replay of the archived Experiment 1 certificates.
 
 = Appendix A: Proofs
 
@@ -286,30 +289,40 @@ The left side is total variation. Multiplying by the oscillation gives @eq:trans
 
 == Replaying a cube certificate
 
-The Python checker rebuilds each Stein row from the original potential and validates the coordinate and multi-index before using its multiplier. The script `replay_exp1.py` reads the archived factors, multipliers and constants and reconstructs the test order for all 50 quartic problems. It compares 100 outward-rounded endpoints and 50 maximum residual norms with the CSV without running Clarabel.
+For each quartic in Experiment 1 we check $x_1$ and $x_1^2$ at every reported order, and also $x_1 x_2$ in two dimensions. This gives $2(7+6+6) + 3 dot 4 = 50$ distinct certificates. Each contains a constant, multipliers and Gram factors for each of $f$ and $-f$. Since each partial derivative of the potential has degree three, we enumerate the tests by coordinate and then by increasing total degree $|beta| <= 2r-5$, breaking ties lexicographically. At $r=2$ the list is empty.
 
-In a separate Python comparison, lower-triangular Cholesky factors reduced the count of independent entries by $1.83 times$–$1.92 times$ and dyadic multiply-adds by $2.52 times$–$2.77 times$ (asymptotically $3 times$). The triangular Python loop nevertheless took longer in all four cases. Re-solving $A_(1..)^top lambda approx (f - s)_(1..)$ after factorization and resetting $gamma$ reduced $norm(r)_1$ by $29%$–$38%$.
+For each sign the checker validates the test indices, rebuilds @eq:stein from the stated potential and evaluates @eq:residual exactly from the stored factors and multipliers. Write $b(f)$ for $gamma - norm(r)_1$ rounded down to binary64. The interval is $[b(f), -b(-f)]$. We round each residual norm up and take the larger of the two. All 100 outward-rounded endpoints and all 50 maximum residual norms matched the recorded binary64 values without rerunning the solver. Only Experiment 1 has archived certificates for this check.
+
+In a separate Python comparison, lower-triangular Cholesky factors reduced the count of independent entries by $1.83 times$–$1.92 times$ and dyadic multiply-adds by $2.52 times$–$2.77 times$ (asymptotically $3 times$). The triangular Python loop nevertheless took longer in all four cases. With the SOS polynomial $s$ fixed, we refit the multipliers by least squares on the nonconstant coefficients of $f-s$ and set $gamma$ to cancel the constant residual. This reduced $norm(r)_1$ by $29%$–$38%$.
+
+== Bounding the surrogate error between grid points
+
+A smooth bump supported in a ball that misses all validation points can have arbitrary height without changing a single sampled residual. Theorem 5 needs a bound over the whole cube. For $e = V - hat(V)$ and each box $B$ with center $c$, the mean-value theorem gives
+$ sup_(x in B) |e(x)| <= |e(c)| + sum_i (sup_(x in B) |x_i - c_i|) (sup_(x in B) |partial_i e(x)|). $
+We enclose the center value and the derivative ranges by interval arithmetic and take the largest upper bound over all boxes.
 
 We convert $hat(V)$ and its partial derivatives to the Chebyshev basis rationally. Evaluation of $T_m (B)$ uses $cos(m arccos(B))$. The interval code widens NumPy's exponential, logarithm, sine and inverse cosine results by two binary64 steps in each direction. This assumes a 2-ULP error bound for the kernels actually dispatched. The archived results do not identify the NumPy version or CPU dispatch. For transfer we bound $op("osc")(f) tanh(delta_V \/ 2)$ rationally using a Taylor expansion with a Lagrange remainder. For the uniform base we enclose $log Z(0) = d log 2$ using $log 2 = 2 op("atanh")(1 \/ 3)$ and integrate polynomial moments at $beta=0$ exactly.
 
 == A separate certificate on the real line
 
-The Numenomics Rust implementation addresses polynomial observables $h$ on $RR$. Its operator is $A g = p_1 g' + p_0 g$, where $p_1$ is a positive constant and $p_0$ has odd degree and negative leading coefficient. The potential $V(x) = p_1^(-1) integral_0^x p_0 (t) dif t$ has even degree and negative leading coefficient. Thus every polynomial times $exp(V)$ vanishes at both ends, and $EE_p[A g] = 0$.
+For a polynomial observable $h$ on $RR$, take the Stein operator $A g = p_1 g' + p_0 g$, where $p_1$ is a positive constant and $p_0$ has odd degree and negative leading coefficient. The potential $V(x) = p_1^(-1) integral_0^x p_0 (t) dif t$ has even degree and negative leading coefficient. For $p(x) = exp(V(x)) \/ Z$, every polynomial times $exp(V)$ vanishes at both ends, and $EE_p[A g] = 0$.
 
-In `numenomics-algo/src/stein_sos.rs`, the builder tries polynomial inversion with $Q=0$ before an ADMM projection. When the operator is surjective modulo constants, solving $A_(1..) g = f_(1..)$ takes $O(deg(f)^2)$ operations. The Python inversion test for $cal(N)(0.7,1.2^2)$ gave coefficient residuals of $7.3 times 10^(-17)$–$1.5 times 10^(-15)$ in $0.05$–$0.07$ ms. A coefficient norm alone cannot bound the expectation of the residual on $RR$.
+For each $f in {h,-h}$, first try to write $f = c + A g$ for a constant $c$ and polynomial $g$, with zero SOS slack. Then $EE_p[f] = c$. For linear $p_0$, the leading term of $A(x^j)$ has degree $j+1$ and nonzero coefficient. Thus $A$ is surjective modulo constants. Starting at degree $deg(f)$, subtract a multiple of $A(x^j)$ to cancel each successive nonconstant term. With dense coefficient vectors, these updates cost $O(deg(f)^2)$ operations in total. For higher-degree $p_0$ some low-degree terms may remain. If inversion fails, the alternating direction method of multipliers searches for a certificate with SOS slack.
 
-In `numenomics-core/src/cert.rs`, `SteinSosVerifier/v2` checks the target digest, proof kind, operator and triangular factors. With $s_± = m^top L_± L_±^top m$ for the monomial vector $m$, it reconstructs
+The Python inversion test for $cal(N)(0.7,1.2^2)$ gave coefficient residuals of $7.3 times 10^(-17)$–$1.5 times 10^(-15)$ in $0.05$–$0.07$ ms. A coefficient norm alone cannot bound the expectation of the residual on $RR$.
+
+The verifier checks that the certificate identifies the requested target and has the required form, then checks the operator and triangular factors $L_±$. With $s_± = m^top L_± L_±^top m$ for the monomial vector $m$, it reconstructs
 $ d_- = h - A g_- - s_-, quad d_+ = h + A g_+ + s_+. $
-The private `Dyadic` type represents each finite binary64 input as a signed integer times a power of two, using base-$2^32$ limbs. It performs the polynomial operations exactly. Conversion to binary64 uses at most the three highest limbs, allowing an extra unit in the upper magnitude bound if discarded limbs are nonzero.
+The verifier represents each finite binary64 input as a signed integer times a power of two, using base-$2^32$ limbs. Addition, subtraction and multiplication are exact. Conversion to binary64 uses at most the three highest limbs, allowing an extra unit in the upper magnitude bound if discarded limbs are nonzero.
 
 For each nonzero coefficient at $k >= 1$, the verifier requires an outward upper bound $R_(±,k) >= |d_(±,k)|$ within tolerance and a supplied $M_k >= EE_p[|X|^k]$. It checks that the supplied numbers are finite and nonnegative. Their validity as moment bounds is a premise. The returned interval rounds outward from
 $ [d_(-,0) - sum_(k >= 1) R_(-,k) M_k, quad d_(+,0) + sum_(k >= 1) R_(+,k) M_k]. $
-The claimed interval must contain both computed endpoints. Only a successful check yields a sealed `VerifiedCertificate`. On failure the builder returns an audit refusal.
+Indeed, $s_± = norm(L_±^top m)_2^2 >= 0$, so $EE_p[d_-] <= EE_p[h] <= EE_p[d_+]$. Each nonconstant term contributes at most $R_(±,k) M_k$ in absolute expectation. The verifier returns its computed endpoints only if all checks pass and the claimed interval contains both endpoints.
 
 == Scope of the machine proofs
 
-In Pudding, `lean/Cascade/SteinSosCert.lean` proves the statements of `Milestone4Spec.lean` for dyadic arithmetic, Gram positivity, integrability, boundary decay and the Stein identity. The lower and upper results combine in `steinSosVerifierEndToEnd`, which proves containment for the normalized real-line law assuming the coefficient, absolute moment and claimed endpoint inequalities above.
+For the one-dimensional law above, the Lean 4 proofs establish exact dyadic addition, subtraction and multiplication, nonnegativity of the Gram forms, integrability of polynomial multiples of $exp(V)$ and their decay at both ends of the line. In particular $0 < Z < infinity$, and integrating $A g exp(V) = p_1 (g exp(V))'$ gives the Stein identity. Given the coefficient bounds, absolute moment bounds and endpoint inequalities above, the proofs show that the claimed interval contains $Z^(-1) integral_RR h(x) exp(V(x)) dif x$.
 
-The Lean 4 proofs in `CertFloatingPoint.lean` cover `Milestone5Spec.lean`'s interval arithmetic under abstract outward-rounding assumptions and the integer bounds for truncation to any number of leading limbs. In `rust-verify/kani/src/cert_kani.rs`, Kani checks mirrored binary64 addition, subtraction, multiplication and squaring for endpoint widening and NaN handling. A separate harness checks truncation from four limbs to three. These results leave the full Rust execution, the multidimensional Python hierarchy and the NumPy kernel assumption outside the formal proof.
+Separate Lean 4 proofs show that interval operations preserve containment provided the lower and upper rounding functions bound each exact result from below and above, respectively. They also justify retaining any number of leading limbs. If a nonnegative integer mantissa is $N = q b^j + a$ with $b = 2^32$ and $0 <= a < b^j$, discarding $j$ limbs gives the lower bound $q b^j$. The upper bound is the same when $a=0$ and $(q+1)b^j$ otherwise. Negation reverses these bounds.
 
-Related experiments address different tasks. #link("https://atlas.numenomics.com")[Harlequin] project 55 fits a polynomial on a grid and checks extra points, which cannot establish the uniform error in Theorem 5. Project 39 trains a score-based generator. The #link("https://apin.numenomics.com")[APIN audit arena] evaluates detection of faulty draws at a calibrated false-positive rate.
+Kani uses the CBMC bounded model checker on copies of the binary64 interval routines. The checks cover outward widening of the rounded endpoints and propagation of NaNs for addition, subtraction, multiplication and squaring. A separate check verifies the integer bounds when four limbs are reduced to three. These checks and the Lean proofs leave the full Rust execution, the multidimensional Python hierarchy and the NumPy elementary function assumption outside their scope.
