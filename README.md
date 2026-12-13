@@ -4,11 +4,11 @@
 
 ## Cascade working drafts
 
-[**Cascade for budgeted posterior inference**](15-cascade/manuscript/main.typ) describes the ensemble route, the conditions under which a pilot may choose a proposal, and the limits of the archived evidence. The [reproduction guide](15-cascade/README.md) rebuilds the results table and PDF. This draft stays outside the public reader while the comparison protocol is under review.
+[**Cascade for budgeted posterior inference**](15-cascade/manuscript/main.typ) describes the ensemble route, the conditions under which a pilot may choose a proposal, and the limits of the archived evidence. The [reproduction guide](15-cascade/README.md) rebuilds the results table and PDF.
 
 [**Coupled final moves for a fitted posterior proposal**](15-cascade/manuscript/coupled.typ) studies how to coordinate the final proposals in Cascade vNext. The note derives a variance bound before acceptance, gives a counterexample after acceptance and reports a matched comparison on the public APIN development panel.
 
-[**A Two-Phase Posterior Engine with Split-Reference Evaluation**](16-sota-posterior-engine/manuscript/main.typ) specifies the degenerate-parameter L1 to L4 composition (discovery, transport, bridge, readout), the `apin` split-reference referee, and the paired bake-off table driven by [`bakeoff_pending.json`](16-sota-posterior-engine/manuscript/bakeoff_pending.json). The bake-off cells read `--` until the Stage A to C Colab `run.json` files populate them, so this draft also stays outside the public reader while the comparison runs.
+[**A Two-Phase Posterior Engine with Split-Reference Evaluation**](16-sota-posterior-engine/manuscript/main.typ) specifies the degenerate-parameter L1 to L4 composition (discovery, transport, bridge, readout), the `apin` split-reference referee, and the paired bake-off table driven by [`bakeoff_pending.json`](16-sota-posterior-engine/manuscript/bakeoff_pending.json). Both manuscripts are included in the public HTML5 + PDF build (`scripts/build_site.py`).
 
 ## Manuscript index
 
@@ -20,15 +20,15 @@
 | 09 | `09-stein-sos-moments/` | Sampling-Free Certified Global Posterior Inference via Stein-Constrained Lasserre Moment-SOS Hierarchies | NeurIPS / ICML / JMLR | [HTML](https://numenomics-papers.m0hawk.workers.dev/html/09-stein-sos-moments.html) · [PDF](https://numenomics-papers.m0hawk.workers.dev/pdfs/09-stein-sos-moments.pdf) |
 | 12 | `12-aegis-amortized-exact/` | Cycle-Regularized Pairwise Log-Bayes-Factor Graphs and Hodge Holonomy Auditing for Amortized Bayesian Model Comparison *(Layer-4 split; full 4-layer v1 draft preserved in git history)* | NeurIPS / ICML / JMLR | [HTML](https://numenomics-papers.m0hawk.workers.dev/html/12-aegis-amortized-exact.html) · [PDF](https://numenomics-papers.m0hawk.workers.dev/pdfs/12-aegis-amortized-exact.pdf) |
 | 14 | `14-psis-hurwitz-concentration/` | Finite-Sample Concentration, Hurwitz-Zeta Bias Laws, and Regime-Gated Debiasing of Pareto-Smoothed Importance Sampling | Annals of Statistics / JMLR / Bayesian Analysis | [HTML](https://numenomics-papers.m0hawk.workers.dev/html/14-psis-hurwitz-concentration.html) · [PDF](https://numenomics-papers.m0hawk.workers.dev/pdfs/14-psis-hurwitz-concentration.pdf) |
-| 15 | `15-cascade/` | Cascade for Budgeted Posterior Inference (+ coupled final-moves note) | Working Draft | [Source](15-cascade/manuscript/main.typ) |
-| 16 | `16-sota-posterior-engine/` | A Two-Phase Posterior Engine with Split-Reference Evaluation (Flagship) | Working Draft | [Source](16-sota-posterior-engine/manuscript/main.typ) |
+| 15 | `15-cascade/` | Cascade for Budgeted Posterior Inference (+ coupled final-moves note) | Working Draft | [HTML](https://numenomics-papers.m0hawk.workers.dev/html/15-cascade.html) · [PDF](https://numenomics-papers.m0hawk.workers.dev/pdfs/15-cascade.pdf) |
+| 16 | `16-sota-posterior-engine/` | A Two-Phase Posterior Engine with Split-Reference Evaluation (Flagship) | Working Preprint | [HTML](https://numenomics-papers.m0hawk.workers.dev/html/16-sota-posterior-engine.html) · [PDF](https://numenomics-papers.m0hawk.workers.dev/pdfs/16-sota-posterior-engine.pdf) |
 
 ### Methods and applications
 
 | # | Directory | Working Title | Target Venues | Read |
 | :-: | :--- | :--- | :--- | :--- |
 | 01 | `01-jet-sheaf-atlas/` | Jet-IS: Log-Radius Fourth-Order Taylor-Mode Importance Sampling *(v1 sheaf draft preserved in git history)* | Statistics & Computing / JCGS / SIAM SISC | [HTML](https://numenomics-papers.m0hawk.workers.dev/html/01-jet-sheaf-atlas.html) · [PDF](https://numenomics-papers.m0hawk.workers.dev/pdfs/01-jet-sheaf-atlas.pdf) |
-| 02 | `02-spatial-jit-km/` | Mixed-Precision Canonical Shears and Anchored Matrix-Free Krylov–Magnus HMC *(v1 3-tier draft preserved in git history)* | SIAM SISC / Statistics & Computing | [HTML](https://numenomics-papers.m0hawk.workers.dev/html/02-spatial-jit-km.html) · [PDF](https://numenomics-papers.m0hawk.workers.dev/pdfs/02-spatial-jit-km.pdf) |
+| 02 | `02-spatial-jit-km/` | Mixed-Precision Canonical Shears and Anchored Matrix-Free Krylov-Magnus HMC *(v1 3-tier draft preserved in git history)* | SIAM SISC / Statistics & Computing | [HTML](https://numenomics-papers.m0hawk.workers.dev/html/02-spatial-jit-km.html) · [PDF](https://numenomics-papers.m0hawk.workers.dev/pdfs/02-spatial-jit-km.pdf) |
 | 06 | `06-fep-model-graph/` | FEP-Style Cycle-Closure Perturbation Graphs for Multi-Model Bayesian Inference | Bayesian Analysis / JCGS | [HTML](https://numenomics-papers.m0hawk.workers.dev/html/06-fep-model-graph.html) · [PDF](https://numenomics-papers.m0hawk.workers.dev/pdfs/06-fep-model-graph.pdf) |
 | 07 | `07-compiler-reparam-hmc/` | White-Box Compiler-Pass Reparameterization and Local Flattening for Hamiltonian Monte Carlo | Statistics & Computing / Workshop | [HTML](https://numenomics-papers.m0hawk.workers.dev/html/07-compiler-reparam-hmc.html) · [PDF](https://numenomics-papers.m0hawk.workers.dev/pdfs/07-compiler-reparam-hmc.pdf) |
 | 08 | `08-polished-blackbox-inla/` | Polished Black-Box Generalized INLA via Automatic Latent-Block Marginalization | Bayesian Analysis / JCGS | [HTML](https://numenomics-papers.m0hawk.workers.dev/html/08-polished-blackbox-inla.html) · [PDF](https://numenomics-papers.m0hawk.workers.dev/pdfs/08-polished-blackbox-inla.pdf) |
@@ -47,22 +47,22 @@ Each directory preserves the original manuscript, a shorter technical note and a
 
 ## Architecture
 
-16 manuscript directories exist; the 14 manuscripts in the public build (`01` to `14`, excluding working drafts `15` and `16`) use the following layout.
+16 manuscript directories (`01` to `16`) are compiled in the public build and share the following layout.
 
-- `manuscript/` — Typst source (`main.typ`), BibTeX (`references.bib`), and preserved v1 archives where refocused or cut. Typeset via `shared/typst/paper.typ`.
-- `blog/` — Markdown drafts (`post.md`) for technical notes.
-- `code/R/` — R scripts for statistical diagnostics, summary tables (emitting Typst fragments), and publication-grade vector figures (`ggplot2`).
-- `code/python/` — JAX/Python algorithm implementations and benchmark runners borrowing targets, gates, and metrics from `harlequin/shared/` and `apin/models/`.
-- `literature/` — Structured literature reviews and verified citations.
-- `results/` — Immutable benchmark outputs (`.csv` / `.json`) and generated figures/tables consumed by `manuscript/main.typ`.
+- `manuscript/`: Typst source (`main.typ`), BibTeX (`references.bib`), and preserved v1 archives where refocused or cut. Typeset via `shared/typst/paper.typ`.
+- `blog/`: Markdown drafts (`post.md`) for technical notes.
+- `code/R/`: R scripts for statistical diagnostics, summary tables (emitting Typst fragments), and publication-grade vector figures (`ggplot2`).
+- `code/python/`: JAX/Python algorithm implementations and benchmark runners borrowing targets, gates, and metrics from `harlequin/shared/` and `apin/models/`.
+- `literature/`: Structured literature reviews and verified citations.
+- `results/`: Immutable benchmark outputs (`.csv` / `.json`) and generated figures/tables consumed by `manuscript/main.typ`.
 
 ## Quickstart
 
 ```bash
-# Compile all 14 manuscripts to PDF + HTML5 site
+# Compile all 16 manuscripts to PDF + HTML5 site
 python3 scripts/build_site.py
 
-# Compile all 14 manuscripts to PDF only
+# Compile all manuscripts to PDF only
 make pdf
 
 # Build a single paper

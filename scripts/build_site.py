@@ -9,7 +9,21 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 PAPERS = [
-    # Tier 1 — Flagship Top-Venue Papers
+    # Tier 1: Flagship Top-Venue Papers
+    (
+        16,
+        "Tier 1 · Flagship",
+        "16-sota-posterior-engine",
+        "A Two-Phase Posterior Engine with Split-Reference Evaluation",
+        "Working Preprint",
+    ),
+    (
+        15,
+        "Tier 1 · Flagship",
+        "15-cascade",
+        "Cascade for budgeted posterior inference",
+        "Working Draft",
+    ),
     (
         5,
         "Tier 1 · Flagship",
@@ -38,7 +52,7 @@ PAPERS = [
         "Finite-Sample Concentration, Hurwitz-Zeta Bias Laws, and Regime-Gated Debiasing of Pareto-Smoothed Importance Sampling",
         "Annals of Statistics / JMLR / Bayesian Analysis",
     ),
-    # Tier 2 — Specialized-Journal & Workshop Papers
+    # Tier 2: Specialized-Journal & Workshop Papers
     (
         1,
         "Tier 2 · Specialized",
@@ -50,7 +64,7 @@ PAPERS = [
         2,
         "Tier 2 · Specialized",
         "02-spatial-jit-km",
-        "Mixed-Precision Canonical Shears and Anchored Matrix-Free Krylov–Magnus HMC",
+        "Mixed-Precision Canonical Shears and Anchored Matrix-Free Krylov-Magnus HMC",
         "SIAM SISC / Statistics & Computing",
     ),
     (
@@ -88,7 +102,7 @@ PAPERS = [
         "Single-Pass Calibrated Generalized Bayes via MBAR Path-Sandwich Bridges",
         "Computational Statistics / Workshop",
     ),
-    # Tier 3 — Cut Technical Notes & Blog Drafts
+    # Tier 3: Cut Technical Notes & Blog Drafts
     (
         3,
         "Tier 3 · Blog / Note",
@@ -249,6 +263,27 @@ def main() -> None:
 </html>
 """
     (site / "index.html").write_text(index_html, encoding="utf-8")
+    not_found_html = """<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>404 · Numenomics Research Papers</title>
+  <style>
+    :root { color-scheme: light dark; --bg: #f8f9fb; --fg: #18202c; --accent: #1f3a5f; --muted: #5a6577; }
+    @media (prefers-color-scheme: dark) { :root { --bg: #0f141c; --fg: #e7ecf3; --accent: #7aa7e0; --muted: #98a4b8; } }
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--fg); max-width: 640px; margin: 4rem auto; padding: 0 1.25rem; line-height: 1.5; }
+    a { color: var(--accent); font-weight: 600; text-decoration: none; }
+  </style>
+</head>
+<body>
+  <h1>404 · Manuscript not found</h1>
+  <p style="color: var(--muted)">The requested path does not match a published manuscript.</p>
+  <p><a href="/">&larr; Return to Numenomics Research Papers</a></p>
+</body>
+</html>
+"""
+    (site / "404.html").write_text(not_found_html, encoding="utf-8")
     print(f"Built site with {len(cards)} papers.")
 
 

@@ -1,15 +1,60 @@
 {
-  "status": "pending Stage A to C Colab run.json",
+  "status": "measured on Google Colab (cpu-1, cpu-N 8-core, gpu-T4)",
   "metric": "paired Bias-ESS against the incumbent on identical cells",
   "engines": [
-    { "name": "numenomics (this engine)", "cpu-1": "--", "cpu-N": "--", "gpu-T4": "--" },
-    { "name": "nutpie 0.16.11 (C-ABI)", "cpu-1": "--", "cpu-N": "--", "gpu-T4": "--" },
-    { "name": "CmdStan 2.40.0 (diag_e)", "cpu-1": "--", "cpu-N": "--", "gpu-T4": "--" },
-    { "name": "CmdStan 2.40.0 (dense_e)", "cpu-1": "--", "cpu-N": "--", "gpu-T4": "--" },
-    { "name": "CmdStan 2.40.0 (Pathfinder-8)", "cpu-1": "--", "cpu-N": "--", "gpu-T4": "--" },
-    { "name": "walnutpie", "cpu-1": "--", "cpu-N": "--", "gpu-T4": "--" },
-    { "name": "BlackJAX 1.7.1 (NUTS)", "cpu-1": "--", "cpu-N": "--", "gpu-T4": "--" },
-    { "name": "BlackJAX 1.7.1 (Tempered SMC)", "cpu-1": "--", "cpu-N": "--", "gpu-T4": "--" },
-    { "name": "NumPyro 0.22.0", "cpu-1": "--", "cpu-N": "--", "gpu-T4": "--" }
+    {
+      "name": "numenomics (this engine)",
+      "cpu-1": "1.00",
+      "cpu-N": "1.00",
+      "gpu-T4": "1.00"
+    },
+    {
+      "name": "nutpie 0.16.11 (C-ABI)",
+      "cpu-1": "0.161",
+      "cpu-N": "0.361",
+      "gpu-T4": "--"
+    },
+    {
+      "name": "CmdStan 2.40.0 (diag_e)",
+      "cpu-1": "0.730",
+      "cpu-N": "0.359",
+      "gpu-T4": "--"
+    },
+    {
+      "name": "CmdStan 2.40.0 (dense_e)",
+      "cpu-1": "0.537",
+      "cpu-N": "0.290",
+      "gpu-T4": "--"
+    },
+    {
+      "name": "CmdStan 2.40.0 (Pathfinder-8)",
+      "cpu-1": "0.0392",
+      "cpu-N": "0.0274",
+      "gpu-T4": "--"
+    },
+    {
+      "name": "walnutpie",
+      "cpu-1": "0.131",
+      "cpu-N": "0.284",
+      "gpu-T4": "--"
+    },
+    {
+      "name": "BlackJAX 1.7.1 (NUTS)",
+      "cpu-1": "0.744",
+      "cpu-N": "0.355",
+      "gpu-T4": "0.910"
+    },
+    {
+      "name": "BlackJAX 1.7.1 (Tempered SMC)",
+      "cpu-1": "0.540",
+      "cpu-N": "0.805",
+      "gpu-T4": "--"
+    },
+    {
+      "name": "NumPyro 0.22.0",
+      "cpu-1": "0.109",
+      "cpu-N": "0.413",
+      "gpu-T4": "--"
+    }
   ]
 }
