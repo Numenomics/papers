@@ -127,71 +127,254 @@ PAPERS = [
     ),
 ]
 
-NUM_BAR_HTML = """<nav class="num-bar" aria-label="Numenomics sites">
-  <div class="num-bar-inner">
-    <a href="https://numenomics.com">Numenomics</a>
-    <a href="https://apin.numenomics.com">apin</a>
-    <a href="https://atlas.numenomics.com">Atlas</a>
-    <a href="https://eval.numenomics.com">Eval</a>
-    <a href="https://papers.numenomics.com" aria-current="page">Papers</a>
-    <a class="num-bar-gh" href="https://github.com/Numenomics">GitHub</a>
-  </div>
-</nav>"""
+HEADER_HTML = """<header class="num-header">
+  <nav class="num-nav" aria-label="Numenomics sites">
+    <a class="num-brand" href="https://numenomics.com/">
+      <svg class="num-mark" width="32" height="28" viewBox="0 0 40 36" fill="none" aria-hidden="true">
+        <g stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+          <path d="M2 28C12 28 8 9 16 9S22 28 38 28"/>
+          <path d="M2 24C10 24 6 4 16 4S22 24 38 24"/>
+          <path d="M2 32C15 32 11 15 16 15S20 32 38 32"/>
+        </g>
+        <circle cx="30" cy="10" r="3.6" fill="var(--num-signal, #ba4021)"/>
+      </svg>
+      <span>Numenomics</span>
+    </a>
+    <div class="num-tabs">
+      <a href="https://apin.numenomics.com/">apin</a>
+      <a href="https://atlas.numenomics.com/">Atlas</a>
+      <a href="https://eval.numenomics.com/">Eval</a>
+      <a href="https://papers.numenomics.com/" aria-current="page">Papers</a>
+    </div>
+    <div class="num-util">
+      <a class="num-gh" href="https://github.com/Numenomics">GitHub <span aria-hidden="true">↗</span></a>
+    </div>
+  </nav>
+</header>"""
 
-NUM_BAR_CSS = """
-  .num-bar { background: var(--card, var(--surface)); border-bottom: 1px solid var(--border); font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; font-size: 0.82rem; line-height: 1.25; }
-  .num-bar-inner { max-width: 880px; margin: 0 auto; padding: 0.45rem 1.25rem; min-height: 34px; display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem 1.15rem; }
-  .num-bar a { color: var(--muted); text-decoration: none; font-weight: 500; white-space: nowrap; }
-  .num-bar a:hover { color: var(--fg); text-decoration: underline; text-underline-offset: 0.24em; }
-  .num-bar a[aria-current="page"] { color: var(--fg); font-weight: 700; text-decoration: underline; text-decoration-color: var(--fg); text-decoration-thickness: 1.5px; text-underline-offset: 0.24em; }
-  .num-bar .num-bar-gh { margin-left: auto; }
-  @media (max-width: 480px) { .num-bar .num-bar-gh { margin-left: 0; } }
+SITE_CSS = """
+@font-face {
+  font-family: Alegreya;
+  src: url("https://numenomics.com/assets/fonts/alegreya-roman.woff2") format("woff2");
+  font-weight: 400 900;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: Alegreya;
+  src: url("https://numenomics.com/assets/fonts/alegreya-italic.woff2") format("woff2");
+  font-weight: 400 900;
+  font-style: italic;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Alegreya Sans";
+  src: url("https://numenomics.com/assets/fonts/alegreya-sans-400.woff2") format("woff2");
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Alegreya Sans";
+  src: url("https://numenomics.com/assets/fonts/alegreya-sans-500.woff2") format("woff2");
+  font-weight: 500;
+  font-display: swap;
+}
+
+:root {
+  color-scheme: light;
+  --num-paper: #fafbf7;
+  --num-ink: #172f49;
+  --num-body: #364959;
+  --num-line: #c4d2cc;
+  --num-blue: #204e79;
+  --num-green: #427769;
+  --num-signal: #ba4021;
+  --serif: Alegreya, Georgia, serif;
+  --sans: "Alegreya Sans", "Trebuchet MS", sans-serif;
+  --surface: #eaf3ef;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --num-paper: #101f28;
+    --num-ink: #e7f0ef;
+    --num-body: #c4d4d8;
+    --num-line: #3a5258;
+    --num-blue: #a4cdf2;
+    --num-green: #8cc9b5;
+    --num-signal: #ff916a;
+    --surface: #192e37;
+  }
+}
+.num-header {
+  background: var(--num-paper);
+  border-bottom: 1px solid var(--num-line);
+}
+.num-nav {
+  width: min(89%, 74rem);
+  margin-inline: auto;
+  min-height: 4.25rem;
+  display: flex;
+  align-items: stretch;
+  gap: clamp(1rem, 2.5vw, 2.25rem);
+  font-family: "Alegreya Sans", "Trebuchet MS", sans-serif;
+  font-size: 1.0625rem;
+  font-weight: 500;
+  line-height: 1.5;
+  color: var(--num-ink);
+}
+.num-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+  margin-right: auto;
+  font-family: Alegreya, Georgia, serif;
+  font-weight: 650;
+  font-size: 1.4rem;
+  line-height: 1;
+  letter-spacing: -0.025em;
+  color: var(--num-ink);
+  text-decoration: none;
+}
+.num-tabs {
+  display: flex;
+  align-items: stretch;
+  gap: clamp(1rem, 2.4vw, 2rem);
+}
+.num-tabs a {
+  display: inline-flex;
+  align-items: center;
+  position: relative;
+  color: var(--num-body);
+  text-decoration: none;
+  padding-inline: 0.1rem;
+}
+.num-tabs a:hover,
+.num-tabs a[aria-current="page"] {
+  color: var(--num-ink);
+}
+.num-tabs a[aria-current="page"]::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -1px;
+  height: 2px;
+  background: var(--num-signal);
+}
+.num-util {
+  display: flex;
+  align-items: center;
+  gap: 0.9rem;
+  padding-left: clamp(1rem, 2.2vw, 1.75rem);
+  position: relative;
+}
+.num-util::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  height: 1.15rem;
+  border-left: 1px solid var(--num-line);
+}
+.num-gh {
+  color: var(--num-body);
+  text-decoration: none;
+  white-space: nowrap;
+}
+.num-brand:hover, .num-gh:hover {
+  color: var(--num-ink);
+}
+.num-nav :focus-visible {
+  outline: 2px solid var(--num-signal);
+  outline-offset: 2px;
+}
+@media (width < 42.5rem) {
+  .num-nav {
+    flex-wrap: wrap;
+    gap: 0 0.5rem;
+  }
+  .num-brand { min-height: 3.5rem; }
+  .num-util { padding-left: 0; gap: 0.5rem; }
+  .num-util::before { display: none; }
+  .num-tabs {
+    order: 1;
+    width: 100%;
+    justify-content: space-between;
+    min-height: 2.6rem;
+    gap: 0.5rem;
+  }
+}
+
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: var(--num-paper);
+  color: var(--num-ink);
+  font: 1.125rem/1.45 var(--sans);
+}
+h1, h2, h3, h4 {
+  font-family: var(--serif);
+  font-weight: 550;
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+}
+a { color: var(--num-blue); text-underline-offset: 0.18em; }
+main a:hover, .paper-nav a:hover { color: var(--num-signal); }
+:focus-visible { outline: 2px solid var(--num-signal); outline-offset: 2px; }
 """
 
 READER_CSS = """
-<style id="numenomics-reader">
-  :root { color-scheme: light dark; --bg: #fcfcfd; --fg: #1b222c; --muted: #5a6577; --border: #e1e6ef; --accent: #1f3a5f; --surface: #f4f6fa; }
-  @media (prefers-color-scheme: dark) {
-    :root { --bg: #0f141c; --fg: #e5ebf3; --muted: #9aa7bc; --border: #273245; --accent: #82b1ec; --surface: #161d29; }
+  html { scroll-padding-top: 4rem; }
+  main {
+    width: min(89%, 46rem);
+    margin-inline: auto;
+    padding-block: 2rem 4rem;
+    font: 1.1875rem/1.55 var(--serif);
+    overflow-wrap: anywhere;
   }
-  * { box-sizing: border-box; }
-  html { scroll-padding-top: 5.5rem; }
-  body { font-family: "New Computer Modern", "Libertinus Serif", Georgia, Cambria, "Times New Roman", serif; background: var(--bg); color: var(--fg); max-width: 820px; margin: 0 auto; padding: 5.75rem 1.4rem 4rem; line-height: 1.65; font-size: 17px; }
-  .num-chrome { position: fixed; top: 0; left: 0; right: 0; z-index: 100; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
-  .num-bar { background: var(--bg); border-bottom: 1px solid var(--border); font-size: 0.8rem; line-height: 1.2; overflow-x: auto; scrollbar-width: none; }
-  .num-bar::-webkit-scrollbar { display: none; }
-  .num-bar-inner { max-width: 820px; margin: 0 auto; padding: 0 1.4rem; height: 32px; display: flex; align-items: center; gap: 1.05rem; white-space: nowrap; }
-  .num-bar a { color: var(--muted); text-decoration: none; font-weight: 500; }
-  .num-bar a:hover { color: var(--fg); text-decoration: underline; text-underline-offset: 0.22em; }
-  .num-bar a[aria-current="page"] { color: var(--fg); font-weight: 700; text-decoration: underline; text-decoration-color: var(--fg); text-decoration-thickness: 1.5px; text-underline-offset: 0.22em; }
-  .num-bar .num-bar-gh { margin-left: auto; }
-  .num-nav { background: var(--surface); border-bottom: 1px solid var(--border); font-size: 0.86rem; }
-  .num-nav-inner { max-width: 820px; margin: 0 auto; padding: 0.5rem 1.4rem; display: flex; justify-content: space-between; align-items: center; gap: 1rem; }
-  .num-nav a { color: var(--accent); text-decoration: none; font-weight: 600; white-space: nowrap; }
-  .num-nav .nav-title { color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
-  h1, h2, h3, h4 { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; line-height: 1.3; margin-top: 1.8em; margin-bottom: 0.6em; }
+  .paper-nav {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    background: var(--surface);
+    border-bottom: 1px solid var(--num-line);
+    font-size: 1rem;
+  }
+  .paper-nav-inner {
+    width: min(89%, 46rem);
+    margin-inline: auto;
+    padding-block: 0.6rem;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 1rem;
+  }
+  .paper-nav a { text-decoration: none; font-weight: 500; white-space: nowrap; }
+  .nav-title { color: var(--num-body); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  h1, h2, h3, h4 { margin-top: 1.8em; margin-bottom: 0.6em; }
   h1 { font-size: 1.8rem; }
-  h2 { font-size: 1.35rem; border-bottom: 1px solid var(--border); padding-bottom: 0.25rem; }
+  h2 { font-size: 1.35rem; border-bottom: 1px solid var(--num-line); padding-bottom: 0.25rem; }
   p { text-align: justify; hyphens: auto; }
   figure { margin: 1.6rem 0; text-align: center; }
-  figure img, svg { max-width: 100%; height: auto; background: #fff; border-radius: 6px; padding: 4px; }
-  figcaption { font-size: 0.9rem; color: var(--muted); margin-top: 0.5rem; text-align: left; }
-  table { width: 100%; border-collapse: collapse; margin: 1.4rem 0; font-size: 0.88rem; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; display: block; overflow-x: auto; }
-  th, td { padding: 0.45rem 0.65rem; border-bottom: 1px solid var(--border); }
-  thead th { border-top: 2px solid var(--fg); border-bottom: 1.5px solid var(--fg); font-weight: 600; }
-  tbody tr:last-child td { border-bottom: 2px solid var(--fg); }
+  figure img, main svg { max-width: 100%; height: auto; background: #fff; border-radius: 6px; padding: 4px; }
+  figcaption { font-size: 0.9rem; color: var(--num-body); margin-top: 0.5rem; text-align: left; }
+  table { width: 100%; border-collapse: collapse; margin: 1.4rem 0; font-size: 0.88rem; font-family: var(--sans); display: block; overflow-x: auto; }
+  th, td { padding: 0.45rem 0.65rem; border-bottom: 1px solid var(--num-line); }
+  thead th { border-top: 2px solid var(--num-ink); border-bottom: 1.5px solid var(--num-ink); font-weight: 600; }
+  tbody tr:last-child td { border-bottom: 2px solid var(--num-ink); }
   pre, code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.88em; }
-  a { color: var(--accent); }
-  math[display="block"] { overflow-x: auto; padding: 0.35rem 0; }
-  .paper-header { border-top: 2px solid var(--fg); border-bottom: 1px solid var(--border); padding: 1.1rem 0 1rem; margin-bottom: 1.4rem; text-align: center; }
-  .paper-venue { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; font-size: 0.78rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); margin: 0 0 0.55rem; text-align: center; }
+  pre { overflow-x: auto; }
+  math { max-width: 100%; overflow-x: auto; }
+  math[display="block"] { padding: 0.35rem 0; }
+  .paper-header { border-top: 2px solid var(--num-ink); border-bottom: 1px solid var(--num-line); padding: 1.1rem 0 1rem; margin-bottom: 1.4rem; text-align: center; }
+  .paper-venue { font-family: var(--sans); font-size: 1rem; color: var(--num-body); margin: 0 0 0.55rem; text-align: center; }
   .paper-title { margin: 0 0 0.35rem; font-size: 1.85rem; line-height: 1.25; }
-  .paper-subtitle { font-style: italic; color: var(--muted); margin: 0 0 0.65rem; text-align: center; }
-  .paper-authors { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; font-size: 0.92rem; font-weight: 600; margin: 0; text-align: center; }
-  .paper-abstract { background: var(--surface); border: 1px solid var(--border); border-radius: 6px; padding: 0.9rem 1.2rem; margin: 0 0 1.8rem; font-size: 0.95rem; }
-  .paper-abstract h2 { font-size: 0.95rem; border-bottom: none; margin: 0 0 0.45rem; padding: 0; text-align: center; }
+  .paper-subtitle { font-style: italic; color: var(--num-body); margin: 0 0 0.65rem; text-align: center; }
+  .paper-authors { font-family: var(--sans); font-size: 0.92rem; font-weight: 600; margin: 0; text-align: center; }
+  .paper-abstract { background: var(--surface); border: 1px solid var(--num-line); border-radius: 6px; padding: 0.9rem 1.2rem; margin: 0 0 1.8rem; font-size: 1.0625rem; }
+  .paper-abstract h2 { font-size: 1.0625rem; border-bottom: none; margin: 0 0 0.45rem; padding: 0; text-align: center; }
   .paper-keywords { font-size: 0.88rem; margin: 0.6rem 0 0; }
-</style>
 """
 
 
@@ -248,18 +431,18 @@ def main() -> None:
             raise
 
         html = html_raw.read_text(encoding="utf-8")
-        nav = (
-            f'<div class="num-chrome">'
-            f"{NUM_BAR_HTML}"
-            f'<nav class="num-nav" aria-label="Paper navigation">'
-            f'<div class="num-nav-inner">'
-            f'<a href="../">&larr; All Papers</a>'
+        paper_nav = (
+            '<nav class="paper-nav" aria-label="Paper navigation">'
+            '<div class="paper-nav-inner">'
+            '<a href="../">&larr; All papers</a>'
             f'<span class="nav-title">{title}</span>'
             f'<a href="../pdfs/{slug}.pdf">PDF</a>'
-            f"</div></nav></div>"
+            "</div></nav>"
         )
-        html = html.replace("</head>", READER_CSS + "</head>", 1)
-        html = html.replace("<body>", "<body>" + nav, 1)
+        styles = f'<style id="numenomics-reader">{SITE_CSS}{READER_CSS}</style>'
+        html = html.replace("</head>", styles + "</head>", 1)
+        html = html.replace("<body>", f"<body>{HEADER_HTML}{paper_nav}<main>", 1)
+        html = html.replace("</body>", "</main></body>", 1)
         html_out.write_text(html, encoding="utf-8")
         html_raw.unlink(missing_ok=True)
 
@@ -268,7 +451,7 @@ def main() -> None:
             f'<article class="card">'
             f'<div class="meta"><span class="badge">Paper {num:02d} &middot; {tier}</span><span class="venue">{venues}</span></div>'
             f"<h2>{title}</h2>"
-            f'<div class="actions"><a class="btn primary" href="html/{slug}.html">Read HTML</a><a class="btn" href="pdfs/{slug}.pdf">PDF ({size_str})</a></div>'
+            f'<div class="actions"><a href="html/{slug}.html">Read HTML</a><a href="pdfs/{slug}.pdf">PDF ({size_str})</a></div>'
             f"</article>"
         )
 
@@ -282,39 +465,31 @@ def main() -> None:
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Numenomics Research Papers</title>
   <style>
-    :root {{ color-scheme: light dark; --bg: #f8f9fb; --fg: #18202c; --card: #ffffff; --border: #dfe4ec; --accent: #1f3a5f; --muted: #5a6577; }}
-    @media (prefers-color-scheme: dark) {{
-      :root {{ --bg: #0f141c; --fg: #e7ecf3; --card: #161d29; --border: #283347; --accent: #7aa7e0; --muted: #98a4b8; }}
-    }}
-    * {{ box-sizing: border-box; }}
-    body {{ font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--fg); margin: 0; padding: 0; line-height: 1.5; }}
-{NUM_BAR_CSS}
-    main {{ max-width: 880px; margin: 0 auto; padding: 2.25rem 1.25rem 3rem; }}
-    header {{ margin-bottom: 2rem; border-bottom: 1px solid var(--border); padding-bottom: 1rem; }}
-    h1 {{ margin: 0 0 0.35rem; font-size: 1.75rem; }}
-    .sub {{ color: var(--muted); font-size: 0.92rem; margin: 0; }}
-    .grid {{ display: grid; gap: 1rem; }}
-    .card {{ background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 1.15rem 1.3rem; }}
-    .meta {{ display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; flex-wrap: wrap; margin-bottom: 0.45rem; font-size: 0.82rem; }}
-    .badge {{ background: rgba(31, 58, 95, 0.12); color: var(--accent); font-weight: 600; padding: 0.15rem 0.55rem; border-radius: 999px; }}
-    .venue {{ color: var(--muted); }}
-    h2 {{ font-size: 1.08rem; margin: 0 0 0.85rem; }}
-    .actions {{ display: flex; gap: 0.6rem; }}
-    .btn {{ text-decoration: none; font-size: 0.88rem; padding: 0.42rem 0.85rem; border-radius: 6px; border: 1px solid var(--border); color: var(--fg); font-weight: 500; }}
-    .btn.primary {{ background: var(--accent); color: #fff; border-color: var(--accent); }}
-    @media (prefers-color-scheme: dark) {{ .btn.primary {{ color: #0f141c; }} }}
+{SITE_CSS}
+    main {{ width: min(89%, 55rem); margin: 0 auto; padding: 2.25rem 0 3rem; }}
+    main header {{ border-bottom: 1px solid var(--num-ink); padding-bottom: 1rem; }}
+    h1 {{ margin: 0 0 0.35rem; font-size: clamp(2rem, 3.8vw, 3.25rem); }}
+    .sub {{ color: var(--num-body); margin: 0; }}
+    footer {{ color: var(--num-body); margin-top: 1.5rem; font-size: 1rem; }}
+    .card {{ border-bottom: 1px solid var(--num-line); padding-block: 1.4rem; }}
+    .meta {{ display: flex; justify-content: space-between; gap: 0.25rem 1rem; flex-wrap: wrap; font-size: 1rem; }}
+    .badge {{ color: var(--num-green); font-weight: 500; }}
+    .venue {{ color: var(--num-body); }}
+    h2 {{ font-size: 1.55rem; margin: 0.35rem 0 0.6rem; text-wrap: pretty; }}
+    .actions {{ display: flex; gap: 1.25rem; font-weight: 500; }}
   </style>
 </head>
 <body>
-  {NUM_BAR_HTML}
+  {HEADER_HTML}
   <main>
     <header>
       <h1>Numenomics Research Papers</h1>
-      <p class="sub">Compiled automatically from Typst sources &middot; Commit <code>{short_sha}</code> &middot; {build_time}</p>
+      <p class="sub">These are working manuscripts and technical notes. The journals and conferences listed are potential submission venues.</p>
     </header>
-    <section class="grid">
+    <section aria-label="Manuscripts">
       {"".join(cards)}
     </section>
+    <footer>Compiled from Typst sources &middot; Commit <code>{short_sha}</code> &middot; {build_time}</footer>
   </main>
 </body>
 </html>
@@ -327,20 +502,17 @@ def main() -> None:
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>404 · Numenomics Research Papers</title>
   <style>
-    :root {{ color-scheme: light dark; --bg: #f8f9fb; --fg: #18202c; --card: #ffffff; --border: #dfe4ec; --accent: #1f3a5f; --muted: #5a6577; }}
-    @media (prefers-color-scheme: dark) {{ :root {{ --bg: #0f141c; --fg: #e7ecf3; --card: #161d29; --border: #283347; --accent: #7aa7e0; --muted: #98a4b8; }} }}
-    * {{ box-sizing: border-box; }}
-    body {{ font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--fg); margin: 0; padding: 0; line-height: 1.5; }}
-{NUM_BAR_CSS}
-    main {{ max-width: 640px; margin: 3.5rem auto; padding: 0 1.25rem; }}
-    main a {{ color: var(--accent); font-weight: 600; text-decoration: none; }}
+{SITE_CSS}
+    main {{ padding-block: 15vh; text-align: center; }}
+    h1 {{ font-size: clamp(2rem, 3.8vw, 3.25rem); margin: 0; }}
+    p {{ color: var(--num-body); }}
   </style>
 </head>
 <body>
-  {NUM_BAR_HTML}
+  {HEADER_HTML}
   <main>
     <h1>404 · Manuscript not found</h1>
-    <p style="color: var(--muted)">The requested path does not match a published manuscript.</p>
+    <p>The requested path does not match a published manuscript.</p>
     <p><a href="/">&larr; Return to Numenomics Research Papers</a></p>
   </main>
 </body>
