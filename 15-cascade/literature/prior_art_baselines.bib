@@ -1,0 +1,255 @@
+% Verified prior-art and baseline BibTeX entries for Paper 15 (15-cascade)
+% Covers: Pathfinder, Adaptive/ESS SMC, Waste-free SMC, Defensive & Adaptive MIS,
+% Benchmarks & Samplers (posteriordb, nutpie, Stan, Nested R-hat),
+% Antithetic / RQMC / Orthogonal-frame Coupling, and IMH / Funnel / MMD foundations.
+
+% --- Proposal Fitting & Variational Initialization ---
+
+@article{zhang2022pathfinder,
+  author        = {Zhang, Lu and Carpenter, Bob and Gelman, Andrew and Vehtari, Aki},
+  title         = {Pathfinder: Parallel Quasi-Newton Variational Inference},
+  journal       = {Journal of Machine Learning Research},
+  year          = {2022},
+  volume        = {23},
+  number        = {306},
+  pages         = {1--49},
+  eprint        = {2108.03782},
+  archivePrefix = {arXiv}
+}
+
+% --- Adaptive SMC, ESS/CESS Tempering & Waste-Free SMC ---
+
+@article{delmoral2012adaptive,
+  author        = {Del Moral, Pierre and Doucet, Arnaud and Jasra, Ajay},
+  title         = {On Adaptive Resampling Strategies for Sequential {Monte} {Carlo} Methods},
+  journal       = {Bernoulli},
+  year          = {2012},
+  volume        = {18},
+  number        = {1},
+  pages         = {252--278},
+  eprint        = {1203.0464},
+  archivePrefix = {arXiv}
+}
+
+@article{beskos2016convergence,
+  author  = {Beskos, Alexandros and Jasra, Ajay and Kantas, Nikolas and Thiery, Alexandre},
+  title   = {On the Convergence of Adaptive Sequential {Monte} {Carlo} Methods},
+  journal = {The Annals of Applied Probability},
+  year    = {2016},
+  volume  = {26},
+  number  = {2},
+  pages   = {1111--1146},
+  doi     = {10.1214/15-AAP1113}
+}
+
+@article{zhou2016toward,
+  author        = {Zhou, Yan and Johansen, Adam M. and Aston, John A. D.},
+  title         = {Toward Automatic Model Comparison: An Adaptive Sequential {Monte} {Carlo} Approach},
+  journal       = {Journal of Computational and Graphical Statistics},
+  year          = {2016},
+  volume        = {25},
+  number        = {3},
+  pages         = {721--742},
+  eprint        = {1303.3123},
+  archivePrefix = {arXiv}
+}
+
+@article{buchholz2021adaptive,
+  author  = {Buchholz, Alexander and Chopin, Nicolas and Jacob, Pierre E.},
+  title   = {Adaptive Tuning of {Hamiltonian} {Monte} {Carlo} Within Sequential {Monte} {Carlo}},
+  journal = {Bayesian Analysis},
+  year    = {2021},
+  volume  = {16},
+  number  = {3},
+  pages   = {745--771}
+}
+
+@article{dau2022wastefree,
+  author        = {Dau, Hai-Dang and Chopin, Nicolas},
+  title         = {Waste-Free Sequential {Monte} {Carlo}},
+  journal       = {Journal of the Royal Statistical Society: Series B (Statistical Methodology)},
+  year          = {2022},
+  volume        = {84},
+  number        = {1},
+  pages         = {114--148},
+  doi           = {10.1111/rssb.12475},
+  eprint        = {2011.02328},
+  archivePrefix = {arXiv}
+}
+
+% --- Defensive & Adaptive Multiple Importance Sampling ---
+
+@article{hesterberg1995weighted,
+  author  = {Hesterberg, Tim},
+  title   = {Weighted Average Importance Sampling and Defensive Mixture Distributions},
+  journal = {Technometrics},
+  year    = {1995},
+  volume  = {37},
+  number  = {2},
+  pages   = {185--194}
+}
+
+@article{owen2000safe,
+  author  = {Owen, Art and Zhou, Yi},
+  title   = {Safe and Effective Importance Sampling},
+  journal = {Journal of the American Statistical Association},
+  year    = {2000},
+  volume  = {95},
+  number  = {449},
+  pages   = {135--143},
+  doi     = {10.1080/01621459.2000.10473909}
+}
+
+@article{cornuet2012adaptive,
+  author  = {Cornuet, Jean-Marie and Marin, Jean-Michel and Mira, Antonietta and Robert, Christian P.},
+  title   = {Adaptive Multiple Importance Sampling},
+  journal = {Scandinavian Journal of Statistics},
+  year    = {2012},
+  volume  = {39},
+  number  = {4},
+  pages   = {798--812},
+  doi     = {10.1111/j.1467-9469.2011.00756.x}
+}
+
+@article{vehtari2024psis,
+  author        = {Vehtari, Aki and Simpson, Daniel and Gelman, Andrew and Yao, Yuling and Gabry, Jonah},
+  title         = {Pareto Smoothed Importance Sampling},
+  journal       = {Journal of Machine Learning Research},
+  year          = {2024},
+  volume        = {25},
+  number        = {72},
+  pages         = {1--58},
+  eprint        = {1507.02646},
+  archivePrefix = {arXiv}
+}
+
+% --- Benchmarks, Samplers & Convergence Diagnostics ---
+
+@inproceedings{magnusson2025posteriordb,
+  author        = {Magnusson, M{\aa}ns and Torgander, Jakob and B{\"u}rkner, Paul-Christian and Zhang, Lu and Carpenter, Bob and Vehtari, Aki},
+  title         = {{posteriordb}: Testing, Benchmarking and Developing {Bayesian} Inference Algorithms},
+  booktitle     = {Proceedings of the 28th International Conference on Artificial Intelligence and Statistics (AISTATS)},
+  series        = {Proceedings of Machine Learning Research},
+  year          = {2025},
+  volume        = {258},
+  pages         = {1198--1206},
+  eprint        = {2407.04967},
+  archivePrefix = {arXiv}
+}
+
+@article{seyboldt2026preconditioning,
+  author        = {Seyboldt, Adrian and Carlson, Eliot L. and Carpenter, Bob},
+  title         = {Preconditioning {Hamiltonian} {Monte} {Carlo} by Minimizing {Fisher} Divergence},
+  journal       = {arXiv preprint},
+  year          = {2026},
+  eprint        = {2603.18845},
+  archivePrefix = {arXiv},
+  doi           = {10.48550/arXiv.2603.18845}
+}
+
+@article{carpenter2017stan,
+  author  = {Carpenter, Bob and Gelman, Andrew and Hoffman, Matthew D. and Lee, Daniel and Goodrich, Ben and Betancourt, Michael and Brubaker, Marcus A. and Guo, Ji-Qiang and Li, Peter and Riddell, Allen},
+  title   = {{Stan}: A Probabilistic Programming Language},
+  journal = {Journal of Statistical Software},
+  year    = {2017},
+  volume  = {76},
+  number  = {1},
+  doi     = {10.18637/jss.v076.i01}
+}
+
+@article{margossian2025nested,
+  author  = {Margossian, Charles C. and Hoffman, Matthew D. and Sountsov, Pavel and Riou-Durand, Lionel and Vehtari, Aki and Gelman, Andrew},
+  title   = {Nested {$\widehat{R}$}: Assessing the Convergence of {Markov} Chain {Monte} {Carlo} When Running Many Short Chains},
+  journal = {Bayesian Analysis},
+  year    = {2025},
+  volume  = {20},
+  number  = {4},
+  pages   = {1587--1614},
+  doi     = {10.1214/24-BA1453}
+}
+
+% --- Antithetic, Randomized QMC & Orthogonal-Frame Coupled Proposals ---
+
+@book{owen2013monte,
+  author    = {Owen, Art B.},
+  title     = {Monte {Carlo} Theory, Methods and Examples},
+  year      = {2013},
+  publisher = {Stanford University},
+  url       = {https://artowen.su.domains/mc/}
+}
+
+@article{craiu2005multiprocess,
+  author        = {Craiu, Radu V. and Meng, Xiao-Li},
+  title         = {Multiprocess Parallel Antithetic Coupling for Backward and Forward {Markov} Chain {Monte} {Carlo}},
+  journal       = {The Annals of Statistics},
+  year          = {2005},
+  volume        = {33},
+  number        = {2},
+  pages         = {661--697},
+  eprint        = {math/0505631},
+  archivePrefix = {arXiv}
+}
+
+@article{craiu2007acceleration,
+  author  = {Craiu, Radu V. and Lemieux, Christiane},
+  title   = {Acceleration of the Multiple-Try {Metropolis} Algorithm Using Antithetic and Stratified Sampling},
+  journal = {Statistics and Computing},
+  year    = {2007},
+  volume  = {17},
+  number  = {2},
+  pages   = {109--120}
+}
+
+@article{gerber2015sequential,
+  author  = {Gerber, Mathieu and Chopin, Nicolas},
+  title   = {Sequential Quasi {Monte} {Carlo}},
+  journal = {Journal of the Royal Statistical Society: Series B (Statistical Methodology)},
+  year    = {2015},
+  volume  = {77},
+  number  = {3},
+  pages   = {509--579}
+}
+
+@inproceedings{choromanski2019unifying,
+  author    = {Choromanski, Krzysztof and Rowland, Mark and Chen, Wenyu and Weller, Adrian},
+  title     = {Unifying Orthogonal {Monte} {Carlo} Methods},
+  booktitle = {Proceedings of the 36th International Conference on Machine Learning (ICML)},
+  series    = {Proceedings of Machine Learning Research},
+  year      = {2019},
+  volume    = {97},
+  pages     = {1203--1212},
+  url       = {https://proceedings.mlr.press/v97/choromanski19a.html}
+}
+
+% --- IMH, Funnel Benchmark & Kernel Discrepancy Foundations ---
+
+@article{tierney1994markov,
+  author  = {Tierney, Luke},
+  title   = {{Markov} Chains for Exploring Posterior Distributions},
+  journal = {The Annals of Statistics},
+  year    = {1994},
+  volume  = {22},
+  number  = {4},
+  pages   = {1701--1728},
+  doi     = {10.1214/aos/1176325750}
+}
+
+@article{neal2003slice,
+  author  = {Neal, Radford M.},
+  title   = {Slice Sampling},
+  journal = {The Annals of Statistics},
+  year    = {2003},
+  volume  = {31},
+  number  = {3},
+  pages   = {705--767},
+  doi     = {10.1214/aos/1056562461}
+}
+
+@article{gretton2012kernel,
+  author  = {Gretton, Arthur and Borgwardt, Karsten M. and Rasch, Malte J. and Sch{\"o}lkopf, Bernhard and Smola, Alexander},
+  title   = {A Kernel Two-Sample Test},
+  journal = {Journal of Machine Learning Research},
+  year    = {2012},
+  volume  = {13},
+  pages   = {723--773}
+}

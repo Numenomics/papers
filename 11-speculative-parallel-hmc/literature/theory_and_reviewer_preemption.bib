@@ -1,0 +1,279 @@
+% ==============================================================================
+% Theory, Foundations & Reviewer Preemption Bibliography
+% Paper 11: Speculative Parallel-in-Time HMC on a T4 GPU
+% All entries verified against primary sources.
+% ==============================================================================
+
+% --- Pillar 1: Parareal, Parallel-in-Time, & Geometric Numerical Integration ---
+
+@article{lions2001parareal,
+  author  = {Lions, Jacques-Louis and Maday, Yvon and Turinici, Gabriel},
+  title   = {R{\'e}solution d'{EDP} par un Sch{\'e}ma en Temps ``Parar{\'e}el''},
+  journal = {Comptes Rendus de l'Acad{\'e}mie des Sciences - Series I - Mathematics},
+  volume  = {332},
+  number  = {7},
+  pages   = {661--668},
+  year    = {2001}
+}
+
+@article{gander2007analysis,
+  author  = {Gander, Martin J. and Vandewalle, Stefan},
+  title   = {Analysis of the Parareal Time-Parallel Time-Integration Method},
+  journal = {SIAM Journal on Scientific Computing},
+  volume  = {29},
+  number  = {2},
+  pages   = {556--578},
+  year    = {2007},
+  doi     = {10.1137/05064607X}
+}
+
+@incollection{gander2008nonlinear,
+  author    = {Gander, Martin J. and Hairer, Ernst},
+  title     = {Nonlinear Convergence Analysis for the Parareal Algorithm},
+  booktitle = {Domain Decomposition Methods in Science and Engineering XVII},
+  editor    = {Widlund, Olof B. and Keyes, David E.},
+  series    = {Lecture Notes in Computational Science and Engineering},
+  volume    = {60},
+  publisher = {Springer},
+  address   = {Berlin, Heidelberg},
+  pages     = {45--56},
+  year      = {2008},
+  doi       = {10.1007/978-3-540-75199-3_5}
+}
+
+@article{dai2013symmetric,
+  author        = {Dai, Xiaoying and Le Bris, Claude and Legoll, Fr{\'e}d{\'e}ric and Maday, Yvon},
+  title         = {Symmetric Parareal Algorithms for {Hamiltonian} Systems},
+  journal       = {ESAIM: Mathematical Modelling and Numerical Analysis},
+  volume        = {47},
+  number        = {3},
+  pages         = {717--742},
+  year          = {2013},
+  doi           = {10.1051/m2an/2012046},
+  eprint        = {1011.6222},
+  archivePrefix = {arXiv}
+}
+
+@book{hairer2006geometric,
+  author    = {Hairer, Ernst and Lubich, Christian and Wanner, Gerhard},
+  title     = {Geometric Numerical Integration: Structure-Preserving Algorithms for Ordinary Differential Equations},
+  edition   = {2nd},
+  series    = {Springer Series in Computational Mathematics},
+  volume    = {31},
+  publisher = {Springer-Verlag},
+  address   = {Berlin, Heidelberg},
+  year      = {2006},
+  isbn      = {978-3-540-30663-4},
+  doi       = {10.1007/3-540-30666-8}
+}
+
+% --- Pillar 2: Speculative Execution, Delayed Acceptance & Truncation Bias ---
+
+@article{brockwell2006parallel,
+  author  = {Brockwell, Anthony E.},
+  title   = {Parallel {Markov} Chain {Monte Carlo} Simulation by Pre-Fetching},
+  journal = {Journal of Computational and Graphical Statistics},
+  volume  = {15},
+  number  = {1},
+  pages   = {246--261},
+  year    = {2006}
+}
+
+@article{strid2010efficient,
+  author  = {Strid, Ingvar},
+  title   = {Efficient Parallelisation of {Metropolis-Hastings} Algorithms Using a Prefetching Approach},
+  journal = {Computational Statistics \& Data Analysis},
+  volume  = {54},
+  number  = {11},
+  pages   = {2814--2835},
+  year    = {2010}
+}
+
+@inproceedings{angelino2014accelerating,
+  author    = {Angelino, Elaine and Kohler, Eddie and Waterland, Amos and Seltzer, Margo and Adams, Ryan P.},
+  title     = {Accelerating {MCMC} via Parallel Predictive Prefetching},
+  booktitle = {Proceedings of the 30th Conference on Uncertainty in Artificial Intelligence (UAI)},
+  pages     = {22--31},
+  year      = {2014}
+}
+
+@article{christen2005markov,
+  author  = {Christen, J. Andr{\'e}s and Fox, Colin},
+  title   = {{Markov} Chain {Monte Carlo} Using an Approximation},
+  journal = {Journal of Computational and Graphical Statistics},
+  volume  = {14},
+  number  = {4},
+  pages   = {795--810},
+  year    = {2005}
+}
+
+@article{banterle2019accelerating,
+  author  = {Banterle, Marco and Grazian, Clara and Lee, Anthony and Robert, Christian P.},
+  title   = {Accelerating {Metropolis-Hastings} Algorithms by Delayed Acceptance},
+  journal = {Foundations of Data Science},
+  volume  = {1},
+  number  = {2},
+  pages   = {103--128},
+  year    = {2019}
+}
+
+@article{peskun1973optimum,
+  author  = {Peskun, Peter H.},
+  title   = {Optimum {Monte-Carlo} Sampling Using {Markov} Chains},
+  journal = {Biometrika},
+  volume  = {60},
+  number  = {3},
+  pages   = {607--612},
+  year    = {1973}
+}
+
+@article{alquier2016noisy,
+  author  = {Alquier, Pierre and Friel, Nial and Everitt, Richard and Boland, Aidan},
+  title   = {Noisy {Monte Carlo}: Convergence of {Markov} Chains with Approximate Transition Kernels},
+  journal = {Statistics and Computing},
+  volume  = {26},
+  number  = {1},
+  pages   = {29--47},
+  year    = {2016},
+  doi     = {10.1007/s11222-014-9521-x}
+}
+
+@article{rudolf2018perturbation,
+  author  = {Rudolf, Daniel and Schweizer, Nikolaus},
+  title   = {Perturbation Theory for {Markov} Chains via {Wasserstein} Distance},
+  journal = {Bernoulli},
+  volume  = {24},
+  number  = {4A},
+  pages   = {2610--2639},
+  year    = {2018},
+  doi     = {10.3150/17-BEJ938}
+}
+
+@article{durmus2019high,
+  author  = {Durmus, Alain and Moulines, {\'E}ric},
+  title   = {High-Dimensional {Bayesian} Inference via the Unadjusted {Langevin} Algorithm},
+  journal = {Bernoulli},
+  volume  = {25},
+  number  = {4A},
+  pages   = {2854--2882},
+  year    = {2019},
+  doi     = {10.3150/18-BEJ1073}
+}
+
+@inproceedings{shih2023parallel,
+  author        = {Shih, Andy and Belkhale, Suneel and Ermon, Stefano and Sadigh, Dorsa and Anari, Nima},
+  title         = {Parallel Sampling of Diffusion Models},
+  booktitle     = {Advances in Neural Information Processing Systems (NeurIPS)},
+  volume        = {36},
+  year          = {2023},
+  doi           = {10.52202/075280-0188},
+  eprint        = {2305.16317},
+  archivePrefix = {arXiv},
+  primaryClass  = {cs.LG}
+}
+
+% --- Pillar 3: GPU Roofline, Memory/PCIe Bottlenecks & Floating-Point Replay ---
+
+@article{williams2009roofline,
+  author  = {Williams, Samuel and Waterman, Andrew and Patterson, David},
+  title   = {Roofline: An Insightful Visual Performance Model for Multicore Architectures},
+  journal = {Communications of the ACM},
+  volume  = {52},
+  number  = {4},
+  pages   = {65--76},
+  year    = {2009},
+  doi     = {10.1145/1498765.1498785}
+}
+
+@article{jia2019dissecting,
+  author        = {Jia, Zhe and Maggioni, Marco and Smith, Jeffrey and Scarpazza, Daniele Paolo},
+  title         = {Dissecting the {NVidia} {Turing} {T4} {GPU} via Microbenchmarking},
+  journal       = {arXiv preprint arXiv:1903.07486},
+  year          = {2019},
+  eprint        = {1903.07486},
+  archivePrefix = {arXiv},
+  primaryClass  = {cs.AR}
+}
+
+@inproceedings{gregg2011where,
+  author    = {Gregg, Chris and Hazelwood, Kim},
+  title     = {Where is the Data? {Why} You Cannot Debate {CPU} vs. {GPU} Performance Without the Answer},
+  booktitle = {2011 IEEE International Symposium on Performance Analysis of Systems and Software (ISPASS)},
+  pages     = {134--144},
+  year      = {2011},
+  doi       = {10.1109/ISPASS.2011.5762730}
+}
+
+@article{goldberg1991what,
+  author  = {Goldberg, David},
+  title   = {What Every Computer Scientist Should Know About Floating-Point Arithmetic},
+  journal = {ACM Computing Surveys},
+  volume  = {23},
+  number  = {1},
+  pages   = {5--48},
+  year    = {1991},
+  doi     = {10.1145/103162.103163}
+}
+
+@book{higham2002accuracy,
+  author    = {Higham, Nicholas J.},
+  title     = {Accuracy and Stability of Numerical Algorithms},
+  edition   = {2nd},
+  publisher = {Society for Industrial and Applied Mathematics (SIAM)},
+  address   = {Philadelphia, PA},
+  year      = {2002},
+  isbn      = {978-0-89871-521-7},
+  doi       = {10.1137/1.9780898718027}
+}
+
+@techreport{whitehead2011precision,
+  author      = {Whitehead, Nathan and Fit-Florea, Alex},
+  title       = {Precision \& Performance: Floating Point and {IEEE} 754 Compliance for {NVIDIA} {GPUs}},
+  institution = {NVIDIA Corporation},
+  year        = {2011}
+}
+
+% --- Pillar 4: Amdahl/Gustafson Tradeoffs vs. Many Short Parallel Chains ---
+
+@inproceedings{amdahl1967validity,
+  author    = {Amdahl, Gene M.},
+  title     = {Validity of the Single Processor Approach to Achieving Large Scale Computing Capabilities},
+  booktitle = {Proceedings of the April 18--20, 1967, Spring Joint Computer Conference (AFIPS '67)},
+  publisher = {ACM},
+  pages     = {483--485},
+  year      = {1967},
+  doi       = {10.1145/1465482.1465560}
+}
+
+@article{gustafson1988reevaluating,
+  author  = {Gustafson, John L.},
+  title   = {Reevaluating {Amdahl's} Law},
+  journal = {Communications of the ACM},
+  volume  = {31},
+  number  = {5},
+  pages   = {532--533},
+  year    = {1988},
+  doi     = {10.1145/42411.42415}
+}
+
+@article{hill2008amdahl,
+  author  = {Hill, Mark D. and Marty, Michael R.},
+  title   = {{Amdahl's} Law in the Multicore Era},
+  journal = {IEEE Computer},
+  volume  = {41},
+  number  = {7},
+  pages   = {33--38},
+  year    = {2008},
+  doi     = {10.1109/MC.2008.209}
+}
+
+@article{margossian2025nested,
+  author  = {Margossian, Charles C. and Hoffman, Matthew D. and Sountsov, Pavel and Riou-Durand, Lionel and Vehtari, Aki and Gelman, Andrew},
+  title   = {Nested $\widehat{R}$: Assessing the Convergence of {Markov} Chain {Monte Carlo} When Running Many Short Chains},
+  journal = {Bayesian Analysis},
+  volume  = {20},
+  number  = {4},
+  pages   = {1587--1614},
+  year    = {2025},
+  doi     = {10.1214/24-BA1453}
+}

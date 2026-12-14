@@ -1,0 +1,278 @@
+% Prior Art & Empirical Baselines for Paper 10:
+% "Coalescence Engineering for Unbiased Parallel Hamiltonian Monte Carlo" (CE-HMC)
+% All 24 entries verified against primary publisher/PMLR/arXiv metadata.
+
+% ============================================================================
+% 1. Unbiased MCMC & Glynn-Rhee Debiasing Foundations
+% ============================================================================
+
+@article{glynn2014exact,
+  author  = {Peter W. Glynn and Chang-han Rhee},
+  title   = {Exact estimation for {Markov} chain equilibrium expectations},
+  journal = {Journal of Applied Probability},
+  volume  = {51},
+  number  = {A},
+  pages   = {377--389},
+  year    = {2014},
+  doi     = {10.1239/jap/1417528487}
+}
+
+@article{jacob2020unbiased,
+  author  = {Pierre E. Jacob and John O'Leary and Yves F. Atchad{\'e}},
+  title   = {Unbiased {Markov} chain {Monte Carlo} methods with couplings},
+  journal = {Journal of the Royal Statistical Society: Series B (Statistical Methodology)},
+  volume  = {82},
+  number  = {3},
+  pages   = {543--600},
+  year    = {2020},
+  doi     = {10.1111/rssb.12336}
+}
+
+@article{middleton2020unbiased,
+  author  = {Lawrence Middleton and George Deligiannidis and Arnaud Doucet and Pierre E. Jacob},
+  title   = {Unbiased {Markov} chain {Monte Carlo} for intractable target distributions},
+  journal = {Electronic Journal of Statistics},
+  volume  = {14},
+  number  = {2},
+  pages   = {2842--2891},
+  year    = {2020},
+  doi     = {10.1214/20-EJS1727}
+}
+
+@article{pollock2020quasi,
+  author  = {Murray Pollock and Paul Fearnhead and Adam M. Johansen and Gareth O. Roberts},
+  title   = {Quasi-stationary {Monte Carlo} and the {ScaLE} algorithm},
+  journal = {Journal of the Royal Statistical Society: Series B (Statistical Methodology)},
+  volume  = {82},
+  number  = {5},
+  pages   = {1167--1221},
+  year    = {2020},
+  doi     = {10.1111/rssb.12365}
+}
+
+% ============================================================================
+% 2. Coupled HMC, Multiscale & Dimension-Free Theory
+% ============================================================================
+
+@article{heng2019unbiased,
+  author  = {Jeremy Heng and Pierre E. Jacob},
+  title   = {Unbiased {Hamiltonian} {Monte Carlo} with couplings},
+  journal = {Biometrika},
+  volume  = {106},
+  number  = {2},
+  pages   = {287--302},
+  year    = {2019},
+  doi     = {10.1093/biomet/asy074}
+}
+
+@article{bourabee2020coupling,
+  author  = {Nawaf Bou-Rabee and Andreas Eberle and Raphael Zimmer},
+  title   = {Coupling and convergence for {Hamiltonian} {Monte Carlo}},
+  journal = {The Annals of Applied Probability},
+  volume  = {30},
+  number  = {3},
+  pages   = {1209--1250},
+  year    = {2020},
+  doi     = {10.1214/19-AAP1528}
+}
+
+@article{bourabee2021twoscale,
+  author  = {Nawaf Bou-Rabee and Andreas Eberle},
+  title   = {Two-scale coupling for preconditioned {Hamiltonian} {Monte Carlo} in infinite dimensions},
+  journal = {Stochastic Partial Differential Equations: Analysis and Computations},
+  volume  = {9},
+  pages   = {207--242},
+  year    = {2021},
+  doi     = {10.1007/s40072-020-00175-6}
+}
+
+@article{bourabee2023mixing,
+  author  = {Nawaf Bou-Rabee and Andreas Eberle},
+  title   = {Mixing time guarantees for unadjusted {Hamiltonian} {Monte Carlo}},
+  journal = {Bernoulli},
+  volume  = {29},
+  number  = {1},
+  pages   = {75--104},
+  year    = {2023},
+  doi     = {10.3150/21-BEJ1450}
+}
+
+@article{bourabee2023meanfield,
+  author  = {Nawaf Bou-Rabee and Katharina Schuh},
+  title   = {Convergence of unadjusted {Hamiltonian} {Monte Carlo} for mean-field models},
+  journal = {Electronic Journal of Probability},
+  volume  = {28},
+  pages   = {1--40},
+  year    = {2023},
+  doi     = {10.1214/23-EJP970}
+}
+
+@misc{camrud2023second,
+  author        = {Evan Camrud and Alain Durmus and Pierre Monmarch{\'e} and Gabriel Stoltz},
+  title         = {Second order quantitative bounds for unadjusted generalized {Hamiltonian} {Monte Carlo}},
+  year          = {2023},
+  eprint        = {2306.09513},
+  archivePrefix = {arXiv},
+  primaryClass  = {math.PR}
+}
+
+@inproceedings{xu2021couplings,
+  author    = {Kai Xu and Tor Erlend Fjelde and Charles Sutton and Hong Ge},
+  title     = {Couplings for multinomial {Hamiltonian} {Monte Carlo}},
+  booktitle = {Proceedings of the 24th International Conference on Artificial Intelligence and Statistics (AISTATS)},
+  series    = {Proceedings of Machine Learning Research},
+  volume    = {130},
+  pages     = {3646--3654},
+  year      = {2021}
+}
+
+@article{ruzayqat2023unbiased,
+  author  = {Hamza Ruzayqat and Neil K. Chada and Ajay Jasra},
+  title   = {Unbiased estimation using underdamped {Langevin} dynamics},
+  journal = {SIAM Journal on Scientific Computing},
+  volume  = {45},
+  number  = {6},
+  pages   = {A3047--A3070},
+  year    = {2023},
+  doi     = {10.1137/22M1503385}
+}
+
+@misc{chada2023unbiased,
+  author        = {Neil K. Chada and Benedict Leimkuhler and Daniel Paulin and Peter A. Whalley},
+  title         = {Unbiased kinetic {Langevin} {Monte Carlo} with inexact gradients},
+  year          = {2023},
+  eprint        = {2311.05025},
+  archivePrefix = {arXiv},
+  primaryClass  = {stat.CO},
+  note          = {Accepted in The Annals of Statistics, 2026}
+}
+
+% ============================================================================
+% 3. Reflection-Maximal Couplings & High-Dimensional Scaling
+% ============================================================================
+
+@article{eberle2016reflection,
+  author  = {Andreas Eberle},
+  title   = {Reflection couplings and contraction rates for diffusions},
+  journal = {Probability Theory and Related Fields},
+  volume  = {166},
+  number  = {3--4},
+  pages   = {851--886},
+  year    = {2016},
+  doi     = {10.1007/s00440-015-0673-1}
+}
+
+@inproceedings{wang2021maximal,
+  author    = {Guanyang Wang and John O'Leary and Pierre E. Jacob},
+  title     = {Maximal couplings of the {Metropolis--Hastings} algorithm},
+  booktitle = {Proceedings of the 24th International Conference on Artificial Intelligence and Statistics (AISTATS)},
+  series    = {Proceedings of Machine Learning Research},
+  volume    = {130},
+  pages     = {1225--1233},
+  year      = {2021}
+}
+
+@article{papp2025scalable,
+  author        = {Tam{\'a}s P. Papp and Chris Sherlock},
+  title         = {Scalable couplings for the random walk {Metropolis} algorithm},
+  journal       = {Journal of the Royal Statistical Society: Series B (Statistical Methodology)},
+  volume        = {87},
+  number        = {3},
+  pages         = {772--795},
+  year          = {2025},
+  doi           = {10.1093/jrsssb/qkae113},
+  eprint        = {2211.12585},
+  archivePrefix = {arXiv}
+}
+
+% ============================================================================
+% 4. L-Lag Couplings, Variance Reduction & Control Variates
+% ============================================================================
+
+@inproceedings{biswas2019estimating,
+  author    = {Niloy Biswas and Pierre E. Jacob and Paul Vanetti},
+  title     = {Estimating convergence of {Markov} chains with {$L$}-lag couplings},
+  booktitle = {Advances in Neural Information Processing Systems (NeurIPS)},
+  volume    = {32},
+  pages     = {7389--7399},
+  year      = {2019}
+}
+
+@article{craiu2022double,
+  author  = {Radu V. Craiu and Xiao-Li Meng},
+  title   = {Double happiness: Enhancing the coupled gains of {$L$}-lag coupling via control variates},
+  journal = {Statistica Sinica},
+  volume  = {32},
+  number  = {4},
+  pages   = {1745--1766},
+  year    = {2022},
+  doi     = {10.5705/ss.202020.0461}
+}
+
+@article{oates2017control,
+  author  = {Chris J. Oates and Mark Girolami and Nicolas Chopin},
+  title   = {Control functionals for {Monte Carlo} integration},
+  journal = {Journal of the Royal Statistical Society: Series B (Statistical Methodology)},
+  volume  = {79},
+  number  = {3},
+  pages   = {695--718},
+  year    = {2017},
+  doi     = {10.1111/rssb.12185}
+}
+
+@article{south2023regularized,
+  author  = {Leah F. South and Chris J. Oates and Antonietta Mira and Christopher Drovandi},
+  title   = {Regularised zero-variance control variates for high-dimensional variance reduction},
+  journal = {Bayesian Analysis},
+  volume  = {18},
+  number  = {3},
+  pages   = {865--888},
+  year    = {2023},
+  doi     = {10.1214/22-BA1328}
+}
+
+% ============================================================================
+% 5. Parallel Many-Chain Samplers & Multimodal Tempering Baselines
+% ============================================================================
+
+@inproceedings{hoffman2021adaptive,
+  author    = {Matthew D. Hoffman and Alexey Radul and Pavel Sountsov},
+  title     = {An adaptive {MCMC} scheme for setting trajectory lengths in {Hamiltonian} {Monte Carlo}},
+  booktitle = {Proceedings of the 24th International Conference on Artificial Intelligence and Statistics (AISTATS)},
+  series    = {Proceedings of Machine Learning Research},
+  volume    = {130},
+  pages     = {3907--3915},
+  year      = {2021}
+}
+
+@inproceedings{hoffman2022tuning,
+  author    = {Matthew D. Hoffman and Pavel Sountsov},
+  title     = {Tuning-free generalized {Hamiltonian} {Monte Carlo}},
+  booktitle = {Proceedings of the 25th International Conference on Artificial Intelligence and Statistics (AISTATS)},
+  series    = {Proceedings of Machine Learning Research},
+  volume    = {151},
+  pages     = {7799--7813},
+  year      = {2022}
+}
+
+@article{margossian2025nested,
+  author  = {Charles C. Margossian and Matthew D. Hoffman and Pavel Sountsov and Lionel Riou-Durand and Aki Vehtari and Andrew Gelman},
+  title   = {Nested {$\hat{R}$}: Assessing the convergence of {Markov} chains when running many short chains},
+  journal = {Bayesian Analysis},
+  volume  = {20},
+  number  = {4},
+  pages   = {1587--1614},
+  year    = {2025},
+  doi     = {10.1214/24-BA1453}
+}
+
+@article{syed2022nonreversible,
+  author  = {Saifuddin Syed and Alexandre Bouchard-C{\^o}t{\'e} and George Deligiannidis and Arnaud Doucet},
+  title   = {Non-reversible parallel tempering: A scalable highly parallel {MCMC} scheme},
+  journal = {Journal of the Royal Statistical Society: Series B (Statistical Methodology)},
+  volume  = {84},
+  number  = {2},
+  pages   = {321--350},
+  year    = {2022},
+  doi     = {10.1111/rssb.12464}
+}

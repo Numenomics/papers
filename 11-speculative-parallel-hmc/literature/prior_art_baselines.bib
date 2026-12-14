@@ -1,0 +1,253 @@
+% Verified prior art and empirical baselines for Paper 11:
+% "Speculative Parallel-in-Time HMC on a T4 GPU"
+
+% ============================================================================
+% 1. Speculative, Prefetching, and Multi-Proposal MCMC
+% ============================================================================
+
+@article{brockwell2006parallel,
+  author  = {Brockwell, Anthony E.},
+  title   = {Parallel {Markov} Chain {Monte Carlo} Simulation by Pre-Fetching},
+  journal = {Journal of Computational and Graphical Statistics},
+  volume  = {15},
+  number  = {1},
+  pages   = {246--261},
+  year    = {2006},
+  doi     = {10.1198/106186006X100579}
+}
+
+@inproceedings{byrd2010speculative,
+  author    = {Byrd, Jonathan M. R. and Jarvis, Stephen A. and Bhalerao, Abhir H.},
+  title     = {On the Parallelisation of {MCMC} by Speculative Chain Execution},
+  booktitle = {2010 IEEE International Symposium on Parallel and Distributed Processing, Workshops and Phd Forum (IPDPSW)},
+  pages     = {1--8},
+  year      = {2010}
+}
+
+@article{strid2010efficient,
+  author  = {Strid, Ingvar},
+  title   = {Efficient Parallelisation of {Metropolis-Hastings} Algorithms Using a Prefetching Approach},
+  journal = {Computational Statistics \& Data Analysis},
+  volume  = {54},
+  number  = {11},
+  pages   = {2814--2835},
+  year    = {2010},
+  doi     = {10.1016/j.csda.2009.11.019}
+}
+
+@inproceedings{angelino2014accelerating,
+  author        = {Angelino, Elaine and Kohler, Eddie and Waterland, Amos and Seltzer, Margo and Adams, Ryan P.},
+  title         = {Accelerating {MCMC} via Parallel Predictive Prefetching},
+  booktitle     = {Proceedings of the 30th Conference on Uncertainty in Artificial Intelligence (UAI)},
+  pages         = {22--31},
+  year          = {2014},
+  eprint        = {1403.7265},
+  archivePrefix = {arXiv}
+}
+
+@article{calderhead2014general,
+  author  = {Calderhead, Ben},
+  title   = {A General Construction for Parallelizing {Metropolis-Hastings} Algorithms},
+  journal = {Proceedings of the National Academy of Sciences},
+  volume  = {111},
+  number  = {49},
+  pages   = {17408--17413},
+  year    = {2014},
+  doi     = {10.1073/pnas.1408184111}
+}
+
+@inproceedings{schwedes2021rao,
+  author    = {Schwedes, Tobias and Calderhead, Ben},
+  title     = {{Rao-Blackwellised} Parallel {MCMC}},
+  booktitle = {Proceedings of the 24th International Conference on Artificial Intelligence and Statistics (AISTATS)},
+  series    = {Proceedings of Machine Learning Research},
+  volume    = {130},
+  pages     = {3448--3456},
+  year      = {2021}
+}
+
+@article{glattholtz2024parallel,
+  author        = {Glatt-Holtz, Nathan E. and Holbrook, Andrew J. and Krometis, Justin A. and Mondaini, Cecilia F.},
+  title         = {Parallel {MCMC} Algorithms: Theoretical Foundations, Algorithm Design, Case Studies},
+  journal       = {Transactions of Mathematics and Its Applications},
+  volume        = {8},
+  number        = {2},
+  pages         = {tnae004},
+  year          = {2024},
+  eprint        = {2209.04750},
+  archivePrefix = {arXiv}
+}
+
+% ============================================================================
+% 2. Parallel-in-Time Integration and Fixed-Point Sequential Parallelization
+% ============================================================================
+
+@article{lions2001parareal,
+  author  = {Lions, Jacques-Louis and Maday, Yvon and Turinici, Gabriel},
+  title   = {R{\'e}solution d'{EDP} par un Sch{\'e}ma en Temps ``Parar{\'e}el''},
+  journal = {Comptes Rendus de l'Acad{\'e}mie des Sciences - Series I - Mathematics},
+  volume  = {332},
+  number  = {7},
+  pages   = {661--668},
+  year    = {2001},
+  doi     = {10.1016/S0764-4442(00)01793-6}
+}
+
+@article{gander2007analysis,
+  author  = {Gander, Martin J. and Vandewalle, Stefan},
+  title   = {Analysis of the Parareal Time-Parallel Time-Integration Method},
+  journal = {SIAM Journal on Scientific Computing},
+  volume  = {29},
+  number  = {2},
+  pages   = {556--578},
+  year    = {2007},
+  doi     = {10.1137/05064607X}
+}
+
+@inproceedings{lim2024parallelizing,
+  author        = {Lim, Yi Heng and Zhu, Qi and Selfridge, Joshua and Kasim, Muhammad Firmansyah},
+  title         = {Parallelizing Non-Linear Sequential Models Over the Sequence Length},
+  booktitle     = {International Conference on Learning Representations (ICLR)},
+  year          = {2024},
+  eprint        = {2309.12252},
+  archivePrefix = {arXiv}
+}
+
+@article{gonzalez2025unifying,
+  author        = {Gonzalez, Xavier and Buchanan, E. Kelly and Lee, Hyun Dong and Liu, Jerry Weihong and Wang, Ke Alexander and Zoltowski, David M. and Kozachkov, Leo and R{\'e}, Christopher and Linderman, Scott},
+  title         = {A Unifying Framework for Parallelizing Sequential Models with Linear Dynamical Systems},
+  journal       = {arXiv preprint},
+  year          = {2025},
+  eprint        = {2509.21716},
+  archivePrefix = {arXiv}
+}
+
+% ============================================================================
+% 3. Parallel-in-Time Langevin, Diffusion, and Picard Sampling
+% ============================================================================
+
+@inproceedings{shih2023parallel,
+  author        = {Shih, Andy and Belkhale, Suneel and Ermon, Stefano and Sadigh, Dorsa and Anari, Nima},
+  title         = {Parallel Sampling of Diffusion Models},
+  booktitle     = {Advances in Neural Information Processing Systems (NeurIPS)},
+  volume        = {36},
+  year          = {2023},
+  eprint        = {2305.16317},
+  archivePrefix = {arXiv}
+}
+
+@inproceedings{anari2024fast,
+  author        = {Anari, Nima and Chewi, Sinho and Vuong, Thuy-Duong},
+  title         = {Fast Parallel Sampling Under Isoperimetry},
+  booktitle     = {Proceedings of the 37th Conference on Learning Theory (COLT)},
+  series        = {Proceedings of Machine Learning Research},
+  volume        = {247},
+  pages         = {161--185},
+  year          = {2024},
+  eprint        = {2401.09016},
+  archivePrefix = {arXiv}
+}
+
+@article{grazzi2026parallel,
+  author        = {Grazzi, Sebastiano and Zanella, Giacomo},
+  title         = {Parallel Computations for {Metropolis} {Markov} Chains with {Picard} Maps},
+  journal       = {Biometrika},
+  year          = {2026},
+  eprint        = {2506.09762},
+  archivePrefix = {arXiv}
+}
+
+@article{chen2026smoothed,
+  author        = {Chen, Fan and Chewi, Sinho and Lu, Jianfeng and Zhang, Matthew S.},
+  title         = {Smoothed {Picard} {Hamiltonian} {Monte Carlo}},
+  journal       = {arXiv preprint},
+  year          = {2026},
+  eprint        = {2609.06906},
+  archivePrefix = {arXiv}
+}
+
+@article{wei2026picard,
+  author        = {Wei, Deliang and Bell, Evan and Guo, Wenhan and Chen, Yifan and Sun, Yu},
+  title         = {{Picard} Proximal {Monte Carlo} for Parallel {Bayesian} Imaging with Score-Based Generative Priors},
+  journal       = {arXiv preprint},
+  year          = {2026},
+  eprint        = {2608.17666},
+  archivePrefix = {arXiv}
+}
+
+% ============================================================================
+% 4. GPU-Batched Multi-Chain HMC and Surrogate / Delayed-Acceptance Baselines
+% ============================================================================
+
+@article{lao2020tfpmcmc,
+  author        = {Lao, Junpeng and Suter, Christopher and Langmore, Ian and Chimisov, Cyril and Saxena, Ashish and Sountsov, Pavel and Moore, Dave and Saurous, Rif A. and Hoffman, Matthew D. and Dillon, Joshua V.},
+  title         = {{tfp.mcmc}: Modern {Markov} Chain {Monte Carlo} Tools Built for Modern Hardware},
+  journal       = {arXiv preprint},
+  year          = {2020},
+  eprint        = {2002.01184},
+  archivePrefix = {arXiv}
+}
+
+@inproceedings{hoffman2021adaptive,
+  author    = {Hoffman, Matthew D. and Radul, Alexey and Sountsov, Pavel},
+  title     = {An Adaptive-{MCMC} Scheme for Setting Trajectory Lengths in {Hamiltonian} {Monte Carlo}},
+  booktitle = {Proceedings of the 24th International Conference on Artificial Intelligence and Statistics (AISTATS)},
+  series    = {Proceedings of Machine Learning Research},
+  volume    = {130},
+  pages     = {3907--3915},
+  year      = {2021}
+}
+
+@inproceedings{hoffman2022tuning,
+  author    = {Hoffman, Matthew D. and Sountsov, Pavel},
+  title     = {Tuning-Free Generalized {Hamiltonian} {Monte Carlo}},
+  booktitle = {Proceedings of the 25th International Conference on Artificial Intelligence and Statistics (AISTATS)},
+  series    = {Proceedings of Machine Learning Research},
+  volume    = {151},
+  pages     = {7799--7813},
+  year      = {2022}
+}
+
+@inproceedings{rioudurand2023adaptive,
+  author        = {Riou-Durand, Lionel and Sountsov, Pavel and Vogrinc, Jure and Margossian, Charles C. and Power, Sam},
+  title         = {Adaptive Tuning for {Metropolis} Adjusted {Langevin} Trajectories},
+  booktitle     = {Proceedings of the 26th International Conference on Artificial Intelligence and Statistics (AISTATS)},
+  series        = {Proceedings of Machine Learning Research},
+  volume        = {206},
+  pages         = {8102--8116},
+  year          = {2023},
+  eprint        = {2210.12200},
+  archivePrefix = {arXiv}
+}
+
+@article{cabezas2024blackjax,
+  author        = {Cabezas, Alberto and Corenflos, Adrien and Lao, Junpeng and Louf, R{\'e}mi and Carnec, Antoine and Chaudhari, Kaustubh and Cohn-Gordon, Reuben and Coullon, Jeremie and Deng, Wei and Duffield, Sam and Dur{\'a}n-Mart{\'i}n, Gerardo and Elantkowski, Marcin and Foreman-Mackey, Dan and Gregori, Michele and Iguaran, Carlos and Kumar, Ravin and Lysy, Martin and Murphy, Kevin and Orduz, Juan Camilo and Patel, Karm and Wang, Xi and Zinkov, Rob},
+  title         = {{BlackJAX}: Composable {Bayesian} Inference in {JAX}},
+  journal       = {arXiv preprint},
+  year          = {2024},
+  eprint        = {2402.10797},
+  archivePrefix = {arXiv}
+}
+
+@article{christen2005markov,
+  author  = {Christen, J. Andr{\'e}s and Fox, Colin},
+  title   = {{Markov} Chain {Monte Carlo} Using an Approximation},
+  journal = {Journal of Computational and Graphical Statistics},
+  volume  = {14},
+  number  = {4},
+  pages   = {795--810},
+  year    = {2005},
+  doi     = {10.1198/106186005X76983}
+}
+
+@article{banterle2019accelerating,
+  author        = {Banterle, Marco and Grazian, Clara and Lee, Anthony and Robert, Christian P.},
+  title         = {Accelerating {Metropolis-Hastings} Algorithms by Delayed Acceptance},
+  journal       = {Foundations of Data Science},
+  volume        = {1},
+  number        = {2},
+  pages         = {103--128},
+  year          = {2019},
+  eprint        = {1503.00996},
+  archivePrefix = {arXiv}
+}

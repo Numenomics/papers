@@ -1,0 +1,300 @@
+% Verified prior art and competing baselines for Paper 07:
+% White-Box Compiler-Pass Reparameterization and Local Flattening for HMC
+% Complements manuscript/references.bib (zero fabricated fields; all entries
+% verified against primary archival sources).
+
+% =============================================================================
+% 1. Probabilistic Programming Systems, Compilers & Higher-Order AD
+% =============================================================================
+
+@article{abril2023pymc,
+  author  = {Abril-Pla, Oriol and Andreani, Virgile and Carroll, Colin and Dong, Larry and Fonnesbeck, Christopher J. and Kochurov, Maxim and Kumar, Ravin and Lao, Junpeng and Luhmann, Christian C. and Martin, Osvaldo A. and Osthege, Michael and Vieira, Ricardo and Wiecki, Thomas and Zinkov, Robert},
+  title   = {{PyMC}: a modern, and comprehensive probabilistic programming framework in {Python}},
+  journal = {PeerJ Computer Science},
+  year    = {2023},
+  volume  = {9},
+  pages   = {e1516},
+  doi     = {10.7717/peerj-cs.1516}
+}
+
+@article{roualdes2023bridgestan,
+  author  = {Roualdes, Edward A. and Ward, Brian and Carpenter, Bob and Seyboldt, Adrian and Axen, Seth D.},
+  title   = {{BridgeStan}: Efficient in-memory access to the methods of a {Stan} model},
+  journal = {Journal of Open Source Software},
+  year    = {2023},
+  volume  = {8},
+  number  = {87},
+  pages   = {5236},
+  doi     = {10.21105/joss.05236}
+}
+
+@inproceedings{ge2018turing,
+  author    = {Ge, Hong and Xu, Kai and Ghahramani, Zoubin},
+  title     = {Turing: A Language for Flexible Probabilistic Inference},
+  booktitle = {Proceedings of the 21st International Conference on Artificial Intelligence and Statistics (AISTATS)},
+  series    = {Proceedings of Machine Learning Research},
+  volume    = {84},
+  pages     = {1682--1690},
+  year      = {2018},
+  publisher = {PMLR}
+}
+
+@inproceedings{cusumano2019gen,
+  author    = {Cusumano-Towner, Marco F. and Saad, Feras A. and Lew, Alexander K. and Mansinghka, Vikash K.},
+  title     = {Gen: A General-Purpose Probabilistic Programming System with Programmable Inference},
+  booktitle = {Proceedings of the 40th ACM SIGPLAN Conference on Programming Language Design and Implementation (PLDI)},
+  pages     = {221--236},
+  year      = {2019},
+  publisher = {ACM},
+  doi       = {10.1145/3314221.3314642}
+}
+
+@inproceedings{bettencourt2019taylor,
+  author    = {Bettencourt, Jesse and Johnson, Matthew J. and Duvenaud, David},
+  title     = {Taylor-Mode Automatic Differentiation for Higher-Order Derivatives in {JAX}},
+  booktitle = {NeurIPS 2019 Workshop on Program Transformations for Machine Learning},
+  year      = {2019}
+}
+
+% =============================================================================
+% 2. Partial Non-Centering, Laplace Marginalization & Variational Baselines
+% =============================================================================
+
+@article{tan2013variational,
+  author  = {Tan, Linda S. L. and Nott, David J.},
+  title   = {Variational Inference for Generalized Linear Mixed Models Using Partially Noncentered Parametrizations},
+  journal = {Statistical Science},
+  year    = {2013},
+  volume  = {28},
+  number  = {2},
+  pages   = {168--188},
+  doi     = {10.1214/13-STS418}
+}
+
+@article{titsias2018auxiliary,
+  author  = {Titsias, Michalis K. and Papaspiliopoulos, Omiros},
+  title   = {Auxiliary Gradient-Based Sampling Algorithms},
+  journal = {Journal of the Royal Statistical Society: Series B (Statistical Methodology)},
+  year    = {2018},
+  volume  = {80},
+  number  = {4},
+  pages   = {749--767},
+  doi     = {10.1111/rssb.12269}
+}
+
+@inproceedings{margossian2020hamiltonian,
+  author        = {Margossian, Charles C. and Vehtari, Aki and Simpson, Daniel and Agrawal, Raj},
+  title         = {{Hamiltonian Monte Carlo} using an adjoint-differentiated {Laplace} approximation: {Bayesian} inference for latent {Gaussian} models and beyond},
+  booktitle     = {Advances in Neural Information Processing Systems (NeurIPS)},
+  volume        = {33},
+  year          = {2020},
+  eprint        = {2004.12550},
+  archivePrefix = {arXiv},
+  primaryClass  = {stat.CO}
+}
+
+@article{rue2009approximate,
+  author  = {Rue, H{\aa}vard and Martino, Sara and Chopin, Nicolas},
+  title   = {Approximate {Bayesian} inference for latent {Gaussian} models by using integrated nested {Laplace} approximations},
+  journal = {Journal of the Royal Statistical Society: Series B (Statistical Methodology)},
+  year    = {2009},
+  volume  = {71},
+  number  = {2},
+  pages   = {319--392},
+  doi     = {10.1111/j.1467-9868.2008.00700.x}
+}
+
+@article{kucukelbir2017automatic,
+  author        = {Kucukelbir, Alp and Tran, Dustin and Ranganath, Rajesh and Gelman, Andrew and Blei, David M.},
+  title         = {Automatic Differentiation Variational Inference},
+  journal       = {Journal of Machine Learning Research},
+  year          = {2017},
+  volume        = {18},
+  number        = {14},
+  pages         = {1--45},
+  eprint        = {1603.00788},
+  archivePrefix = {arXiv},
+  primaryClass  = {stat.ML}
+}
+
+@inproceedings{agrawal2021amortized,
+  author        = {Agrawal, Abhinav and Domke, Justin},
+  title         = {Amortized Variational Inference for Simple Hierarchical Models},
+  booktitle     = {Advances in Neural Information Processing Systems (NeurIPS)},
+  volume        = {34},
+  year          = {2021},
+  eprint        = {2111.03144},
+  archivePrefix = {arXiv},
+  primaryClass  = {cs.LG}
+}
+
+% =============================================================================
+% 3. Neural & Normalizing-Flow Preconditioned MCMC
+% =============================================================================
+
+@inproceedings{levy2018generalizing,
+  author        = {Levy, Daniel and Hoffman, Matthew D. and Sohl-Dickstein, Jascha},
+  title         = {Generalizing {Hamiltonian Monte Carlo} with Neural Networks},
+  booktitle     = {International Conference on Learning Representations (ICLR)},
+  year          = {2018},
+  eprint        = {1711.09268},
+  archivePrefix = {arXiv},
+  primaryClass  = {stat.ML}
+}
+
+@inproceedings{song2017anice,
+  author    = {Song, Jiaming and Zhao, Shengjia and Ermon, Stefano},
+  title     = {{A-NICE-MC}: Adversarial Training for {MCMC}},
+  booktitle = {Advances in Neural Information Processing Systems (NeurIPS)},
+  volume    = {30},
+  year      = {2017}
+}
+
+@inproceedings{samsonov2022local,
+  author    = {Samsonov, Sergey and Lagutin, Evgeny and Gabri{\'e}, Marylou and Durmus, Alain and Naumov, Alexey and Moulines, {\'E}ric},
+  title     = {Local-Global {MCMC} kernels: the best of both worlds},
+  booktitle = {Advances in Neural Information Processing Systems (NeurIPS)},
+  volume    = {35},
+  year      = {2022}
+}
+
+@inproceedings{grenioux2023sampling,
+  author        = {Grenioux, Louis and Durmus, Alain Oliviero and Moulines, {\'E}ric and Gabri{\'e}, Marylou},
+  title         = {On Sampling with Approximate Transport Maps},
+  booktitle     = {Proceedings of the 40th International Conference on Machine Learning (ICML)},
+  series        = {Proceedings of Machine Learning Research},
+  volume        = {202},
+  pages         = {11698--11733},
+  year          = {2023},
+  publisher     = {PMLR},
+  eprint        = {2302.04763},
+  archivePrefix = {arXiv},
+  primaryClass  = {stat.CO}
+}
+
+@inproceedings{brofos2022adaptation,
+  author        = {Brofos, James A. and Gabri{\'e}, Marylou and Brubaker, Marcus A. and Lederman, Roy R.},
+  title         = {Adaptation of the Independent {Metropolis-Hastings} Sampler with Normalizing Flow Proposals},
+  booktitle     = {Proceedings of the 25th International Conference on Artificial Intelligence and Statistics (AISTATS)},
+  series        = {Proceedings of Machine Learning Research},
+  volume        = {151},
+  year          = {2022},
+  publisher     = {PMLR},
+  eprint        = {2110.13216},
+  archivePrefix = {arXiv},
+  primaryClass  = {stat.CO}
+}
+
+@inproceedings{grumitt2022deterministic,
+  author    = {Grumitt, Richard D. P. and Dai, Biwei and Seljak, Uro{\v{s}}},
+  title     = {Deterministic {Langevin Monte Carlo} with Normalizing Flows for {Bayesian} Inference},
+  booktitle = {Advances in Neural Information Processing Systems (NeurIPS)},
+  volume    = {35},
+  year      = {2022}
+}
+
+% =============================================================================
+% 4. Geometric, Lagrangian, Kinetic & Subspace-Informed MCMC
+% =============================================================================
+
+@article{lan2015markov,
+  author        = {Lan, Shiwei and Stathopoulos, Vasileios and Shahbaba, Babak and Girolami, Mark},
+  title         = {{Markov Chain Monte Carlo} from {Lagrangian} Dynamics},
+  journal       = {Journal of Computational and Graphical Statistics},
+  year          = {2015},
+  volume        = {24},
+  number        = {2},
+  pages         = {517--539},
+  doi           = {10.1080/10618600.2014.902764},
+  eprint        = {1211.3759},
+  archivePrefix = {arXiv},
+  primaryClass  = {stat.CO}
+}
+
+@article{byrne2013geodesic,
+  author        = {Byrne, Simon and Girolami, Mark},
+  title         = {Geodesic {Monte Carlo} on Embedded Manifolds},
+  journal       = {Scandinavian Journal of Statistics},
+  year          = {2013},
+  volume        = {40},
+  number        = {4},
+  pages         = {825--845},
+  doi           = {10.1111/sjos.12036},
+  eprint        = {1301.6064},
+  archivePrefix = {arXiv},
+  primaryClass  = {stat.CO}
+}
+
+@article{livingstone2019kinetic,
+  author        = {Livingstone, Samuel and Faulkner, Michael F. and Roberts, Gareth O.},
+  title         = {Kinetic energy choice in {Hamiltonian}/hybrid {Monte Carlo}},
+  journal       = {Biometrika},
+  year          = {2019},
+  volume        = {106},
+  number        = {2},
+  pages         = {303--319},
+  doi           = {10.1093/biomet/asz013},
+  eprint        = {1706.02649},
+  archivePrefix = {arXiv},
+  primaryClass  = {stat.CO}
+}
+
+@article{kleppe2022connecting,
+  author  = {Kleppe, Tore Selland},
+  title   = {Connecting the Dots: Numerical Randomized {Hamiltonian Monte Carlo} with State-Dependent Event Rates},
+  journal = {Journal of Computational and Graphical Statistics},
+  year    = {2022},
+  volume  = {31},
+  number  = {4},
+  pages   = {1238--1253},
+  doi     = {10.1080/10618600.2022.2066679}
+}
+
+@article{cui2016dimension,
+  author  = {Cui, Tiangang and Law, Kody J. H. and Marzouk, Youssef M.},
+  title   = {Dimension-independent likelihood-informed {MCMC}},
+  journal = {Journal of Computational Physics},
+  year    = {2016},
+  volume  = {304},
+  pages   = {109--137},
+  doi     = {10.1016/j.jcp.2015.10.008}
+}
+
+@article{zahm2022certified,
+  author        = {Zahm, Olivier and Cui, Tiangang and Law, Kody J. H. and Spantini, Alessio and Marzouk, Youssef M.},
+  title         = {Certified dimension reduction in nonlinear {Bayesian} inverse problems},
+  journal       = {Mathematics of Computation},
+  year          = {2022},
+  volume        = {91},
+  number        = {336},
+  pages         = {1789--1835},
+  eprint        = {1807.03712},
+  archivePrefix = {arXiv},
+  primaryClass  = {math.NA}
+}
+
+% =============================================================================
+% 5. Hierarchical Priors & Benchmark Foundations
+% =============================================================================
+
+@article{gelman2006prior,
+  author  = {Gelman, Andrew},
+  title   = {Prior distributions for variance parameters in hierarchical models (comment on article by {Browne} and {Draper})},
+  journal = {Bayesian Analysis},
+  year    = {2006},
+  volume  = {1},
+  number  = {3},
+  pages   = {515--533},
+  doi     = {10.1214/06-BA117A}
+}
+
+@article{rubin1981estimation,
+  author  = {Rubin, Donald B.},
+  title   = {Estimation in Parallel Randomized Experiments},
+  journal = {Journal of Educational Statistics},
+  year    = {1981},
+  volume  = {6},
+  number  = {4},
+  pages   = {377--401},
+  doi     = {10.3102/10769986006004377}
+}

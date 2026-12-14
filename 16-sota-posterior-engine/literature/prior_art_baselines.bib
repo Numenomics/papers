@@ -1,0 +1,311 @@
+% Prior Art and Empirical Baselines for Paper 16:
+% "A Two-Phase Posterior Engine with Split-Reference Evaluation"
+% All entries verified against primary sources.
+
+% === Empirical Bake-off Baselines & Probabilistic Programming Interfaces ===
+
+@article{hoffman2014nuts,
+  author  = {Hoffman, Matthew D. and Gelman, Andrew},
+  title   = {The {No-U-Turn} Sampler: Adaptively Setting Path Lengths in {Hamiltonian Monte Carlo}},
+  journal = {Journal of Machine Learning Research},
+  year    = {2014},
+  volume  = {15},
+  pages   = {1593--1623},
+  eprint  = {1111.4246},
+  archivePrefix = {arXiv}
+}
+
+@article{carpenter2017stan,
+  author  = {Carpenter, Bob and Gelman, Andrew and Hoffman, Matthew D. and Lee, Daniel and Goodrich, Ben and Betancourt, Michael and Brubaker, Marcus and Guo, Jiqiang and Li, Peter and Riddell, Allen},
+  title   = {Stan: A Probabilistic Programming Language},
+  journal = {Journal of Statistical Software},
+  year    = {2017},
+  volume  = {76},
+  number  = {1},
+  pages   = {1--32},
+  doi     = {10.18637/jss.v076.i01}
+}
+
+@article{roualdes2023bridgestan,
+  author  = {Roualdes, Edward A. and Ward, Brian and Carpenter, Bob and Seyboldt, Adrian and Axen, Seth D.},
+  title   = {{BridgeStan}: Efficient in-memory access to the methods of a {Stan} model},
+  journal = {Journal of Open Source Software},
+  year    = {2023},
+  volume  = {8},
+  number  = {87},
+  pages   = {5236},
+  doi     = {10.21105/joss.05236}
+}
+
+@article{cabezas2024blackjax,
+  author  = {Cabezas, Alberto and Corenflos, Adrien and Lao, Junpeng and Louf, R{\'e}mi},
+  title   = {{BlackJAX}: Composable {Bayesian} inference in {JAX}},
+  journal = {arXiv preprint arXiv:2402.10797},
+  year    = {2024},
+  eprint  = {2402.10797},
+  archivePrefix = {arXiv}
+}
+
+@article{phan2019numpyro,
+  author  = {Phan, Du and Pradhan, Neeraj and Jankowiak, Martin},
+  title   = {Composable Effects for Flexible and Accelerated Probabilistic Programming in {NumPyro}},
+  journal = {arXiv preprint arXiv:1912.11554},
+  year    = {2019},
+  eprint  = {1912.11554},
+  archivePrefix = {arXiv}
+}
+
+@misc{seyboldt2023nutpie,
+  author = {Seyboldt, Adrian and {PyMC Developers}},
+  title  = {nutpie: A fast sampler for {Bayesian} posteriors, wrapping nuts-rs},
+  year   = {2023},
+  url    = {https://github.com/pymc-devs/nutpie}
+}
+
+@article{seyboldt2026preconditioning,
+  author  = {Seyboldt, Adrian and Carlson, Eliot L. and Carpenter, Bob},
+  title   = {Preconditioning {Hamiltonian Monte Carlo} by minimizing {Fisher} Divergence},
+  journal = {arXiv preprint arXiv:2603.18845},
+  year    = {2026},
+  eprint  = {2603.18845},
+  archivePrefix = {arXiv},
+  doi     = {10.48550/arXiv.2603.18845}
+}
+
+@article{delmoral2006smc,
+  author  = {Del Moral, Pierre and Doucet, Arnaud and Jasra, Ajay},
+  title   = {Sequential {Monte Carlo} samplers},
+  journal = {Journal of the Royal Statistical Society: Series B (Statistical Methodology)},
+  year    = {2006},
+  volume  = {68},
+  number  = {3},
+  pages   = {411--436},
+  doi     = {10.1111/j.1467-9868.2006.00553.x}
+}
+
+% === Pilot Discovery & Pareto Diagnostics ===
+
+@article{zhang2022pathfinder,
+  author  = {Zhang, Lu and Carpenter, Bob and Gelman, Andrew and Vehtari, Aki},
+  title   = {Pathfinder: Parallel Quasi-{Newton} Variational Inference},
+  journal = {Journal of Machine Learning Research},
+  year    = {2022},
+  volume  = {23},
+  number  = {306},
+  pages   = {1--49},
+  eprint  = {2108.03782},
+  archivePrefix = {arXiv}
+}
+
+@article{vehtari2024psis,
+  author  = {Vehtari, Aki and Simpson, Daniel and Gelman, Andrew and Yao, Yuling and Gabry, Jonah},
+  title   = {Pareto Smoothed Importance Sampling},
+  journal = {Journal of Machine Learning Research},
+  year    = {2024},
+  volume  = {25},
+  number  = {72},
+  pages   = {1--58},
+  eprint  = {1507.02646},
+  archivePrefix = {arXiv}
+}
+
+% === Within-Orbit Adaptive & Windowed / Multinomial HMC ===
+
+@article{bourabee2026walnuts,
+  author  = {Bou-Rabee, Nawaf and Carpenter, Bob and Kleppe, Tore Selland and Liu, Sifan},
+  title   = {The Within-Orbit Adaptive Leapfrog {No-U-Turn} Sampler},
+  journal = {Journal of Machine Learning Research},
+  year    = {2026},
+  volume  = {27},
+  number  = {113},
+  pages   = {1--64},
+  eprint  = {2506.18746},
+  archivePrefix = {arXiv}
+}
+
+@misc{carpenter2025walnutpie,
+  author = {Carpenter, Bob and Ward, Brian},
+  title  = {walnutpie: Within-orbit Adaptive Leapfrog {No-U-Turn} Sampler in {C++20} and {Python}},
+  year   = {2025},
+  url    = {https://github.com/flatironinstitute/walnutpie}
+}
+
+@article{neal1994improved,
+  author  = {Neal, Radford M.},
+  title   = {An Improved Acceptance Procedure for the Hybrid {Monte Carlo} Algorithm},
+  journal = {Journal of Computational Physics},
+  year    = {1994},
+  volume  = {111},
+  number  = {1},
+  pages   = {194--203},
+  doi     = {10.1006/jcph.1994.1054}
+}
+
+@article{betancourt2017conceptual,
+  author  = {Betancourt, Michael},
+  title   = {A Conceptual Introduction to {Hamiltonian Monte Carlo}},
+  journal = {arXiv preprint arXiv:1701.02434},
+  year    = {2017},
+  eprint  = {1701.02434},
+  archivePrefix = {arXiv}
+}
+
+% === Split-Harmonic & Exponential HMC Integrators ===
+
+@article{beskos2011hybrid,
+  author  = {Beskos, Alexandros and Pinski, Frank J. and Sanz-Serna, Jes{\'u}s M. and Stuart, Andrew M.},
+  title   = {Hybrid {Monte Carlo} on {Hilbert} spaces},
+  journal = {Stochastic Processes and their Applications},
+  year    = {2011},
+  volume  = {121},
+  number  = {10},
+  pages   = {2201--2230},
+  doi     = {10.1016/j.spa.2011.06.003}
+}
+
+@article{shahbaba2014split,
+  author  = {Shahbaba, Babak and Lan, Shiwei and Johnson, Wesley O. and Neal, Radford M.},
+  title   = {Split {Hamiltonian Monte Carlo}},
+  journal = {Statistics and Computing},
+  year    = {2014},
+  volume  = {24},
+  number  = {3},
+  pages   = {339--349},
+  doi     = {10.1007/s11222-012-9373-1}
+}
+
+@inproceedings{chao2015exponential,
+  author    = {Chao, Wei-Lun and Solomon, Justin and Michels, Dominik and Sha, Fei},
+  title     = {Exponential Integration for {Hamiltonian Monte Carlo}},
+  booktitle = {Proceedings of the 32nd International Conference on Machine Learning (ICML)},
+  series    = {Proceedings of Machine Learning Research},
+  volume    = {37},
+  pages     = {1142--1151},
+  year      = {2015}
+}
+
+% === Non-Reversible Parallel Tempering & DEO ===
+
+@article{syed2022nonreversible,
+  author  = {Syed, Saifuddin and Bouchard-C{\^o}t{\'e}, Alexandre and Deligiannidis, George and Doucet, Arnaud},
+  title   = {Non-reversible parallel tempering: a scalable highly parallel {MCMC} scheme},
+  journal = {Journal of the Royal Statistical Society: Series B (Statistical Methodology)},
+  year    = {2022},
+  volume  = {84},
+  number  = {2},
+  pages   = {321--350},
+  doi     = {10.1111/rssb.12464}
+}
+
+@article{okabe2001replica,
+  author  = {Okabe, Tsuneyasu and Kawata, Masaaki and Okamoto, Yuko and Mikami, Masuhiro},
+  title   = {Replica-exchange {Monte Carlo} method for the isobaric--isothermal ensemble},
+  journal = {Chemical Physics Letters},
+  year    = {2001},
+  volume  = {335},
+  number  = {5--6},
+  pages   = {435--439},
+  doi     = {10.1016/S0009-2614(01)00055-0}
+}
+
+% === Heavy-Tailed Variable Transformations ===
+
+@article{johnson2012variable,
+  author  = {Johnson, Leif T. and Geyer, Charles J.},
+  title   = {Variable transformation to obtain geometric ergodicity in the random-walk {Metropolis} algorithm},
+  journal = {The Annals of Statistics},
+  year    = {2012},
+  volume  = {40},
+  number  = {6},
+  pages   = {3050--3076},
+  doi     = {10.1214/12-AOS1048}
+}
+
+% === Active Subspaces, Likelihood-Informed Dimension Reduction & Triangular Transport ===
+
+@book{constantine2015active,
+  author    = {Constantine, Paul G.},
+  title     = {Active Subspaces: Emerging Ideas for Dimension Reduction in Parameter Studies},
+  publisher = {Society for Industrial and Applied Mathematics (SIAM)},
+  series    = {SIAM Spotlights},
+  volume    = {2},
+  year      = {2015},
+  doi       = {10.1137/1.9781611973860}
+}
+
+@article{cui2014likelihood,
+  author  = {Cui, Tiangang and Martin, James and Marzouk, Youssef M. and Solonen, Antti and Spantini, Alessio},
+  title   = {Likelihood-informed dimension reduction for nonlinear inverse problems},
+  journal = {Inverse Problems},
+  year    = {2014},
+  volume  = {30},
+  number  = {11},
+  pages   = {114015},
+  doi     = {10.1088/0266-5611/30/11/114015}
+}
+
+@article{cui2016dimension,
+  author  = {Cui, Tiangang and Law, Kody J. H. and Marzouk, Youssef M.},
+  title   = {Dimension-independent likelihood-informed {MCMC}},
+  journal = {Journal of Computational Physics},
+  year    = {2016},
+  volume  = {304},
+  pages   = {109--137},
+  doi     = {10.1016/j.jcp.2015.10.008}
+}
+
+@article{spantini2018inference,
+  author  = {Spantini, Alessio and Bigoni, Daniele and Marzouk, Youssef},
+  title   = {Inference via Low-Dimensional Couplings},
+  journal = {Journal of Machine Learning Research},
+  year    = {2018},
+  volume  = {19},
+  number  = {66},
+  pages   = {1--71}
+}
+
+% === Coupled Diagnostics, Stein Control Variates & Convergence Diagnostics ===
+
+@article{jacob2020unbiased,
+  author  = {Jacob, Pierre E. and O'Leary, John and Atchad{\'e}, Yves F.},
+  title   = {Unbiased {Markov} chain {Monte Carlo} methods with couplings},
+  journal = {Journal of the Royal Statistical Society: Series B (Statistical Methodology)},
+  year    = {2020},
+  volume  = {82},
+  number  = {3},
+  pages   = {543--600},
+  doi     = {10.1111/rssb.12336}
+}
+
+@inproceedings{biswas2019estimating,
+  author    = {Biswas, Niloy and Jacob, Pierre E. and Vanetti, Paul},
+  title     = {Estimating Convergence of {Markov} chains with {L}-Lag Couplings},
+  booktitle = {Advances in Neural Information Processing Systems (NeurIPS)},
+  volume    = {32},
+  pages     = {7389--7399},
+  year      = {2019},
+  eprint    = {1905.09971},
+  archivePrefix = {arXiv}
+}
+
+@article{oates2017control,
+  author  = {Oates, Chris J. and Girolami, Mark and Chopin, Nicolas},
+  title   = {Control functionals for {Monte Carlo} integration},
+  journal = {Journal of the Royal Statistical Society: Series B (Statistical Methodology)},
+  year    = {2017},
+  volume  = {79},
+  number  = {3},
+  pages   = {695--718},
+  doi     = {10.1111/rssb.12185}
+}
+
+@article{vehtari2021rank,
+  author  = {Vehtari, Aki and Gelman, Andrew and Simpson, Daniel and Carpenter, Bob and B{\"u}rkner, Paul-Christian},
+  title   = {Rank-Normalization, Folding, and Localization: An Improved {$\widehat{R}$} for Assessing Convergence of {MCMC} (with Discussion)},
+  journal = {Bayesian Analysis},
+  year    = {2021},
+  volume  = {16},
+  number  = {2},
+  pages   = {667--718},
+  doi     = {10.1214/20-BA1221}
+}

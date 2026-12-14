@@ -1,0 +1,267 @@
+% Prior Art & Empirical Baselines Bibliography for Paper 09:
+% Sampling-Free Certified Global Posterior Inference via Stein-Constrained Lasserre Moment-SOS Hierarchies
+% Every entry below is verified against primary publisher records or arXiv metadata.
+
+% ============================================================================
+% 1. Stein Variational Methods, KSD Diagnostics & Control Functionals
+% ============================================================================
+
+@inproceedings{liu2016stein,
+  author    = {Liu, Qiang and Wang, Dilin},
+  title     = {Stein Variational Gradient Descent: A General Purpose {Bayesian} Inference Algorithm},
+  booktitle = {Advances in Neural Information Processing Systems (NIPS)},
+  volume    = {29},
+  pages     = {2370--2378},
+  year      = {2016}
+}
+
+@inproceedings{liu2016kernelized,
+  author    = {Liu, Qiang and Lee, Jason D. and Jordan, Michael I.},
+  title     = {A Kernelized {Stein} Discrepancy for Goodness-of-Fit Tests},
+  booktitle = {Proceedings of the 33rd International Conference on Machine Learning},
+  series    = {Proceedings of Machine Learning Research},
+  volume    = {48},
+  pages     = {276--284},
+  year      = {2016}
+}
+
+@inproceedings{gorham2017measuring,
+  author    = {Gorham, Jackson and Mackey, Lester},
+  title     = {Measuring Sample Quality with Kernels},
+  booktitle = {Proceedings of the 34th International Conference on Machine Learning},
+  series    = {Proceedings of Machine Learning Research},
+  volume    = {70},
+  pages     = {1292--1301},
+  year      = {2017}
+}
+
+@article{oates2017control,
+  author  = {Oates, Chris J. and Girolami, Mark and Chopin, Nicolas},
+  title   = {Control Functionals for {Monte Carlo} Integration},
+  journal = {Journal of the Royal Statistical Society: Series B (Statistical Methodology)},
+  year    = {2017},
+  volume  = {79},
+  number  = {3},
+  pages   = {695--718},
+  doi     = {10.1111/rssb.12185}
+}
+
+@inproceedings{chen2018stein,
+  author    = {Chen, Wilson Ye and Mackey, Lester and Gorham, Jackson and Briol, Fran{\c{c}}ois-Xavier and Oates, Chris J.},
+  title     = {Stein Points},
+  booktitle = {Proceedings of the 35th International Conference on Machine Learning},
+  series    = {Proceedings of Machine Learning Research},
+  volume    = {80},
+  pages     = {843--852},
+  year      = {2018}
+}
+
+@inproceedings{detommaso2018stein,
+  author    = {Detommaso, Gianluca and Cui, Tiangang and Marzouk, Youssef and Spantini, Alessio and Scheichl, Robert},
+  title     = {A {Stein} Variational {Newton} Method},
+  booktitle = {Advances in Neural Information Processing Systems (NeurIPS)},
+  volume    = {31},
+  pages     = {9187--9197},
+  year      = {2018}
+}
+
+% ============================================================================
+% 2. Moment-SOS Bootstrap in Statistical Physics & Quantum Mechanics
+% ============================================================================
+
+@article{han2020bootstrapping,
+  author        = {Han, Xizhi and Hartnoll, Sean A. and Kruthoff, Jorrit},
+  title         = {Bootstrapping Matrix Quantum Mechanics},
+  journal       = {Physical Review Letters},
+  year          = {2020},
+  volume        = {125},
+  number        = {4},
+  pages         = {041601},
+  doi           = {10.1103/PhysRevLett.125.041601},
+  eprint        = {2004.10212},
+  archivePrefix = {arXiv},
+  primaryClass  = {hep-th}
+}
+
+@article{lawrence2021bootstrapping,
+  author        = {Lawrence, Scott},
+  title         = {Bootstrapping Lattice Vacua},
+  journal       = {arXiv preprint},
+  year          = {2021},
+  eprint        = {2111.13007},
+  archivePrefix = {arXiv},
+  primaryClass  = {hep-lat},
+  doi           = {10.48550/arXiv.2111.13007}
+}
+
+@article{kazakov2022analytic,
+  author        = {Kazakov, Vladimir and Zheng, Zechuan},
+  title         = {Analytic and Numerical Bootstrap for One-Matrix Model and ``Unsolvable'' Two-Matrix Model},
+  journal       = {Journal of High Energy Physics},
+  year          = {2022},
+  volume        = {2022},
+  pages         = {30},
+  eprint        = {2108.04830},
+  archivePrefix = {arXiv},
+  primaryClass  = {hep-th}
+}
+
+@article{berenstein2023semidefinite,
+  author        = {Berenstein, David and Hulsey, George},
+  title         = {A Semidefinite Programming Algorithm for the Quantum Mechanical Bootstrap},
+  journal       = {Physical Review E},
+  year          = {2023},
+  volume        = {107},
+  pages         = {L053301},
+  doi           = {10.1103/PhysRevE.107.L053301},
+  eprint        = {2209.14332},
+  archivePrefix = {arXiv},
+  primaryClass  = {hep-th}
+}
+
+@article{cho2022bootstrapping,
+  author        = {Cho, Minjae and Gabai, Barak and Lin, Ying-Hsuan and Rodriguez, Victor A. and Sandor, Joshua and Yin, Xi},
+  title         = {Bootstrapping the {Ising} Model on the Lattice},
+  journal       = {arXiv preprint},
+  year          = {2022},
+  eprint        = {2206.12538},
+  archivePrefix = {arXiv},
+  primaryClass  = {hep-th},
+  doi           = {10.48550/arXiv.2206.12538}
+}
+
+@article{cho2025bootstrapping,
+  author        = {Cho, Minjae},
+  title         = {Bootstrapping Nonequilibrium Stochastic Processes},
+  journal       = {arXiv preprint},
+  year          = {2025},
+  eprint        = {2505.13609},
+  archivePrefix = {arXiv},
+  primaryClass  = {cond-mat.stat-mech}
+}
+
+% ============================================================================
+% 3. Deterministic Certified Quadrature & Interval Integration
+% ============================================================================
+
+@article{corliss1987adaptive,
+  author  = {Corliss, George F. and Rall, Louis B.},
+  title   = {Adaptive, Self-Validating Numerical Quadrature},
+  journal = {SIAM Journal on Scientific and Statistical Computing},
+  year    = {1987},
+  volume  = {8},
+  number  = {5},
+  pages   = {831--847},
+  doi     = {10.1137/0908069}
+}
+
+@article{petras2002self,
+  author  = {Petras, Knut},
+  title   = {Self-Validating Integration and Approximation of Piecewise Analytic Functions},
+  journal = {Journal of Computational and Applied Mathematics},
+  year    = {2002},
+  volume  = {145},
+  number  = {2},
+  pages   = {345--359},
+  doi     = {10.1016/S0377-0427(01)00586-2}
+}
+
+@article{makino2003taylor,
+  author  = {Makino, Kyoko and Berz, Martin},
+  title   = {Taylor Models and Other Validated Functional Inclusion Methods},
+  journal = {International Journal of Pure and Applied Mathematics},
+  year    = {2003},
+  volume  = {4},
+  number  = {4},
+  pages   = {379--456}
+}
+
+@book{tucker2011validated,
+  author    = {Tucker, Warwick},
+  title     = {Validated Numerics: A Short Introduction to Rigorous Computations},
+  publisher = {Princeton University Press},
+  year      = {2011},
+  isbn      = {978-0-691-14781-9}
+}
+
+@inproceedings{johansson2018numerical,
+  author    = {Johansson, Fredrik},
+  title     = {Numerical Integration in Arbitrary-Precision Ball Arithmetic},
+  booktitle = {Mathematical Software -- ICMS 2018},
+  series    = {Lecture Notes in Computer Science},
+  volume    = {10931},
+  pages     = {255--263},
+  publisher = {Springer, Cham},
+  year      = {2018},
+  doi       = {10.1007/978-3-319-96418-8_30}
+}
+
+% ============================================================================
+% 4. MCMC, SMC & Thermodynamic Integration Baselines for Multimodal Posteriors
+% ============================================================================
+
+@article{gelman1998simulating,
+  author  = {Gelman, Andrew and Meng, Xiao-Li},
+  title   = {Simulating Normalizing Constants: From Importance Sampling to Bridge Sampling to Path Sampling},
+  journal = {Statistical Science},
+  year    = {1998},
+  volume  = {13},
+  number  = {2},
+  pages   = {163--185},
+  doi     = {10.1214/ss/1028905934}
+}
+
+@article{neal2001annealed,
+  author  = {Neal, Radford M.},
+  title   = {Annealed Importance Sampling},
+  journal = {Statistics and Computing},
+  year    = {2001},
+  volume  = {11},
+  number  = {2},
+  pages   = {125--139},
+  doi     = {10.1023/A:1008923215028}
+}
+
+@article{chopin2002sequential,
+  author  = {Chopin, Nicolas},
+  title   = {A Sequential Particle Filter Method for Static Models},
+  journal = {Biometrika},
+  year    = {2002},
+  volume  = {89},
+  number  = {3},
+  pages   = {539--552},
+  doi     = {10.1093/biomet/89.3.539}
+}
+
+@article{delmoral2006sequential,
+  author  = {Del Moral, Pierre and Doucet, Arnaud and Jasra, Ajay},
+  title   = {Sequential {Monte Carlo} Samplers},
+  journal = {Journal of the Royal Statistical Society: Series B (Statistical Methodology)},
+  year    = {2006},
+  volume  = {68},
+  number  = {3},
+  pages   = {411--436},
+  doi     = {10.1111/j.1467-9868.2006.00553.x}
+}
+
+@article{friel2008marginal,
+  author  = {Friel, Nial and Pettitt, Anthony N.},
+  title   = {Marginal Likelihood Estimation via Power Posteriors},
+  journal = {Journal of the Royal Statistical Society: Series B (Statistical Methodology)},
+  year    = {2008},
+  volume  = {70},
+  number  = {3},
+  pages   = {589--607},
+  doi     = {10.1111/j.1467-9868.2007.00650.x}
+}
+
+@article{vehtari2021rank,
+  author  = {Vehtari, Aki and Gelman, Andrew and Simpson, Daniel and Carpenter, Bob and B{\"u}rkner, Paul-Christian},
+  title   = {Rank-Normalization, Folding, and Localization: An Improved {$\widehat{R}$} for Assessing Convergence of {MCMC} (with Discussion)},
+  journal = {Bayesian Analysis},
+  year    = {2021},
+  volume  = {16},
+  number  = {2},
+  pages   = {667--718},
+  doi     = {10.1214/20-BA1221}
+}
