@@ -1,0 +1,583 @@
+{
+  "seed": 42,
+  "train_tasks": 256,
+  "draws": 256,
+  "energy_table": [
+    {
+      "family": "pfn_nig_v1",
+      "label": "NIG linear",
+      "split": "dev",
+      "grade": "A",
+      "energy": {
+        "ExactBayesOracle": "1.380",
+        "ConjugateRidge": "1.380",
+        "DiagonalPFN": "1.402",
+        "BalancedCoupling": "1.412",
+        "NumenomicsPFN": "1.578",
+        "NumPyHMC": "1.404"
+      },
+      "pfn_ms": "1.05",
+      "hmc_ms": "29.3",
+      "speedup": "27.9x"
+    },
+    {
+      "family": "pfn_bma_v1",
+      "label": "BMA quadratic",
+      "split": "dev",
+      "grade": "A",
+      "energy": {
+        "ExactBayesOracle": "3.706",
+        "ConjugateRidge": "3.706",
+        "DiagonalPFN": "4.548",
+        "BalancedCoupling": "4.310",
+        "NumenomicsPFN": "4.626",
+        "NumPyHMC": "3.731"
+      },
+      "pfn_ms": "1.21",
+      "hmc_ms": "32.7",
+      "speedup": "27.0x"
+    },
+    {
+      "family": "pfn_pool_v1",
+      "label": "Grouped pooling",
+      "split": "dev",
+      "grade": "A",
+      "energy": {
+        "ExactBayesOracle": "1.617",
+        "ConjugateRidge": "1.617",
+        "DiagonalPFN": "1.626",
+        "BalancedCoupling": "1.630",
+        "NumenomicsPFN": "1.638",
+        "NumPyHMC": "1.621"
+      },
+      "pfn_ms": "2.02",
+      "hmc_ms": "25.3",
+      "speedup": "12.5x"
+    },
+    {
+      "family": "pfn_glmm_v1",
+      "label": "Logistic GLMM",
+      "split": "dev",
+      "grade": "C",
+      "energy": {
+        "ExactBayesOracle": "--",
+        "ConjugateRidge": "0.994",
+        "DiagonalPFN": "1.010",
+        "BalancedCoupling": "0.993",
+        "NumenomicsPFN": "0.997",
+        "NumPyHMC": "1.003"
+      },
+      "pfn_ms": "1.19",
+      "hmc_ms": "109.0",
+      "speedup": "91.3x"
+    },
+    {
+      "family": "pfn_mmm_grid_v1",
+      "label": "MMM bank (16 warps)",
+      "split": "dev",
+      "grade": "A",
+      "energy": {
+        "ExactBayesOracle": "1.094",
+        "ConjugateRidge": "1.094",
+        "DiagonalPFN": "1.096",
+        "BalancedCoupling": "1.091",
+        "NumenomicsPFN": "1.088",
+        "NumPyHMC": "1.104"
+      },
+      "pfn_ms": "24.68",
+      "hmc_ms": "205.0",
+      "speedup": "8.3x"
+    },
+    {
+      "family": "pfn_mmm_v1",
+      "label": "MMM nonlinear",
+      "split": "dev",
+      "grade": "C",
+      "energy": {
+        "ExactBayesOracle": "--",
+        "ConjugateRidge": "0.982",
+        "DiagonalPFN": "0.981",
+        "BalancedCoupling": "0.981",
+        "NumenomicsPFN": "0.992",
+        "NumPyHMC": "0.955"
+      },
+      "pfn_ms": "4.48",
+      "hmc_ms": "5891.6",
+      "speedup": "1313.9x"
+    },
+    {
+      "family": "pfn_robust_v1",
+      "label": "Student-t hetero.",
+      "split": "dev",
+      "grade": "C",
+      "energy": {
+        "ExactBayesOracle": "--",
+        "ConjugateRidge": "1.329",
+        "DiagonalPFN": "1.296",
+        "BalancedCoupling": "1.292",
+        "NumenomicsPFN": "1.327",
+        "NumPyHMC": "1.278"
+      },
+      "pfn_ms": "1.02",
+      "hmc_ms": "32.5",
+      "speedup": "31.7x"
+    },
+    {
+      "family": "pfn_gp_v1",
+      "label": "Gaussian process",
+      "split": "val",
+      "grade": "A",
+      "energy": {
+        "ExactBayesOracle": "0.187",
+        "ConjugateRidge": "0.519",
+        "DiagonalPFN": "0.519",
+        "BalancedCoupling": "0.519",
+        "NumenomicsPFN": "0.510",
+        "NumPyHMC": "0.192"
+      },
+      "pfn_ms": "1.30",
+      "hmc_ms": "17.8",
+      "speedup": "13.7x"
+    },
+    {
+      "family": "pfn_its_v1",
+      "label": "Interrupted series",
+      "split": "holdout",
+      "grade": "A",
+      "energy": {
+        "ExactBayesOracle": "1.102",
+        "ConjugateRidge": "1.102",
+        "DiagonalPFN": "1.112",
+        "BalancedCoupling": "1.095",
+        "NumenomicsPFN": "1.126",
+        "NumPyHMC": "1.112"
+      },
+      "pfn_ms": "2.57",
+      "hmc_ms": "21.9",
+      "speedup": "8.5x"
+    },
+    {
+      "family": "pfn_synth_v1",
+      "label": "Synthetic control",
+      "split": "holdout",
+      "grade": "C",
+      "energy": {
+        "ExactBayesOracle": "--",
+        "ConjugateRidge": "0.943",
+        "DiagonalPFN": "0.947",
+        "BalancedCoupling": "0.938",
+        "NumenomicsPFN": "0.944",
+        "NumPyHMC": "0.867"
+      },
+      "pfn_ms": "2.10",
+      "hmc_ms": "680.4",
+      "speedup": "323.5x"
+    }
+  ],
+  "decisions": [
+    {
+      "family": "MMM bank (16 warps)",
+      "split": "dev",
+      "method": "ExactBayesOracle",
+      "decision_crps": "0.0511",
+      "energy": "1.0940",
+      "cov90": "0.917",
+      "warm_ms": "8.30",
+      "open_score": "+1.140"
+    },
+    {
+      "family": "MMM bank (16 warps)",
+      "split": "dev",
+      "method": "ConjugateRidge",
+      "decision_crps": "0.0511",
+      "energy": "1.0940",
+      "cov90": "0.917",
+      "warm_ms": "8.47",
+      "open_score": "+1.137"
+    },
+    {
+      "family": "MMM bank (16 warps)",
+      "split": "dev",
+      "method": "DiagonalPFN",
+      "decision_crps": "0.0567",
+      "energy": "1.0961",
+      "cov90": "0.920",
+      "warm_ms": "116.38",
+      "open_score": "-0.752"
+    },
+    {
+      "family": "MMM bank (16 warps)",
+      "split": "dev",
+      "method": "BalancedCoupling",
+      "decision_crps": "0.0568",
+      "energy": "1.0915",
+      "cov90": "0.917",
+      "warm_ms": "65.11",
+      "open_score": "-0.753"
+    },
+    {
+      "family": "MMM bank (16 warps)",
+      "split": "dev",
+      "method": "NumenomicsPFN",
+      "decision_crps": "0.0564",
+      "energy": "1.0884",
+      "cov90": "0.930",
+      "warm_ms": "24.68",
+      "open_score": "-0.734"
+    },
+    {
+      "family": "MMM bank (16 warps)",
+      "split": "dev",
+      "method": "NumPyHMC",
+      "decision_crps": "0.0605",
+      "energy": "1.1038",
+      "cov90": "0.908",
+      "warm_ms": "204.99",
+      "open_score": "+0.515"
+    },
+    {
+      "family": "MMM nonlinear",
+      "split": "dev",
+      "method": "ConjugateRidge",
+      "decision_crps": "0.0639",
+      "energy": "0.9819",
+      "cov90": "0.913",
+      "warm_ms": "1.40",
+      "open_score": "--"
+    },
+    {
+      "family": "MMM nonlinear",
+      "split": "dev",
+      "method": "DiagonalPFN",
+      "decision_crps": "0.0693",
+      "energy": "0.9812",
+      "cov90": "0.923",
+      "warm_ms": "8.40",
+      "open_score": "--"
+    },
+    {
+      "family": "MMM nonlinear",
+      "split": "dev",
+      "method": "BalancedCoupling",
+      "decision_crps": "0.0700",
+      "energy": "0.9807",
+      "cov90": "0.913",
+      "warm_ms": "17.47",
+      "open_score": "--"
+    },
+    {
+      "family": "MMM nonlinear",
+      "split": "dev",
+      "method": "NumenomicsPFN",
+      "decision_crps": "0.0705",
+      "energy": "0.9916",
+      "cov90": "0.930",
+      "warm_ms": "4.48",
+      "open_score": "--"
+    },
+    {
+      "family": "MMM nonlinear",
+      "split": "dev",
+      "method": "NumPyHMC",
+      "decision_crps": "0.0520",
+      "energy": "0.9549",
+      "cov90": "0.892",
+      "warm_ms": "5891.64",
+      "open_score": "--"
+    },
+    {
+      "family": "Interrupted series",
+      "split": "holdout",
+      "method": "ExactBayesOracle",
+      "decision_crps": "1.4323",
+      "energy": "1.1023",
+      "cov90": "0.887",
+      "warm_ms": "0.82",
+      "open_score": "+1.743"
+    },
+    {
+      "family": "Interrupted series",
+      "split": "holdout",
+      "method": "ConjugateRidge",
+      "decision_crps": "1.4323",
+      "energy": "1.1023",
+      "cov90": "0.887",
+      "warm_ms": "0.81",
+      "open_score": "+1.743"
+    },
+    {
+      "family": "Interrupted series",
+      "split": "holdout",
+      "method": "DiagonalPFN",
+      "decision_crps": "1.5204",
+      "energy": "1.1118",
+      "cov90": "0.897",
+      "warm_ms": "4.11",
+      "open_score": "+0.134"
+    },
+    {
+      "family": "Interrupted series",
+      "split": "holdout",
+      "method": "BalancedCoupling",
+      "decision_crps": "1.4391",
+      "energy": "1.0952",
+      "cov90": "0.887",
+      "warm_ms": "10.39",
+      "open_score": "+0.660"
+    },
+    {
+      "family": "Interrupted series",
+      "split": "holdout",
+      "method": "NumenomicsPFN",
+      "decision_crps": "1.4981",
+      "energy": "1.1263",
+      "cov90": "0.913",
+      "warm_ms": "2.57",
+      "open_score": "-0.179"
+    },
+    {
+      "family": "Interrupted series",
+      "split": "holdout",
+      "method": "NumPyHMC",
+      "decision_crps": "1.4476",
+      "energy": "1.1120",
+      "cov90": "0.880",
+      "warm_ms": "21.86",
+      "open_score": "+0.996"
+    },
+    {
+      "family": "Synthetic control",
+      "split": "holdout",
+      "method": "ConjugateRidge",
+      "decision_crps": "1.3919",
+      "energy": "0.9428",
+      "cov90": "0.797",
+      "warm_ms": "0.66",
+      "open_score": "--"
+    },
+    {
+      "family": "Synthetic control",
+      "split": "holdout",
+      "method": "DiagonalPFN",
+      "decision_crps": "1.4196",
+      "energy": "0.9469",
+      "cov90": "0.803",
+      "warm_ms": "3.21",
+      "open_score": "--"
+    },
+    {
+      "family": "Synthetic control",
+      "split": "holdout",
+      "method": "BalancedCoupling",
+      "decision_crps": "1.3935",
+      "energy": "0.9380",
+      "cov90": "0.797",
+      "warm_ms": "7.81",
+      "open_score": "--"
+    },
+    {
+      "family": "Synthetic control",
+      "split": "holdout",
+      "method": "NumenomicsPFN",
+      "decision_crps": "1.3449",
+      "energy": "0.9443",
+      "cov90": "0.803",
+      "warm_ms": "2.10",
+      "open_score": "--"
+    },
+    {
+      "family": "Synthetic control",
+      "split": "holdout",
+      "method": "NumPyHMC",
+      "decision_crps": "1.2267",
+      "energy": "0.8665",
+      "cov90": "0.913",
+      "warm_ms": "680.40",
+      "open_score": "--"
+    }
+  ],
+  "coupling": [
+    {
+      "family": "NIG linear",
+      "method": "ExactBayesOracle",
+      "marginal_nll": "1.3501",
+      "joint_nll": "1.3501",
+      "dependence_gain": "+0.0000",
+      "energy": "1.3800",
+      "shuffle_energy": "1.4044"
+    },
+    {
+      "family": "NIG linear",
+      "method": "DiagonalPFN",
+      "marginal_nll": "1.3629",
+      "joint_nll": "1.3629",
+      "dependence_gain": "+0.0000",
+      "energy": "1.4018",
+      "shuffle_energy": "1.4140"
+    },
+    {
+      "family": "NIG linear",
+      "method": "BalancedCoupling",
+      "marginal_nll": "1.3516",
+      "joint_nll": "1.4730",
+      "dependence_gain": "-0.1214",
+      "energy": "1.4120",
+      "shuffle_energy": "1.4072"
+    },
+    {
+      "family": "NIG linear",
+      "method": "NumenomicsPFN",
+      "marginal_nll": "1.4643",
+      "joint_nll": "1.4730",
+      "dependence_gain": "-0.0087",
+      "energy": "1.5782",
+      "shuffle_energy": "1.5744"
+    },
+    {
+      "family": "BMA quadratic",
+      "method": "ExactBayesOracle",
+      "marginal_nll": "1.9147",
+      "joint_nll": "1.1682",
+      "dependence_gain": "+0.7465",
+      "energy": "3.7064",
+      "shuffle_energy": "4.3311"
+    },
+    {
+      "family": "BMA quadratic",
+      "method": "DiagonalPFN",
+      "marginal_nll": "2.0342",
+      "joint_nll": "2.0342",
+      "dependence_gain": "+0.0000",
+      "energy": "4.5485",
+      "shuffle_energy": "4.5869"
+    },
+    {
+      "family": "BMA quadratic",
+      "method": "BalancedCoupling",
+      "marginal_nll": "1.9703",
+      "joint_nll": "1.9380",
+      "dependence_gain": "+0.0323",
+      "energy": "4.3097",
+      "shuffle_energy": "4.3599"
+    },
+    {
+      "family": "BMA quadratic",
+      "method": "NumenomicsPFN",
+      "marginal_nll": "4.4705",
+      "joint_nll": "3.9220",
+      "dependence_gain": "+0.5485",
+      "energy": "4.6264",
+      "shuffle_energy": "4.8610"
+    },
+    {
+      "family": "Grouped pooling",
+      "method": "ExactBayesOracle",
+      "marginal_nll": "1.0997",
+      "joint_nll": "1.0390",
+      "dependence_gain": "+0.0607",
+      "energy": "1.6173",
+      "shuffle_energy": "1.6287"
+    },
+    {
+      "family": "Grouped pooling",
+      "method": "DiagonalPFN",
+      "marginal_nll": "1.0964",
+      "joint_nll": "1.0964",
+      "dependence_gain": "+0.0000",
+      "energy": "1.6256",
+      "shuffle_energy": "1.6083"
+    },
+    {
+      "family": "Grouped pooling",
+      "method": "BalancedCoupling",
+      "marginal_nll": "1.1018",
+      "joint_nll": "1.1053",
+      "dependence_gain": "-0.0035",
+      "energy": "1.6299",
+      "shuffle_energy": "1.6080"
+    },
+    {
+      "family": "Grouped pooling",
+      "method": "NumenomicsPFN",
+      "marginal_nll": "1.1403",
+      "joint_nll": "1.1294",
+      "dependence_gain": "+0.0109",
+      "energy": "1.6381",
+      "shuffle_energy": "1.6173"
+    },
+    {
+      "family": "Interrupted series",
+      "method": "ExactBayesOracle",
+      "marginal_nll": "0.6411",
+      "joint_nll": "0.6103",
+      "dependence_gain": "+0.0308",
+      "energy": "1.1023",
+      "shuffle_energy": "1.0936"
+    },
+    {
+      "family": "Interrupted series",
+      "method": "DiagonalPFN",
+      "marginal_nll": "0.6437",
+      "joint_nll": "0.6437",
+      "dependence_gain": "+0.0000",
+      "energy": "1.1118",
+      "shuffle_energy": "1.0996"
+    },
+    {
+      "family": "Interrupted series",
+      "method": "BalancedCoupling",
+      "marginal_nll": "0.6375",
+      "joint_nll": "0.6394",
+      "dependence_gain": "-0.0019",
+      "energy": "1.0952",
+      "shuffle_energy": "1.0971"
+    },
+    {
+      "family": "Interrupted series",
+      "method": "NumenomicsPFN",
+      "marginal_nll": "0.8251",
+      "joint_nll": "0.8178",
+      "dependence_gain": "+0.0073",
+      "energy": "1.1263",
+      "shuffle_energy": "1.1305"
+    }
+  ],
+  "calibration": [
+    {
+      "family": "NIG linear",
+      "split": "dev",
+      "pit_ks": "0.132",
+      "pit_w1": "0.048",
+      "raw_traj": "0.680",
+      "post_traj": "0.920",
+      "regime": "conformal"
+    },
+    {
+      "family": "Grouped pooling",
+      "split": "dev",
+      "pit_ks": "0.252",
+      "pit_w1": "0.100",
+      "raw_traj": "0.440",
+      "post_traj": "0.960",
+      "regime": "conformal"
+    },
+    {
+      "family": "Gaussian process",
+      "split": "val",
+      "pit_ks": "0.288",
+      "pit_w1": "0.119",
+      "raw_traj": "0.200",
+      "post_traj": "1.000",
+      "regime": "transfer"
+    },
+    {
+      "family": "Interrupted series",
+      "split": "holdout",
+      "pit_ks": "0.087",
+      "pit_w1": "0.023",
+      "raw_traj": "0.440",
+      "post_traj": "1.000",
+      "regime": "transfer"
+    }
+  ]
+}
