@@ -1,0 +1,274 @@
+% Theory, Foundations & Reviewer Preemption Bibliography for Paper 7:
+% White-Box Compiler-Pass Reparameterization & Local Flattening for HMC/NUTS
+% Total entries: 23 (verified against primary sources; complements manuscript/references.bib)
+
+% =============================================================================
+% 1. Automatic Differentiation, Trace Estimation & Optimization
+% =============================================================================
+
+@book{griewank2008evaluating,
+  author    = {Andreas Griewank and Andrea Walther},
+  title     = {Evaluating Derivatives: Principles and Techniques of Algorithmic Differentiation},
+  edition   = {2nd},
+  year      = {2008},
+  publisher = {Society for Industrial and Applied Mathematics (SIAM)},
+  address   = {Philadelphia, PA},
+  isbn      = {978-0-898716-59-7}
+}
+
+@article{baydin2018automatic,
+  author  = {At{\i}l{\i}m G{\"u}ne{\c{s}} Baydin and Barak A. Pearlmutter and Alexey Andreyevich Radul and Jeffrey Mark Siskind},
+  title   = {Automatic Differentiation in Machine Learning: a Survey},
+  journal = {Journal of Machine Learning Research},
+  year    = {2018},
+  volume  = {18},
+  number  = {153},
+  pages   = {1--43},
+  eprint  = {1502.05767},
+  archiveprefix = {arXiv},
+  primaryclass  = {cs.SC}
+}
+
+@inproceedings{bettencourt2019taylor,
+  author    = {Jesse Bettencourt and Matthew J. Johnson and David Duvenaud},
+  title     = {Taylor-Mode Automatic Differentiation for Higher-Order Derivatives in {JAX}},
+  booktitle = {NeurIPS 2019 Workshop on Program Transformations for Machine Learning},
+  year      = {2019},
+  url       = {https://openreview.net/forum?id=HyKin__L8gH}
+}
+
+@article{hutchinson1989stochastic,
+  author  = {Michael F. Hutchinson},
+  title   = {A Stochastic Estimator of the Trace of the Influence Matrix for {Laplacian} Smoothing Splines},
+  journal = {Communications in Statistics -- Simulation and Computation},
+  year    = {1989},
+  volume  = {18},
+  number  = {3},
+  pages   = {1059--1076},
+  doi     = {10.1080/03610918908812806}
+}
+
+@article{byrd1995limited,
+  author  = {Richard H. Byrd and Peihuang Lu and Jorge Nocedal and Ciyou Zhu},
+  title   = {A Limited Memory Algorithm for Bound Constrained Optimization},
+  journal = {SIAM Journal on Scientific Computing},
+  year    = {1995},
+  volume  = {16},
+  number  = {5},
+  pages   = {1190--1208},
+  doi     = {10.1137/0916069}
+}
+
+% =============================================================================
+% 2. Ergodicity, Adaptive MCMC & Diffeomorphic Tail Geometry
+% =============================================================================
+
+@article{roberts2007coupling,
+  author  = {Gareth O. Roberts and Jeffrey S. Rosenthal},
+  title   = {Coupling and Ergodicity of Adaptive {Markov} Chain {Monte Carlo} Algorithms},
+  journal = {Journal of Applied Probability},
+  year    = {2007},
+  volume  = {44},
+  number  = {2},
+  pages   = {458--475},
+  doi     = {10.1239/jap/1183667414}
+}
+
+@article{livingstone2019geometric,
+  author  = {Samuel Livingstone and Michael Betancourt and Simon Byrne and Mark Girolami},
+  title   = {On the Geometric Ergodicity of {Hamiltonian Monte Carlo}},
+  journal = {Bernoulli},
+  year    = {2019},
+  volume  = {25},
+  number  = {4A},
+  pages   = {3109--3138},
+  doi     = {10.3150/18-BEJ1083}
+}
+
+@article{durmus2020irreducibility,
+  author  = {Alain Durmus and {\'E}ric Moulines and Eero Saksman},
+  title   = {Irreducibility and Geometric Ergodicity of {Hamiltonian Monte Carlo}},
+  journal = {The Annals of Statistics},
+  year    = {2020},
+  volume  = {48},
+  number  = {6},
+  pages   = {3545--3564},
+  doi     = {10.1214/19-AOS1941}
+}
+
+@article{johnson2012variable,
+  author  = {Leif T. Johnson and Charles J. Geyer},
+  title   = {Variable Transformation to Obtain Geometric Ergodicity in the Random-Walk {Metropolis} Algorithm},
+  journal = {The Annals of Statistics},
+  year    = {2012},
+  volume  = {40},
+  number  = {6},
+  pages   = {3050--3076},
+  doi     = {10.1214/12-AOS1048}
+}
+
+@article{roberts1996geometric,
+  author  = {Gareth O. Roberts and Richard L. Tweedie},
+  title   = {Geometric Convergence and Central Limit Theorems for Multidimensional {Hastings} and {Metropolis} Algorithms},
+  journal = {Biometrika},
+  year    = {1996},
+  volume  = {83},
+  number  = {1},
+  pages   = {95--110},
+  doi     = {10.1093/biomet/83.1.95}
+}
+
+@article{jarner2000geometric,
+  author  = {S{\o}ren Fiig Jarner and Ernst Hansen},
+  title   = {Geometric Ergodicity of {Metropolis} Algorithms},
+  journal = {Stochastic Processes and their Applications},
+  year    = {2000},
+  volume  = {85},
+  number  = {2},
+  pages   = {341--361},
+  doi     = {10.1016/S0304-4149(99)00082-4}
+}
+
+% =============================================================================
+% 3. Symplectic Integration & HMC Diagnostics
+% =============================================================================
+
+@book{hairer2006geometric,
+  author    = {Ernst Hairer and Christian Lubich and Gerhard Wanner},
+  title     = {Geometric Numerical Integration: Structure-Preserving Algorithms for Ordinary Differential Equations},
+  edition   = {2nd},
+  series    = {Springer Series in Computational Mathematics},
+  volume    = {31},
+  year      = {2006},
+  publisher = {Springer},
+  address   = {Berlin, Heidelberg},
+  isbn      = {978-3-540-30663-4},
+  doi       = {10.1007/3-540-30666-8}
+}
+
+@article{bourabee2018geometric,
+  author  = {Nawaf Bou-Rabee and Jes{\'u}s Mar{\'i}a Sanz-Serna},
+  title   = {Geometric Integrators and the {Hamiltonian Monte Carlo} Method},
+  journal = {Acta Numerica},
+  year    = {2018},
+  volume  = {27},
+  pages   = {113--206},
+  doi     = {10.1017/S0962492917000101}
+}
+
+@misc{betancourt2016diagnosing,
+  author        = {Michael Betancourt},
+  title         = {Diagnosing Suboptimal Cotangent Disintegrations in {Hamiltonian Monte Carlo}},
+  year          = {2016},
+  eprint        = {1604.00695},
+  archiveprefix = {arXiv},
+  primaryclass  = {stat.ME}
+}
+
+% =============================================================================
+% 4. Triangular / Knothe-Rosenblatt Transport Foundations
+% =============================================================================
+
+@article{rosenblatt1952remarks,
+  author  = {Murray Rosenblatt},
+  title   = {Remarks on a Multivariate Transformation},
+  journal = {The Annals of Mathematical Statistics},
+  year    = {1952},
+  volume  = {23},
+  number  = {3},
+  pages   = {470--472},
+  doi     = {10.1214/aoms/1177729394}
+}
+
+@article{knothe1957contributions,
+  author  = {Herbert Knothe},
+  title   = {Contributions to the Theory of Convex Bodies},
+  journal = {Michigan Mathematical Journal},
+  year    = {1957},
+  volume  = {4},
+  number  = {1},
+  pages   = {39--52},
+  doi     = {10.1307/mmj/1028990175}
+}
+
+@article{bogachev2005triangular,
+  author  = {Vladimir I. Bogachev and Alexander V. Kolesnikov and Kirill V. Medvedev},
+  title   = {Triangular Transformations of Measures},
+  journal = {Sbornik: Mathematics},
+  year    = {2005},
+  volume  = {196},
+  number  = {3},
+  pages   = {309--335},
+  doi     = {10.1070/SM2005v196n03ABEH000882}
+}
+
+% =============================================================================
+% 5. Laplace Marginals, Variable Elimination, Subspace Reduction & Workflow
+% =============================================================================
+
+@article{tierney1986accurate,
+  author  = {Luke Tierney and Joseph B. Kadane},
+  title   = {Accurate Approximations for Posterior Moments and Marginal Densities},
+  journal = {Journal of the American Statistical Association},
+  year    = {1986},
+  volume  = {81},
+  number  = {393},
+  pages   = {82--86},
+  doi     = {10.1080/01621459.1986.10478240}
+}
+
+@article{rue2009approximate,
+  author  = {H{\aa}vard Rue and Sara Martino and Nicolas Chopin},
+  title   = {Approximate {Bayesian} Inference for Latent {Gaussian} Models by Using Integrated Nested {Laplace} Approximations},
+  journal = {Journal of the Royal Statistical Society: Series B (Statistical Methodology)},
+  year    = {2009},
+  volume  = {71},
+  number  = {2},
+  pages   = {319--392},
+  doi     = {10.1111/j.1467-9868.2008.00700.x}
+}
+
+@inproceedings{obermeyer2019tensor,
+  author    = {Fritz Obermeyer and Eli Bingham and Martin Jankowiak and Justin Chiu and Neeraj Pradhan and Alexander M. Rush and Noah D. Goodman},
+  title     = {Tensor Variable Elimination for Plated Factor Graphs},
+  booktitle = {Proceedings of the 36th International Conference on Machine Learning (ICML)},
+  series    = {Proceedings of Machine Learning Research},
+  volume    = {97},
+  pages     = {4871--4880},
+  year      = {2019},
+  publisher = {PMLR},
+  eprint    = {1902.03210},
+  archiveprefix = {arXiv},
+  primaryclass  = {stat.ML}
+}
+
+@article{casella1996rao,
+  author  = {George Casella and Christian P. Robert},
+  title   = {{Rao-Blackwellisation} of Sampling Schemes},
+  journal = {Biometrika},
+  year    = {1996},
+  volume  = {83},
+  number  = {1},
+  pages   = {81--94},
+  doi     = {10.1093/biomet/83.1.81}
+}
+
+@article{zahm2020gradient,
+  author  = {Olivier Zahm and Paul G. Constantine and Cl{\'e}mentine Prieur and Youssef M. Marzouk},
+  title   = {Gradient-Based Dimension Reduction of Multivariate Vector-Valued Functions},
+  journal = {SIAM Journal on Scientific Computing},
+  year    = {2020},
+  volume  = {42},
+  number  = {1},
+  pages   = {A534--A558},
+  doi     = {10.1137/18M1221837}
+}
+
+@misc{gelman2020bayesian,
+  author        = {Andrew Gelman and Aki Vehtari and Daniel Simpson and Charles C. Margossian and Bob Carpenter and Yuling Yao and Lauren Kennedy and Jonah Gabry and Paul-Christian B{\"u}rkner and Martin Modr{\'a}k},
+  title         = {Bayesian Workflow},
+  year          = {2020},
+  eprint        = {2011.01808},
+  archiveprefix = {arXiv},
+  primaryclass  = {stat.ME}
+}

@@ -57,7 +57,7 @@ All 17 manuscript directories (`01` to `17`) compile in `scripts/build_site.py` 
 - `literature/`: Supplemental BibTeX files.
 - `results/`: Archived benchmark outputs (`.csv`, `.json`) and generated figures and tables included by `manuscript/main.typ`.
 
-Companion open-source repositories provide the [Rust reference engine](https://github.com/Numenomics/numenomics), [mechanized Lean 4 / Verus / Kani proofs](https://github.com/Numenomics/pudding), [interactive 2D visualizations](https://atlas.numenomics.com), and [continuously updated benchmarks](https://apin.numenomics.com).
+Companion open-source repositories provide the [Rust reference engine](https://github.com/Numenomics/numenomics), [mechanized Lean 4 and Anneal/Miri proofs](https://github.com/Numenomics/pudding), [interactive 2D visualizations](https://atlas.numenomics.com), and [continuously updated benchmarks](https://apin.numenomics.com).
 
 ## Quickstart
 
@@ -74,3 +74,7 @@ make -C 05-crown-os-star pdf
 # Run a benchmark script on a Google Colab runtime
 ./shared/colab/run_colab_bench.sh 05-crown-os-star/code/python/run_bench.py 05-crown-os-star/results/colab.log --gpu T4
 ```
+
+## License
+
+Licensed under the [Apache License, Version 2.0](LICENSE).

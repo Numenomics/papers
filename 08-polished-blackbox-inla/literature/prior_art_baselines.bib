@@ -1,0 +1,268 @@
+% Verified BibTeX bibliography: Prior Art & Empirical Baselines for Paper 08
+% ("Polished Black-Box Generalized INLA via Automatic Latent-Block Marginalization")
+% 24 entries, each verified against primary publication records.
+
+% --- 1. INLA & Modern Low-Rank / Variational INLA ---
+
+@article{rue2009inla,
+  title   = {Approximate {Bayesian} inference for latent {Gaussian} models by using integrated nested {Laplace} approximations},
+  author  = {Rue, H{\aa}vard and Martino, Sara and Chopin, Nicolas},
+  journal = {Journal of the Royal Statistical Society: Series B (Statistical Methodology)},
+  volume  = {71},
+  number  = {2},
+  pages   = {319--392},
+  year    = {2009},
+  doi     = {10.1111/j.1467-9868.2008.00700.x}
+}
+
+@article{rue2017inla,
+  title   = {{Bayesian} computing with {INLA}: A review},
+  author  = {Rue, H{\aa}vard and Riebler, Andrea and S{\o}rbye, Sigrunn H. and Illian, Janine B. and Simpson, Daniel P. and Lindgren, Finn K.},
+  journal = {Annual Review of Statistics and Its Application},
+  volume  = {4},
+  number  = {1},
+  pages   = {395--421},
+  year    = {2017},
+  doi     = {10.1146/annurev-statistics-060116-054045}
+}
+
+@article{chiuchiolo2022extended,
+  title         = {An extended simplified {Laplace} strategy for approximate {Bayesian} inference of latent {Gaussian} models using {R-INLA}},
+  author        = {Chiuchiolo, Cristian and Van Niekerk, Janet and Rue, H{\aa}vard},
+  journal       = {arXiv preprint},
+  year          = {2022},
+  eprint        = {2203.14304},
+  archivePrefix = {arXiv},
+  doi           = {10.48550/arXiv.2203.14304}
+}
+
+@article{vanniekerk2023inla,
+  title   = {A new avenue for {Bayesian} inference with {INLA}},
+  author  = {Van Niekerk, Janet and Krainski, Elias and Rustand, Denis and Rue, H{\aa}vard},
+  journal = {Computational Statistics \& Data Analysis},
+  volume  = {181},
+  pages   = {107692},
+  year    = {2023},
+  doi     = {10.1016/j.csda.2023.107692}
+}
+
+@article{vanniekerk2024lowrank,
+  title   = {Low-rank variational {Bayes} correction to the {Laplace} method},
+  author  = {Van Niekerk, Janet and Rue, H{\aa}vard},
+  journal = {Journal of Machine Learning Research},
+  volume  = {25},
+  number  = {62},
+  pages   = {1--25},
+  year    = {2024}
+}
+
+% --- 2. Extended Gaussian Quadrature (aghq) & Laplace Asymptotics ---
+
+@article{tierney1986accurate,
+  title   = {Accurate approximations for posterior moments and marginal densities},
+  author  = {Tierney, Luke and Kadane, Joseph B.},
+  journal = {Journal of the American Statistical Association},
+  volume  = {81},
+  number  = {393},
+  pages   = {82--86},
+  year    = {1986},
+  doi     = {10.1080/01621459.1986.10478240}
+}
+
+@article{shun1995laplace,
+  title   = {{Laplace} approximation of high dimensional integrals},
+  author  = {Shun, Zhenming and McCullagh, Peter},
+  journal = {Journal of the Royal Statistical Society: Series B (Methodological)},
+  volume  = {57},
+  number  = {4},
+  pages   = {749--760},
+  year    = {1995},
+  doi     = {10.1111/j.2517-6161.1995.tb02060.x}
+}
+
+@article{stringer2023aghq,
+  title   = {Fast, scalable approximations to posterior distributions in extended latent {Gaussian} models},
+  author  = {Stringer, Alex and Brown, Patrick and Stafford, Jamie},
+  journal = {Journal of Computational and Graphical Statistics},
+  volume  = {32},
+  number  = {1},
+  pages   = {84--98},
+  year    = {2023},
+  doi     = {10.1080/10618600.2022.2099403}
+}
+
+@article{bilodeau2024aghq,
+  title   = {Stochastic convergence rates and applications of adaptive quadrature in {Bayesian} inference},
+  author  = {Bilodeau, Blair and Stringer, Alex and Tang, Yanbo},
+  journal = {Journal of the American Statistical Association},
+  volume  = {119},
+  number  = {545},
+  pages   = {690--700},
+  year    = {2024},
+  doi     = {10.1080/01621459.2022.2141635}
+}
+
+% --- 3. TMB & Stan Embedded Laplace ---
+
+@article{skaug2006automatic,
+  title   = {Automatic approximation of the marginal likelihood in non-{Gaussian} hierarchical models},
+  author  = {Skaug, Hans J. and Fournier, David A.},
+  journal = {Computational Statistics \& Data Analysis},
+  volume  = {51},
+  number  = {2},
+  pages   = {699--709},
+  year    = {2006},
+  doi     = {10.1016/j.csda.2006.03.005}
+}
+
+@article{kristensen2016tmb,
+  title   = {{TMB}: Automatic differentiation and {Laplace} approximation},
+  author  = {Kristensen, Kasper and Nielsen, Anders and Berg, Casper W. and Skaug, Hans J. and Bell, Brad M.},
+  journal = {Journal of Statistical Software},
+  volume  = {70},
+  number  = {5},
+  pages   = {1--21},
+  year    = {2016},
+  doi     = {10.18637/jss.v070.i05}
+}
+
+@inproceedings{margossian2020embedded,
+  title         = {{Hamiltonian} {Monte Carlo} using an adjoint-differentiated {Laplace} approximation: {Bayesian} inference for latent {Gaussian} models and beyond},
+  author        = {Margossian, Charles C. and Vehtari, Aki and Simpson, Daniel and Agrawal, Raj},
+  booktitle     = {Advances in Neural Information Processing Systems (NeurIPS)},
+  volume        = {33},
+  pages         = {9086--9097},
+  year          = {2020},
+  eprint        = {2004.12550},
+  archivePrefix = {arXiv}
+}
+
+@article{margossian2023general,
+  title         = {General adjoint-differentiated {Laplace} approximation},
+  author        = {Margossian, Charles C.},
+  journal       = {arXiv preprint},
+  year          = {2023},
+  eprint        = {2306.14976},
+  archivePrefix = {arXiv},
+  doi           = {10.48550/arXiv.2306.14976}
+}
+
+% --- 4. INLA-MCMC, IS-INLA & Laplace-Corrected Importance Sampling ---
+
+@article{gomezrubio2018mcmcinla,
+  title   = {{Markov} chain {Monte Carlo} with the integrated nested {Laplace} approximation},
+  author  = {G{\'o}mez-Rubio, Virgilio and Rue, H{\aa}vard},
+  journal = {Statistics and Computing},
+  volume  = {28},
+  number  = {5},
+  pages   = {1033--1051},
+  year    = {2018},
+  doi     = {10.1007/s11222-017-9778-y}
+}
+
+@article{berild2022isinla,
+  title   = {Importance sampling with the integrated nested {Laplace} approximation},
+  author  = {Berild, Martin Outzen and Martino, Sara and G{\'o}mez-Rubio, Virgilio and Rue, H{\aa}vard},
+  journal = {Journal of Computational and Graphical Statistics},
+  volume  = {31},
+  number  = {4},
+  pages   = {1225--1237},
+  year    = {2022},
+  doi     = {10.1080/10618600.2022.2067551}
+}
+
+@inproceedings{lai2026corrected,
+  title         = {Corrected integrated {Laplace} approximation for {Bayesian} inference in latent {Gaussian} models},
+  author        = {Lai, Jinlin and Margossian, Charles C. and Sheldon, Daniel},
+  booktitle     = {Advances in Neural Information Processing Systems (NeurIPS)},
+  year          = {2026},
+  eprint        = {2605.20345},
+  archivePrefix = {arXiv}
+}
+
+% --- 5. Black-Box Marginalization, Polishing, & Compiled NUTS / VI Baselines ---
+
+@inproceedings{lai2023automatically,
+  title     = {Automatically marginalized {MCMC} in probabilistic programming},
+  author    = {Lai, Jinlin and Burroni, Javier and Guan, Hui and Sheldon, Daniel},
+  booktitle = {Proceedings of the 40th International Conference on Machine Learning (ICML)},
+  series    = {Proceedings of Machine Learning Research},
+  volume    = {202},
+  pages     = {18301--18318},
+  year      = {2023}
+}
+
+@article{vehtari2024psis,
+  title         = {{Pareto} smoothed importance sampling},
+  author        = {Vehtari, Aki and Simpson, Daniel and Gelman, Andrew and Yao, Yuling and Gabry, Jonah},
+  journal       = {Journal of Machine Learning Research},
+  volume        = {25},
+  number        = {72},
+  pages         = {1--58},
+  year          = {2024},
+  eprint        = {1507.02646},
+  archivePrefix = {arXiv}
+}
+
+@article{owen2000safe,
+  title   = {Safe and effective importance sampling},
+  author  = {Owen, Art and Zhou, Yi},
+  journal = {Journal of the American Statistical Association},
+  volume  = {95},
+  number  = {449},
+  pages   = {135--143},
+  year    = {2000},
+  doi     = {10.1080/01621459.2000.10473909}
+}
+
+@article{oates2017control,
+  title   = {Control functionals for {Monte Carlo} integration},
+  author  = {Oates, Chris J. and Girolami, Mark and Chopin, Nicolas},
+  journal = {Journal of the Royal Statistical Society: Series B (Statistical Methodology)},
+  volume  = {79},
+  number  = {3},
+  pages   = {695--718},
+  year    = {2017},
+  doi     = {10.1111/rssb.12185}
+}
+
+@article{zhang2022pathfinder,
+  title         = {Pathfinder: Parallel quasi-{Newton} variational inference},
+  author        = {Zhang, Lu and Carpenter, Bob and Gelman, Andrew and Vehtari, Aki},
+  journal       = {Journal of Machine Learning Research},
+  volume        = {23},
+  number        = {306},
+  pages         = {1--49},
+  year          = {2022},
+  eprint        = {2108.03782},
+  archivePrefix = {arXiv}
+}
+
+@article{roualdes2023bridgestan,
+  title   = {{BridgeStan}: Efficient in-memory access to the methods of a {Stan} model},
+  author  = {Roualdes, Edward A. and Ward, Brian and Carpenter, Bob and Seyboldt, Adrian and Axen, Seth D.},
+  journal = {Journal of Open Source Software},
+  volume  = {8},
+  number  = {87},
+  pages   = {5236},
+  year    = {2023},
+  doi     = {10.21105/joss.05236}
+}
+
+@article{seyboldt2026fisher,
+  title         = {Preconditioning {Hamiltonian} {Monte Carlo} by minimizing {Fisher} divergence},
+  author        = {Seyboldt, Adrian and Carlson, Eliot L. and Carpenter, Bob},
+  journal       = {arXiv preprint},
+  year          = {2026},
+  eprint        = {2603.18845},
+  archivePrefix = {arXiv}
+}
+
+@article{cabezas2024blackjax,
+  title         = {{BlackJAX}: Composable {Bayesian} inference in {JAX}},
+  author        = {Cabezas, Alberto and Corenflos, Adrien and Lao, Junpeng and Louf, R{\'e}mi and Carnec, Antoine and Chaudhari, Kaustubh and Cohn-Gordon, Reuben and Coullon, Jeremie and Deng, Wei and Duffield, Sam and others},
+  journal       = {arXiv preprint},
+  year          = {2024},
+  eprint        = {2402.10797},
+  archivePrefix = {arXiv}
+}

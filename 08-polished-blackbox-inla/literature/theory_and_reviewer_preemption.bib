@@ -1,0 +1,274 @@
+% Verified BibTeX bibliography: Theory, Foundations & Reviewer Preemption
+% Paper 08: Polished Black-Box Generalized INLA via Automatic Latent-Block Marginalization
+% Every entry verified against primary publication records.
+
+% --- 1. Laplace Asymptotics & High-Dimensional Breakdown ---
+
+@article{tierney1986accurate,
+  title     = {Accurate approximations for posterior moments and marginal densities},
+  author    = {Tierney, Luke and Kadane, Joseph B.},
+  journal   = {Journal of the American Statistical Association},
+  volume    = {81},
+  number    = {393},
+  pages     = {82--86},
+  year      = {1986},
+  doi       = {10.1080/01621459.1986.10478240}
+}
+
+@article{shun1995laplace,
+  title     = {{Laplace} approximation of high dimensional integrals},
+  author    = {Shun, Zhenming and McCullagh, Peter},
+  journal   = {Journal of the Royal Statistical Society: Series B (Methodological)},
+  volume    = {57},
+  number    = {4},
+  pages     = {749--760},
+  year      = {1995},
+  doi       = {10.1111/j.2517-6161.1995.tb02060.x}
+}
+
+@article{bilodeau2024aghq,
+  title     = {Stochastic convergence rates and applications of adaptive quadrature in {Bayesian} inference},
+  author    = {Bilodeau, Blair and Stringer, Alex and Tang, Yanbo},
+  journal   = {Journal of the American Statistical Association},
+  volume    = {119},
+  number    = {545},
+  pages     = {690--700},
+  year      = {2024},
+  doi       = {10.1080/01621459.2022.2141635}
+}
+
+@article{ogden2017asymptotic,
+  title     = {On asymptotic validity of naive inference with an approximate likelihood},
+  author    = {Ogden, H. E.},
+  journal   = {Biometrika},
+  volume    = {104},
+  number    = {1},
+  pages     = {153--164},
+  year      = {2017},
+  doi       = {10.1093/biomet/asx002}
+}
+
+% --- 2. INLA, GMRFs, and Adaptive Quadrature Foundations ---
+
+@article{rue2009inla,
+  title     = {Approximate {Bayesian} inference for latent {Gaussian} models by using integrated nested {Laplace} approximations},
+  author    = {Rue, H{\aa}vard and Martino, Sara and Chopin, Nicolas},
+  journal   = {Journal of the Royal Statistical Society: Series B (Statistical Methodology)},
+  volume    = {71},
+  number    = {2},
+  pages     = {319--392},
+  year      = {2009},
+  doi       = {10.1111/j.1467-9868.2008.00700.x}
+}
+
+@book{rue2005gmrf,
+  title     = {{Gaussian} {Markov} Random Fields: Theory and Applications},
+  author    = {Rue, H{\aa}vard and Held, Leonhard},
+  series    = {Monographs on Statistics and Applied Probability},
+  volume    = {104},
+  publisher = {Chapman \& Hall/CRC},
+  year      = {2005},
+  doi       = {10.1201/9780203492024}
+}
+
+@article{vanniekerk2024lowrank,
+  title     = {Low-rank variational {Bayes} correction to the {Laplace} method},
+  author    = {Van Niekerk, Janet and Rue, H{\aa}vard},
+  journal   = {Journal of Machine Learning Research},
+  volume    = {25},
+  number    = {62},
+  pages     = {1--25},
+  year      = {2024}
+}
+
+@article{stringer2023aghq,
+  title     = {Fast, scalable approximations to posterior distributions in extended latent {Gaussian} models},
+  author    = {Stringer, Alex and Brown, Patrick and Stafford, Jamie},
+  journal   = {Journal of Computational and Graphical Statistics},
+  volume    = {32},
+  number    = {1},
+  pages     = {84--98},
+  year      = {2023},
+  doi       = {10.1080/10618600.2022.2099403}
+}
+
+% --- 3. Hessian Probing, Sparse Coloring & Cholesky/Schur Complexity ---
+
+@article{hutchinson1990stochastic,
+  title     = {A stochastic estimator of the trace of the influence matrix for {Laplacian} smoothing splines},
+  author    = {Hutchinson, M. F.},
+  journal   = {Communications in Statistics - Simulation and Computation},
+  volume    = {19},
+  number    = {2},
+  pages     = {433--450},
+  year      = {1990},
+  doi       = {10.1080/03610919008812866}
+}
+
+@article{coleman1984hessian,
+  title     = {Estimation of sparse {Hessian} matrices and graph coloring problems},
+  author    = {Coleman, Thomas F. and Mor{\'e}, Jorge J.},
+  journal   = {Mathematical Programming},
+  volume    = {28},
+  number    = {3},
+  pages     = {243--270},
+  year      = {1984},
+  doi       = {10.1007/BF02612334}
+}
+
+@article{gebremedhin2005coloring,
+  title     = {What color is your {Jacobian}? Graph coloring for computing derivatives},
+  author    = {Gebremedhin, Assefaw Hadish and Manne, Fredrik and Pothen, Alex},
+  journal   = {SIAM Review},
+  volume    = {47},
+  number    = {4},
+  pages     = {629--705},
+  year      = {2005},
+  doi       = {10.1137/S0036144504444711}
+}
+
+@book{davis2006direct,
+  title     = {Direct Methods for Sparse Linear Systems},
+  author    = {Davis, Timothy A.},
+  series    = {Fundamentals of Algorithms},
+  publisher = {Society for Industrial and Applied Mathematics (SIAM)},
+  year      = {2006},
+  isbn      = {978-0-89871-613-9},
+  doi       = {10.1137/1.9780898718881}
+}
+
+@book{george1981computer,
+  title     = {Computer Solution of Large Sparse Positive Definite Systems},
+  author    = {George, Alan and Liu, Joseph W. H.},
+  series    = {Prentice-Hall Series in Computational Mathematics},
+  publisher = {Prentice-Hall},
+  address   = {Englewood Cliffs, NJ},
+  year      = {1981},
+  isbn      = {978-0-13-165274-3}
+}
+
+% --- 4. Importance Sampling Scaling, Defensive Mixtures & PSIS Diagnostics ---
+
+@article{chatterjee2018sample,
+  title     = {The sample size required in importance sampling},
+  author    = {Chatterjee, Sourav and Diaconis, Persi},
+  journal   = {The Annals of Applied Probability},
+  volume    = {28},
+  number    = {2},
+  pages     = {1099--1135},
+  year      = {2018},
+  doi       = {10.1214/17-AAP1326}
+}
+
+@article{agapiou2017importance,
+  title     = {Importance sampling: Intrinsic dimension and computational cost},
+  author    = {Agapiou, Sergios and Papaspiliopoulos, Omiros and Sanz-Alonso, Daniel and Stuart, Andrew M.},
+  journal   = {Statistical Science},
+  volume    = {32},
+  number    = {3},
+  pages     = {405--431},
+  year      = {2017},
+  doi       = {10.1214/17-STS611}
+}
+
+@article{owen2000safe,
+  title     = {Safe and effective importance sampling},
+  author    = {Owen, Art and Zhou, Yi},
+  journal   = {Journal of the American Statistical Association},
+  volume    = {95},
+  number    = {449},
+  pages     = {135--143},
+  year      = {2000},
+  doi       = {10.1080/01621459.2000.10473909}
+}
+
+@article{vehtari2024psis,
+  title     = {{Pareto} smoothed importance sampling},
+  author    = {Vehtari, Aki and Simpson, Daniel and Gelman, Andrew and Yao, Yuling and Gabry, Jonah},
+  journal   = {Journal of Machine Learning Research},
+  volume    = {25},
+  number    = {72},
+  pages     = {1--58},
+  year      = {2024}
+}
+
+@inproceedings{yao2018vi,
+  title     = {Yes, but did it work?: Evaluating variational inference},
+  author    = {Yao, Yuling and Vehtari, Aki and Simpson, Daniel and Gelman, Andrew},
+  booktitle = {Proceedings of the 35th International Conference on Machine Learning (ICML)},
+  series    = {Proceedings of Machine Learning Research},
+  volume    = {80},
+  pages     = {5581--5590},
+  year      = {2018}
+}
+
+% --- 5. Scrambled QMC & Stein Control Variates ---
+
+@incollection{owen1995scrambled,
+  title     = {Randomly permuted $(t,m,s)$-nets and $(t,s)$-sequences},
+  author    = {Owen, Art B.},
+  booktitle = {Monte Carlo and Quasi-Monte Carlo Methods in Scientific Computing},
+  series    = {Lecture Notes in Statistics},
+  volume    = {106},
+  pages     = {299--317},
+  publisher = {Springer},
+  year      = {1995},
+  doi       = {10.1007/978-1-4612-2552-2_19}
+}
+
+@article{owen1997monte,
+  title     = {{Monte Carlo} variance of scrambled net quadrature},
+  author    = {Owen, Art B.},
+  journal   = {SIAM Journal on Numerical Analysis},
+  volume    = {34},
+  number    = {5},
+  pages     = {1884--1910},
+  year      = {1997},
+  doi       = {10.1137/S0036142994277468}
+}
+
+@article{oates2017control,
+  title     = {Control functionals for {Monte Carlo} integration},
+  author    = {Oates, Chris J. and Girolami, Mark and Chopin, Nicolas},
+  journal   = {Journal of the Royal Statistical Society: Series B (Statistical Methodology)},
+  volume    = {79},
+  number    = {3},
+  pages     = {695--718},
+  year      = {2017},
+  doi       = {10.1111/rssb.12185}
+}
+
+@article{south2023regularized,
+  title     = {Regularized zero-variance control variates},
+  author    = {South, Leah F. and Oates, Chris J. and Mira, Antonietta and Drovandi, Christopher},
+  journal   = {Bayesian Analysis},
+  volume    = {18},
+  number    = {3},
+  pages     = {865--888},
+  year      = {2023},
+  doi       = {10.1214/22-BA1328}
+}
+
+% --- 6. Ergodicity of IMH vs. HMC/NUTS Escalation ---
+
+@article{mengersen1996rates,
+  title     = {Rates of convergence of the {Hastings} and {Metropolis} algorithms},
+  author    = {Mengersen, Kerrie L. and Tweedie, Richard L.},
+  journal   = {The Annals of Statistics},
+  volume    = {24},
+  number    = {1},
+  pages     = {101--121},
+  year      = {1996},
+  doi       = {10.1214/aos/1033066201}
+}
+
+@article{livingstone2019geometric,
+  title     = {On the geometric ergodicity of {Hamiltonian} {Monte Carlo}},
+  author    = {Livingstone, Samuel and Betancourt, Michael and Byrne, Simon and Girolami, Mark},
+  journal   = {Bernoulli},
+  volume    = {25},
+  number    = {4A},
+  pages     = {3109--3138},
+  year      = {2019},
+  doi       = {10.3150/18-BEJ1083}
+}

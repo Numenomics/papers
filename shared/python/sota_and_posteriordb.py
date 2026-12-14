@@ -19,7 +19,8 @@ import blackjax.vi.pathfinder as bj_pf
 from jax.scipy.special import logsumexp
 
 WORKSPACE_ROOT = Path(__file__).resolve().parents[3]
-APIN_DATA_DIR = WORKSPACE_ROOT / "apin" / "data"
+_APIN_MODELS_DATA = WORKSPACE_ROOT / "apin" / "models" / "data"
+APIN_DATA_DIR = _APIN_MODELS_DATA if _APIN_MODELS_DATA.is_dir() else (WORKSPACE_ROOT / "apin" / "data")
 APIN_REF_DIR = WORKSPACE_ROOT / "apin" / "models" / "reference"
 
 
