@@ -12,6 +12,13 @@ from pathlib import Path
 PAPERS = [
     # Theory and Certification
     (
+        17,
+        "Theory & Certification",
+        "17-epistemic-pfn",
+        "Joint Posterior Predictive Approximation with Epistemic Prior-Fitted Networks",
+        "NeurIPS / ICML / JMLR",
+    ),
+    (
         16,
         "Theory & Certification",
         "16-sota-posterior-engine",

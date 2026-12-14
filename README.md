@@ -22,6 +22,7 @@
 | 14 | `14-psis-hurwitz-concentration/` | Finite-Sample Concentration, Hurwitz-Zeta Bias Laws, and Regime-Gated Debiasing of Pareto-Smoothed Importance Sampling | Annals of Statistics / JMLR / Bayesian Analysis | [HTML](https://papers.numenomics.com/html/14-psis-hurwitz-concentration.html) · [PDF](https://papers.numenomics.com/pdfs/14-psis-hurwitz-concentration.pdf) |
 | 15 | `15-cascade/` | Cascade for Budgeted Posterior Inference (includes coupled final-moves note) | Working Draft | [HTML](https://papers.numenomics.com/html/15-cascade.html) · [PDF](https://papers.numenomics.com/pdfs/15-cascade.pdf) |
 | 16 | `16-sota-posterior-engine/` | A Two-Phase Posterior Engine with Split-Reference Evaluation | Working Preprint | [HTML](https://papers.numenomics.com/html/16-sota-posterior-engine.html) · [PDF](https://papers.numenomics.com/pdfs/16-sota-posterior-engine.pdf) |
+| 17 | `17-epistemic-pfn/` | Joint Posterior Predictive Approximation with Epistemic Prior-Fitted Networks | NeurIPS / ICML / JMLR | [HTML](https://papers.numenomics.com/html/17-epistemic-pfn.html) · [PDF](https://papers.numenomics.com/pdfs/17-epistemic-pfn.pdf) |
 
 ### Methods and applications
 
@@ -47,7 +48,7 @@ Each directory contains a technical note (`manuscript/main.typ`) and a companion
 
 ## Repository layout
 
-All 16 manuscript directories (`01` to `16`) compile in `scripts/build_site.py` and use a shared directory structure:
+All 17 manuscript directories (`01` to `17`) compile in `scripts/build_site.py` and use a shared directory structure:
 
 - `manuscript/`: Typst source (`main.typ`) and BibTeX bibliographies (`references.bib`), typeset with [`shared/typst/paper.typ`](shared/typst/paper.typ). Earlier refocused drafts remain in git history (or `manuscript/archive_v1_*.typ` where retained).
 - `blog/`: Markdown blog drafts (`post.md`) for technical notes (`03`, `04`, `11`).
@@ -61,7 +62,7 @@ Companion open-source repositories provide the [Rust reference engine](https://g
 ## Quickstart
 
 ```bash
-# Compile all 16 manuscripts to PDF + HTML5 site
+# Compile all 17 manuscripts to PDF + HTML5 site
 python3 scripts/build_site.py
 
 # Compile all manuscripts to PDF only
