@@ -1,0 +1,48 @@
+import Cascade.Certificates.RefereeRisk
+import Cascade.Certificates.RefereeWeightedRisk
+import Cascade.Bridges.CoupledCensoring
+import Cascade.Bridges.TceEvidence
+import Cascade.Kernels.BlockCsir
+import Cascade.Certificates.DekkerDoubleFloat
+import Sbi.Calibration
+import Cascade.Kernels.SplitHarmonicWindow
+import Cascade.Bridges.MultiChartTailBridge
+
+#print axioms Cascade.RefereeRisk.split_ref_cross_algebra
+#print axioms Cascade.RefereeRisk.single_ref_sq_algebra
+#print axioms Cascade.RefereeRisk.cross_replicate_algebra
+#print axioms Cascade.RefereeRisk.split_ref_cross_unbiased
+#print axioms Cascade.RefereeRisk.single_ref_sq_biased
+#print axioms Cascade.RefereeRisk.single_vs_split_ref_bias_gap
+#print axioms Cascade.RefereeRisk.cross_replicate_ustat_eq_sq_bias
+#print axioms Cascade.RefereeRisk.cross_replicate_ustat_of_identDistrib
+#print axioms Cascade.RefereeRisk.mse_eq_bias_sq_add_var
+#print axioms Cascade.RefereeRisk.within_run_variance_isolation
+#print axioms Cascade.RefereeRisk.shared_ref_cross_replicate_biased
+
+#print axioms Cascade.RefereeWeightedRisk.paired_split_ref_diff_eq
+#print axioms Cascade.RefereeWeightedRisk.split_ref_mse_variance_exact
+#print axioms Cascade.RefereeWeightedRisk.split_ref_variance_floor
+#print axioms Cascade.RefereeWeightedRisk.unnormalized_is_split_ref_mse
+#print axioms Cascade.RefereeWeightedRisk.unnormalized_is_split_ref_bias_sq
+#print axioms Cascade.RefereeWeightedRisk.unnormalized_is_split_ref_target_var
+#print axioms Cascade.RefereeWeightedRisk.correlated_biased_ref_mse_error
+#print axioms Cascade.RefereeWeightedRisk.min_capped_reciprocal_bias_ess_biased
+
+#print axioms CascadeVNext.two_state_censoring_counterexample
+#print axioms CascadeVNext.symmetric_two_state_censoring
+#print axioms CascadeVNext.no_universal_censoring_fraction_bias_bound
+#print axioms CascadeVNext.completion_conditioning_cs_bias_bound
+#print axioms CascadeVNext.truncated_coupled_bias_bound
+#print axioms CascadeVNext.truncated_coupled_geometric_hazard_bound
+
+#print axioms CascadeVNext.depth0_pilot_reuse_biased
+#print axioms CascadeVNext.completion_conditioning_biased
+#print axioms CascadeVNext.block_csir_invariant
+#print axioms CascadeVNext.block_csir_state_dependent_k_breaks
+#print axioms CascadeVNext.from_f64_truncates
+#print axioms CascadeVNext.SbiCalibration.sqrt_alloc_rust_suboptimal
+#print axioms Cascade.SplitHarmonicWindow.fixedOriginWindow2_violates_detailed_balance
+#print axioms Cascade.SplitHarmonicWindow.randomOriginWindow2_detailed_balance
+#print axioms Cascade.MultiChartTailBridge.radialFNaiveC1Deriv_not_differentiableAt_R
+#print axioms Cascade.MultiChartTailBridge.radialF_contDiff_two

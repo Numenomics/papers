@@ -1,317 +1,508 @@
 #import "/shared/typst/paper.typ": *
 #import "/shared/typst/notation.typ": *
-#import "/shared/typst/protocol.typ": smc-protocol
+
+#show bibliography: set text(size: 9pt)
+#show bibliography: set par(leading: 0.55em)
 
 #show: paper.with(
-  title: "FEP-Style Cycle-Closure Perturbation Graphs for Multi-Model Bayesian Inference",
-  subtitle: "Dimension-Lifted Edge Bridges, Influence-Function GLS, and Holonomy Diagnostics",
-  authors: (
-    (name: "Maximilian Scholz"),
-  ),
+  title: "Estimating and Checking Bayes Factors on a Graph",
+  subtitle: "Shared posterior draws, cycle residuals, and imperfect reference models",
+  authors: ((name: "Maximilian Scholz"),),
   venue: "Working Preprint",
   abstract: [
-    A log-Bayes factor estimated along one path through a family of models should agree with the estimate along any other path. We use this principle to check Bayesian model comparisons. Normalized conditional Student-$t$ pseudo-priors put each pair of models on a common space. We estimate ratios on a sparse graph, fit relative log evidences by generalized least squares and use cycle discrepancies to rank suspect edges. At matched evaluation counts, the graph reduced pairwise root mean square error by 3.0× to 4.4× against independent bridges on two coupled synthetic families. The largest gain (6.6×) came from a separable block that an analytic calculation could remove more efficiently. Independent Warp-III used fewer calls and had lower error on all three real-data suites. On a bimodal graph, cycle checks flagged 24/24 configured single-edge SMC failures and 24/24 single-vertex NUTS failures. They cannot detect errors that shift all comparisons consistently.
+    We derive a sufficient condition for comparisons with a reference model to reveal a shared error in pairwise log Bayes factors.
+    A sampler that misses a mode can bias every comparison involving one model by an arbitrarily large amount while all cycles still close.
+    We reuse posterior draws across pairwise bridges, account for their covariance by generalized least squares, and bound the residual in terms of the reference error and the connectivity of the graph.
+    In a separate experiment with five models and learned density ratios, adding a reference raised the area under the receiver operating characteristic curve from 0.500 to 0.895 for a five-nat shift, although the calibrated rule flagged only 21% of shifted cases.
+    Pairwise bridges reduced error in simulations with shared latent variables, but independent Warp-III estimates had lower error and required fewer density evaluations in all three applications.
   ],
-  keywords: (
-    "Bayesian model selection",
-    "Bayes factors",
-    "bridge sampling",
-    "cycle closure",
-    "generalized least squares",
-    "influence functions",
-    "bidirectional SMC",
-    "leave-one-edge-out diagnostics",
-  ),
+  keywords: ("Bayes factors", "bridge sampling", "cycle consistency", "Monte Carlo error", "generalized least squares"),
   bib-path: "/06-fep-model-graph/manuscript/references.bib",
 )
 
-#show table: set text(size: 8.0pt)
+#show heading.where(level: 2): it => { v(6pt, weak: true); it; v(3pt, weak: true) }
+#show heading.where(level: 3): it => { v(5pt, weak: true); it; v(3pt, weak: true) }
+#show table: set text(size: 8pt)
 #show table: set par(justify: false)
 
 = Introduction
 
-Bayesian model discovery compares competing probabilistic programs across covariates, interactions, priors, and structure @box1976science @blei2014build @gelman2020bayesian @gandhi2025boxinggym @murphy2026model @yuh2026bayesian. Given $M$ models ${M_1, dots, M_M}$ with unnormalized posteriors $ptilde_m(theta_m) = p(y | theta_m, M_m) p(theta_m | M_m)$ on $Theta_m tilde.equiv RR^(d_m)$, comparison requires all $binom(M, 2)$ pairwise log-Bayes factors $Delta_(i j) = log(Z_j / Z_i)$ ($Z_m = integral_(Theta_m) ptilde_m(theta_m) dif theta_m$) and posterior probabilities $P(M_m | y) prop Z_m P(M_m)$.
+Suppose we compare three regression models. We can estimate the log Bayes factor for the third model against the first directly, or we can add the log Bayes factors along the path through the second model. If the results disagree by more than we expect from Monte Carlo error, we have evidence of a computational problem. We can make this check without knowing any of the marginal likelihoods. What can we infer if the results agree?
 
-One way to compare models is to estimate each $log Z_m$ independently by bridge sampling @meng1996simulating @gronau2020bridgesampling, nested sampling @skilling2006nested or tempered sequential Monte Carlo (SMC) @zhou2016toward. This repeats the integration of shared nuisance parameters. It also makes every cycle sum zero by construction, even if a single estimate is badly biased.
+The answer depends on how we estimate the ratios. If we subtract estimates of log marginal likelihoods, the two paths agree by construction. A large error in the estimate for the second model cancels from the sum. A separate bridge for each pair gives two estimates of the same contrast that can disagree. Even then, any error that amounts to changing one log marginal likelihood cancels from every cycle. This distinction matters when all bridges incident to a model use the same posterior draws.
 
-Relative free energy perturbation (FEP) networks in computational chemistry offer another approach @wang2013modeling @wang2015accurate @xu2019optimal @ding2024cbayesmbar. Each edge compares two molecules through an alchemical bridge @ries2022relative. True differences satisfy $sum_(e in C) Delta Delta G_e = 0$ around every oriented cycle. Separate measurements along the edges let us check that identity.
+Bridge sampling estimates ratios of normalizing constants from draws at both endpoints @meng1996simulating. Warp-III improves overlap by transforming and symmetrizing the distributions @meng2002warp. For models with different parameters, we can augment each parameter space with normalized densities for the missing coordinates @carlin1995bayesian @chen1997estimating. These constructions let us compare two models directly. In particular, a common factor in the two densities cancels before we estimate their ratio.
 
-For Bayesian models we first need a common space for each pair. A normalized conditional density supplies the missing coordinates without a bespoke reversible-jump map @green1995reversible. We use pilot draws to choose the graph and the estimator for each edge, then freeze these choices before collecting the estimates @taylor2015statistical. Reusing draws from one model on several edges induces correlation. We estimate that correlation and ask how much the lack of fit falls when we omit each edge. When only two edges join two groups of models, the graph can tell us that the crossings disagree, but it cannot say which one is wrong.
+Free energy perturbation (FEP) networks use the same identity to compare molecular states. Bennett's acceptance ratio estimates a difference on one edge @bennett1976efficient. Xu studies how to allocate measurements of pairwise differences @xu2019optimal, and coupled Bayesian multistate Bennett acceptance ratio estimation imposes cycle constraints across edges @ding2024cbayesmbar. In statistical ranking, the projection onto differences of vertex values separates a common ranking from cyclic disagreement @jiang2011statistical. We use this decomposition to ask which errors in Bayesian model comparison survive the projection onto cycle residuals.
 
-= Related work
+We characterize invisible errors and ties between edge scores, then bound the residual when each model has a comparison with an external reference. We examine this case by changing learned ratios at fixed inputs.
 
-Optimal bridge sampling @meng1996simulating, path sampling @gelman1998simulating, trans-dimensional ratio estimation @chen1997estimating, work-based BAR @crooks2000path @shirts2003equilibrium, AIS @neal2001ais, and MBAR @geyer1994estimating @kong2003theory @tan2004likelihood @shirts2008statistically underpin modern evidence estimation. Single-model `bridgesampling` @gronau2020bridgesampling and tempered SMC @zhou2016toward can estimate evidences separately. Model tempering @mlikota2022sequential and phylogenetic stepping-stone methods @lartillot2006computing @baele2013accurate temper between model pairs. Trans-dimensional bridges include RJMCMC @green1995reversible, `aisRJ` @karagiannis2013annealed, Carlin-Chib product spaces @carlin1995bayesian, Godsill's composite space @godsill2001relationship, and Barker-Link conditional pseudo-priors @barker2013bayesian. Single-model diagnostics like PSIS-LOO @vehtari2017practical and power-scaling @kallioinen2024detecting neither estimate global Bayes factors nor check cycle consistency.
+= Methods
 
-In computational chemistry, BAR @bennett1976efficient, MBAR @shirts2008statistically, and hybrid-topology guidelines @klimovich2015guidelines @pitera2012use @ries2022relative drive automated FEP networks @wang2013modeling @wang2015accurate. DiffNet @xu2019optimal optimizes variance allocation @pukelsheim1993optimal @ghosh2006growing, Yang et al. @yang2020optimal showed cyclic WLS beats trees, and `CBayesMBAR` @ding2024bayesmbar @ding2024cbayesmbar couples free energies via cycles. Algebraically, reconciliation is combinatorial Hodge decomposition @jiang2011statistical and weighted Laplacian inversion @spielman2011graph. We combine these methods with conditional Student-$t$ lifting, covariance estimates from shared draws and leave-one-edge-out (LOEO) rankings that retain ties @cook1977detection @belsley1980regression @taylor2015statistical.
+== Pairwise comparisons and cycle residuals
 
-= Mathematical formulation
-
-Let ${M_1, dots, M_M}$ have unnormalized log-densities $ell_m(theta_m) = log ptilde_m(theta_m)$ on unconstrained $Theta_m tilde.equiv RR^(d_m)$ (bijective log-Jacobians folded into $ptilde_m$) and $Z_m = integral_(Theta_m) exp(ell_m(theta_m)) dif theta_m$. Let $P_(bold(1)^perp) := I - M^(-1) bold(1) bold(1)^top$. Proofs and safeguards appear in Appendices A and B.
-
-== Conditional Student-$t$ dimension-lifting edge bridges
-
-For directed edge $e = (i -> j)$, partition parameters into shared $theta_S in RR^(d_S)$, $M_i$-private $theta_(i without j) in RR^(d_(i without j))$, and $M_j$-private $theta_(j without i) in RR^(d_(j without i))$, forming $Theta_(i j) = RR^(d_S) times RR^(d_(i without j)) times RR^(d_(j without i))$. Frozen normalized conditionals $q_(j without i)(theta_(j without i) | theta_S)$ and $q_(i without j)(theta_(i without j) | theta_S)$ define lifted densities:
+Let $y$ denote the observations and $M_m$ one of $M >= 2$ models with proper priors. On unconstrained coordinates, include any transformation Jacobian in the density
 $
-  tilde(P)_i^((i j))(theta_S, theta_(i without j), theta_(j without i)) &:= ptilde_i(theta_S, theta_(i without j)) dot q_(j without i)(theta_(j without i) | theta_S), \
-  tilde(P)_j^((i j))(theta_S, theta_(i without j), theta_(j without i)) &:= ptilde_j(theta_S, theta_(j without i)) dot q_(i without j)(theta_(i without j) | theta_S).
-$ <eq:lifted-pair>
+  ptilde_m(theta_m) = p(y | theta_m, M_m) p(theta_m | M_m), quad
+  Z_m = integral ptilde_m(theta_m) dif theta_m, quad z_m = log Z_m.
+$
+We assume $0 < Z_m < infinity$. The posterior density is $ptilde_m/Z_m$. For an edge oriented from $i$ to $j$, the log Bayes factor is $Delta_(i j) = z_j - z_i$. We collect these differences on a connected graph with edge set $E$ and incidence matrix $B$. Each row has $-1$ at the source and $+1$ at the destination. Thus $Delta = B z$. A common additive constant in $z$ affects neither the contrasts nor the posterior model probabilities, which are proportional to $exp(z_m) P(M_m)$.
 
-#proposition(title: "Evidence Invariance of Conditional Dimension-Lifting Bridges (Carlin-Chib / Godsill / Chen-Shao)")[
-  Suppose $q_(j without i)(theta_(j without i) | theta_S)$ and $q_(i without j)(theta_(i without j) | theta_S)$ are jointly measurable and proper probability densities for every $theta_S in RR^(d_S)$, with $0 < Z_i, Z_j < infinity$. Then
+Write $d = hat(Delta)$ for the edge estimates and $norm(v)_Omega^2 = v^top Omega v$ for a fixed positive definite precision matrix $Omega$. Generalized least squares (GLS) minimizes $norm(d - B x)_Omega^2$. With $+$ denoting the Moore–Penrose inverse, define
+$
+  L_Omega = B^top Omega B, quad A_Omega = L_Omega^+ B^top Omega, quad
+  P_Omega = B A_Omega.
+$ <eq:fit>
+The centered estimate is $hat(z) = A_Omega d$. Its fitted differences are $P_Omega d$, and its residual $r = (I-P_Omega)d$ satisfies $B^top Omega r = 0$. We write $overline(v) = v - bold(1) (bold(1)^top v)/M$ for a centered vertex vector. Since $A_Omega B z = overline(z)$, orthogonality gives
+$
+  norm(d-B z)_Omega^2 = norm(P_Omega d-B z)_Omega^2 + norm(r)_Omega^2.
+$ <eq:pythagoras>
+This identity holds for each realization. It compares fitted and raw differences on the observed edges in the same norm. It gives no ordering of errors for unobserved pairs or for a different estimator.
+
+A cycle has a signed edge vector $c$ with entries $+1$ for traversal along the edge, $-1$ for traversal against it, and zero otherwise. The sum $c^top d$ around the cycle is its _holonomy_. Since $B^top c=0$, this sum equals $c^top r$. A tree has no such checks. Each edge added to a spanning tree supplies one independent cycle, for a total of $q = |E|-M+1$. Here independence means linear independence of the cycle vectors. Their estimated sums can be correlated.
+
+== What a cycle can miss
+
+#theorem(title: "Coherent errors")[
+  For any vertex vector $b$, the minimum of $norm(B b-B x)_Omega^2$ is zero. For arbitrary edge data $d$, adding a perturbation $h$ leaves the residual vector unchanged if and only if
   $
-    integral_(Theta_(i j)) tilde(P)_i^((i j))(theta_(i j)) dif theta_(i j) = Z_i, quad
-    integral_(Theta_(i j)) tilde(P)_j^((i j))(theta_(i j)) dif theta_(i j) = Z_j,
+    h in ker(I-P_Omega) = op("im")(B).
+  $ <eq:kernel>
+  In particular, let $b = -log(1-p) bold(e)_m$ for a missed mass fraction $0<p<1$ at vertex $m$, where $bold(e)_m$ is a coordinate vector. For any $n != m$, $epsilon > 0$, and finite $K$, we can choose $1-p < epsilon$ such that $|b_m-b_n| > K$ and the residual of $B b$ is zero.
+]
+
+#proof[
+  Taking $x=b$ attains zero loss. The projection fixes every element of $op("im")(B)$, and $h=P_Omega h$ implies $h=B A_Omega h$. Choose $0<1-p<min(1,epsilon,exp(-K))$.
+]
+
+The log ratio of total mass to retained mass at $m$ is $-log(1-p)$. If each incident bridge measures the same deficit, the induced error has that magnitude on every incident edge, with signs determined by orientation. Switching from a correction to a deficit reverses all signs and leaves the conclusion unchanged. The fitted contrasts change by $b_j-b_i$, even if the original residual was zero. In practice, different bridges can respond differently to the same incomplete sample. Only the part of their response outside $op("im")(B)$ can change the residual at fixed weights.
+
+== How accurate must a reference be?
+
+Add a reference model $M_0$ and estimate $z_m-z_0$ for each candidate $m$. Orient these edges from the reference to the candidates and fix the reference potential at zero. Suppose the error on the candidate edges is $B b$ and the errors on the new edges form a vector $e$. We give each candidate edge unit weight and each reference edge weight $w>0$. This special choice makes the role of graph connectivity explicit. The squared residual of the joint error is
+$
+  H_w^2(b,e) = min_(x in RR^M) F(x), quad
+  F(x) = norm(B(b-x))_2^2 + w norm(e-x)_2^2.
+$ <eq:anchor-loss>
+
+#theorem(title: "Imperfect reference comparisons")[
+  Let $L=B^top B$, $D=L+w I$, and $g=b-e$. The unique minimizer solves $D x_* = L b + w e$ and equals $x_* = b-w D^(-1) g$. Its loss is
   $
-  so the lifted log-evidence ratio equals $log(Z_j / Z_i) = Delta_(i j)$ regardless of approximation error in $q_(j without i)$ and $q_(i without j)$.
-]
-
-From $n$ Phase-1 pilot draws ${(theta_(S, t), theta_(P, t))}_(t=1)^n$ of $M_j$, we fit a ridge-regularized conditional Student-$t_nu$ ($nu = 5$, $lambda = 10^(-3)$, $c_"inf" = 1.15$, $epsilon = 10^(-4)$):
-$
-  mu_(P | S)(theta_S) &= hat(mu)_P + hat(A)(theta_S - hat(mu)_S), quad
-  hat(A) = hat(Sigma)_(P S)(hat(Sigma)_(S S) + lambda I)^(-1), \
-  hat(S)_"resid" &= 1 / (n - 1) sum_(t=1)^n r_t r_t^top = hat(Sigma)_(P P) - hat(A) hat(Sigma)_(S P) - lambda hat(A) hat(A)^top, \
-  hat(Sigma)_(P | S) &= (nu - 2) / nu c_"inf"^2 hat(S)_"resid" + epsilon I,
-$ <eq:cond-student-t>
-with $r_t = (theta_(P, t) - hat(mu)_P) - hat(A)(theta_(S, t) - hat(mu)_S)$. Sampling $P_i^((i j))$ appends $theta_(j without i) tilde q_(j without i)(dot | theta_S)$ to existing $p_i$ draws in closed form. Identical factors on $theta_S$ cancel in $log tilde(P)_j^((i j)) - log tilde(P)_i^((i j))$; coupled factors retain partial cancellation. For multimodal private blocks, we generalize @eq:cond-student-t to a $C$-component ($C = 2$) conditional Mixture of Student-$t_nu$ densities fitted deterministically via 1st-PC quantile initialization and EM:
-$
-  q_"mix"(theta_P | theta_S) = sum_(c=1)^C pi_c \, t_nu (theta_P | mu_(P, c) + A_c (theta_S - mu_(S, c)), Sigma_(P | S, c)),
-  quad pi_c > 0, quad sum_(c=1)^C pi_c = 1.
-$ <eq:cond-mix-t>
-By linearity, $integral q_"mix"(theta_P | theta_S) dif theta_P = 1$. Here $C$ is user-selected (default $1$) with constant $pi_c$; EM cannot discover modes absent from pilot draws (Appendix C).
-
-== Sparse 2-edge-connected topology and bidirectional 3-tier router
-
-Following @khuller1994biconnectivity and @bhattacharyya1943measure, we score pairs $(i, j)$ via shared-coordinate Bhattacharyya distance plus a dimension-lift penalty ($gamma = 0.35$; $D_B = 5.0$ if $d_S = 0$):
-$
-  d_"edge"(i, j) = D_B (Normal(hat(mu)_(i, S), hat(Sigma)_(i, S)), Normal(hat(mu)_(j, S), hat(Sigma)_(j, S))) + gamma (d_(i without j) + d_(j without i)).
-$ <eq:edge-cost>
-Kruskal's algorithm gives a minimum spanning tree $T$. For a chord whose tree path has length $ell$, we divide the number of newly covered tree edges by $d_"edge" + 0.25 ell$. We add the highest-scoring chord and repeat until every edge lies on a cycle ($M >= 3$). We then add the cheapest remaining chords up to a target of $ceil(0.6 M)$ chords, subject to availability. Coverage takes priority over that target. For $M=3$ the graph is a triangle. Each chord defines a fundamental cycle $C$ with signed indicator $c_C in {-1, 0, +1}^(|E|)$.
-
-Phase 1 routes each edge across three tiers (Appendix B):
-- _Tier A (direct importance sampling)._ Both endpoints must have the same named coordinates ($d_(i without j) = d_(j without i) = 0$). In each direction we require $ESS / N >= 0.25$ and $khat <= 0.5$ @vehtari2017practical. The absolute sum of the two log-ratio estimates divided by the square root of the sum of their variances must be at most $3.0$. Only the forward estimate enters the final fit. These pilot checks cannot guarantee finite variance or detect a mode missing from both samples.
-- _Tier B (Bennett acceptance ratio, BAR)._ For lifted edges and failed Tier A checks, we solve the Meng–Wong bridge equation @meng1996simulating @bennett1976efficient to $|h(hat(r))| <= 10^(-10)$ and measure overlap by $hat(I)_(i j) := 1/2 (bar(f)_1 + bar(f)_2)$. With adaptive Warp-III enabled, a failed solve or $hat(I)_(i j) < 0.50$ triggers a pilot trial of two-sample Warp-III @meng2002warp. We accept a converged trial if the original solve failed or if overlap increases and variance times evaluation count decreases. Whitening can disrupt cancellation along a shared curved manifold.
-- _Tier C (Pilot-tuned equal-weight bidirectional SMC)._ Triggered when $hat(I)_(i j) < 0.05$, BAR fails, or Phase-1 holonomy escalates. Splits compute 50/50 between forward ($i -> j$) and reverse ($j -> i$) replicated geometric SMC ($R = 4$/direction, frozen pilot scales), combining directional log-mean-exp estimates with equal weights and discrepancy score:
-$
-  hat(Delta)_e = 1 / 2 (hat(Delta)_(i -> j) - hat(Delta)_(j -> i)), quad
-  hat(v)_e = 1 / 4 (hat(v)_(i -> j) + hat(v)_(j -> i)), quad
-  z_e^"bi" = (|hat(Delta)_(i -> j) + hat(Delta)_(j -> i)|) / sqrt(hat(v)_(i -> j) + hat(v)_(j -> i)).
-$ <eq:bi-smc>
-For large changes in posterior scale, ESS-adaptive Tier C freezes a temperature ladder $0 = beta_0 < dots < beta_K = 1$, Cholesky covariances $L_k$, and (for Precond-HMC) step sizes $epsilon_k$ in Phase 1, running the frozen ladder forward and backward on Phase-2 draws without adaptation.
-
-== Generalized least squares with shared draws
-
-For Tier A/B edge $e = (i -> j)$, assume independent i.i.d. samples of sizes $N_i, N_j$ with finite second moments of the influence functions and a regular bridge root for Tier B. Then
-$
-  hat(Delta)_e - Delta_e = 1 / N_i sum_(n=1)^(N_i) psi^*_(e, i)(theta_(i, n)) + 1 / N_j sum_(n=1)^(N_j) psi^*_(e, j)(theta_(j, n)) + o_p(N^(-1/2)).
-$ <eq:if-expansion>
-Let $l = log tilde(P)_j^((i j)) - log tilde(P)_i^((i j))$ and $h(r) = log bar(f)_1(r) - log bar(f)_2(r)$. Tier A uses $hat(psi)_(e, i, n) = N_i tilde(w)_(e, n) - 1$, $hat(psi)_(e, j, n) equiv 0$. Tier B BAR ($s_1 = N_i / (N_i + N_j)$, $s_2 = 1 - s_1$, $f_1(l; r) = (s_1 e^(r - l) + s_2)^(-1)$, $f_2(l; r) = (s_1 + s_2 e^(l - r))^(-1)$) uses
-$
-  hat(psi)_(e, i, n) = +(f_1(l_(1, n); hat(r)) - bar(f)_1) / bar(f)_1, quad
-  hat(psi)_(e, j, n) = -(f_2(l_(2, n); hat(r)) - bar(f)_2) / bar(f)_2.
-$ <eq:bar-if>
-Stacking centered vectors incident to vertex $m$ into $hat(Psi)_m in RR^(|E| times N_m)$ gives
-$
-  hat(Sigma)_(Delta, "IF") = sum_(m=1)^M 1 / (N_m (N_m - 1)) hat(Psi)_m hat(Psi)_m^top.
-$ <eq:edge-cov-iid>
-Taking the elementwise diagonal max against reported edge variances $hat(v)_e$ ($hat(Sigma)_(Delta, "diag-max")$, including Tier C variances and $10^(-6)$ floors), then applying decaying shrinkage $alpha_N = min(0.08, N_"eff"^(-1/2))$ and jitter $epsilon_N = 10^(-8) / N_"eff"$ gives
-$
-  hat(Sigma)_Delta = (1 - alpha_N) hat(Sigma)_(Delta, "diag-max") + alpha_N diag(hat(Sigma)_(Delta, "diag-max")) + epsilon_N I.
-$ <eq:edge-cov>
-Here $N_"eff"$ is the smallest contributing influence-vector length. The shrinkage fraction vanishes, but fixed variance floors and $O(1/N_"eff")$ jitter prevent us from assuming $N hat(Sigma)_Delta ->^p V_Delta$. For finite $N$, we report the sandwich covariance of $hat(z)_"rel"^"GLS" = A hat(Delta)$ ($A := L_(hat(Omega))^+ B^top hat(Omega)$, $hat(Omega) = hat(Sigma)_Delta^(-1)$):
-$
-  hat(Sigma)_"sandwich" = A hat(Sigma)_(Delta, "diag-max") A^top = L_(hat(Omega))^+ B^top hat(Omega) hat(Sigma)_(Delta, "diag-max") hat(Omega) B L_(hat(Omega))^+.
-$ <eq:sandwich-cov>
-For $C_m$ MCMC chains at vertex $m$, we replace $hat(Psi)_m hat(Psi)_m^top$ with within-chain multivariate Bartlett HAC covariance using Andrews' AR(1) bandwidth $B_c$ (Appendix B):
-$
-  hat(S)_(m, "HAC") = sum_(c=1)^(C_m) ( hat(Psi)_(m, c) hat(Psi)_(m, c)^top + sum_(ell=1)^(B_c) (1 - ell / (B_c + 1)) (hat(Gamma)_(m, c)(ell) + hat(Gamma)_(m, c)(ell)^top) ).
-$ <eq:edge-cov-hac>
-Here $hat(Gamma)_(m,c)(ell)$ sums outer products of influence vectors $ell$ draws apart within chain $c$. Tier C enters @eq:edge-cov diagonally only. Let $B in RR^(|E| times M)$ be the incidence matrix ($B_(e, j) = +1$, $B_(e, i) = -1$), $Omega = Sigma_Delta^(-1)$, and $L_Omega = B^top Omega B$ with spectral pseudoinverse $L_Omega^+$.
-
-Since $B bold(1) = 0$, adding the same constant to every log evidence leaves all pairwise log-Bayes factors unchanged. On a connected graph this is the only ambiguity. The pseudoinverse selects the mean-zero solution. To recover absolute log evidences, anchor one reference model $a$ at a known or independently estimated $log Z_a$ and add $log Z_a - hat(z)_(a, "rel")$ to every fitted potential.
-
-#proposition(title: "Oracle GLS Optimality and Asymptotic Equivalence (Aitken / Gauss-Markov)")[
-  Let $G = (V, E)$ be connected with $hat(Delta) = B z_"true" + eta$, $EE[eta] = 0$, $Cov(eta) = Sigma_Delta succ 0$, $Omega = Sigma_Delta^(-1)$, and $L_Omega = B^top Omega B$. Then:
-  1. $hat(z)_"rel"^"GLS" = L_Omega^+ B^top Omega hat(Delta)$ is the unique BLUE of every contrast $a^top z_"true"$ ($a^top bold(1) = 0$) and attains the Cramér-Rao bound $a^top L_Omega^+ a$ in the Gaussian edge-summary experiment $hat(Delta) tilde.op Normal(B z_"true", Sigma_Delta)$.
-  2. For any diagonal precision $W_E = diag(1 / v_e)$, $Cov(hat(z)_"rel"^"GLS") prec.eq Cov(hat(z)_"rel"^"diag")$ on $bold(1)^perp$, with strictly smaller variance for at least one contrast whenever $op("im")(Sigma_Delta W_E B) subset.eq.not op("im")(B)$.
-  3. If $sqrt(N)(hat(Delta) - B z_"true") ->^d Normal(0, V_Delta)$ with $V_Delta succ 0$ and $N hat(Sigma)_Delta ->^p V_Delta$, then $sqrt(N)(hat(z)_"rel"^"GLS" - P_(bold(1)^perp) z_"true") ->^d Normal(0, (B^top V_Delta^(-1) B)^+)$.
-]
-
-Part 3 requires a consistent scaled covariance estimate in addition to the edge central limit theorem. We assess coverage empirically for the regularized implementation. With known covariance and $eta tilde Normal(0, Sigma_Delta)$, residuals $r = hat(Delta) - B hat(z)_"rel"^"GLS"$ satisfy $Q_"cycle" = r^top Omega r tilde chi^2_(|E| - M + 1)$, and cycle $C$ has standardized holonomy $h_C = (|c_C^top hat(Delta)|) / sqrt(c_C^top hat(Sigma)_Delta c_C)$.
-
-== Exact profile-GLS leave-one-edge-out blame localization
-
-Define $M_Omega := Omega - Omega B L_Omega^+ B^top Omega$, $u := M_Omega hat(Delta) = Omega r$, and $H := W_E^(1/2) B L_(W_E)^+ B^top W_E^(1/2)$.
-
-#proposition(title: "Profile-GLS Leave-One-Edge-Out Blame Distribution (Mean-Shift Outlier Model)")[
-  Let $G = (V, E)$ be connected with known $Sigma_Delta succ 0$ and $hat(Delta) = B z_"true" + delta e_k + eta$, $eta tilde Normal(0, Sigma_Delta)$, for a prespecified edge $k in E$. Then:
-  1. $(M_Omega)_(k k) > 0$ iff $G without {k}$ is connected; hence $(M_Omega)_(k k) > 0$ for all $k in E$ iff $G$ is 2-edge-connected.
-  2. Whenever $(M_Omega)_(k k) > 0$, profiling out $(z, delta)$ yields marginal precision $(Sigma_(-k, -k))^(-1)$ on $hat(Delta)_(-k)$, shift estimator $hat(delta)_k = (Omega r)_k / (M_Omega)_(k k)$, and reduction $Q_"cycle" - Q_"cycle"^((-k)) = ((Omega r)_k)^2 / (M_Omega)_(k k)$.
-  3. Under $H_0: delta = 0$ for prespecified $k$, the studentized profile-GLS blame score
+    H_w^2(b,e) = w g^top L (L+w I)^(-1) g.
+  $ <eq:exact>
+  Let $lambda_2(L)$ be the smallest eigenvalue of $L$ on $bold(1)^perp$ and write $a_+ = max(0,a)$. For every $x$,
   $
-    t_k^"blame" := (|hat(delta)_k|) / sqrt(Var(hat(delta)_k)) = (|(Omega r)_k|) / sqrt((M_Omega)_(k k))
+    F(x) >= H_w^2(b,e) >=
+    (w lambda_2(L))/(lambda_2(L)+w) (norm(overline(b))_2 - norm(overline(e))_2)_+^2 .
+  $ <eq:floor>
+]
+
+#proof[
+  The matrix $D$ is positive definite. Substituting $x_*$ into the normal equations and completing the square gives $F(x) = w g^top L D^(-1) g + (x-x_*)^top D (x-x_*)$. The constant vector contributes zero to the first term. On the other eigenspaces the eigenvalues of $w L D^(-1)$ are $(w lambda)/(lambda+w)$, an increasing function of $lambda$. The smallest is therefore $a_w = (w lambda_2(L))/(lambda_2(L)+w)$. Apply $norm(overline(g))_2 >= (norm(overline(b))_2 - norm(overline(e))_2)_+$.
+]
+
+We call the reference and its incident edges an _anchor_. A common offset in the anchor estimates leaves the check unchanged. In fact, @eq:exact vanishes exactly when $overline(e)=overline(b)$. If calibration gives an upper bound $eta$ on $norm(overline(e))_2$, a sufficient condition for the residual norm to exceed $t>=0$ is
+$
+  eta < norm(overline(b))_2 - t / sqrt(a_w).
+$ <eq:tolerance>
+Increasing $w$ can raise $a_w$ only as far as $lambda_2(L)$. A weak connection between two groups of models therefore limits the guarantee even with precise reference comparisons.
+
+For example, if the perturbation on the complete five-model graph is $b=5 bold(e)_1$ and $w=1$, then $a_w=5/6$. For a residual norm above 3 nats, it suffices that $norm(overline(e))_2 < sqrt(20)-3 sqrt(6/5)$, which allows a centered error of 1.18 nats.
+
+The bound concerns the residual of the perturbation. If a baseline fit already has residual $r_0$ in the augmented graph, let $R$ be the residual vector of the perturbation and use the augmented weighted norm throughout. The observed score is $norm(r_0+R)$, and its change can have either sign. If $norm(r_0)<=s$, replacing $t$ by $t+s$ in @eq:tolerance suffices to exceed the observed threshold $t$. An empirical quantile of clean scores alone gives no deterministic bound on $e$.
+
+On the complete graph with five candidates, $L=5 I-bold(1) bold(1)^top$. For $w=1$, $b=alpha bold(e)_1$ and unchanged reference comparisons ($e=0$), @eq:exact gives $H_1^2 = (5/6) norm(overline(b))_2^2 = 2 alpha^2/3$. We use this example to distinguish the size of the perturbation from the change in the observed score.
+
+== Locating an inconsistent edge
+
+Define the profile precision $M_Omega = Omega(I-P_Omega)$ and $u=M_Omega d=Omega r$. The matrix $M_Omega$ is symmetric and positive semidefinite because $M_Omega = (I-P_Omega)^top Omega(I-P_Omega)$. To assess edge $k$, allow an unknown shift $delta$ on that edge. Minimizing over the vertex potentials first gives the loss
+$
+  Q - 2 delta u_k + delta^2 (M_Omega)_(k k), quad Q = r^top Omega r.
+$
+If $(M_Omega)_(k k)>0$, the estimated shift is $u_k/(M_Omega)_(k k)$ and the reduction in loss is
+$
+  T_k^2 = u_k^2/(M_Omega)_(k k).
+$ <eq:profile>
+Minimizing over $delta$ first eliminates the $k$th coordinate by a Schur complement. With $Sigma=Omega^(-1)$, the remaining precision is $(Sigma_(-k,-k))^(-1)$. Thus $T_k^2$ measures the decrease in loss on deleting the edge, including when edge estimates are correlated.
+
+The diagonal entry is zero exactly when $bold(e)_k in op("im")(B)$. If deleting $k$ disconnects the graph, a potential constant on each of the two components yields this unit difference. Otherwise a path between the endpoints avoiding $k$ forces any potential constant along that path to agree at its endpoints. A graph that stays connected after any one deletion therefore permits a score for every edge. Two edges can still tie for every possible data vector.
+
+#proposition(title: "Ties across a two-edge cut")[
+  Suppose a fixed $sigma in \{-1,1\}$ satisfies $c_i = sigma c_j$ for every $c$ with $B^top c=0$. If $(M_Omega)_(i i)>0$, then $(M_Omega)_(j j)=(M_Omega)_(i i)>0$. For any residual $r$ satisfying $B^top Omega r=0$,
   $
-  follows $|Normal(0, 1)|$, reducing to $(|r_k|) / sqrt(hat(v)_k (1 - H_(k k)))$ when $Omega = W_E$.
+    ((Omega r)_i)^2/(M_Omega)_(i i) = ((Omega r)_j)^2/(M_Omega)_(j j).
+  $
+  For arbitrary data $d$, the same equality holds with $M_Omega d$ in place of $Omega r$.
 ]
 
-Let $C$ be the matrix whose rows are the signed indicators of the fundamental cycles. Since $M_Omega = C^top (C Sigma_Delta C^top)^(-1) C$, edges with $c_(:, e_1) = plus.minus c_(:, e_2)$ (a 2-edge cut) have identical $|t_(e_1)^"blame"| = |t_(e_2)^"blame"|$ for every $Sigma_Delta succ 0$. We compute equivalence classes from $C$ ($10^(-8)$ tolerance), report unique-hit, tied-hit, and shortlist rates separately, and expand top-3 audits across boundary ties. When both diagnostics are available, combined scores $z_k^"comb" = Phi^(-1)(1 - 1/2 exp(-((t_k^"blame")^2 + (z_k^"bi")^2) / 2))$ rank edges without a calibrated null distribution. Otherwise we rank by LOEO alone.
-
-For diagonal precision $W = W_E = diag(w_e)$, write $hat(r) = hat(Delta)$ for the observed edge ratios on the log scale. The weighted graph Laplacian $L_W = B^top W B$ gives the mean-zero potential and residual
-$
-  hat(s)_W = L_W^+ B^top W hat(r), quad epsilon = hat(r) - B hat(s)_W.
-$
-The weighted Hodge projection $B hat(s)_W$ minimizes the weighted sum of squared residuals. The normal equations $B^top W epsilon = 0$ make the residual orthogonal to every gradient in the weighted inner product. Deleting edge $e$ with incidence row $b_e^top$ subtracts $w_e b_e b_e^top$ from $L_W$. If the graph stays connected, the Sherman–Morrison formula on $bold(1)^perp$ gives the decrease in the minimized sum of squares after refitting,
-$
-  Delta Q_e = Q_"cycle" - Q_"cycle"^((-e)) = (w_e epsilon_e^2) / (1 - H_(e e)) = (t_e^"blame")^2.
-$
-A bridge has $H_(e e) = 1$ and no alternative path against which to check its estimate.
-
-The standardized cycle sum $h_C$ measures the discrepancy on one cycle in units of its estimated standard deviation. Relative holonomy $norm(r)_2 / (1 + norm(hat(Delta))_2)$ summarizes the residual over the whole graph and scales it by the size of the observed contrasts. For edge rankings, the unweighted cycle projector $P = I - B (B^top B)^+ B^top$ gives the fault score $((P hat(Delta))_e)^2 / norm(P e_e)_2^2$, where $e_e$ is the unit vector for a non-bridge edge. This equals the deletion statistic for $W = I$ because $P^2 = P = P^top$ and $P = I - H$ in that case. Unequal precisions can change the ranking.
-
-== Two-phase holonomy refinement and incremental online attachment
-
-Algorithm 1 separates Phase-1 design ($kappa_"plan"$) from Phase-2 execution ($kappa_"exec" perp kappa_"plan"$), freezing topology, pseudo-priors, tiers, and SMC scales in an immutable plan $Pi$ so execution noise cannot affect routing @taylor2015statistical. Fitting and checking overlap on the same pilot draws can still make overlap look too favorable. Incremental attachment ($M -> M + 1$) connects each new model to its $k in {2, 3}$ closest Bhattacharyya neighbors using only cached Phase-1 metadata (Appendix B).
-
-#algorithm(title: "Two-Phase Generalized Cycle-Closure Perturbation Graph")[
-  *Inputs:* Models ${M_1, dots, M_M}$, Phase-1 pilot draws ($kappa_"plan"$), independent Phase-2 draws ($kappa_"exec" perp kappa_"plan"$), $tau_"hol" = 3.0$, $K_"ref" = 3$, mixture count $C >= 1$.
-  1. *Phase 1 ($kappa_"plan"$):* Build 2-edge-connected $G$ via @eq:edge-cost; fit Student-$t_5$ @eq:cond-student-t (or @eq:cond-mix-t) pseudo-priors and frozen SMC scales; route across Tiers A, B (optional Warp-III), and C.
-  2. Solve GLS on pilot estimates. While $max_C h_C > tau_"hol"$ or $max_e z_e^"bi" > tau_"hol"$ (up to $K_"ref"$ rounds), upgrade $e^* = op("arg max")_e z_e^"comb"$, re-estimate on pilot draws, and re-solve. Freeze $Pi = (G, {q_e}, {"tier"_e})$.
-  3. *Phase 2 ($kappa_"exec"$):* Execute every edge in $Pi$ once on Phase-2 draws, assemble $hat(Sigma)_Delta$ (@eq:edge-cov-hac with chain IDs), solve $L_(hat(Omega))^+ B^top hat(Omega) hat(Delta)$, and return $hat(z)_"rel"^"GLS"$, $hat(Sigma)_"sandwich"$, and diagnostics.
+#proof[
+  Each column of $M_Omega$ belongs to $ker(B^top)$. Hence its rows $i$ and $j$ agree up to the sign $sigma$. Symmetry gives the same relation for the columns, so the diagonals agree because $sigma^2=1$. Apply the assumed relation to $Omega r$ or to $M_Omega d$.
 ]
 
-#theorem(title: "Consistency Under a Fixed Frozen Plan")[
-  Let $Pi = cal(A)(kappa_"plan")$ be a fixed connected graph topology, pseudo-prior family, and tier assignment produced once from Phase-1 pilot draws and held fixed as Phase-2 budget $N -> infinity$. If Phase-2 draws and subkeys ($kappa_"exec"$) are independent of $kappa_"plan"$, each Phase-2 edge estimator is conditionally consistent ($hat(Delta)_e^((2)) ->^p Delta_e$), and $kappa(hat(Omega)^((2))) = O_p(1)$, then $hat(z)_"rel"^((2)) ->^p P_(bold(1)^perp) z_"true"$.
+When only edges $i$ and $j$ connect two sets of vertices, summing $B^top c=0$ over one set gives the required sign relation. We identify such ties by comparing columns of the matrix of fundamental cycles up to sign. No change of precision can separate these scores. An additional comparison across the cut can supply information that the original graph lacks.
+
+Under $d tilde.op Normal(B z,Sigma)$ with known positive definite $Sigma$ and $Omega=Sigma^(-1)$, whitening reduces $Q$ to the squared length of a standard normal projected onto a space of dimension $q$. Thus $Q tilde.op chi_q^2$. Also $M_Omega Sigma M_Omega=M_Omega$, so $T_k$ has the distribution of the absolute value of a standard normal for a prespecified eligible edge. Neither result gives an exact reference distribution for the largest score after estimating the covariance and searching over edges.
+
+== Estimating ratios across parameter spaces
+
+For a pair of models, write $s$ for common parameters and $a$ and $b'$ for parameters specific to $i$ and $j$, respectively. We fit conditional densities on pilot draws and keep them fixed. The two unnormalized densities on the product space are
+$
+  tilde(P)_i(s,a,b') = ptilde_i(s,a) q_j(b'|s), quad
+  tilde(P)_j(s,a,b') = ptilde_j(s,b') q_i(a|s).
+$ <eq:lift>
+For measurable conditional densities that integrate to one for almost every $s$, Tonelli's theorem gives $integral tilde(P)_i = integral ptilde_i(s,a) (integral q_j(b'|s) dif b') dif s dif a = Z_i$. Interchanging the endpoints gives $Z_j$. Approximation error in the conditional densities affects overlap and variance. It leaves the target ratio unchanged. To sample the first augmented posterior, we append a draw from $q_j(dot|s)$ to a draw from model $i$.
+
+For a private vector $a$ and sample covariance blocks $S$ from $n$ pilot draws, we fit a conditional Student-$t$ distribution with five degrees of freedom. Write $mu_s$ and $mu_a$ for pilot means. The location and scale matrix are
+$
+  A &= S_(a s) (S_(s s)+10^(-3) I)^(-1), quad mu(a|s)=mu_a+A(s-mu_s), \
+  S_(a|s) &= 3/5 (1.15)^2/(n-1) sum_(t=1)^n v_t v_t^top + 10^(-4) I, quad
+  v_t=a_t-mu(a|s_t).
+$
+For a bimodal private block we also fit a two-component mixture with constant mixing weights. We initialize the components using quantiles along the first principal component and fit them by 25 iterations of expectation maximization with a minimum weight parameter of $0.05$. Each component integrates to one for every $s$.
+
+We score each pair by the Bhattacharyya distance between Gaussian fits to the common parameters plus $0.35$ per private coordinate across both models. We set the distance to $5$ if the pair shares no coordinates. Starting from a minimum spanning tree, we add the edge that maximizes the number of newly covered tree edges divided by its cost plus $0.25$ times the tree path length. Once each tree edge belongs to a cycle, we add the least costly remaining edges until we have at least $ceil(gamma M)$ cycles. We set $gamma=0.6$ in the regression simulations, $0.85$ for the single-edge perturbations and applications, and $0.9$ for the sampler experiments. The main simulation uses 25 edges for 16 models.
+
+We choose the estimator for each edge on the pilot sample. If both endpoints have the same coordinates, we first try direct importance sampling (A). For $l=log tilde(P)_j-log tilde(P)_i$, we estimate $Delta_(i j)$ by the log mean of $exp(l)$ under the first augmented posterior. Both directions must have an effective sample size of at least one quarter of the sample size and a Pareto tail estimate $khat <= 0.5$ @vehtari2024psis. We also require the absolute sum of the directed estimates to be at most three times the square root of the sum of their variance estimates. These empirical checks cannot establish finite variance or rule out an unseen mode.
+
+When a check fails or the parameter spaces differ, we use the Bennett acceptance ratio (BAR) bridge (B). Let $s_i=N_i/(N_i+N_j)$ and $s_j=1-s_i$ for endpoint sample sizes $N_i,N_j$. Define
+$
+  f_i(l,h) = (s_i exp(h-l)+s_j)^(-1), quad
+  f_j(l,h) = (s_i+s_j exp(l-h))^(-1).
+$
+We solve $log overline(f)_i(h) - log overline(f)_j(h)=0$ for $h$, where each mean uses its own endpoint. We allow 200 fixed-point iterations, followed if needed by a bracketed root search, with residual tolerance $10^(-10)$. We estimate overlap by the average of the two means at the root. When we allow Warp-III, we try it if overlap falls below $0.50$ or the solver fails. We retain a converged transformed bridge if the original failed or if overlap increases and the product of estimated variance and evaluation count decreases.
+
+If BAR fails or overlap falls below $0.05$, we use bidirectional sequential Monte Carlo (SMC, C) along the path $tilde(P)_i^(1-beta) tilde(P)_j^beta$, $0<=beta<=1$ @zhou2016toward. We allocate half the budget to each direction. For each direction we take the log of the mean of four replicate ratio estimates. Let $d_f,d_r$ be the resulting forward and reverse log ratios and $v_f,v_r$ their estimated variances. We use
+$
+  d_e = (d_f-d_r)/2, quad hat(v)_e=(v_f+v_r)/4, quad
+  z_e^"bi"=abs(d_f+d_r)/sqrt(v_f+v_r).
+$ <eq:bi>
+This variance calculation omits any covariance between directions. We use the larger of the delta-method variance and the sample variance of replicate log ratios divided by four for each direction. The adaptive version selects temperatures by bisection on the pilot effective sample size and freezes the temperatures and proposal scales for both directions.
+
+== Covariance from shared draws
+
+At vertex $m$, draw $t$ contributes to several bridges. We put their centered influence estimates in the same column of $Psi_m$, with zeros for edges that do not use that draw. For direct importance sampling, the source entry is $N_i tilde(w)_t-1$, with $tilde(w)_t$ the normalized importance weight. The destination entry is zero. For BAR the entries at the estimated root are
+$
+  hat(psi)_(e,i,t) = (f_(i,t)-overline(f)_i)/overline(f)_i, quad
+  hat(psi)_(e,j,t) = -(f_(j,t)-overline(f)_j)/overline(f)_j.
+$
+At the true log ratio, $(tilde(P)_i/Z_i) f_i=(tilde(P)_j/Z_j) f_j$ pointwise. Since $s_i f_j+s_j f_i=1$, differentiating the population log mean difference gives $-1$ there. Linearizing the root therefore gives the signed contributions above. We align rows by the original posterior draw, including when we simulate different private coordinates for different edges.
+
+For the covariance calculation we assume a first-order expansion with centered population influences $psi_(m,t)$,
+$
+  d-B z = sum_(m=1)^M 1/N_m sum_(t=1)^(N_m) psi_(m,t) + o_p(N^(-1/2)).
+$
+The cross-products of entries in one column estimate how a single draw affects several ratios.
+
+For independent draws within and across vertices we estimate the covariance by
+$
+  S_N = sum_(m=1)^M (Psi_m Psi_m^top)/(N_m(N_m-1)).
+$ <eq:if>
+With independent Markov chains at a vertex, we estimate the long-run covariance with Bartlett weights to account for heteroskedasticity and autocorrelation (HAC). Write $psi_(c,t)$ for a column in chain $c$ of length $n_c$ at that vertex and $G_c(h) = sum_(t=h+1)^(n_c) psi_(c,t) psi_(c,t-h)^top$. We replace the numerator for that vertex in @eq:if by
+$
+  sum_c [ G_c(0) + sum_(h=1)^(b_c) (1-h/(b_c+1)) (G_c(h)+G_c(h)^top) ].
+$
+We never form lag products across chain boundaries. We use the autoregressive plug-in bandwidth for the Bartlett kernel @andrews1991hac, clipped between $max(1,floor(n_c^(1/3)))$ and $max(1,floor(n_c/3))$ for chains of length at least two.
+
+#block(breakable: false)[
+#theorem(title: "Covariance consistency under vanishing regularization")[
+  Condition on a fixed connected pilot graph with only A and B edges. Suppose $N_m/N -> rho_m in (0,infinity)$, $sqrt(N)(d-B z) ->^d Normal(0,V)$ with $V succ 0$, and $N S_N ->^p V$. Let $D_N$ equal $S_N$ up to nonnegative diagonal corrections of order $o_p(N^(-1))$. For $0<=alpha_N<=1$ with $alpha_N ->^p 0$ and $0 < lambda_N = o(N^(-1))$, set
+  $
+    hat(Sigma)_N = (1-alpha_N) D_N + alpha_N diag(D_N) + lambda_N I,
+  $ <eq:regularize>
+  where $diag$ retains only the diagonal. Then $N hat(Sigma)_N ->^p V$. With $hat(Omega)=hat(Sigma)_N^(-1)$ and $hat(z)=A_(hat(Omega)) d$,
+  $
+    sqrt(N)(hat(z)-overline(z)) ->^d Normal(0,(B^top V^(-1) B)^+).
+  $
+]
 ]
 
-= Empirical evaluation
+#proof[
+  Multiplication by $N$ leaves $N D_N ->^p V$. The change due to shrinkage is $o_p(1)$ on this scale because $N D_N=O_p(1)$, and $N lambda_N -> 0$. Rescaling precision by a positive constant leaves $A_Omega$ unchanged. On the centered subspace the Laplacian is invertible, so continuity gives $A_(hat(Omega)) ->^p A_(V^(-1))$. Apply Slutsky's theorem to $A_(hat(Omega)) sqrt(N)(d-B z)$ and use $A_(V^(-1)) V A_(V^(-1))^top = (B^top V^(-1) B)^+$.
+]
 
-== Experimental setup
+For independent draws, a sufficient condition for the covariance premise is convergence of $Psi_m Psi_m^top/(N_m-1)$ to the covariance $V_m$ of the vertex influence vector, with $V=sum_m V_m/rho_m$. This follows from finite second moments and mean-square consistency of the plug-in influences under the usual independent sampling law. With dependent draws the corresponding premise requires consistent estimation of the long-run covariances. We do not derive it for the data-dependent bandwidth. Taking a maximum with a separate diagonal variance estimate preserves the premise if both scaled estimates converge to the same limit. For autocorrelated draws this need not hold for a lag-zero estimate.
 
-We evaluate our double-precision JAX implementation on a 16-model hierarchical regression family ($M = 16$, $120$ pairs, $d_m in [11, 17]$) with analytical log-evidences, combining a shared 10D curved block $u in RR^10$ (five Rosenbrock pairs, $b = 6.0$, $log Z_u = 0$) with $N_"obs" = 120$ linear regression observations ($sigma_y = 0.85$) across nested effects, interactions, quadratics, and priors, using $P(M_m) = 1 / M$ and $op("TVD")(hat(p), p) = 1/2 sum_m |hat(p)_m - p_m|$.
+*Numerical safeguards in the experiments.* The implementation raises each diagonal to at least the reported edge variance, with a fixed floor of $10^(-6)$. It includes SMC variances only on the diagonal. We denote the resulting matrix by $D_"work"$ and use @eq:regularize with $alpha_N=min(0.08,N_"eff"^(-1/2))$ and jitter $10^(-8)/N_"eff"$, where $N_"eff"$ is the smallest contributing draw count. The sandwich covariance for the centered fit is $A_(hat(Omega)) D_"work" A_(hat(Omega))^top$.
 
-In this fixture, $u$ is independent of $(beta, y)$ and exact i.i.d. draws (pilot $max(192, N/2)$, execution $N$) are supplied without MCMC cost. We add three controls: (a) _Factored Independent Bridge_ analytically removing $u$; (b) a 6-model _Coupled-Rosenbrock Control_ shifting $u$ by $0.35 bar(beta)$ ($p(u | beta)$ integrates to $1$); and (c) an 8-model _16D Coupled Funnel-and-Curved Control_ ($28$ pairs, 12 seeds, $N = 512$, matched $44,501$ evals) combining $v | beta tilde Normal(0.25 bar(beta), 0.75^2)$, nine Neal-funnel effects $z_k | v tilde Normal(0, e^v)$, and three shifted Rosenbrock pairs (6D).
+These finite-sample settings fall outside the theorem. The scaled diagonal is at least $N times 10^(-6)$, and the scaled jitter need not vanish even if we remove the floor. To apply the theorem one can omit fixed floors and use, for example, a ridge of $N^(-2)$ with a consistent input covariance. We retain the original safeguards in all reported experiments.
 
-On the original 16-model family, across $N in {256, 512, 1024}$ and 20 seeds (60 runs, 1,500 cyclic edges), we recorded the following routes (224 Tier A, 1,276 Tier B converged to $10^(-10)$, 0 Tier C); we also compare #smc-protocol(particles: 512, ess: "0.75", kernel: "8 RMH steps", init: "model-centered Gaussian particles") over 5 seeds. Theorem 1 gives consistency only. The calibration study covers Tier A/B. The directional score $z_e^"bi"$ has no established null law for four replicates.
 
-== Multi-model accuracy, coupled-block controls, and calibration
+== Planning and estimation
+
+On the pilot draws we compute $h_c=abs(c^top d)/sqrt(c^top hat(Sigma)_N c)$ for each fundamental cycle. If any $h_c$ or $z_k^"bi"$ exceeds 3, we reconsider the highest-ranked edge, refit on the pilot draws, and recompute the scores. We allow up to three rounds. We rank edges by $T_k$ when no directional check is available. Otherwise, for $S=T_k^2+(z_k^"bi")^2$, we use $Phi^(-1)(1-exp(-S/2)/2)$, where $Phi$ is the standard normal distribution function. We use this score only to rank edges. The cutoff of 3 has no adjustment for the number of cycles.
+
+We then fix the graph, augmented densities, estimators, and tuning parameters. We use independent random numbers and fresh draws to estimate the ratios once under this plan. We retain Laplacian eigenvalues above $max(10^(-12),10^(-11) lambda_max(L_(hat(Omega))))$ and check for rank $M-1$. The implementation subtracts the first estimate from all log marginal likelihoods for display. We compute contrast variances from the centered covariance.
+
+Consistency of the point estimates needs less than covariance consistency. Conditional on the fixed plan, suppose each edge estimate converges in probability to its target and the condition number of $hat(Omega)$ is bounded in probability. Rescale $hat(Omega)$ to have largest eigenvalue one. Its smallest eigenvalue then stays bounded away from zero with arbitrarily high probability. On this event the inverse on $bold(1)^perp$ in @eq:fit is bounded for a fixed connected graph. Consequently $hat(z)-overline(z)=A_(hat(Omega))(d-B z) ->^p 0$. The pilot split alone cannot ensure that a sampler visits every mode.
+
+== Experimental design
+
+We calculate the root mean squared error (RMSE) of the estimated log Bayes factors across all $binom(M,2)$ pairs within each run, including pairs without an edge. We report the mean and sample standard deviation (SD) of these RMSEs in nats. With equal model probabilities a priori, we also compute the total variation distance (TVD) $sum_m abs(hat(p)_m-p_m)/2$ between estimated and reference posterior model probabilities. The pairs within a run share models and draws. Our replicates vary the computation on fixed data.
+
+=== Simulations with known marginal likelihoods
+
+We generated 120 observations from a Gaussian regression with residual SD $0.85$. The 16 models vary the predictors, interaction and quadratic terms, and coefficient priors. Each model includes a ten-dimensional block $u$ of five independent Rosenbrock pairs $X tilde.op Normal(1,1)$, $Y | X tilde.op Normal(X^2,1/6)$, where the second normal parameter is the variance. In this experiment $u$ is independent of the coefficients $beta$ and observations $y$. Its density cancels on each edge. To measure how much this cancellation explains, we also remove $u$ analytically before fitting an independent Gaussian bridge.
+
+For each of 20 seeds we supplied exact independent and identically distributed (i.i.d.) posterior draws, $max(192,N/2)$ per model for planning and $N in \{256,512,1024\}$ for estimation. We matched the budgets of the independent Gaussian and Warp-III bridges to the graph by adjusting the number of proposal draws. We also fit a spanning tree and compared diagonal and full covariance weighting on the same cyclic graph. We count log density evaluations for planning and estimation, excluding the cost of generating exact draws. The independent fixed-schedule SMC comparison used 24 temperatures, four moves per temperature, and at least 64 particles. The separate BlackJAX adaptive SMC comparison used 512 particles, a target effective sample fraction of $0.75$, eight random walk Metropolis steps per temperature, and five seeds.
+
+In the six-model control we changed the conditional mean of $X$ to $1+0.35 mu_beta$, where $mu_beta$ is the mean of a model's coefficients. In the eight-model control we used three such pairs with coefficient $0.25$ in place of $0.35$, together with $v | beta tilde.op Normal(0.25 mu_beta,0.75^2)$ and nine independent effects conditional on $v$, each distributed as $Normal(0,exp(v))$. Both controls used 12 seeds and 512 estimation draws. The shared block now depends on $beta$, so its density need not cancel pointwise. It still integrates to one for every $beta$. We drew $beta$ exactly from its regression posterior and then drew the block conditionally. All three simulations therefore isolate the cost of ratio estimation given exact draws. They do not measure the cost of exploring a funnel by Markov chain Monte Carlo.
+
+For interval calibration we fixed one six-model graph with four independent cycles and repeated estimation 80 times. We checked nominal 95% normal intervals for all 15 contrasts per run and compared $Q$ with the 95th percentile of $chi_4^2$. We used either 512 independent draws or four independent chains of 128 draws. In the latter case we generated stationary Gaussian autoregressions with lag-one coefficient $0.70$ and transformed them to have the exact posterior marginals.
+
+=== Errors on edges and at vertices
+
+We used a second 16-model graph with 29 edges and 14 fundamental cycles. Across 12 sets of draws ($N=512$), we added a randomly signed error of magnitude $0$, $0.5$, $1$, $2$, or $4$ nats to one randomly selected comparison per condition. A cycle score above 3 triggered a directional importance sampling check of the three highest-ranked edges, including any ties at the boundary (tolerance $10^(-8)$). In this experiment we added the same signed error to the forward audit estimate and left the reverse estimate unchanged. In separate blinded controls we perturbed the underlying draws before estimation.
+
+To test failures of the samplers themselves, we used four unimodal and four bimodal Gaussian targets in four dimensions. Along the first coordinate, component means were $+3.2$ and $-3.2$ with SD $0.45$. The positive component had weight $0.20$, $0.25$, $0.30$, or $0.35$ in the mixtures. We used exact pilot draws, 15 edges, eight cycles, and BAR on all edges in the clean condition. Each condition had 24 trials with 512 estimation draws per vertex.
+
+In one condition we replaced a single BAR estimate with forward SMC from a unimodal to a bimodal target, using 16 temperatures and three random walk moves per temperature. In another we replaced the exact draws at one bimodal vertex with four BlackJAX No-U-Turn sampler (NUTS) chains initialized in the positive mode, each with 200 warmup and 128 retained draws. We used the chain identifiers for HAC estimation and ranked vertices by the mean $T_k$ over their incident edges. Each bimodal vertex was the target in six trials.
+
+=== Reference comparisons with learned ratios
+
+We used the five-model amortized comparison benchmark of @scholzAmortized. Here each edge is a binary classifier trained to estimate a log predictive density ratio. The five candidates generate series of length 40 on $[-1,1]$. They comprise linear, quadratic, and sinusoidal Gaussian regressions, a linear regression with Student-$t_(2.5)$ errors, and a stationary Gaussian autoregression of order one. We trained on 5,000 simulations per model and added 5,000 draws from a broad reference, half with Student-$t_3$ noise and a random intercept and half with random sinusoidal curves and Gaussian noise.
+
+We trained ten candidate classifiers jointly by minimizing binary cross-entropy on the two relevant classes per edge, with a penalty of $0.025$ times the squared cycle residual norm. The five reference classifiers used the same candidate simulations in separate fits without the penalty. For each of five training seeds we computed the residual norm with and without the reference, with unit weights in both graphs. We set a separate 95th-percentile cutoff for each score on 1,500 held-out simulations. On 200 further series (40 per model) we added $B(alpha bold(e)_1)$ to the candidate logits for $alpha in \{1,2,3,5\}$. We held the inputs and reference logits fixed. The same simulated data enter all five fits, so the SD across seeds measures training variability.
+
+We compare the scores on the original and shifted versions of these series by the area under the receiver operating characteristic curve (AUROC) and the fraction exceeding the calibration cutoff. The intervention has $e=0$ for the change in the reference logits. The original logits may already contain errors. This design tests sensitivity to a known perturbation of learned ratios. It does not estimate the accuracy of a reference bridge for a trapped Markov chain.
+
+=== Applications
+
+We use the `sblrc-blr` data from PosteriorDB @magnusson2025posteriordb. With 100 observations, we cross predictor sets $\{1,2\}$, $\{1,2,3\}$, $\{1,2,3,4\}$, and $\{1,2,3,5\}$ with Gaussian or Student-$t_4$ errors and independent zero-mean normal coefficient priors of SD 2 or 10. The residual SD has a half-normal prior with scale 10. We then include all five predictors to extend the lattice from 16 to 20 models. For Gaussian likelihoods we integrate the coefficients analytically and use quadrature for the residual scale. For Student likelihoods we use importance sampling with a $t_7$ proposal centered at the mode and eight scrambled Sobol sequences of $2^(15)$ points each.
+
+We also compare eight models for 486 runtime observations from the Linespots study @scholzLinespots. We cross four nested regressions with lognormal and shifted lognormal likelihoods. The regressions start with algorithm and prediction horizon, then add their interaction and groups of repository covariates. We use zero-mean normal priors with SD 5 for the intercept and 2.5 for slopes, and a half-normal prior with scale 2.5 for the residual SD. The shift is $min(y) u$ with $u tilde.op op("Beta")(1,3)$. Since this prior depends on the data, the comparisons involving a shift concern empirical Bayes normalizing constants. We integrate the coefficients analytically and use one- or two-dimensional quadrature.
+
+For each application we ran 12 BlackJAX NUTS chains per model, with 300 warmup draws for PosteriorDB and 400 for Linespots, followed by 256 retained draws. Each of three replicates used two chains for planning and two others for estimation. For each model, the independent bridges used 512 proposal draws in addition to the 512 estimation draws. We counted the shared NUTS runs separately from the bridge evaluations. The adaptive SMC edges used a target effective sample fraction of $0.85$ and 16 random walk Metropolis moves or, on the 20-model graph, $0.92$ and six preconditioned Hamiltonian Monte Carlo moves of four leapfrog steps each. We fixed these schedules after the pilot and used no further refinement rounds in the adaptive SMC runs.
+
+
+= Results
+
+== Independent Warp-III had the lowest pairwise error in all three applications
+
+On the 16-model PosteriorDB lattice, independent Warp-III had a mean RMSE of $0.00932$ nats compared with $0.03408$ for the most accurate graph configuration. On the eight Linespots models the corresponding errors were $0.01225$ and $0.09599$. On the extended 20-model lattice they were $0.01444$ and $0.10546$. We selected each graph configuration by its mean error over the same three replicates. Independent Warp-III used fewer density evaluations in each application (@tab:applications) and had smaller error in all nine paired comparisons (@fig:paired).
 
 #figure(
-  image("../results/figures/fig1_rmse_vs_budget.svg", width: 80%),
-  caption: [Pairwise log-BF RMSE vs. log-density evaluations across 120 pairs of the 16-model family (mean $plus.minus$ SD, 20 seeds; lower bars clipped at $10^(-4)$).],
-) <fig:rmse>
+  {
+    let blue = rgb("#0072b2")
+    let red = rgb("#c74d00")
+    let series = (
+      ("PosteriorDB (16)", "sota_posteriordb", "fep_2c_warp3_adapt"),
+      ("Linespots (8)", "linespots_8model", "fep_w3_ess_c"),
+      ("PosteriorDB (20)", "sblrc_20model_chasm", "fep_ess_hmc_tier_c"),
+    )
+    set text(size: 8.5pt)
+    let xpos(x) = 106pt + x * 2150pt
+    block(width: 452pt, height: 185pt, {
+      place(top + left, dx: 107pt, dy: 1pt, circle(radius: 2.7pt, fill: blue))
+      place(top + left, dx: 118pt)[Independent Warp-III]
+      place(top + left, dx: 247pt, dy: 1pt, square(size: 5.4pt, fill: red))
+      place(top + left, dx: 258pt)[Graph with lowest mean RMSE]
+      for tick in range(7) {
+        let x = xpos(tick * 0.025)
+        place(top + left, dx: x, dy: 15pt, line(length: 136pt, angle: 90deg, stroke: 0.45pt + luma(210)))
+        place(top + left, dx: x - 15pt, dy: 155pt, box(width: 30pt, align(center, str(tick / 40))))
+      }
+      for (i, (name, file, key)) in series.enumerate() {
+        let rows = csv("../results/" + file + ".csv", row-type: dictionary)
+        let y = 36pt + i * 47pt
+        place(top + left, dy: y - 4pt)[#name]
+        for j in range(3) {
+          let get(k) = float(rows.find(r => r.method_key == k and r.rep == str(j)).rmse)
+          let a = xpos(get("indep_warp3"))
+          let b = xpos(get(key))
+          let h = y + (j - 1) * 11pt
+          place(top + left, dx: 88pt, dy: h - 3.5pt, text(size: 7.5pt, fill: luma(85), str(j + 1)))
+          place(top + left, dx: a, dy: h, line(length: b - a, stroke: 0.9pt + luma(130)))
+          place(top + left, dx: a - 2.5pt, dy: h - 2.5pt, circle(radius: 2.5pt, fill: blue))
+          place(top + left, dx: b - 2.5pt, dy: h - 2.5pt, square(size: 5pt, fill: red))
+        }
+      }
+      place(top + left, dx: 196pt, dy: 171pt)[Pairwise RMSE (nats)]
+    })
+  },
+  caption: [Errors on the same posterior draws in each replicate. Each horizontal segment connects independent Warp-III and the graph configuration with the lowest mean error in that application. The number in parentheses is the number of models.],
+) <fig:paired>
+
+On the smaller lattice, the graph with two Warp-III substitutions per replicate reduced mean RMSE from $0.07059$ to $0.03408$. An independent Gaussian bridge had slightly higher RMSE than independent Warp-III, but used half as many calls and gave a smaller TVD. The largest estimated numerical standard error of a reference log marginal likelihood was $1.07 times 10^(-4)$.
+
+On the extended lattice, adding the fifth predictor increased the Gaussian log marginal likelihood by $478.51$ nats relative to the first four predictors at prior SD 10. Only two of 36 edges connected the two groups of models. With a linear temperature schedule, the largest absolute pairwise error reached $356.96$ nats. Adaptive Hamiltonian moves reduced this maximum to $0.2604$. The largest standardized cycle score then ranged from $1.75$ to $2.52$ across replicates, while the largest forward–reverse discrepancy ranged from $10.21$ to $13.24$. The two checks measure different failures. A common error across the cut changes all between-group contrasts and cancels in every cycle.
+
+On Linespots, the graph had 14 edges and seven independent cycles. Adaptive Metropolis moves reduced mean RMSE from $26.75009$ to $0.09599$ relative to Warp-III with linear SMC. The largest reported relative quadrature error was $1.16 times 10^(-7)$. In both this example and the extended lattice, small TVD coexisted with large errors in some pairwise comparisons. TVD gives little weight to errors among models with low posterior probabilities.
 
 #figure(
-  image("../results/figures/fig2_posterior_tvd.svg", width: 80%),
-  caption: [Posterior model probability TVD under a uniform prior across $N in {256, 512, 1024}$ (mean $plus.minus$ SD, 20 seeds; lower bars clipped at $3 times 10^(-4)$).],
-) <fig:tvd>
+  table(
+    columns: 6, align: (left, right, right, right, right, right),
+    stroke: none, inset: (x: 4pt, y: 2.8pt),
+    table.hline(stroke: 0.8pt),
+    table.header([*Estimator*], [*RMSE ± SD*], [*TVD*], [$Q/q$], [*Calls*], [*Seconds*]),
+    table.hline(stroke: 0.4pt),
+
+    table.cell(colspan: 6)[_PosteriorDB, 16 models, 120 pairs_],
+    [Graph, HAC], [0.07059 ± 0.04866], [0.00075], [0.70], [124,928], [5.25],
+    [Graph, adaptive Warp-III], [0.03408 ± 0.04055], [0.00037], [0.66], [137,216], [4.45],
+    [Graph, lag zero], [0.06691 ± 0.04461], [0.00072], [0.79], [124,928], [5.25],
+    [Graph, diagonal weights], [0.07560 ± 0.04180], [0.00080], [0.82], [124,928], [5.25],
+    [Spanning tree], [0.11627 ± 0.08559], [0.00126], [–], [56,661], [2.01],
+    [Independent Gaussian], [0.01109 ± 0.00052], [0.00005], [–], [16,384], [0.96],
+    [Independent Warp-III], [0.00932 ± 0.00173], [0.00007], [–], [32,768], [0.99],
+    [BlackJAX SMC], [0.61294 ± 0.08517], [0.00983], [–], [2,573,824], [7.75],
+    table.hline(stroke: 0.4pt),
+    table.cell(colspan: 6)[_Linespots, 8 models, 28 pairs_],
+    [Graph, linear SMC], [48.10503 ± 28.93384], [0.00009], [12.08], [1,387,520], [611.33],
+    [Graph, Warp-III and linear SMC], [26.75009 ± 6.33740], [0.00002], [26.78], [1,074,176], [227.15],
+    [Graph, adaptive Metropolis], [0.09599 ± 0.05515], [0.00002], [1.59], [4,298,752], [135.36],
+    [Independent Warp-III], [0.01225 ± 0.00233], [0.00003], [–], [16,384], [6.62],
+    [BlackJAX SMC], [2.92840 ± 0.78574], [0.00158], [–], [1,340,416], [111.44],
+    table.hline(stroke: 0.4pt),
+    table.cell(colspan: 6)[_PosteriorDB, 20 models, 190 pairs_],
+    [Graph, linear SMC], [188.01627 ± 17.33711], [0.00020], [3.88], [978,261], [46.07],
+    [Graph, adaptive Metropolis], [0.74028 ± 0.62237], [0.00020], [1.14], [6,163,456], [35.28],
+    [Graph, adaptive Hamiltonian], [0.10546 ± 0.05224], [0.00020], [1.03], [15,896,917], [43.32],
+    [Independent Warp-III], [0.01444 ± 0.00486], [0.00023], [–], [40,960], [2.59],
+    table.hline(stroke: 0.4pt),
+  ),
+  caption: [Errors against numerical integration and computational cost over three replicates. RMSE is in nats. Calls and seconds are replicate means, including first calls and excluding shared posterior sampling. Graph costs include planning. BlackJAX SMC uses logical target calls. The lag-zero and diagonal fits reuse the same edge calculations as the HAC fit.],
+) <tab:applications>
+
+The NUTS runs had no recorded divergences. Maximum $hat(R)$ was $1.0027$ on the 16-model lattice, $1.0053$ on Linespots, and $1.0143$ on the extended lattice. Average posterior sampling times including warmup were $14.58$, $109.60$, and $27.77$ seconds per replicate, respectively. On the smaller lattice, warmup and sampling averaged 150,719 and 91,707 integration steps. The stored summaries do not provide folded rank-normalized split-$hat(R)$, bulk and tail effective sample sizes, or separate compilation times.
+
+== What the shared block contributes
+
+In the decoupled simulation, the graph had lower RMSE than either independent bridge fitted to the full parameter vector. At $N=1024$ the mean errors were $0.0238$ for the graph, $0.1580$ for the Gaussian bridge, and $0.1531$ for Warp-III. Once we removed the independent block analytically, the Gaussian bridge had the smallest error, $0.0039$ nats (@tab:bench). The advantage over the two full-dimensional bridges therefore depends on how we handle a factor whose integral we already know.
 
 #figure(
   include "../results/tables/tab1_benchmark.typ",
-  caption: [16-model benchmark (120 pairs; mean $plus.minus$ SD, 20 seeds). Diag. GLS reports its solve time (0.001 s) on shared edges; Gen. GLS at $N = 256$ includes first-call JAX JIT compilation.],
+  caption: [Decoupled simulation with 120 pairs. FEP denotes the graph of pairwise bridges. Gen. and Diag. use full and diagonal covariance weights. Time for Diag. covers only the additional solve. The first budget includes compilation in the graph time. Each row summarizes 20 seeds except the final BlackJAX row, which uses five.],
 ) <tab:bench>
 
-On the 16-model family (@fig:rmse, @fig:tvd, @tab:bench), FEP Generalized GLS at $N = 1024$ cuts RMSE by 6.6× over Gaussian Bridge ($0.0238$ vs. $0.1580$ nats) and 6.4× over Warp-III ($0.1531$ nats; TVD $0.0020$ vs. $0.0253, 0.0321$), because mirror-whitening cannot flatten Rosenbrock curvature whereas FEP cancels it directly. Against BlackJAX Adaptive SMC at $N = 512$ ($1.7903 plus.minus 0.5114$ nats, TVD $0.1352$, $2.13 times 10^6$ evals), FEP gives 44.4× lower RMSE at 29.0× fewer evals. The separate fixed-schedule SMC baseline used 24 temperatures, four moves per step and a minimum of 64 particles. Its RMSE ranged from 57.30 to 72.38 nats.
+Across 60 graph fits we used direct importance sampling on 224 edges and BAR on 1,276. None required SMC. Adding ten edges to a spanning tree reduced RMSE at each fixed draw count, but also increased the number of evaluations. The tree with 1,024 draws had a lower RMSE than the graph with 512 draws ($0.0341$ versus $0.0403$) at 86,426 versus 73,421 evaluations. Only the latter fit supplied cycle checks.
 
-Ten cycle chords cut RMSE by 26% to 39% over Spanning Tree at fixed $N$, but at similar evaluation counts ($N = 1024$ tree $0.0341$ vs. $N = 512$ cyclic $0.0403$) cycles act mainly as a diagnostic investment. Paired Generalized vs. Diagonal GLS RMSE shows little difference ($+0.0005 plus.minus 0.0004$ at $N = 1024$, 9/20 wins), while Generalized GLS wins TVD on 17/20 seeds at $N = 256$ ($Q / "df" = 0.78$ at $N = 1024$).
+Full covariance weighting had lower RMSE than diagonal weighting in 9 of 20 runs at each budget. At $N=1024$ the mean paired difference in RMSE (full minus diagonal) was $0.00047$ nats with standard error $0.00038$. At $N=256$ the full fit had smaller TVD in 17 of 20 runs. The independent fixed-schedule SMC estimates had large errors at all three budgets. Adaptive BlackJAX SMC reached the final temperature in all five runs at $N=512$ and had mean RMSE $1.7903$ nats at about 2.13 million evaluations.
 
-_Controls._ Factoring out $u$ analytically lets Factored Bridge reach $0.0039$ nats at $N = 1024$ (6× below FEP). When $u$ is coupled to $beta$, the gain depends on the comparator. On Coupled-Rosenbrock (6 models, 12 seeds, $N = 512$, $27,648$ evals), FEP reaches $0.0460 plus.minus 0.0196$ nats (TVD $0.0019$) vs. $0.2045$ (Gaussian, 4.44×), $0.1736$ (Warp-III, 3.77×), and $0.9337$ (BlackJAX SMC, 20.3× at 27.9× more evals). On the 16D Coupled Funnel-and-Curved benchmark (8 models, 12 seeds, $N = 512$, $44,501$ evals), FEP achieves $0.0446 plus.minus 0.0233$ nats (TVD $0.0025 plus.minus 0.0012$, $Q / "df" = 0.899$), beating Warp-III ($0.1391 plus.minus 0.0388$, TVD $0.0204$) by 3.12× in RMSE and 8.0× in TVD, and Gaussian Bridge ($0.1354$, TVD $0.0171$) by 3.04×.
-
-_Calibration (80 fixed-plan trials, 6-model graph, $N = 512$, $"df" = 4$)._ Under i.i.d. draws, decaying shrinkage @eq:edge-cov ($alpha_N = 0.0442$) with sandwich covariance @eq:sandwich-cov reaches 95.4% nominal 95% coverage (vs. 94.8% at fixed $alpha = 0.08$), $Q / "df" = 0.854 plus.minus 0.659$, and 3.75% (3/80) $alpha = 0.05$ rejection. Under 4 AR(1) chains ($rho = 0.70$, $L_c = 128$), lag-zero covariance drops to 72.3% ($Q / "df" = 4.12$, 66.25% rejection); Bartlett HAC @eq:edge-cov-hac raises coverage to 87.5%, $Q / "df" = 1.44 plus.minus 0.98$, and 13.75% (11/80) rejection (consistent with lag truncation on 128-draw chains).
-
-== Fault localization and sampler mode-drop detection
-
-On a 29-edge, 14-cycle graph ($N = 512$; 21 equivalence classes, 12 edges in 4 tie classes), we run 60 paired single-edge bias injections ($delta in {0.0, 0.5, 1.0, 2.0, 4.0}$ nats), auditing top-3 LOEO suspects (expanding across ties) when $max_C h_C > 3.0$. We add a random signed shift to one edge estimate. If the shortlist includes it, we add the same shift to the forward audit and leave the reverse audit unchanged. The audit reuses execution draws, so its ranking measures localization under this particular one-way fault.
+In the coupled simulations the graph retained an advantage over both full-dimensional bridges at matched evaluation counts (@tab:coupled). The mean TVD on the eight-model graph was $0.0025 plus.minus 0.0012$ and the mean $Q/q$ was $0.899$. For the six-model comparison, adaptive BlackJAX SMC had mean RMSE $0.9337$ over five seeds at 771,584 evaluations. Since both conditional blocks integrate to one, these results leave open how much a graph saves when the latent variables also enter the likelihood.
 
 #figure(
-  image("../results/figures/fig3_blame_localization.svg", width: 80%),
-  caption: [Tie-aware Top-1 localization ($10^(-8)$ tolerance) under single-edge bias injection on the 29-edge, 14-cycle graph (12 trials/level).],
-) <fig:blame>
+  table(
+    columns: 5, align: (left, left, right, right, right), stroke: none,
+    table.hline(stroke: 0.8pt),
+    table.header([*Shared block*], [*Estimator*], [*Calls*], [*RMSE ± SD*], [*TVD*]),
+    table.hline(stroke: 0.4pt),
+    [Rosenbrock], [Graph], [27,648], [0.0460 ± 0.0196], [0.0019],
+    [6 models], [Gaussian], [27,648], [0.2045 ± 0.0539], [0.0224],
+    [], [Warp-III], [27,648], [0.1736 ± 0.0565], [0.0205],
+    table.hline(stroke: 0.4pt),
+    [Funnel and Rosenbrock], [Graph], [44,501], [0.0446 ± 0.0233], [0.0025],
+    [8 models], [Gaussian], [44,501], [0.1354 ± 0.0490], [0.0171],
+    [], [Warp-III], [44,501], [0.1391 ± 0.0388], [0.0204],
+    table.hline(stroke: 0.8pt),
+  ),
+  caption: [Coupled simulations with 512 exact posterior draws per model for estimation. Calls, pairwise RMSE in nats, and TVD are means over 12 seeds. Gaussian and Warp-III estimate the marginal likelihood of each model separately.],
+) <tab:coupled>
+
+== Interval coverage with short chains
+
+With independent draws, the sandwich intervals covered 95.4% of contrasts. The fit using fixed shrinkage of $0.08$ and the Laplacian pseudoinverse covered 94.8%. With four 128-draw AR(1) chains, lag-zero covariance gave 72.3% coverage. Bartlett HAC increased coverage to 87.5%, still below the nominal 95% (@tab:coverage). The global test rejected in 11 of 80 HAC runs at a nominal 5% level. The intervals and test therefore remained miscalibrated even with stationary chains and correct marginal distributions.
 
 #figure(
-  include "../results/tables/tab2_fault_localization.typ",
-  caption: [Tie-aware bias injection on the 29-edge, 14-cycle graph (12 trials/level; spanning-tree alarm is 0%). Audit Evals reports on-demand directional IS calls/trial.],
+  table(
+    columns: 4, align: (left, right, right, right), stroke: none,
+    table.hline(stroke: 0.8pt),
+    table.header([*Draws and covariance*], [*Coverage*], [$Q/q$ *± SD*], [*Rejections*]),
+    table.hline(stroke: 0.4pt),
+    [Independent, fixed shrinkage], [94.8%], [0.821 ± 0.645], [3/80],
+    [Independent, sandwich], [95.4%], [0.854 ± 0.659], [3/80],
+    [AR(1), lag zero], [72.3%], [4.118 ± 2.895], [53/80],
+    [AR(1), Bartlett HAC], [87.5%], [1.436 ± 0.982], [11/80],
+    table.hline(stroke: 0.8pt),
+  ),
+  caption: [Calibration conditional on one pilot plan. Coverage averages the fraction of 15 contrasts covered in each of 80 runs. Rejections count runs with $Q$ above the nominal 95th percentile for four degrees of freedom.],
+) <tab:coverage>
+
+
+== Detecting an error and locating its source
+
+The 29 edges formed 21 groups with distinct cycle signatures. Twelve edges belonged to four groups of tied scores. For injected errors of at least one nat, both diagonal and full GLS ranked the affected edge first in all 36 trials if ties counted, and uniquely first in 23 of 36 (@tab:fault). The directional check resolved all 36 cases and placed the affected edge uniquely first in 47 of 48 nonzero injections overall. It used a mean of 3.33 edges and 6,827 additional evaluations per alarm, compared with 59,392 for checking every edge. The forward audit repeated the injected error by design. A failure that affects both directions consistently need not yield this result.
+
+#figure(
+  table(
+    columns: 5, align: (right, right, right, right, right), stroke: none,
+    table.hline(stroke: 0.8pt),
+    table.header([*Error (nats)*], [*Median max* $h_c$], [*Alarms*], [*Unique first*], [*After audit*]),
+    table.hline(stroke: 0.4pt),
+    [0], [1.93], [0/12], [–], [–],
+    [0.5], [11.45], [12/12], [7/12], [11/12],
+    [1], [16.74], [12/12], [7/12], [12/12],
+    [2], [36.65], [12/12], [10/12], [12/12],
+    [4], [156.53], [12/12], [6/12], [12/12],
+    table.hline(stroke: 0.8pt),
+  ),
+  caption: [Single-edge perturbations on 12 sets of draws reused across magnitudes. The last two columns count trials in which only the altered edge ranked first before and after the directional check. Diagonal and full GLS gave the same counts before the check.],
 ) <tab:fault>
 
-In @fig:blame and @tab:fault, Diagonal and Generalized GLS LOEO tie identically at $10^(-8)$: for $delta >= 1.0$ nat (36 trials), both hit 63.9% unique Top-1 (23/36) and 100.0% tied Top-1 (36/36). Auditing an average of $3.33$ suspects ($6,827$ calls vs. $59,392$ graph-wide) breaks every tie, reaching 100.0% unique Top-1 (36/36) on $delta >= 1.0$ nat and 97.9% (47/48) overall. On blinded runs, clean graphs alarm ($max_C h_C > 3.0$) in 2/24 (8.3%) trials (unadjusted across 14 cycles); single-edge intercept shifts ($+1.25$) alarm on 10/12 (83.3%, 8/10 unique Top-1); and shared-vertex slope shifts ($+0.65$) alarm on 12/12 (100%) via asymmetric edge responses (coherent $B b$ shifts remain invisible).
+In the separate blinded controls, the rule flagged 2 of 24 clean runs. Shifting the intercept draws by $1.25$ on one edge triggered 10 alarms in 12 runs and gave eight unique first ranks. A slope shift of $0.65$ at one vertex triggered 12 alarms in 12 runs. Changing the draws at a vertex need not give the same log ratio error on all of its edges.
 
-_Configured sampler mode-drop localization._ On an 8-model, 15-edge, 8-cycle graph (0 ties) in $RR^4$ pairing 4 unimodal models ($+3.2 bold(e)_1$, $sigma = 0.45$) with 4 bimodal models ($plus.minus 3.2 bold(e)_1$, $> 14 sigma$ barrier, $w_+ in {0.20, 0.25, 0.30, 0.35}$, $N = 512$, 24 trials/condition, all-BAR plan with NUTS chain-ID HAC), we corrupt one edge or vertex at a time (uniform trapping across all bimodal vertices shifts edges coherently by $B b$ with zero holonomy). All models have the same coordinates, so this experiment does not test dimension lifting.
+On the eight-model mixture graph, the clean BAR fit gave no alarms in 24 trials. The median maximum cycle score was $1.56$. Checking direct importance sampling in both directions during planning reduced clean alarms from 6 of 24 to 0 of 24. When we used forward SMC on one edge, none of 12,288 final particles reached the negative mode. The mean absolute log ratio error on that edge was $1.112$ nats. The cycle rule flagged all 24 trials, and the affected edge ranked uniquely first in all 24, both before and after a BAR check.
 
-#figure(
-  include "../results/tables/tab7_real_mode_drop.typ",
-  caption: [Configured sampler mode-drop localization on the 8-model, 15-edge, 8-cycle bimodal graph ($N = 512$, 24 trials/condition; exact pilot and clean draws, all-BAR plan with NUTS HAC).],
-) <tab:real-md>
+The NUTS chains also missed the negative mode in every trial, with no divergences. The maximum split-$hat(R)$ exceeded $1.01$ in 19 of 24 trials and the unsplit value exceeded it in one. A cycle score exceeded 3 in all 24 trials, and at least one of the three highest-ranked edges touched the affected vertex in every trial. The vertex itself ranked first in 17 of 18 trials away from the hub. *Localization failed in all six trials at the degree-five hub.* Averaging scores over incident edges gave 17 correct first ranks in 24 trials overall. These alarms show that the fitted bridges disagreed in this configuration. Theorem 1 explains why even a large missed mass need not produce such disagreement.
 
-In @tab:real-md, clean BAR gives 0/24 false alarms (median $max_C h_C = 1.56$), and the bidirectional Tier A guard cuts clean alarms from 6/24 to 0/24. We force unidirectional Tier C SMC on one unimodal-bimodal edge (16 temperatures, 3 moves). This yields 0/12,288 negative-mode particles ($|"bias"| = 1.112$ nats); holonomy alarms on 24/24 trials, and both LOEO and BAR auditing achieve 24/24 (100.0%) unique Top-1 edge localization. Single-vertex BlackJAX NUTS (4 chains $times$ 128 draws initialized in mode $+$) traps all chains (0.0% negative-mode occupancy, 0 divergences); split $hat(R)$ exceeds $1.01$ in 19/24 trials and unsplit $hat(R)$ in 1/24. With all chains starting in the same mode, neither statistic can establish whether another mode exists. Holonomy catches 24/24 (100.0%) single-vertex NUTS drops, puts an incident edge in Top-3 in 24/24 trials, and degree-normalized incident LOEO blame localizes the vertex Top-1 in 17/24 (70.8%) overall and 17/18 (94.4%) on non-hub vertices (missing all 6 degree-5 hub trials via degree dilution).
+== What the reference detected
 
-== Real-data validation and the Warp-III boundary
-
-We evaluate three real-data non-conjugate benchmarks using batched BlackJAX NUTS (12 chains/model, 0 divergences, 3 replicates) against quadrature/Sobol references (max SE $<= 1.07 times 10^(-4)$). Counts include pilot work. When combining scalar and gradient calls we count one of each equally, although their costs differ. Timings include compilation in some runs. With three replicates per suite, we treat differences as descriptive.
-
-_16-model `posteriordb` sblrc-blr lattice ($120$ pairs, $d in {3, 4, 5}$, $N_"obs" = 100$, $max hat(R) = 1.0027$)._ Crossing four predictor subsets, Gaussian vs. $t_4$ likelihoods, and two prior scales (@tab:sota), Standard FEP (Gen. GLS, HAC) reaches $0.0706 plus.minus 0.0487$ nats, beating BlackJAX SMC ($0.6129$) by 8.68× at 20.6× fewer bridge calls (7.01× fewer total calls) and Spanning Tree ($0.1163$) by 1.65×. Adaptive Warp-III upgrades 2 edges/rep (+9.8% calls) and halves RMSE to $0.0341 plus.minus 0.0406$ nats (TVD $0.00037$). However, on these low-$d$ unimodal posteriors, Independent Warp-III ($0.0093$ nats, $32,768$ calls) is 3.7× more accurate and 4.2× cheaper.
+Without the reference, the AUROC rounded to $0.500$ at each shift magnitude (@tab:anchor). For each seed we recorded the largest absolute change in residual norm over the 200 series. The largest of the four seed averages was $1.47 times 10^(-15)$ and the maximum over all seeds and shifts was $1.78 times 10^(-15)$. Even so, the fraction of correct model classifications fell from 62.8% without a shift to 39.2% at five nats.
 
 #figure(
-  include "../results/tables/tab6_sota_posteriordb.typ",
-  caption: [16-model `posteriordb` sblrc-blr lattice (120 pairs, 3 reps) vs. quadrature/Sobol references. Scalar Calls reports bridge calls for FEP/bridges and logical target calls for SMC (2,573,824). Batched 12-chain NUTS uses 150,719 warmup and 91,707 sampling gradient steps/rep (14.58 s/rep).],
-) <tab:sota>
+  table(
+    columns: 6, align: (right, right, right, right, right, right), stroke: none,
+    table.hline(stroke: 0.8pt),
+    table.header([$alpha$], [$H_1(b,0)$], [*Mean score*], [*AUROC, original*], [*AUROC, anchored*], [*Flagged*]),
+    table.hline(stroke: 0.4pt),
+    [1], [0.816], [2.701], [0.500], [0.535 ± 0.014], [5.1% ± 1.8%],
+    [2], [1.633], [3.064], [0.500], [0.630 ± 0.022], [5.6% ± 1.5%],
+    [3], [2.449], [3.587], [0.500], [0.740 ± 0.023], [7.0% ± 2.2%],
+    [5], [4.082], [4.881], [0.500], [0.895 ± 0.016], [21.0% ± 6.1%],
+    table.hline(stroke: 0.8pt),
+  ),
+  caption: [Shifts of the first model's log potential on the complete five-model graph. The second column gives the norm of the projected perturbation in nats. The third gives the observed anchored norm after the shift, averaged over 200 series and five fits. The last column gives the percentage of shifted series above the anchored cutoff. Variation is one SD across training seeds.],
+) <tab:anchor>
 
-_20-model sblrc-blr lattice ($190$ pairs, 36 edges, 17 cycles, $max hat(R) = 1.0143$)._ Adding the fifth predictor to the four-predictor model moves the mode of the marginal log $sigma$ density from $sigma = 83.49$ to $sigma = 1.0345$, an 80.7-fold contraction on the $sigma$ scale. Only two edges cross the 478.51-nat gap (@tab:chasm). Linear Tier C gives RMSE $188.02$ nats (worst error $356.96$). In one replicate the largest error was $298.71$ nats despite $Q / "df" = 2.29$ (mean $3.88$). A common offset affects 64 of 190 pairs and cancels in every cycle.
+With the reference, mean AUROC increased from $0.535$ at one nat to $0.895$ at five nats. At five nats the residual norm of the perturbation alone was $4.082$. The observed mean anchored score rose from $2.574$ to $4.881$, a change of $2.308$ using the unrounded means. The cutoff flagged $21.0%$ of shifted series and $4.7%$ of clean series. Thus the score often ranked a shifted series above a clean one while leaving both below the cutoff. With the reference, classification accuracy at five nats was 42.7%.
 
-With a frozen ESS-adaptive ladder, RMSE was $0.7403$ nats for RMH ($K approx 90$) and $0.1055 plus.minus 0.0522$ for preconditioned HMC ($K approx 128$, worst error $0.2604$, $15.90 times 10^6$ calls). The HMC mean $Q / "df" = 1.03$ cannot validate the common offset. Neither can TVD, which rounds to $0.00020$ for all three graph configurations. At least one edge raised a directional alarm in each of the six adaptive runs ($max_e z_e^"bi"$ from $10.21$ to $23.68$). We saved only the maximum, so we cannot recover signed errors by direction or conclude that pooling removed the bias. These runs used no refinement. The configurations differ in kernel, schedule and cost, and we tuned HMC on these same replicates. Independent Warp-III achieved $0.0144$ nats (worst $0.0624$) with 388× fewer calls ($40,960$).
+= Discussion
 
-#figure(
-  include "../results/tables/tab8_sblrc_20model_chasm.typ",
-  caption: [20-model `posteriordb` sblrc-blr chasm (190 pairs, 3 reps) bridging the 478.51-nat jump. ESS-adaptive Tier C freezes ladders and Cholesky proposals on Phase-1 draws (target ESS 0.85, 16 RMH steps; or 0.92, 6 Precond-HMC steps of 4 leapfrogs; 0 refinement rounds vs. 3 linear), splitting replicates across both chains.],
-) <tab:chasm>
+For the three applications, we would estimate marginal likelihoods independently with Warp-III if the objective were accurate pairwise log Bayes factors. Even the most accurate graph configurations required more calls. In the simulations, comparisons on a common parameter space were useful when every model included the same curved block. If we could remove that block analytically, an independent bridge had the lowest error. Both coupled controls also permit analytic integration, so their results support reuse of shared structure when fitting the full model. They do not establish an advantage for latent variable models in general.
 
-_Linespots Runtime 8-model case study ($28$ pairs, 14 edges, 7 cycles, $N = 486$, $d in [4, 10]$, $max hat(R) = 1.0053$)._ Crossing four nested fixed-effects models with lognormal vs. shifted lognormal (`brms`-style data-dependent shift $delta = y_min u$, $u tilde op("Beta")(1, 3)$; empirical-Bayes normalizers, quadrature max SE $1.16 times 10^(-7)$) creates a $+247.8$-nat M1-to-M2 jump across a 2-edge cut (@tab:linespots). Adaptive Warp-III isolates those two edges in Tier C, and ESS-adaptive Tier C (RMH) cuts RMSE from $48.11$ to $0.0960 plus.minus 0.0552$ nats ($Q / "df" = 1.59$, $p approx 0.04$), beating BlackJAX SMC ($2.9284$) by 30.5× in RMSE and 72.6× in TVD. Independent Warp-III remains 7.9× more accurate ($0.0122$ nats) and 262× cheaper ($16,384$ calls). As in the 20-model graph, a common crossing error escapes cycle checks. The shift prior depends on the observations, so cross-family TVD measures numerical agreement with the reference weights. The adaptive graph used about 3.2× as many calls as BlackJAX SMC.
+A reason to estimate additional comparisons is that they can reveal disagreement without reference marginal likelihoods. One can choose which additional comparisons to make by asking which errors the current graph would miss. For example, a third comparison across a two-edge cut can separate the two existing scores. Adding comparisons within either group cannot do so. If a sampler may have missed a mode, even a complete candidate graph leaves a coherent error undetected.
 
-#figure(
-  include "../results/tables/tab9_linespots_8model.typ",
-  caption: [Linespots Runtime 8-model graph (28 pairs, $N = 486$, 3 reps) vs. 1D/2D quadrature references (max SE $1.16 times 10^(-7)$). BlackJAX SMC initializes from $Normal(0, 3^2 I)$ on unconstrained coordinates.],
-) <tab:linespots>
+For that failure, the relevant property of a reference is how much its errors vary across candidates. @eq:floor gives a lower bound when we can limit that variation. If the reference comparisons use the same incomplete draws as the candidate bridges, they may reproduce the same error. Our classifier experiment held the reference logits fixed and did not vary their errors jointly with the candidate shifts. Estimating a useful bound on reference error for a given sampling scheme remains an open problem.
 
-_Secondary ablations (Appendix C)._ Bidirectional Tier C cuts hard-edge RMSE by 86%; $C = 2$ mixture Student-$t$ cuts bimodal-edge RMSE by 3.25 to 4.53 times; incremental attachment ($M = 12 -> 16$) cuts cumulative evals by 8.09 times at matched accuracy.
+We would calibrate the decision rule separately from the graph fit. A cutoff chosen for one cycle does not control false alarms over many cycles. The 128-draw chains gave substantial undercoverage even after autocorrelation adjustment, and we omitted cross-covariances for SMC edges. In the learned-ratio experiment an AUROC of $0.895$ coexisted with a detection rate of 21% at the chosen cutoff. A decision to rerun an expensive comparison depends on the latter probability and on the cost of a false alarm.
 
-= Discussion and limitations
+#heading(level: 1, numbering: none)[Appendix A. GLS contrasts and scope of the formal proofs]
 
-A cycle can expose an inconsistency only when paths disagree. Any error of the form $B b$ disappears from every cycle, including a common shift across a two-edge cut. For a consequential crossing, compare against an independent estimate. A threshold of $tau_"hol" = 3.0$ applies to one cycle at a time and gives no graph-wide error guarantee. Future work could compare the two directions with escorted work-BAR @crooks2000path @shirts2003equilibrium and check individual vertices with Stein discrepancies.
+For mean-zero edge error with known covariance $Sigma succ 0$, let $Omega=Sigma^(-1)$ and $a^top bold(1)=0$. An unbiased linear estimator $c^top d$ of $a^top z$ must satisfy $B^top c=a$. Set $c_*=Omega B L_Omega^+ a$. Then $B^top c_*=a$ and $(c-c_*)^top Sigma c_*=0$. Hence
+$
+  c^top Sigma c = a^top L_Omega^+ a + (c-c_*)^top Sigma (c-c_*).
+$
+This proves the minimum variance property and uniqueness for each contrast. It also gives the Gaussian information bound on the centered subspace. This guarantee assumes known covariance. We estimate the weights in the experiments.
 
-The pilot controls what the graph can see. A mixture with $C = 2$ and constant $pi_c$ cannot learn a mode absent from its draws. The sandwich estimate gave 95.4% coverage on the fixed i.i.d. plan. Bartlett covariance raised coverage from 72.3% to 87.5% on short AR(1) chains, still below 95%, with 13.75% rejection. Tier C contributes only diagonal variance. Its pooling formula assumes independent directions and measures sampling variation, so it leaves systematic disagreement out of the variance. A directional alarm calls for a separate check. Incremental attachment also retains $O(|E| N)$ floating-point values, which can require pruning in long searches.
+We formalized the finite-dimensional algebra in Lean 4.36.0 in the `CascadeVNext` namespace of the accompanying `pudding` repository. In `StateGraphGls.lean`, `gls_laplacian_eq_normal` identifies the diagonal-weight Laplacian equations with the normal equations. With fixed vertex values, `gls_residual_orthogonal` and `gls_pythagoras` give orthogonality and the loss decomposition. The two directions of the optimality argument are `gls_normal_equations_optimal` and `gls_minimizer_normal`. With positive diagonal variances and an invertible reduced normal matrix, `gls_gauss_markov` proves the left inverse and covariance identities and the positive semidefinite covariance difference. The results `gls_zero_residual_iff` and `gls_conservative_zero_holonomy` characterize exact fits under the fixed values and prove zero circulation on closed walks. The explicit triangle in `gls_triangle_witness` has minimum loss $1/3$.
 
-= Conclusion
+In `CycleGraphHolonomy.lean`, `weighted_gls_pythagorean` gives the loss decomposition for a positive definite precision at a normal solution. The results `coherent_shift_zero_cycle_residual`, `single_vertex_modedrop_invisible`, and `single_vertex_modedrop_unbounded` establish the zero minima and the unbounded contrast example in Theorem 1. The projection kernel formulation follows from @eq:fit. The result `imperfect_anchor_exact_residual` proves the unique solution and minimum in @eq:exact. The proof of `imperfect_anchor_fiedler_lower_bound` assumes $B bold(1)=0$ and a positive lower bound for the Rayleigh quotient on centered vectors. It proves @eq:floor for every trial potential under those hypotheses.
 
-Independent Warp-III gave the lowest errors of the two approaches on all three real-data suites ($0.0093$ vs. $0.0341$, $0.0144$ vs. $0.1055$, and $0.0122$ vs. $0.0960$ nats) with 4.2× to 388× fewer calls. We would start there for low-dimensional unimodal models. When a shared block integrates out analytically, the factored bridge was the best choice in our synthetic comparison. The graph helped most when we retained shared curvature in the numerical problem. On the coupled 16D funnel and curved block it reduced RMSE by 3.12× and TVD by 8.0× relative to Warp-III. Its extra paths also caught all 24 configured SMC failures and all 24 single-vertex NUTS failures, although the vertex ranking identified the affected model first in only 17 trials.
+The same file proves existence of a weighted fit and symmetry of the profile matrix. The result `two_edge_cut_equal_cycle_projection` assumes the signed cycle relation and $B^top Omega r=0$. The result `two_edge_cut_equal_profile_scores` applies to unrestricted edge data after multiplication by the profile matrix. Both assume one positive profile diagonal. The Lean axiom reports for the audited theorems list only `propext`, `Classical.choice`, and `Quot.sound`. The proofs do not cover the distributional claims, the consistency of HAC estimation, the asymptotic results in Theorem 3, or the numerical implementation.
 
-#heading(level: 1, numbering: none)[Appendix A: Proofs]
+#heading(level: 1, numbering: none)[Appendix B. Additional comparisons]
 
-*Proposition 1.* By Tonelli's theorem on non-negative measurable $ptilde_i, q_(j without i)$, $integral_(Theta_(i j)) tilde(P)_i^((i j)) dif theta_(i j) = integral_(Theta_i) ptilde_i (integral q_(j without i)(theta_(j without i) | theta_S) dif theta_(j without i)) dif theta_S dif theta_(i without j) = Z_i$. Symmetrically $integral tilde(P)_j^((i j)) = Z_j$, so the log-ratio is $Delta_(i j)$ regardless of $q$. #h(1fr) $square$
+*Direction of tempering.* At 50,176 evaluations per run across 12 seeds, the edge with a change of prior and true log ratio $-52.59$ nats had RMSE $5.571$ under forward SMC and $0.774$ under equal weighting of the two directions. Mean errors were $-5.379$ and $0.408$ nats. Inverse variance weighting gave RMSE $3.232$. All 12 directional scores exceeded 3 (median $9.13$). On the comparison with greater overlap, forward SMC gave RMSE $0.0347$, equal weighting $0.0388$, and inverse variance weighting $0.0437$. No directional score exceeded 3 (median $0.44$).
 
-*Proposition 2.* Unbiasedness for $a^top z_"true"$ ($a perp bold(1)$) requires $B^top c = a$. Minimizing $c^top Sigma_Delta c$ gives $c = Omega B lambda$ with $L_Omega lambda = a$; connectedness and $Omega succ 0$ yield $lambda = L_Omega^+ a$, $c_* = Omega B L_Omega^+ a$, and variance $a^top L_Omega^+ a$ (the Gaussian Cramér-Rao bound with Fisher information $L_Omega$ on $bold(1)^perp$). For Part 2, $B^top (W_E B L_(W_E)^+ a) = a$, so Gauss-Markov gives $Cov(hat(z)_"rel"^"GLS") prec.eq Cov(hat(z)_"rel"^"diag")$, with equality iff $op("im")(Sigma_Delta W_E B) subset.eq op("im")(B)$. For Part 3, $N$ cancels in $L_(hat(Omega))^+ B^top hat(Omega)$, so continuous mapping and Slutsky give $sqrt(N)(hat(z)_"rel"^"GLS" - P_(bold(1)^perp) z_"true") ->^d Normal(0, (B^top V_Delta^(-1) B)^+)$. #h(1fr) $square$
+*Mixture fits.* We added a two-dimensional private block with two symmetric modes, conditional on two regression slopes, with component SD $0.28$ and true log ratio $2.35$. With 512 draws and eight seeds per separation, the single-component and two-component BAR errors were $0.0708$ and $0.0218$ at separation parameter $1.2$, $0.0918$ and $0.0203$ at $2$, and $0.0742$ and $0.0167$ at $3$. When only one mode appeared in the pilot at $3$, the corresponding RMSEs were $0.0604$ and $0.0734$. Mean overlap was $0.625$ and $0.609$, respectively. Neither fit triggered the $0.05$ overlap rule in any of the eight runs.
 
-*Proposition 3.* Since $M_Omega B = 0$ and $M_Omega Sigma_Delta M_Omega = M_Omega$, $(M_Omega)_(k k) = 0$ iff $e_k in op("im")(B)$ (cut-edge). Profiling out $z$ in $(hat(Delta) - B z - delta e_k)^top Omega (hat(Delta) - B z - delta e_k)$ yields $Q_"cycle" - 2 delta u_k + delta^2 (M_Omega)_(k k)$, giving $hat(delta)_k = u_k / (M_Omega)_(k k)$ and $Q_"cycle"^((-k)) = Q_"cycle" - u_k^2 / (M_Omega)_(k k)$ @cook1977detection @belsley1980regression; minimizing over $delta$ first gives Schur precision $(Sigma_(-k, -k))^(-1)$. Under $H_0$, $Cov(u) = M_Omega$, so $t_k^"blame" tilde |Normal(0, 1)|$, reducing to $(|r_k|) / sqrt(hat(v)_k (1 - H_(k k)))$ when $Omega = W_E$. #h(1fr) $square$
+*Adding models.* Starting with 12 models, we connected each of four new models to its three nearest neighbors by the pilot distance. We kept the old comparisons and their aligned influences, which require storage proportional to $|E|N$ at equal draw counts. With 512 draws and three seeds, the four updates required 32,768 additional evaluations, compared with 265,216 for four rebuilds. The final graphs had 31 and 25 edges and mean RMSEs of $0.0197 plus.minus 0.0087$ and $0.0334 plus.minus 0.0194$. A fresh fit on the 31-edge graph required 59,392 evaluations and had RMSE $0.0232 plus.minus 0.0083$.
 
-*Theorem 1.* Since $Pi$ depends only on $kappa_"plan" perp kappa_"exec"$, conditional Phase-2 distributions are preserved. By Proposition 1, every edge preserves $Delta_e$; conditional on $Pi$, $hat(Delta)^((2)) ->^p B z_"true"$ and $\|(B^top hat(Omega)^((2)) B)^+ B^top hat(Omega)^((2))\|_2 = O_p(1)$, yielding $hat(z)_"rel"^((2)) ->^p P_(bold(1)^perp) z_"true"$. #h(1fr) $square$
+#heading(level: 1, numbering: none)[Appendix C. Computational details]
 
-#heading(level: 1, numbering: none)[Appendix B: Implementation and Numerical Safeguards]
+The bridge experiments use double-precision JAX. In `run_bench.py`, the regression data seed is 2026. With seed indices $s$ starting at zero, the main simulation uses key $1000 N+37s+7$, the six-model control uses $33000+41s$, and the edge and sampler experiments use keys 9001 and 20260402. The 80-run coverage comparison and the eight-model control in `run_tier2_fixes.py` use key 55123 and keys $61000+53s$, respectively. The 80-run results come from `tier2_fixes_summary.json`. The earlier 40-run study in `bench_summary.json` gave 89.5% HAC coverage. The studies reuse draws, so we did not pool them. The NUTS keys in `run_sota_posteriordb.py` are 202617 and 202620 for the two PosteriorDB lattices and 202699 for Linespots. The archived bridge summaries do not record the package versions for these runs.
 
-*Tier A & B.* Tier A centers log-weights, fits Zhang-Stephens GPD with Vehtari-ArviZ shrinkage $(n khat + 5)/(n + 10)$ toward $0.5$ (returning $+infinity$ on failure), and requires reverse $ESS/N >= 0.25$, $khat <= 0.5$, and agreement $<= 3.0$. BAR runs up to 200 fixed-point steps plus `brentq` fallback to $|h(hat(r))| <= 10^(-10)$. Two-Sample Warp-III uses $4(N_i + N_j)$ calls via frozen pilot Cholesky and mirror-whitening.
+For the learned ratios we used `bench_layer4_flagship.py` and `layer4_flagship_results.json` from @scholzAmortized. The recorded JAX version is 0.12.1. We generated data with seed 5050 and used training keys based on $5000+100s$ for $s=0,dots,4$. Each classifier takes 40 transformed observations and six summary statistics as input and has two hidden layers of 44 and 20 units with SiLU activations. We used 2,500 AdamW steps with batches of 256, weight decay $10^(-4)$, and a cosine learning rate schedule from $0.0025$ to 5% of that value. Each reference batch has 128 candidate and 128 reference simulations.
 
-*Tier C, GLS & attachment.* Each direction pools $R = 4$ replicates via log-mean-exp (variance max of delta-method and replicate log-variance / $R$, floor $10^(-6)$; split evenly across two chains on the 20-model chasm). Adaptive Tier C uses ESS-adaptive bisection (target ESS $0.85$ RMH or $0.92$ Precond-HMC in whitened $q = L_k^(-1) x$, cap 350 steps; never hit). A forward-only adaptive pilot has no replicate variance. GLS substitutes a working value of $1.0$ for an unavailable variance.
+#heading(level: 1, numbering: none)[AI assistance disclosure]
 
-In @eq:edge-cov-hac, Andrews' bandwidth $B_c = floor(1.1447 (hat(alpha)(1) L_c)^(1/3))$ is clipped to $[max(1, floor(L_c^(1/3))), min(L_c - 1, max(1, floor(L_c / 3)))]$. $L_Omega^+$ checks rank $M - 1$ with $tau_"eig" = max(10^(-12), 10^(-11) lambda_max(L_Omega))$ (pinning $hat(z)_0 = 0$; covariances centered). Incremental attachment ($M -> M + 1$) selects $k in {2, 3}$ neighbors ($O(M log M)$), adding $k - 1 >= 1$ cycles from cached Phase-1 metadata only.
-
-*SMC initialization.* In the 20-model experiment we divided the draws at each endpoint into disjoint segments and took every second draw within each segment to initialize bidirectional SMC. The earlier hard-edge and Linespots experiments used the first half of the draws.
-
-*Routing variants.* The experiments use the pilot rules in Algorithm 1. A simpler variant uses diagonal weights and allows forward importance sampling whenever the destination has no private coordinates, even if the source does. For a fixed connected graph, a second variant fits the lifts on the first half of each sample and chooses the estimator on the production half. It pools both Tier A directions by precision, requires $khat < 0.5$ by default and runs Tier C only in the forward direction. For BAR it sums the two directional sample means of $p(1-p)$, where $p$ is the logistic probability for each draw. The cutoff of $0.02$ for this measure and the experimental cutoff of $0.05$ for $hat(I)_(i j)$ use different scales.
-
-*Scope of the proof.* A mechanized proof in Lean 4 establishes weighted residual orthogonality for diagonal graph least squares and zero circulation for conservative edge ratios on the log scale. The proof does not cover pilot routing or covariance estimation. A bound on the evidence over a compact domain would require separate assumptions. Cycle residuals alone cannot bound the absolute error because they vanish for every shift of the form $B b$.
-
-#heading(level: 1, numbering: none)[Appendix C: Secondary Ablations]
-
-*C.1 Bidirectional Tier C SMC.* At matched compute ($50,176$ evals, 12 seeds), equal-weight bidirectional pooling @eq:bi-smc on a hard edge ($Delta = -52.59$ nats) cuts RMSE by 86% vs. unidirectional SMC ($5.57 -> 0.77$ nats; bias $-5.38 -> +0.41$) and beats IVW ($3.23$, SD $2.09$), with $z_e^"bi"$ flagging 12/12 hard runs (median $9.13$). On a clean edge, it gives $0.0388$ vs. $0.0347$ nats (median $z_e^"bi" = 0.44$, 0/12 false alarms; one-sided 95% Clopper-Pearson upper bound 22.1%).
-
-*C.2 Multimodal pseudo-priors.* Adding a 2D sign-unidentified private block $eta$ coupled to $(b_(x_1), b_(x_2))$ ($sigma_eta = 0.28$, $Delta_"true" = +2.35$ nats, $s in {1.2, 2.0, 3.0}$, 8 seeds, $N = 512$, BAR), $C = 2$ mixture Student-$t$ @eq:cond-mix-t keeps overlap $> 0.91$ (1.95× to 3.66× above unimodal) and cuts RMSE by 3.25× to 4.53× when both modes appear in pilot draws. Restricting $s = 3.0$ ($30.3 sigma$) pilot draws to $+s$ leaves mean overlap $0.625$ (unimodal) and $0.609$ (mixture) with 0/8 runs below $0.05$; neither recovers the missing mode (RMSE $0.0604$ vs. $0.0734$).
-
-*C.3 Incremental attachment ($M = 12 -> 16$).* Sequentially attaching models 13 to 16 ($k = 3$, $N = 512$, 3 seeds) uses $32,768$ cumulative evals after the initial 12-model build vs. $265,216$ for four full rebuilds (8.09× reduction; $0.20$ vs. $1.40$ s/step; 31 vs. 25 edges), reaching $0.0197 plus.minus 0.0087$ nats RMSE vs. $0.0232 plus.minus 0.0083$ for Matched-Topology Fresh Replay ($59,392$ evals) and $0.0334 plus.minus 0.0194$ for Full Rebuild.
-
-#heading(level: 1, numbering: none)[AI Assistance Disclosure]
-This work was developed with research, implementation, and drafting assistance from Gemini 4 Neon and Gemini 4 Hydrogen.
+The author used Gemini 4 Neon and Gemini 4 Hydrogen for research, implementation, and drafting, and Codex for manuscript revision and consistency checks.

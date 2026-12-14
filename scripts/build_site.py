@@ -9,128 +9,195 @@ import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
+TABS = [
+    (
+        "manuscripts",
+        "Manuscripts",
+        "Peer-review candidates with audited mathematics, verified code, and explicit failure boundaries.",
+    ),
+    (
+        "in-progress",
+        "In Progress",
+        "Promising specialist methods awaiting specific verification or baseline comparisons before submission.",
+    ),
+    (
+        "notes",
+        "Technical Notes",
+        "Focused empirical studies, negative results, and engineering reports not intended as journal submissions.",
+    ),
+    (
+        "archive",
+        "Archive",
+        "Superseded, absorbed, or shelved drafts preserved for provenance and reproducibility.",
+    ),
+]
+
 PAPERS = [
-    # Theory and Certification
+    # Manuscripts: Peer-review candidates
     (
-        17,
-        "Theory & Certification",
-        "17-epistemic-pfn",
-        "Joint Posterior Predictive Approximation with Epistemic Prior-Fitted Networks",
-        "NeurIPS / ICML / JMLR",
-    ),
-    (
-        16,
-        "Theory & Certification",
-        "16-sota-posterior-engine",
-        "A Two-Phase Posterior Engine with Split-Reference Evaluation",
-        "Working Preprint",
-    ),
-    (
-        15,
-        "Theory & Certification",
-        "15-cascade",
-        "Cascade for Budgeted Posterior Inference",
-        "Working Draft",
-    ),
-    (
-        5,
-        "Theory & Certification",
-        "05-crown-os-star",
-        "CROWN-Accelerated Piecewise-Tilted OS* Exact Sampling",
-        "NeurIPS / ICML / JMLR",
-    ),
-    (
-        9,
-        "Theory & Certification",
-        "09-stein-sos-moments",
-        "Sampling-Free Certified Global Posterior Inference via Stein-Constrained Lasserre Moment-SOS Hierarchies",
-        "NeurIPS / ICML / JMLR",
-    ),
-    (
-        12,
-        "Theory & Certification",
-        "12-aegis-amortized-exact",
-        "Cycle-Regularized Pairwise Log-Bayes-Factor Graphs and Hodge Holonomy Auditing for Amortized Bayesian Model Comparison",
-        "NeurIPS / ICML / JMLR",
+        18,
+        "manuscripts",
+        "Manuscript",
+        "18-split-reference-evaluation",
+        "Split-Reference Risk Estimation, Formal Auditing, and Adversarial Evaluation of Posterior Samplers",
+        "JCGS / Statistics & Computing",
+        "Split-reference risk and variance identities, Lean 4 bug-finding audit, and red-team evaluation.",
     ),
     (
         14,
-        "Theory & Certification",
+        "manuscripts",
+        "Manuscript",
         "14-psis-hurwitz-concentration",
-        "Finite-Sample Concentration, Hurwitz-Zeta Bias Laws, and Regime-Gated Debiasing of Pareto-Smoothed Importance Sampling",
-        "Annals of Statistics / JMLR / Bayesian Analysis",
-    ),
-    # Methods and Applications
-    (
-        1,
-        "Methods & Applications",
-        "01-jet-sheaf-atlas",
-        "Jet-IS: Log-Radius Fourth-Order Taylor-Mode Importance Sampling",
-        "Statistics & Computing / JCGS / SIAM SISC",
-    ),
-    (
-        2,
-        "Methods & Applications",
-        "02-spatial-jit-km",
-        "Mixed-Precision Canonical Shears and Anchored Matrix-Free Krylov-Magnus HMC",
-        "SIAM SISC / Statistics & Computing",
+        "Midpoint Bias and Clipping in Pareto-Smoothed Importance Sampling",
+        "JMLR / Bayesian Analysis",
+        "Finite-sample Pareto order-statistic bias, max-clipping Fréchet variance, and self-normalized ratio limits.",
     ),
     (
         6,
-        "Methods & Applications",
+        "manuscripts",
+        "Manuscript",
         "06-fep-model-graph",
-        "FEP-Style Cycle-Closure Perturbation Graphs for Multi-Model Bayesian Inference",
+        "Estimating and Checking Bayes Factors on a Graph",
         "Bayesian Analysis / JCGS",
+        "Cycle-closure GLS reconciliation, coherent-shift invisibility, and imperfect-anchor detectability bounds.",
     ),
     (
-        7,
-        "Methods & Applications",
-        "07-compiler-reparam-hmc",
-        "White-Box Compiler-Pass Reparameterization and Local Flattening for Hamiltonian Monte Carlo",
-        "Statistics & Computing / Workshop",
+        9,
+        "manuscripts",
+        "Manuscript",
+        "09-stein-sos-moments",
+        "Sampling-Free Certified Global Posterior Expectations via Stein-Constrained Moment-SOS Hierarchies",
+        "SIAM/ASA JUQ / Statistics & Computing",
+        "Compact polynomial posterior enclosures with exact dyadic rational dual Gram certificates.",
+    ),
+    # In Progress: Promising specialist methods with open gates
+    (
+        17,
+        "in-progress",
+        "In Progress",
+        "17-epistemic-pfn",
+        "Joint Posterior Predictive Approximation with Epistemic Prior-Fitted Networks",
+        "NeurIPS / ICML / JMLR",
+        "Working preprint on projective predictive laws and integer certificates; pending full editorial audit.",
     ),
     (
-        8,
-        "Methods & Applications",
-        "08-polished-blackbox-inla",
-        "Polished Black-Box Generalized INLA via Automatic Latent-Block Marginalization",
-        "Bayesian Analysis / JCGS",
-    ),
-    (
-        10,
-        "Methods & Applications",
-        "10-coalescence-unbiased-hmc",
-        "Coalescence Engineering for Unbiased Parallel Hamiltonian Monte Carlo",
-        "Statistics & Computing / BayesComp",
+        5,
+        "in-progress",
+        "In Progress",
+        "05-crown-os-star",
+        "CROWN-Accelerated Piecewise-Tilted OS* Exact Sampling",
+        "SISC / Statistics & Computing",
+        "Needs end-to-end outward-rounded constants (no ULP slack) and a direct A* sampling baseline.",
     ),
     (
         13,
-        "Methods & Applications",
+        "in-progress",
+        "In Progress",
         "13-single-pass-genbayes",
         "Single-Pass Calibrated Generalized Bayes via MBAR Path-Sandwich Bridges",
-        "Computational Statistics / Workshop",
+        "Bayesian Analysis / Statistics & Computing",
+        "Needs asymptotic inverse-covariance repair and comparison against modern SMC/bootstrap calibration.",
     ),
-    # Technical Notes and Blog Drafts
+    # Technical Notes: Engineering reports, negative results, prototypes
+    (
+        15,
+        "notes",
+        "Engineering Report",
+        "15-cascade",
+        "Cascade for Budgeted Posterior Inference (+ Coupled Final Moves)",
+        "Technical Note",
+        "Historical Cascade evaluation and companion variance-reduction / post-acceptance counterexample note.",
+    ),
+    (
+        7,
+        "notes",
+        "Prototype Note",
+        "07-compiler-reparam-hmc",
+        "White-Box Compiler-Pass Reparameterization and Local Flattening for Hamiltonian Monte Carlo",
+        "Technical Note",
+        "Traced-graph reparameterization study; needs fresh held-out families and manual noncentering controls.",
+    ),
     (
         3,
-        "Technical Note",
+        "notes",
+        "Tooling Note",
         "03-bayes-afl",
         "Fuzzing Bayesian Samplers with Invertible Pushforward ASTs",
         "Technical Note / Blog Draft",
+        "Adversarial target generator and red-team tooling; evaluation findings consolidated into Paper 18.",
     ),
     (
         4,
-        "Technical Note",
+        "notes",
+        "Negative Result",
         "04-levy-curl-transport",
         "Why Subordinated Lévy Steps and Curl Drifts Didn't Help SMC Bridges",
         "Negative-Result Note / Blog Draft",
+        "Documents null empirical gains and particle-genealogy collapse behind clean terminal weight diagnostics.",
     ),
     (
         11,
-        "Technical Note",
+        "notes",
+        "Systems Note",
         "11-speculative-parallel-hmc",
         "Speculative Parallel-in-Time HMC on a T4 GPU",
         "Systems Engineering Note / Blog Draft",
+        "Isolates surrogate-kernel speedups from speculative tree scheduling on a single GPU.",
+    ),
+    # Archive: Superseded, absorbed, or shelved working drafts
+    (
+        16,
+        "archive",
+        "Superseded",
+        "16-sota-posterior-engine",
+        "A Two-Phase Posterior Engine with Split-Reference Evaluation",
+        "Archived Snapshot",
+        "Held as an internal engineering snapshot; split-reference evaluation extracted to Paper 18.",
+    ),
+    (
+        12,
+        "archive",
+        "Absorbed",
+        "12-aegis-amortized-exact",
+        "Cycle-Regularized Pairwise Log-Bayes-Factor Graphs and Hodge Holonomy Auditing for Amortized Bayesian Model Comparison",
+        "Archived Draft",
+        "Coherent-shift kernel and broad-reference anchor results absorbed into Paper 06.",
+    ),
+    (
+        1,
+        "archive",
+        "Shelved",
+        "01-jet-sheaf-atlas",
+        "Jet-IS: Log-Radius Fourth-Order Taylor-Mode Importance Sampling",
+        "Archived Draft",
+        "Shelved due to inactive pipeline machinery and unresolved curved-chart evidence bias.",
+    ),
+    (
+        2,
+        "archive",
+        "Shelved",
+        "02-spatial-jit-km",
+        "Mixed-Precision Canonical Shears and Anchored Matrix-Free Krylov-Magnus HMC",
+        "Archived Draft",
+        "Shelved; ablations show single-tier primitives outperform the three-tier cascade.",
+    ),
+    (
+        8,
+        "archive",
+        "Shelved",
+        "08-polished-blackbox-inla",
+        "Polished Black-Box Generalized INLA via Automatic Latent-Block Marginalization",
+        "Archived Draft",
+        "Shelved pending comparisons against R-INLA, TMB, and corrected integrated Laplace.",
+    ),
+    (
+        10,
+        "archive",
+        "Superseded",
+        "10-coalescence-unbiased-hmc",
+        "Coalescence Engineering for Unbiased Parallel Hamiltonian Monte Carlo",
+        "Archived Draft",
+        "Shelved; censoring bias limits and self-red-team failure analysis moved to Paper 18.",
     ),
 ]
 
@@ -402,8 +469,9 @@ def main() -> None:
     pdfs_dir.mkdir(parents=True, exist_ok=True)
     html_dir.mkdir(parents=True, exist_ok=True)
 
-    cards: list[str] = []
-    for num, tier, slug, title, venues in PAPERS:
+    cards_by_tab: dict[str, list[str]] = {tab_id: [] for tab_id, _, _ in TABS}
+    total_papers = 0
+    for num, tab_id, badge, slug, title, venues, summary in PAPERS:
         src = root / slug / "manuscript" / "main.typ"
         if not src.exists():
             continue
@@ -441,7 +509,7 @@ def main() -> None:
         paper_nav = (
             '<nav class="paper-nav" aria-label="Paper navigation">'
             '<div class="paper-nav-inner">'
-            '<a href="../">&larr; All papers</a>'
+            f'<a href="../#{tab_id}">&larr; All papers</a>'
             f'<span class="nav-title">{title}</span>'
             f'<a href="../pdfs/{slug}.pdf">PDF</a>'
             "</div></nav>"
@@ -454,12 +522,34 @@ def main() -> None:
         html_raw.unlink(missing_ok=True)
 
         size_str = human_size(pdf_out)
-        cards.append(
+        badge_cls = "badge badge-archive" if tab_id == "archive" else "badge"
+        cards_by_tab[tab_id].append(
             f'<article class="card">'
-            f'<div class="meta"><span class="badge">Paper {num:02d} &middot; {tier}</span><span class="venue">{venues}</span></div>'
+            f'<div class="meta"><span class="{badge_cls}">Paper {num:02d} &middot; {badge}</span><span class="venue">{venues}</span></div>'
             f"<h2>{title}</h2>"
+            f'<p class="summary">{summary}</p>'
             f'<div class="actions"><a href="html/{slug}.html">Read HTML</a><a href="pdfs/{slug}.pdf">PDF ({size_str})</a></div>'
             f"</article>"
+        )
+        total_papers += 1
+
+    tab_buttons: list[str] = []
+    tab_panels: list[str] = []
+    for idx, (tab_id, label, desc) in enumerate(TABS):
+        count = len(cards_by_tab[tab_id])
+        selected = "true" if idx == 0 else "false"
+        hidden = "" if idx == 0 else " hidden"
+        tab_buttons.append(
+            f'<button type="button" class="tier-tab" role="tab" id="tab-{tab_id}" '
+            f'aria-controls="panel-{tab_id}" aria-selected="{selected}" data-tab="{tab_id}">'
+            f'{label} <span class="tier-count">{count}</span></button>'
+        )
+        tab_panels.append(
+            f'<section class="tier-panel" role="tabpanel" id="panel-{tab_id}" '
+            f'aria-labelledby="tab-{tab_id}"{hidden}>'
+            f'<p class="tier-desc">{desc}</p>'
+            f'{"".join(cards_by_tab[tab_id])}'
+            f"</section>"
         )
 
     build_time = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
@@ -477,12 +567,20 @@ def main() -> None:
     main header {{ border-bottom: 1px solid var(--num-ink); padding-bottom: 1rem; }}
     h1 {{ margin: 0 0 0.35rem; font-size: clamp(2rem, 3.8vw, 3.25rem); }}
     .sub {{ color: var(--num-body); margin: 0; }}
+    .tier-tabs {{ display: flex; flex-wrap: wrap; gap: 0.45rem; margin: 1.25rem 0 0.5rem; padding-bottom: 0.85rem; border-bottom: 1px solid var(--num-line); }}
+    .tier-tab {{ appearance: none; background: transparent; border: 1px solid var(--num-line); color: var(--num-body); font: 500 0.96rem/1.2 var(--sans); padding: 0.45rem 0.9rem; border-radius: 999px; cursor: pointer; display: inline-flex; align-items: center; gap: 0.4rem; }}
+    .tier-tab:hover {{ color: var(--num-ink); border-color: var(--num-ink); }}
+    .tier-tab[aria-selected="true"] {{ background: var(--num-ink); color: var(--num-paper); border-color: var(--num-ink); }}
+    .tier-count {{ font-size: 0.82rem; opacity: 0.8; }}
+    .tier-desc {{ color: var(--num-body); font-size: 1rem; margin: 0.85rem 0 0.35rem; }}
     footer {{ color: var(--num-body); margin-top: 1.5rem; font-size: 1rem; }}
     .card {{ border-bottom: 1px solid var(--num-line); padding-block: 1.4rem; }}
     .meta {{ display: flex; justify-content: space-between; gap: 0.25rem 1rem; flex-wrap: wrap; font-size: 1rem; }}
     .badge {{ color: var(--num-green); font-weight: 500; }}
+    .badge-archive {{ color: var(--num-body); }}
     .venue {{ color: var(--num-body); }}
-    h2 {{ font-size: 1.55rem; margin: 0.35rem 0 0.6rem; text-wrap: pretty; }}
+    h2 {{ font-size: 1.55rem; margin: 0.35rem 0 0.45rem; text-wrap: pretty; }}
+    .summary {{ color: var(--num-body); font-size: 0.98rem; margin: 0 0 0.7rem; }}
     .actions {{ display: flex; gap: 1.25rem; font-weight: 500; }}
   </style>
 </head>
@@ -491,13 +589,40 @@ def main() -> None:
   <main>
     <header>
       <h1>Numenomics Research Papers</h1>
-      <p class="sub">These are working manuscripts and technical notes. The journals and conferences listed are potential submission venues.</p>
+      <p class="sub">Organized by maturity: peer-review manuscripts, work in progress, technical notes, and archived drafts.</p>
     </header>
-    <section aria-label="Manuscripts">
-      {"".join(cards)}
-    </section>
+    <div class="tier-tabs" role="tablist" aria-label="Manuscript maturity tiers">
+      {"".join(tab_buttons)}
+    </div>
+    {"".join(tab_panels)}
     <footer>Compiled from Typst sources &middot; Commit <code>{short_sha}</code> &middot; {build_time}</footer>
   </main>
+  <script>
+    (function () {{
+      var buttons = Array.prototype.slice.call(document.querySelectorAll(".tier-tab"));
+      var panels = Array.prototype.slice.call(document.querySelectorAll(".tier-panel"));
+      function activate(tabId, updateHash) {{
+        var matched = buttons.some(function (b) {{ return b.dataset.tab === tabId; }});
+        var activeId = matched ? tabId : buttons[0].dataset.tab;
+        buttons.forEach(function (btn) {{
+          btn.setAttribute("aria-selected", btn.dataset.tab === activeId ? "true" : "false");
+        }});
+        panels.forEach(function (panel) {{
+          panel.hidden = panel.id !== "panel-" + activeId;
+        }});
+        if (updateHash && window.history && window.history.replaceState) {{
+          window.history.replaceState(null, "", "#" + activeId);
+        }}
+      }}
+      buttons.forEach(function (btn) {{
+        btn.addEventListener("click", function () {{ activate(btn.dataset.tab, true); }});
+      }});
+      window.addEventListener("hashchange", function () {{
+        activate(window.location.hash.replace(/^#/, ""), false);
+      }});
+      activate(window.location.hash.replace(/^#/, ""), false);
+    }})();
+  </script>
 </body>
 </html>
 """
@@ -526,7 +651,7 @@ def main() -> None:
 </html>
 """
     (site / "404.html").write_text(not_found_html, encoding="utf-8")
-    print(f"Built site with {len(cards)} papers.")
+    print(f"Built site with {total_papers} papers across {len(TABS)} tabs.")
 
 
 if __name__ == "__main__":

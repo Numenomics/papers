@@ -2,397 +2,643 @@
 #import "/shared/typst/notation.typ": *
 
 #show: paper.with(
-  title: "Finite-Sample Concentration, Hurwitz-Zeta Bias Laws, and Regime-Gated Debiasing of Pareto-Smoothed Importance Sampling",
-  subtitle: "How the tail length and sample maximum affect bias and variance",
-  authors: (
-    (name: "Maximilian Scholz"),
-  ),
+  title: [#set par(justify: false)
+    #set text(hyphenate: false)
+    Midpoint Bias and Clipping in Pareto‑Smoothed~Importance~Sampling],
+  authors: ((name: "Maximilian Scholz"),),
   venue: "Working Preprint",
   abstract: [
-    Pareto-smoothed importance sampling (PSIS) replaces the largest $M$ of $S$ weights with fitted quantiles. How much does increasing $M$ help? For independent Pareto weights with scale $a$ and known shape $0 < k < 1$, uncapped midpoint smoothing has leading bias $a (2^k - 1) zeta(k) S^(k - 1) < 0$, independent of $M$. For $k > 1 / 2$, its variance falls as $Theta(S^(2k - 2) M^(1 - 2k))$. Capping at the sample maximum introduces Fréchet fluctuations of variance order $S^(2k - 2)$. We derive two-sided bounds around a conditional mean and use a zero of the Hurwitz zeta function to correct the oracle bias.
-
-    With fitted tails, the correction raised RMSE in 36 of 39 light-tail evidence comparisons, all 28 signed-integrand comparisons and three simulated polishing tasks at $S = 10,000$. A gate limits these losses. It reduced RMSE by a factor of up to $1.42$ on heavy Pareto tails and $1.24$ on high-leverage Eight Schools leave-one-out prediction. At $k = 0.70$ it sometimes raised RMSE by over 10%. A second-order diagnostic showed no consistent advantage over changing the cutoff for the standard shape estimate.
+    We derive the finite-sample bias and variance of an oracle version of Pareto-smoothed importance sampling (PSIS) for independent Pareto weights. Replacing the largest $M$ of $S$ weights by midpoint quantiles discards information about the sample maximum, which clipping then reintroduces. By conditioning on the threshold order statistic, we show that the leading midpoint bias is independent of $M$ and that clipping contributes a Fréchet variance term of order $S^(2k-2)$ for tail index $1/2 < k < 1$. In 91 comparisons of normalizing constant estimates, an exploratory fitted correction increased root mean squared error over fitted PSIS by more than 5% in 0 of 39 cells at $k <= 0.6$, 5 of 13 at $k = 0.7$, and 0 of 39 at $k >= 0.8$, with a maximum increase of 12.64%. The oracle admits a unique unbiased offset at each $M$, but correcting the normalizing constant can increase the error of a self-normalized estimate.
   ],
-  keywords: (
-    "Pareto-smoothed importance sampling",
-    "Hurwitz zeta function",
-    "finite-sample concentration",
-    "extreme value theory",
-    "second-order regular variation",
-    "Bayesian leave-one-out cross-validation",
-    "importance sampling diagnostics",
-  ),
-  bib-path: "/14-psis-hurwitz-concentration/manuscript/references.bib",
+  keywords: ("importance sampling", "order statistics", "Hurwitz zeta function", "extreme value theory", "leave-one-out cross-validation"),
+  bib-path: none,
 )
 
-#show table: set text(size: 7.4pt)
+#set text(hyphenate: true)
+#show table: set text(size: 8pt)
+#show heading.where(level: 2): set block(above: 9pt, below: 5pt)
+#show heading.where(level: 1): set block(above: 12pt, below: 6pt)
 #show table: set par(justify: false)
-#set table(inset: (x: 3.5pt, y: 2.3pt))
+#set table(inset: (x: 4pt, y: 3pt), stroke: none)
 #show figure: set block(spacing: 0.7em)
+#show raw: set text(size: 8pt)
+#let bias = $op("Bias")$
+#let mse = $op("MSE")$
+#let rmse = $op("RMSE")$
+#let mid = $Zhat_"mid"$
+#let capped = $Zhat_"cap"$
+#let oracle = $Zhat_delta$
 
 = Introduction
 
-Importance sampling (IS) estimates $Z = integral ptilde(theta) dif theta$ and $mu = EE_p [h(theta)]$ from draws $theta_1, dots, theta_S tilde.op g$ with weights $W_s = ptilde(theta_s) / g(theta_s)$ @geweke1989bayesian @tokdar2010importance @owen2013monte. Applications include leave-one-out cross-validation (LOO-CV) @gelfand1992model @vehtari2017practical @magnusson2019bayesian, variational inference polishing @yao2018yes @dhaka2021challenges, importance-weighted autoencoders @burda2016importance, and SMC @kong1994sequential @chopin2020introduction. Suppose the weight tail is regularly varying, with $macron(F)(w) = PP(W > w) = L(w) w^(-1 / k)$ for $k > 0$ and slowly varying $L$. For $k > 1 / 2$ (and depending on $L$ at $k = 1 / 2$), weight variance diverges and raw IS suffers single-draw spikes @nagaev1979large @peruggia1997variability @epifani2008case @koopman2009testing.
+A single draw can determine an importance sampling estimate when the proposal assigns little probability to a region of appreciable posterior mass. In leave-one-out cross-validation (LOO), this can happen when one observation changes the posterior substantially @vehtari2017practical. A similar problem arises when we use draws from a variational approximation to estimate posterior expectations @yao2018yes. In both applications the quantity of interest is a ratio. Changing large weights affects both sums in that ratio.
 
-Pareto-Smoothed Importance Sampling (PSIS) @vehtari2024psis fits a generalized Pareto distribution (GPD) @pickands1975statistical @balkema1974residual to the largest $M$ exceedances via empirical Bayes @zhang2009new, replaces them with midpoint GPD quantiles at $p_j = (j - 1 / 2) / M$, and caps smoothed weights at $W_((S))$. We use $M = min(floor(S / 5), floor(3 sqrt(S)))$. In Bayesian workflows using Stan @carpenter2017stan, ArviZ @kumar2019arviz and _loo_ @vehtari2017practical, $khat$ measures tail behavior while split-$Rhat$ @vehtari2021rank measures chain convergence. Vehtari et al. @vehtari2024psis proved consistency for $k < 1$, derived $S^(k - 1)$ bias scaling (Section 3.2.3), and calibrated $k^*(S) = min(1 - 1 / log_10 S, 0.7)$, while non-asymptotic IS theory @chatterjee2018sample @agapiou2017importance @sanzalonso2018importance addressed only *unsmoothed* IS.
+Pareto-smoothed importance sampling (PSIS) fits a generalized Pareto distribution (GPD) to the largest importance ratios and replaces them by quantiles of the fitted distribution. #cite(<vehtari2024psis>, form: "prose") discuss the sample size dependence of the bias and recommend a diagnostic threshold that depends on the number of draws. Their algorithm also limits each replacement to the largest observed weight. How much of the error comes from the quantile approximation itself? How does clipping at the sample maximum change the sampling distribution?
 
-The choice of plotting position and the cap affect different parts of the error. For an exact Pareto law, Theorem 1 identifies the coefficient of the midpoint bias. Proposition 1 gives two offsets. One cancels the leading term and the other removes the entire oracle bias at finite $M$. Theorem 2 quantifies the variance cost of clipping. Theorem 3 bounds both tails around $g(u_0)$ and gives the oracle bias frontier near $k = 1$.
+We study these questions in a model where the conditional tail distribution is known exactly. This choice lets us vary the number of smoothed weights without changing the quality of the fit. Let $S$ denote the sample size, $M$ the number of replacements and $k$ the extreme value index. For Pareto weights with lower endpoint $a$, we obtain a leading bias of $a (2^k-1) zeta(k) S^(k-1)$, where $zeta$ is the Riemann zeta function. The coefficient is negative for $0<k<1$.
 
-For fitted tails we specialize the likelihood limit of @drees2004maximum to Hall's class. We then compare a gated correction with capped PSIS and Ionides truncation @ionides2008truncated in simulations, Eight Schools @rubin1981estimation and Bayesian evidence estimation @gelman2007data.
+The role of $M$ is different for variance. For fixed $1/2<k<1$, the uncapped variance has order $S^(2k-2) M^(1-2k)$ as $M$ grows with $M/S$ tending to zero. Clipping removes the decreasing factor $M^(1-2k)$ from the leading variance. We give separate bounds for moderate and extreme deviations.
 
-= Related Work
+We compare an exploratory correction with fitted PSIS and truncated importance sampling @ionides2008truncated for both normalizing constants and self-normalized estimates.
 
-*IS diagnostics and weight modification.* Classical $ESS = (sum W_s)^2 / sum W_s^2$ @kong1994sequential @martino2017effective can give a misleading measure of precision under infinite weight variance @elvira2022rethinking. Non-asymptotic raw-IS bounds tie sample size to $KL(p || g)$ and $chi^2$ divergence @chatterjee2018sample @agapiou2017importance @sanzalonso2018importance. Defensive mixtures @hesterberg1995weighted @owen2000safe and adaptive proposals @bugallo2017adaptive @paananen2021implicitly alter $g$. When $g$ is fixed, Ionides @ionides2008truncated analyzed hard truncation (TIS), Koopman et al. @koopman2009testing, Peruggia @peruggia1997variability, and Epifani et al. @epifani2008case studied tail-index testing, and Vehtari et al. @vehtari2017practical @vehtari2024psis introduced GPD tail smoothing.
+= Methods
 
-*Extreme value theory and second-order regular variation.* Peaks-over-threshold inference rests on Pickands-Balkema-de Haan @balkema1974residual @pickands1975statistical and regular variation @bingham1987regular @embrechts1997modelling, with GPD fitting via PWM @hosking1987parameter, MLE @smith1987estimating @davison1990models @grimshaw1993computing @drees2004maximum, and empirical Bayes @zhang2009new. Second-order regular variation @hill1975simple @hall1982simple @dehaan1996generalized motivates reduced-bias estimators @fragaalves2003new @peng1998asymptotically @caeiro2005direct @dehaan2006extreme @gomes2015extreme. We apply the normalized-excess GPD-MLE asymptotics of Drees, Ferreira, and de Haan @drees2004maximum directly to Bayesian ratio families.
+== The Pareto oracle
 
-= Estimator Taxonomy and Exact Hurwitz-Zeta Bias Law
-
-Let $W_1, dots, W_S tilde.op^"i.i.d." F$ be positive weights with finite mean $Z = EE[W]$ and order statistics $W_((1)) <= dots <= W_((S))$. Fix $M in {1, dots, S - 1}$, $p_0 = M / S$, threshold $u = W_((S - M))$, lower sum $B_(S, M) = S^(-1) sum_(i=1)^(S - M) W_((i))$, and exceedances $X_j = W_((S - M + j)) - u >= 0$. For $delta in (0, 1)$, set $p_j(delta) = (j - delta) / M$ ($1 - p_j(delta) = (M - j + delta) / M$, $j = 1, dots, M$). We distinguish:
-1. *Uncapped Pareto Oracle PSIS*, $Zhat_"PSIS"^"oracle"(delta)$: on exact $"Pareto"(a, k)$ weights ($macron(F)(w) = (w / a)^(-1 / k)$ on $[a, infinity)$, $k in (0, 1)$, $Z = a / (1 - k)$), sets $tilde(W)_((S - M + j)) = u (1 - p_j(delta))^(-k)$ uncapped:
-   $
-     Zhat_"PSIS"^"oracle"(delta) = B_(S, M) + M / S Q_M(k; delta) u, quad Q_M(k; delta) := 1 / M sum_(m=0)^(M - 1) ((m + delta) / M)^(-k).
-   $ <eq:oracle-psis>
-2. *Sample-Maximum-Clipped PSIS*, $Zhat_"PSIS"^"cap"(delta)$: caps smoothed weights at $W_((S))$, separating *clipped oracle* $Zhat_"PSIS"^"oracle, cap"(1 / 2)$ from *standard fitted PSIS* $Zhat_"PSIS"^"cap"(1 / 2)$ (Zhang-Stephens fit with weakly informative prior shrinkage).
-3. *Fitted Uncapped Midpoint PSIS*, $Zhat_"PSIS"^"uncap"(1 / 2)$: identical fit at $delta = 1 / 2$ without capping.
-4. *Hurwitz-Zeta Debiased PSIS (HZ-PSIS)*: uses SE-regularized $delta_"reg"(khat, M)$ (Algorithm 1), uncapped or capped, with two additional comparisons in Appendix B, rescaling midpoint excesses and integrating the fitted tail mean.
-
-Recall $zeta(s, a) = sum_(n=0)^infinity (n + a)^(-s)$ continues meromorphically to $bb(C) without {1}$ with residue $1$ at $s = 1$ and satisfies $zeta(s, 1 / 2) = (2^s - 1) zeta(s) < 0$ for $s in (0, 1)$ @apostol1976introduction @olver2010nist.
-
-#theorem(title: "Exact Finite-Sample Hurwitz-Zeta Bias Law for Uncapped Oracle PSIS")[
-  Let $W_1, dots, W_S tilde.op^"i.i.d." "Pareto"(a, k)$ ($macron(F)(w) = (w / a)^(-1 / k)$ on $[a, infinity)$, equivalently $c w^(-1 / k)$ with $a = c^k > 0$) with $k in (0, 1)$, $1 <= M < S$, and $delta in (0, 1)$. Then:
-  1. *(Exact Finite-Sample Identity)* For every finite $S >= 2$ and $1 <= M < S$,
-     $
-       op("Bias")(Zhat_"PSIS"^"oracle"(delta)) = M / S EE[W_((S - M))] ( Q_M(k; delta) - 1 / (1 - k) ),
-     $ <eq:exact-bias-id>
-     where $P := (W_((S - M)) / a)^(-1 / k) = U_((M + 1)) tilde.op op("Beta")(M + 1, S - M)$ yields $EE[W_((S - M))] = a (Gamma(S + 1) Gamma(M + 1 - k)) / (Gamma(M + 1) Gamma(S + 1 - k))$.
-  2. *(Euler-Maclaurin Expansion)* As $M -> infinity$,
-     $
-       Q_M(k; delta) - 1 / (1 - k) = zeta(k, delta) M^(k - 1) + (delta - 1 / 2) M^(-1) - k / 2 (delta^2 - delta + 1 / 6) M^(-2) + O(M^(-3)).
-     $ <eq:em-expansion>
-     At $delta = 1 / 2$, the $M^(-1)$ term vanishes and the $M^(-2)$ coefficient is $+k / 24$; by strict convexity of $x mapsto x^(-k)$, $Q_M(k; 1 / 2) < (1 - k)^(-1)$ for all $M >= 1$.
-  3. *(Leading-order $M$-cancellation at $delta = 1 / 2$)* For fixed $k in (0, 1)$, as $M -> infinity$ with $M / S -> 0$, the factors $M^1 dot M^(-k) dot M^(k - 1) = 1$ cancel, yielding
-     $
-       op("Bias")(Zhat_"PSIS"^"oracle"(1 / 2)) = a (2^k - 1) zeta(k) S^(-(1 - k)) + O(S^(-(1 - k)) M^(-1)) < 0,
-     $ <eq:hurwitz-bias-law>
-     $
-       (op("Bias")(Zhat_"PSIS"^"oracle"(1 / 2))) / Z = (1 - k) (2^k - 1) zeta(k) S^(-(1 - k)) + O(S^(-(1 - k)) M^(-1)) < 0.
-     $ <eq:hurwitz-rel-bias>
-]
-
-Replacing the random threshold probability by $p_0$ puts the largest midpoint at survival probability $p_0 / (2 M) = 1 / (2 S)$, so $M$ cancels. Theorem 1 requires an exact $"Pareto"(a, k)$ tail. On shifted Pareto $W = b + Y$, oracle replacement $u Q_M$ adds bias $b (M / S)(Q_M - 1)$, exceeding $S^(k - 1)$ when $M = S^gamma$ ($k < gamma < 1$).
-
-#proposition(title: "Unique Hurwitz-Zeta Zero and Exact Oracle Debiasing")[
-  For every $k in (0, 1)$, $delta mapsto zeta(k, delta)$ is strictly decreasing on $(0, 1)$ with $lim_(delta arrow.b 0) zeta(k, delta) = +infinity$ and $zeta(k, 1 / 2) < 0$. Consequently, on $"Pareto"(a, k)$ weights:
-  1. There exists a unique asymptotic zero $delta^*(k) in (0, 1 / 2)$ solving $zeta(k, delta^*(k)) = 0$, with $lim_(k arrow.b 0) delta^*(k) = 1 / 2$ and $lim_(k arrow.t 1) delta^*(k) / (1 - k) = 1$.
-  2. Setting $delta = delta^*(k)$ cancels the $M^(k - 1)$ term in @eq:em-expansion, reducing uncapped oracle bias from $Theta(S^(-(1 - k)))$ to
-     $
-       op("Bias")(Zhat_"PSIS"^"oracle"(delta^*(k))) = a (delta^*(k) - 1 / 2) S^(-(1 - k)) M^(-k) (1 + O(M^(-1))) quad ("fixed " k).
-     $ <eq:hz-zero-bias>
-     Under $M = 3 sqrt(S)$, this decays as $O(S^(-(1 - k / 2)))$, faster than Theorem 2's $Theta(S^(-(3 / 4 - k / 2)))$ SD by $S^(-1 / 4)$ for $k in (1 / 2, 1)$ (and $o(S^(-1 / 2))$ for $k <= 1 / 2$).
-  3. For every finite $M >= 1$, a unique root $delta_M^*(k) in (0, 1 / 2)$ solves $Q_M(k; delta_M^*(k)) = (1 - k)^(-1)$, with $delta_M^*(k) = delta^*(k) + O(M^(-k))$ and $op("Bias")(Zhat_"PSIS"^"oracle"(delta_M^*(k))) = 0$.
-]
-
-Proofs of Theorem 1 and Proposition 1 appear in Appendix A.
-
-= Exact Beta-Integrated Variance, Clipping Law, and Tail-Length Tradeoff
-
-#theorem(title: "Exact Oracle Variance, Sample-Maximum Clipping Variance, and Bias Dominance")[
-  Let $W_1, dots, W_S tilde.op^"i.i.d." "Pareto"(1, k)$ with $k in (0, 1)$, $1 <= M < S$, $n = S - M - 1$, and $P = u^(-1 / k) = U_((M + 1)) tilde.op op("Beta")(M + 1, S - M)$. Let $mu_<(u) = EE[W | W < u] = (1 - P^(1 - k)) / ((1 - k)(1 - P))$, $v(u) = Var(W | W < u)$, and $g(u) = (n mu_<(u) + (1 + M Q_M(k; delta)) u) / S$. Then:
-  1. *(Exact Uncapped Oracle Variance)* For every finite $S >= 2$ and $1 <= M < S$,
-     $
-       Var(Zhat_"PSIS"^"oracle"(delta)) = n / S^2 EE[v(u)] + Var(g(u)),
-     $ <eq:oracle-var-exact>
-     integrated over $P tilde.op op("Beta")(M + 1, S - M)$. As $M -> infinity$ with $M = c_M S^gamma$ ($0 < gamma < 1$),
-     $
-       Var(Zhat_"PSIS"^"oracle"(delta)) tilde.op cases(
-         k^2 / ((1 - k)^2 (1 - 2k)) S^(-1) & "if " k in (0, 1 / 2),
-         (log(S / M)) / S & "if " k = 1 / 2,
-         ( 1 / (2k - 1) + 1 / (1 - k)^2 ) S^(2k - 2) M^(1 - 2k) & "if " k in (1 / 2, 1),
-       )
-     $ <eq:oracle-var-asym>
-     with a quadrature correction of relative order $O(M^(-(1 - k)))$ and a body correction of order $O((M / S)^(2k - 1))$ for $k in (1 / 2, 1)$ (exact/asymptotic is 0.32, 0.45, 0.55 at $k = 0.90$, $S = 10^4, 10^6, 10^8$).
-  2. *(Plug-In Fisher Contraction & Bias Dominance)* For a scale-equivariant tail rule based only on the threshold and exceedances on an exact Pareto tail with $H = M^(-1) sum_(j=1)^M tilde(W)_((S - M + j)) / u$ and $EE[H^2] < infinity$,
-     $
-       Var(Zhat_"PSIS"^"fit") = n / S^2 EE[v(u)] + p_0^2 EE[u^2] Var(H) + Var(g(u) + p_0 u (EE[H] - Q_M)).
-     $ <eq:exact-fitted-var>
-     For the integrated GPD mean, linearizing $u + hat(sigma) / (1 - khat)$ via GPD-MLE Fisher covariance yields
-     $
-       V_"plug" = (k^2 (1 + k) (1 - k + 2 k^2)) / (1 - k)^4 S^(2k - 2) M^(1 - 2k), quad k in (1 / 2, 1),
-     $ <eq:v-plug>
-     matching @eq:oracle-var-asym's scaling (applicable to midpoint PSIS only once $M^(1 - k) >> log M$). Under $M = 3 sqrt(S)$, uncapped oracle SD decays as $Theta(S^(-(3 / 4 - k / 2)))$ for $k in (1 / 2, 1)$, so $op("Bias")^2 / op("MSE") -> 1$.
-  3. *(Sample-Maximum Clipping Variance Law)* For $Zhat_"PSIS"^"oracle, cap"(1 / 2) = Zhat_"PSIS"^"oracle"(1 / 2) - L_(S, M)$, write $Y_M := W_((S)) / (u M^k) arrow.r^d Y tilde.op op("Fréchet")(1 / k)$ given $u$, and set $Phi_k(y) := sum_(m=0)^infinity ((m + 1 / 2)^(-k) - y)_+$. Then $0 < EE[Phi_k(Y)], Var(Phi_k(Y)) < infinity$, and as $M, S / M -> infinity$: for $k in (0, 1)$,
-     $
-       op("Bias")(Zhat_"PSIS"^"oracle, cap"(1 / 2)) = ( (2^k - 1) zeta(k) - EE[Phi_k(Y)] ) S^(k - 1) (1 + o(1)),
-     $
-     and for $k in (1 / 2, 1)$,
-     $
-       Var(Zhat_"PSIS"^"oracle, cap"(1 / 2)) = Var(Phi_k(Y)) S^(2k - 2) (1 + o(1))
-     $ <eq:clipped-var-law>
-     (body variance leads for $k <= 1 / 2$). Clipping thus inflates variance by $M^(2k - 1) -> infinity$ for $k in (1 / 2, 1)$, keeping $op("Bias")^2 / op("MSE")$ strictly below $1$:
-     $
-       F_"cap"(k) = ( ((2^k - 1) zeta(k) - EE[Phi_k(Y)])^2 ) / ( ((2^k - 1) zeta(k) - EE[Phi_k(Y)])^2 + Var(Phi_k(Y)) ) < 1.
-     $ <eq:clipped-share-limit>
-]
-
-Evaluating @eq:clipped-share-limit via $Y = E^(-k)$ gives $F_"cap"(k) = 0.902, 0.945, 0.976, 0.987, 0.994$ at $k = 0.60, 0.70, 0.80, 0.85, 0.90$ (proof in Appendix A). *Remark 1 (Hall's Optimal Tail-Length Order).* On shifted Pareto $W = a + Y$ ($rho = k$), subtracting the threshold removes the shift $a$. On the non-degenerate Hall subclass @hall1982simple @dehaan1996generalized,
+Let $theta_s$ be independent draws from a proposal density $q$ that is positive on the support of an unnormalized density $ptilde$. Write $W_s = ptilde(theta_s)/q(theta_s)$, $Z = EE_q [W]$, and $p = ptilde/Z$. In the oracle model,
 $
-  macron(F)(w) = c w^(-1 / k) (1 + d w^(-rho / k) + o(w^(-rho / k))), quad k in (1 / 2, 1), quad rho > 0, quad rho != k, quad d != 0,
-$ <eq:hall-class>
-if the residual squared misspecification bias is $Theta((M / S)^(2(1 - k + rho)))$ and the variance is $Theta(S^(2k - 2) M^(1 - 2k))$, balancing them gives $M_"opt"(S) asymp S^((2 rho) / (1 + 2 rho))$ and RMSE $Theta(S^(-(1 - k + rho) / (1 + 2 rho)))$ (exponent gain $rho (2k - 1) / (1 + 2 rho) > 0$ over $S^(-(1 - k))$). This calculation assumes both rates. It does not establish optimality for a fitted smoother.
+  PP(W > w) = (w/a)^(-1/k) quad (w >= a > 0), quad 0 < k < 1, quad Z = a/(1-k).
+$
+Here $k$ is the extreme value index. The mean exists throughout this range, whereas the variance is infinite for $k >= 1/2$.
 
-= Oracle Bias Frontier and Two-Sided Non-Asymptotic Concentration
+Order the weights increasingly and fix $1 <= M < S$. The threshold $u = W_((S-M))$ belongs to the lower sum $B = S^(-1) sum_(i=1)^(S-M) W_((i))$. For $0 < delta < 1$, the oracle replaces the $j$th smallest weight above $u$ by $u(1-(j-delta)/M)^(-k)$. Indexing the same quantiles from the largest down gives
+$
+  oracle = B + M/S u Q_M (k,delta), quad
+  Q_M (k,delta) = 1/M sum_(m=0)^(M-1) ((m+delta)/M)^(-k).
+$ <eq:oracle>
+We denote the midpoint estimate by $mid = Zhat_(1/2)$. The clipped oracle $capped$ takes the minimum of each midpoint replacement and $W_((S))$. Both use the true $k$. A fitted smoother instead estimates the shape and scale of the excesses $W_((S-M+j))-u$.
 
-#theorem(title: "Uniform Near-Pole Oracle Bias Frontier and Two-Sided Concentration")[
-  Let $W_1, dots, W_S tilde.op^"i.i.d." "Pareto"(1, k)$ with $k in (0, 1)$, $Z = (1 - k)^(-1)$, $n = S - M - 1$ and $M = c_M S^gamma$ ($0 < gamma < 1$, rounded to an integer with $1 <= M < S$).
-  1. *(Near-Pole Relative-Bias Frontier)* Put $h = 1 - k$. As $h arrow.b 0$,
-     $
-       h (2^(1 - h) - 1) zeta(1 - h) = -1 + (2 log 2 + gamma_E) h + O(h^2), quad gamma_E approx 0.5772.
-     $ <eq:pole-expansion>
-     Assume there is a unique solution $k^*(S; epsilon) = 1 - h^*(S; epsilon)$ to $|op("Bias")(Zhat_"PSIS"^"oracle"(1 / 2))| / Z = epsilon$. As $S -> infinity$, uniformly for $(epsilon, c_M)$ in compact subsets of $(0, 1) times (0, infinity)$,
-     $
-       h^*(S; epsilon) = (log(1 / epsilon)) / (log S + 2 log 2 + gamma_E) + O((log S)^(-3)) = (log_10(1 / epsilon)) / (log_10 S) + O((log S)^(-2)).
-     $ <eq:kstar-derivation>
-     At $epsilon = 0.10$, $1 - 1 / log_10 S$ is the first-order approximation corresponding to the uncapped rule of @vehtari2024psis (capped at $0.7$ in practice). Neither this oracle frontier nor a fitted RMSE crossing is a conditional risk guarantee given $khat$.
-  2. *(Two-Sided Concentration around $g(u_0)$)* Write $g(u) = EE[Zhat_"PSIS"^"oracle"(delta) | u]$, $u_0 = (S / M)^k$, $p_0 = M / S$, $p_1 = (M + 1) / S$, and $D_"KL"(q || p) = q log(q / p) + (1 - q) log((1 - q) / (1 - p))$ with the continuous endpoint convention $0 log 0 = 0$.
-     - *(Upper Tail)* Put $D = Zhat_"PSIS"^"oracle"(delta) - g(u_0)$ and $b = S (1 - theta) t$. For $t > 0, theta in (0, 1)$, let $u^* > u_0$ solve $g(u^*) - g(u_0) = theta t$ ($p^* = (u^*)^(-1 / k) < p_0 < p_1$). Then
-       $
-         PP(D > t) <= exp(-S D_"KL"(p_1 || p^*)) + exp( - (b^2) / (2 n v(u^*) + (2 / 3) b (u^* - 1)) ).
-       $ <eq:psis-concentration>
-       Moreover, the deterministic order-statistic sandwich $n / S + (1 + M Q_M) u / S <= Zhat_"PSIS"^"oracle"(delta) <= (S - M + M Q_M) u / S$ gives
-       $
-         PP(D > t) <= PP(op("Bin")(S, u_"sand"^(-1 / k)) >= M + 1) <= binom(S, M + 1) u_"sand"^(-(M + 1) / k) = O(t^(-(M + 1) / k)),
-       $ <eq:extreme-sandwich>
-       where $u_"sand" = S (g(u_0) + t) / (S - M + M Q_M)$.
-     - *(Lower Tail)* Deterministically $Zhat_"PSIS"^"oracle"(delta) >= g(1) = (S - M + M Q_M) / S$, so $PP(Zhat - g(u_0) < -t) = 0$ for $t >= g(u_0) - g(1)$. For $0 < t < g(u_0) - g(1)$, $theta in (0, 1)$, $u_"hi" > u_0$ ($p_"hi" = u_"hi"^(-1 / k) < p_0$), and $u_* in (1, u_0)$ solving $g(u_0) - g(u_*) = theta t$ ($p_* = u_*^(-1 / k)$),
-       $
-         PP(D < -t) &<= exp(-S D_"KL"(p_0 || p_*)) + exp(-S D_"KL"(p_1 || p_"hi")) \
-         &quad + exp( - (b^2) / (2 n v(u_"hi") + (2 / 3) b (mu_<(u_"hi") - 1)) ),
-       $ <eq:psis-lower-concentration>
-       The same lower-tail probability is also bounded above by $PP(op("Bin")(S, u_"sand,lo"^(-1 / k)) <= M)$ for $u_"sand,lo" := (S(g(u_0) - t) - n) / (1 + M Q_M)$.
-     - *(Moderate Deviations)* Setting $u_"hi" = u^*$ yields $PP(|Zhat_"PSIS"^"oracle"(delta) - g(u_0)| > t) <= 4 exp(-c t^2 / V_"oracle")$ for $t / sqrt(V_"oracle") -> infinity, t = o(p_0 u_0)$. Here $V_"oracle"$ is @eq:oracle-var-exact and $c > 0$ depends on fixed $k, delta, theta$. For $1 / 2 < k < 1$ and $t / S^(k - 1) -> infinity$, the raw mean has upper-tail probability asymptotic to $S^(1 - 1 / k) t^(-1 / k)$ around $Z$ @nagaev1979large.
-]
+== Midpoint bias and the choice of offset
 
-The raw Pareto mean has finite variance for $k < 1 / 2$. At the boundary the uncapped oracle standard deviation is of order $sqrt(log(S / M) / S)$. Above it, the squared midpoint bias eventually dominates the uncapped variance. The crossing $k^*(S; epsilon)$ depends on the chosen bias tolerance. The moment boundary stays at $1 / 2$.
-
-= Second-Order Bias of $khat$ and Regime-Gated HZ-PSIS
-
-#theorem(title: "Second-Order Bias of GPD Maximum Likelihood (Hall's Class)")[
-  Let $U(t) = F^(-1)(1 - 1 / t)$ satisfy Hall's second-order quantile condition @hall1982simple @dehaan1996generalized
+#theorem(title: "Bias of the uncapped oracle")[
+  Put $C = 1/(1-k)$. For any admissible $S,M,k,delta$,
   $
-    U(t) = c_0 t^k (1 + A(t) / rho + o(|A(t)|)), quad A(t) = plus.minus b t^(-rho) quad (b > 0), quad k > 0, quad rho > 0,
-  $ <eq:u-hall>
-  with $a(t) = c_0 k t^k$. Let $khat_"MLE"$ be the regular local GPD-MLE root (@drees2004maximum, Theorem 2.1; @dehaan2006extreme, Theorem 3.4.2) fitted to the top $M$ exceedances above $u = W_((S - M))$ as $M -> infinity$, $M / S -> 0$, and $sqrt(M) A(S / M) -> lambda in RR$. Then:
-  1. *(Asymptotic Bias)* Specializing @drees2004maximum with $rho' = -rho$ and $Psi(x) = (x^(rho - k) - 1) / (k rho)$ ($rho != k$),
+    bias(oracle) = M/S EE[u] (Q_M (k,delta)-C), quad
+    EE[u] = a (Gamma(S+1) Gamma(M+1-k))/(Gamma(S+1-k) Gamma(M+1)).
+  $ <eq:bias>
+  For all $M >= 1$ and $0 < k < 1$, $Q_M (k,1/2) < 1/(1-k)$. Thus the midpoint bias is strictly negative. For fixed $k$ and $delta$, as $M -> infinity$,
+  $
+    Q_M (k,delta) - C &= zeta(k,delta) M^(k-1) + (delta-1/2)/M \
+      &quad - k/(2M^2) (delta^2-delta+1/6) + O(M^(-3)).
+  $ <eq:em>
+  In particular, with $b_k = zeta(k,1/2) = (2^k-1) zeta(k)$,
+  $
+    bias(mid) = a S^(k-1) (b_k + O(M^(-1))).
+  $ <eq:leading>
+]
+
+#proof[
+  Write $W_s = a U_s^(-k)$ for independent standard uniforms. Then $P = (u/a)^(-1/k) = U_((M+1))$ has the $op("Beta")(M+1,S-M)$ distribution. Its negative moments give
+  $
+    EE[u^r] = a^r (Gamma(S+1) Gamma(M+1-r k))/(Gamma(S+1-r k) Gamma(M+1)) quad (r k < M+1).
+  $ <eq:moments>
+  Given $u$, the unordered upper observations are independent Pareto draws with scale $u$, independent of the lower observations. Each has conditional mean $C u$. Subtracting the expectation of the raw sample mean gives @eq:bias.
+
+  The midpoint rule strictly underestimates the integral of $x^(-k)$ on each subinterval of $[0,1]$ by strict convexity. On the first subinterval the singularity is integrable since $k < 1$. Summing gives $Q_M (k,1/2) < C$.
+
+  For the expansion, continue the finite sum identity $M^(1-k) Q_M = zeta(k,delta)-zeta(k,M+delta)$ from $k>1$ and expand the second Hurwitz zeta function by Euler–Maclaurin summation @olver2010nist. The first three terms in powers of $M+delta$ are $(M+delta)^(1-k)/(k-1)$, $(M+delta)^(-k)/2$, and $k(M+delta)^(-k-1)/12$. Expansion in $1/M$ gives @eq:em. At the midpoint the $1/M$ term vanishes and the next coefficient is $k/24$. Since $EE[u]=a(S/M)^k (1+O(M^(-1)))$ by the gamma ratio expansion, the powers of $M$ in the leading term cancel.
+]
+
+#block(breakable: false)[The cancellation concerns the leading term and depends on the model. If $W=b+Y$ for Pareto $Y$ and $b>0$, applying the unshifted rule to $W$ adds $b(M/S)(Q_M-1)$ to the bias for $Y$. This term can dominate @eq:leading when $M asymp S^gamma$ and $gamma>k$. Using the correct conditional quantiles $b+(u-b)(1-p_j)^(-k)$ at $p_j=(j-delta)/M$ removes the extra term.]
+
+#proposition(title: "Finite and limiting offsets")[
+  For each $M >= 1$ and $0 < k < 1$ there is exactly one $delta_M^* (k) in (0,1/2)$ with $Q_M (k,delta_M^*)=C$. The corresponding oracle is unbiased. The equation $zeta(k,delta^*)=0$ also has a unique solution in $(0,1/2)$, and for fixed $k$,
+  $
+    delta_M^* = delta^* + O(M^(-k)), quad
+    bias(Zhat_(delta^*)) = a S^(k-1) M^(-k) (delta^*-1/2 + O(M^(-1))).
+  $
+]
+
+#proof[
+  The finite sum is continuous and strictly decreasing in $delta>0$. Its first summand diverges as $delta arrow.b 0$, and the midpoint inequality gives the other endpoint. For the limiting equation, $partial_delta zeta(k,delta)=-k zeta(k+1,delta)<0$ and $zeta(k,delta)=delta^(-k)+zeta(k,1+delta)$. The alternating zeta series gives $zeta(k)<0$ for $0<k<1$, hence $b_k<0$. These signs establish existence and uniqueness. On a closed interval around $delta^*$ inside $(0,1/2)$, @eq:em gives uniform convergence of $M^(1-k) (Q_M-C)$ to $zeta(k,delta)$ with error $O(M^(-k))$. The derivative of the limit stays away from zero there. Bracketing the finite root and applying the mean value theorem gives the offset rate. Substitution in @eq:bias gives the remaining bias.
+]
+
+For $Z$, the finite root replaces the tail sum by its conditional expectation $M C u$. We can evaluate this sum without solving for the individual quantiles. Their positions matter for a ratio.
+
+== Exact variance and clipping at the sample maximum
+
+We set $a=1$ for the remaining oracle results. For other scales multiply means by $a$ and variances by $a^2$. Put $n=S-M-1$, $p_0=M/S$, $u_0=p_0^(-k)$, and $Q=Q_M (k,delta)$. Given $u$, the $n$ unordered draws strictly below it have conditional mean $m(u)$ and variance $v(u)$, where
+$
+  m(u) = (1-P^(1-k))/((1-k)(1-P)), quad
+  v(u) = (integral_P^1 x^(-2k) dif x)/(1-P)-m(u)^2.
+$
+Extend these functions continuously to $u=1$. The conditional mean of the oracle is
+$
+  g(u) = (n m(u)+(1+M Q)u)/S.
+$ <eq:g>
+
+#theorem(title: "Oracle variance")[
+  For finite $S$ and $M$ the variance is
+  $
+    V_delta = Var(oracle) = n/S^2 EE[v(u)] + Var(g(u)).
+  $ <eq:var>
+  For fixed $k,delta$, let $M -> infinity$ and $M/S -> 0$. Then
+  $
+    V_delta tilde.op cases(
+      k^2 / ((1-k)^2 (1-2k) S) & 0 < k < 1/2,
+      log(S/M)/S & k=1/2,
+      (1/(2k-1)+C^2) S^(2k-2) M^(1-2k) & 1/2 < k < 1.
+    )
+  $ <eq:rates>
+  In the last case the relative remainder is $O(M^(-(1-k)) + (M/S)^(2k-1))$.
+
+  Let $E tilde.op op("Exp")(1)$, $Y=E^(-k)$, and $Phi_k (y)=sum_(m=0)^infinity ((m+1/2)^(-k)-y)_+$, with $x_+=max(x,0)$. For midpoint smoothing,
+  $
+    bias(capped) &= S^(k-1) (b_k-EE[Phi_k (Y)] + o(1)), \
+    Var(capped) &= S^(2k-2) (Var(Phi_k (Y)) + o(1)) quad (k>1/2).
+  $ <eq:clip>
+  The variance constant is finite and positive. For $k <= 1/2$, $Var(capped) tilde.op V_(1/2)$.
+]
+
+The proof in Appendix A gives a closed form for @eq:var. For $k>1/2$, the relative contribution of the finite body, $O((M/S)^(2k-1))$, can decay slowly near $1/2$. Near $1$, the quadrature error $O(M^(-(1-k)))$ can decay slowly instead. We use exact moments in the numerical comparisons.
+
+For $1/2 < k < 1$, the squared bias of $mid$ accounts for a fraction of mean squared error (MSE) tending to one. The clipped oracle has a different limit,
+$
+  (bias(capped)^2)/(mse(capped)) -> (b_k-EE[Phi_k (Y)])^2 / ((b_k-EE[Phi_k (Y)])^2 + Var(Phi_k (Y))) < 1.
+$ <eq:share>
+The variance ratio of clipped to uncapped estimates grows as a constant times $M^(2k-1)$. At $k=1/2$ the uncapped standard deviation is of order $sqrt(log(S/M)/S)$, so the squared-bias share tends to zero for both oracles. The same holds for $k<1/2$.
+
+== Deviations from the conditional mean
+
+The threshold $u_0$ is the population quantile with exceedance probability $p_0$. We center at $g_0=g(u_0)$, which can differ from both $EE[oracle]$ and $Z$. Define $p(x)=x^(-1/k)$ for $x>=1$, $p_1=(M+1)/S$, and
+$
+  D(q || p) = q log(q/p)+(1-q)log((1-q)/(1-p)),
+$
+with the usual continuous extension in $q$ at the endpoints. Write $A(x)=exp(-S D(p_1 || p(x)))$ for $x>u_0$ and $L(x)=exp(-S D(p_0 || p(x)))$ for $1<x<u_0$. For a residual deviation $r>0$ and bound $d>0$, set
+$
+  H(x,d,r) = exp(-(S^2 r^2)/(2 n v(x) + (2 S d r)/3)).
+$
+
+#theorem(title: "Two-sided bounds for the uncapped oracle")[
+  Fix $t>0$, $0<eta<1$, and $r=(1-eta)t$. Let $x_+>u_0$ solve $g(x_+)=g_0+eta t$. Then
+  $
+    PP(oracle-g_0>t) <= A(x_+) + H(x_+,x_+-1,r).
+  $ <eq:upper>
+  The lower tail is empty for $t>=g_0-g(1)$. Otherwise let $g(x_-)=g_0-eta t$, with $1<x_-<u_0$. For any $x_h>u_0$,
+  $
+    PP(oracle-g_0 < -t) <= L(x_-) + A(x_h) + H(x_h,m(x_h)-1,r).
+  $ <eq:lower>
+  At fixed $S,M,k,delta$, the upper probability is $Theta(t^(-(M+1)/k))$ as $t -> infinity$.
+
+  For fixed $k,delta$ and $M -> infinity$, $M/S -> 0$, consider sequences with $t/sqrt(V_delta) -> infinity$ and $t=o(p_0 u_0)$. For some $c>0$ and all sufficiently large $S$,
+  $
+    PP(|oracle-g_0|>t) <= 4 exp(-c t^2/V_delta).
+  $ <eq:moderate>
+]
+
+The last bound applies only in the stated moderate-deviation range. At $k < 1/2$ this range requires $sqrt(S) p_0^(1-k) -> infinity$. At $k=1/2$ it requires $M/log(S/M) -> infinity$. The polynomial upper tail precludes a global sub-Gaussian bound. Appendix B proves Theorem 3 and derives a separate approximation for the relative bias near $k=1$.
+
+== Self-normalized PSIS ratios
+
+For an integrable function $h$, let $N=EE_q [W h(theta)]$, $mu=N/Z$, and $hat(N)=S^(-1) sum_s tilde(W)_s h(theta_s)$, where $Zhat=S^(-1) sum_s tilde(W)_s$. Write $Delta_N=hat(N)-N$ and $Delta_Z=Zhat-Z$. For $Z,Zhat>0$, subtracting the ratios gives
+$
+  hat(N)/Zhat - mu = (hat(N)-mu Zhat)/Zhat = (Delta_N-mu Delta_Z)/Zhat.
+$ <eq:ratio>
+These are realized errors. Taking expectations gives the bias of the ratio when it exists. In general we cannot replace the right side by a ratio of expectations. A common multiplicative error cancels exactly. When $mu>0$, errors of the same sign can partly cancel.
+
+#remark(title: "A correction that quadruples squared error")[
+  Take $(N,Z)=(5/2,3)$, so $mu=5/6$. The body contributes $(0,1)$ and the tail observation has $h=1$. A tail weight $w$ gives $(hat(N),Zhat)=(w,1+w)$. At $w=3$, $Delta_N=1/2$ and $Delta_Z=1$, so $|Delta_N-mu Delta_Z|=1/3 < 1/2$. Reducing $w$ to $2$ makes $Delta_Z=0$. The two errors are
+  $
+    3/4 - 5/6 = -1/12, quad 2/3 - 5/6 = -1/6.
+  $
+  The squared error increases from $1/144$ to $1/36$. Under a point mass on these estimates the errors equal their biases, so removing denominator bias also quadruples ratio MSE.
+]
+
+The example is algebraic. It makes no claim about how often a fitted smoother changes the weights this way. For LOO, the predictive density computed by the normalized weighting rule in _loo_ depends on both sums in @eq:ratio with $h(theta)=p(y_i | theta)$ @vehtari2017practical @vehtari2024psis. For variational inference (VI) polishing, each posterior functional has its own numerator. A correction assessed on $Z$ alone therefore needs separate evaluation on the predictive density or posterior expectation of interest.
+
+*Scope of formal verification.* In Lean 4, `Cascade/PsisFiniteSample.lean` proves the strict midpoint inequality (`psis_midpoint_strict_underestimation`) and existence and uniqueness of the finite root (`psis_zero_bias_offset_exists_unique`). The same file proves @eq:ratio (`snis_ratio_error_decomp`) and the strict reversal in the example (`snis_unnormalized_debiasing_reversal`). The factor of four follows from the displayed fractions. All four proofs use only the standard axioms `propext`, `Classical.choice`, and `Quot.sound`. We give mathematical proofs here for the probabilistic identities, Euler–Maclaurin expansion, variance limits and concentration bounds. The Lean file does not formalize these results or the fitted procedure.
+
+== Estimating the tail
+
+For the Pareto oracle, the conditional excess distribution has GPD shape $k$ and scale $k u$. In practice both parameters are unknown. Denote the GPD quantile by
+$
+  G(p;k,sigma) = sigma ((1-p)^(-k)-1)/k,
+$
+with value $-sigma log(1-p)$ at $k=0$. We use the empirical Bayes estimator of #cite(<zhang2009new>, form: "prose") with the shape shrinkage of #cite(<vehtari2024psis>, form: "prose"). Appendix C treats maximum likelihood separately.
+
+The distinction affects the variance even on exact Pareto samples. For any scale-equivariant smoother using only the threshold and upper observations, let $H_M$ be the average replacement divided by $u$. Conditional Pareto scaling makes $H_M$ independent of $(B,u)$. If $EE[H_M^2]<infinity$, conditioning on $(B,u)$ gives
+$
+  Var(B+p_0 u H_M) = Var(B+p_0 u EE[H_M]) + p_0^2 EE[u^2] Var(H_M).
+$ <eq:fitvar>
+The oracle uses a constant $H_M=Q$. Neither the distribution of a fitted $H_M$ nor its second moment follows from the oracle calculation.
+
+== An exploratory fitted correction
+
+We call the fitted rule Gated HZ-PSIS, where HZ refers to the Hurwitz zeta function. It interpolates between capped fitted PSIS and an uncapped fit with a shifted plotting position. We tuned the smoothstep function and its constants on the benchmark grid. They are heuristic choices. In particular, $s=(1+khat)/sqrt(M)$ supplies a scale for the transition, without a confidence interval interpretation for this empirical Bayes fit.
+
+#block(breakable: false)[
+#algorithm(title: "Exploratory correction for fitted weights")[
+  1. Set $M=min(floor(S/5),floor(3 sqrt(S)))$. Return the original weights if $M<5$. Otherwise retain the lower weights, compute $u$ and sort the excesses $x_j$ in increasing order. Return the original weights if $x_M=0$.
+  2. Fit the GPD to $x_j/x_M$, rescale the estimated scale by $x_M$, and shrink the unadjusted shape $k_0$ to $khat=(M k_0+5)/(M+10)$. Compute $c_j=min(u+G((j-1/2)/M;khat,hat(sigma)),W_((S)))$.
+  3. Use $c_j$ for a signed integrand or $khat in.not (0,1)$. Otherwise set $s=(1+khat)/sqrt(M)$, $v=clip((khat-0.5 s-0.68)/0.12,0,1)$, and $alpha=v^2 (3-2v)$. If $alpha=0$, use $c_j$.
+  4. Set $r=(1-khat)/(1.5 s)$, $lambda=r^2/(1+r^2)$, and $k_e=min(khat,0.96)$. With $d(k)$ the numerical approximation to $delta^* (k)$, compute
      $
-       sqrt(M)(khat_"MLE" - k) arrow.r^d Normal( -lambda (k - rho) / k dot (1 + k) / ((1 + rho)(1 + k + rho)), (1 + k)^2 ).
-     $ <eq:gpd-2nd-bias>
-     For $A(t) > 0$ and $lambda > 0$ the limiting shift is negative for $k > rho$ and positive for $rho > k$. When $rho = k$ an exact translation cancels in every exceedance. The limit concerns the regular likelihood root. It gives no expectation expansion for the Zhang–Stephens estimate with prior shrinkage.
-  2. *(Canonical Ratio Families)*
-     - *Student-$t$ ratio* ($g = t_n, p = t_m, m = n(1 - k)$): satisfies @eq:u-hall with $rho = 2 / n$ and $A(t) > 0$ (negative asymptotic bias for $k > 2 / n$).
-     - *Shifted/scaled Gaussian ratio* ($g = Normal(0, 1), p = Normal(mu_p, (1 - k)^(-1)), b = mu_p (1 - k)$): outside Hall's class, with local reciprocal hazard slope ($L = log w -> infinity$)
-       $
-         k_"eff"(w) := -(dif log w) / (dif log macron(F)(w)) = k + (|b| k) / sqrt(2 k L) + (b^2 - k^2) / (2 L) + O(L^(-3 / 2)),
-       $ <eq:gauss-keff>
-       The expansion describes the dominant Gaussian tail as $L -> infinity$. At the experimental thresholds both wings contribute, so the change from upward bias at $k = 0.50$ to downward bias at $k in [0.70, 0.80]$ has only a qualitative explanation here.
+       delta_r &= (1-lambda)/2 + lambda d(max(0,min(khat,1-0.5 s))), \
+       a_j &= u+G((j-delta_r)/M;k_e,hat(sigma)).
+     $
+     Replace the upper weights by $(1-alpha)c_j+alpha a_j$ and restore the original ordering.
+]
 ]
 
-== When to apply the offset
+The gate uses the estimated shape. We group simulation results by the true shape. In particular, the gate can activate on a sample generated with $k=0.7$, and it returns to capped PSIS if $khat >= 1$. For a signed integrand, equality with PSIS follows by construction.
 
-The offset moves the largest plotting position closer to one. This can reduce bias when large weights account for much of the mean, but it also makes the estimate more sensitive to uncertainty in $khat$. We shrink the offset toward the midpoint using $s = (1 + khat) / sqrt(M)$, $r = max(1 - khat, 0) / (1.5 s)$ and $lambda = r^2 / (1 + r^2)$. For $0 < khat < 1$ we use
-$
-  delta_"reg"(khat, M) = (1 - lambda) dot 1 / 2 + lambda dot hat(delta)_"Cheb"(max(0, min(khat, 1 - 0.5 s))),
-$ <eq:delta-reg>
-The offset uses the argument in @eq:delta-reg. Only the GPD quantiles of the corrected arm use $k_"eval" = min(khat, 0.96)$. The gate depends on $k_"lcb" = khat - 0.5 s$, with $k_"gate" = 0.68$ and $w_"gate" = 0.12$.
-$
-  alpha(khat, M) = cases(
-    0 & "if " khat <= 0 " or " khat >= 1 " or " k_"lcb" <= k_"gate",
-    3 u^2 - 2 u^3 & "with " u = min((k_"lcb" - k_"gate") / w_"gate", 1) " otherwise,"
-  )
-$ <eq:gate-alpha>
-The gate begins to open at $khat approx 0.71$ for $S = 50,000$ and $0.76$ for $S = 2,000$. It opens fully at $k_"lcb" >= 0.80$ provided $khat < 1$. These tuning constants were fixed for the comparisons. We did not test their sensitivity on independent families.
+== Simulation design
 
-For sign-changing integrands we set the gate to zero in the signed fallback. A separate estimator @vehtari2024psis smooths $w h_+$, $w h_-$ and $w$ independently, then divides the difference of the first two sums by the third. We also compare Ionides truncation @ionides2008truncated, $tilde(w)_i = min(w_i, sqrt(S) macron(w))$. For the Student-$t$ experiment, $n = 10$, $rho = 0.2$ and $M asymp sqrt(S)$ give $sqrt(M) A(S / M) asymp S^(0.15) -> infinity$. Theorem 4's finite-$lambda$ limit does not cover this experiment.
+We compare estimates on the same draws within each replicate. For a target $T$ we report $rmse=(R^(-1) sum_(r=1)^R (hat(T)_r-T)^2)^(1/2)$ and relative RMSE $rmse/abs(T)$. An RMSE increase above 5% means that the ratio of the method's RMSE to fitted capped PSIS RMSE exceeds $1.05$ before rounding. This is a descriptive cutoff. We estimate Monte Carlo standard errors (SEs) of differences by the paired delta method, retaining the covariance of the two squared errors.
 
-#algorithm(title: "Regime-Gated Hurwitz-Zeta Debiased PSIS (Gated HZ-PSIS)")[
-  The inputs are positive weights $w_1, dots, w_S$ and a flag for signed integrands. We use $c_"reg" = 1.5$ and $k_"cap" = 0.96$.
-  1. Set $M = min(floor(0.2 S), floor(3 sqrt(S)))$. The fit requires at least five tail observations, hence $S >= 25$. If $M < 5$ or $M >= S$, return $w$ with $khat = 0$ to mark an unavailable fit.
-  2. Sort stably and set $u = w_((S - M))$, $x_j = w_((S - M + j)) - u$. If $x_M <= 0$, return $w$ with $khat = 0$. Fit the Zhang–Stephens model to $x_j / x_M$ as in Appendix B. Use $khat = (M khat_"raw" + 5) / (M + 10)$ and $hat(sigma) = tilde(sigma) x_M$. If $hat(sigma) <= 0$, return $w$ and the fitted shape.
-  3. Compute $tilde(w)_((S - M + j))^"cap" = min(u + F_"GPD"^(-1)((j - 0.5) / M; khat, hat(sigma)), w_((S)))$. Set $alpha = 0$ if _signed-integrand_, else @eq:gate-alpha. If $alpha = 0$, return $tilde(w)^"cap", khat$.
-  4. Else compute $delta_"reg"$ via @eq:delta-reg, $tilde(w)_((S - M + j))^"HZ" = u + F_"GPD"^(-1)((j - delta_"reg") / M; min(khat, k_"cap"), hat(sigma))$, and return $(1 - alpha) tilde(w)^"cap" + alpha tilde(w)^"HZ"$ in original order with $khat$.
+For the oracle study we draw $W=U^(-k)$ at $k in {0.30,0.50,0.60,0.70,0.80,0.85,0.90}$ and use the tail length in Algorithm 1. We also vary $M$ at fixed $S$. To compare bias and RMSE crossings, we vary $k$ from $0.30$ to $0.94$ in steps of $0.02$ and linearly interpolate the first crossing of each relative error tolerance. For the probability bounds we draw 5,000 samples of size 2,000 at each of $k=0.30,0.50,0.70,0.85$ and compare tail frequencies with the bounds on 30 logarithmically spaced deviations per shape.
+
+We use the same seven shapes as in the oracle study for three families of weights. The first is Pareto with unit scale. For the second we draw $theta$ from $Normal(0,1)$ and use the density ratio for a $Normal(0.5,(1-k)^(-1))$ target, with variance as the second parameter. For the third we draw from $t_10$ and target $t_(10(1-k))$. Both density ratios have $Z=1$. For Gaussian draws we also estimate $EE_p [theta^2]$ and $EE_p [tanh(theta)]$. For Student draws we estimate $PP_p (|theta|>1)$. We compute the reference for $tanh$ by adaptive quadrature and the other two from the target variance and distribution function.
+
+In addition to raw weights, we use truncation at $sqrt(S) overline(W)$ (TIS) @ionides2008truncated. We compare the gate with the uncapped shifted quantiles $a_j$, with and without clipping at the sample maximum, and with midpoint quantiles using either $khat$ or $k_e$. A further comparison rescales the midpoint excesses at $k_e$ so their average moves a fraction $lambda$ toward $hat(sigma)/(1-k_e)$. For $Z$ we also substitute this last mean directly. For $tanh$ we smooth $W h_+$ and $W h_-$ separately and divide the difference of the sums by the sum of smoothed $W$, with $h_+=max(h,0)$ and $h_-=max(-h,0)$ @vehtari2024psis.
+
+== Bayesian examples
+
+We use the Eight Schools data @rubin1981estimation with $y_i | theta_i tilde.op Normal(theta_i,s_i^2)$ and $theta_i | mu,tau tilde.op Normal(mu,tau^2)$. We assign $mu tilde.op Normal(0,5^2)$ and a half-Cauchy prior of scale 5 to $tau$. In a separate high-leverage stress case we change only $(y_1,s_1)$ from $(28,15)$ to $(48,9)$. After integrating out the school effects, we evaluate full and leave-one-out marginal likelihoods by quadrature. We sample the hyperparameters independently from the normalized quadrature weights and the school effects from their conditional normal distributions. For each school we smooth inverse likelihoods and compute the log of the normalized predictive density. The total is the sum of the eight log predictive densities.
+
+We also estimate $log Z$ and a posterior mean using Gaussian proposals for two simulated models. In a six-parameter logistic regression we use either the reciprocal diagonal of the negative log posterior Hessian $H$ at the mode or $0.85^2 H^(-1)$ as the proposal covariance. In a 22-parameter hierarchical model with Student-$t_4$ group effects we use the Laplace approximation. These examples assess importance sampling after a Gaussian approximation. We did not fit a variational family or run Markov chains. Appendix D gives budgets, seeds, and model details.
+
+= Results
+
+== Oracle moments and tail probabilities
+
+At $S=10,000$, we varied $M$ from 100 to 2,000. The empirical bias divided by the leading term in @eq:leading ranged from 0.955 to 1.016. Over the same 16 cells, the ratio of empirical to exact variance ranged from 0.929 to 1.072. Replacing the midpoint by the exact finite root reduced RMSE by a factor of up to 20.0 in this oracle experiment.
+
+// The panels use the archived estimates and theoretical values without refitting.
+#let blue = rgb("#006A9F")
+#let orange = rgb("#B44B00")
+#let panel(w, h, title, xticks, yticks, xlabel, marks) = block(width: w + 35pt, height: h + 47pt)[
+  #set text(size: 8pt)
+  #place(top + center, dy: 1pt, strong(title))
+  #place(top + left, dx: 25pt, dy: 17pt, block(width: w, height: h, {
+    for (pos, label) in yticks {
+      let y = h * (1 - pos)
+      place(top + left, dy: y, line(length: w, stroke: 0.45pt + luma(214)))
+      place(top + left, dy: y - 2.8pt, dx: -25pt, box(width: 21pt, align(right, label)))
+    }
+    for (pos, label) in xticks {
+      place(top + left, dx: w * pos - 12pt, dy: h + 5pt, box(width: 24pt, align(center, label)))
+    }
+    place(top + center, dy: h + 17pt, xlabel)
+    marks(w, h)
+  }))
 ]
+#let dot-at(x, y, color, hollow: false) = place(top + left, dx: x - 1.8pt, dy: y - 1.8pt,
+  circle(radius: 1.8pt, stroke: 0.8pt + color, fill: if hollow { white } else { color }))
+#let segment(x, y, x2, y2, stroke) = place(top + left, line(start: (x, y), end: (x2, y2), stroke: stroke))
+#let sweep = csv("../results/exp1_m_cancellation.csv", row-type: dictionary)
+#let scaling = csv("../results/exp1_hurwitz_scaling.csv", row-type: dictionary)
+#let moment-panel(k, share: false) = {
+  let data = (if share { scaling } else { sweep }).filter(r => r.k == k)
+  assert(data.len() == (if share { 6 } else { 4 }))
+  let x(r) = if share { calc.log(float(r.S) / 100) / calc.log(2000) } else { calc.log(float(r.M) / 100) / calc.log(20) }
+  let y(v) = if share { (1 - v) / 0.4 } else { (calc.log(0.5) - calc.log(v)) / 2 }
+  let xticks = if share { ((0, [100]), (calc.log(20)/calc.log(2000), [2k]), (calc.log(500)/calc.log(2000), [50k]), (1, [200k])) } else { data.map(r => (x(r), r.M)) }
+  let yticks = if share { ((0,[60%]), (0.5,[80%]), (1,[100%])) } else { ((0,[0.5%]), (0.5,[5%]), (1,[50%])) }
+  panel(112pt, 78pt, [$k = #k$], xticks, yticks, if share [Sample size $S$] else [Tail length $M$], (w,h) => {
+    for second in (false, true) {
+      let color = if second { orange } else { blue }
+      let empirical(r) = if share {
+        float(if second { r.ora_cap_bias_sq_frac } else { r.oracle_bias_sq_frac })
+      } else {
+        (if second { calc.sqrt(float(r.emp_oracle_var)) } else { calc.abs(float(r.emp_oracle_bias)) }) / float(r.Z_true)
+      }
+      let curve(r) = if share { empirical(r) } else {
+        (if second { calc.sqrt(float(r.th_oracle_var)) } else { calc.abs(float(r.th_bias_lead)) }) / float(r.Z_true)
+      }
+      for (a,b) in data.zip(data.slice(1)) {
+        segment(w*x(a), h*y(curve(a)), w*x(b), h*y(curve(b)), 0.9pt + color)
+      }
+      for r in data { dot-at(w*x(r), h*y(empirical(r)), color, hollow: second) }
+    }
+  })
+}
+#let shapes = ("0.7", "0.8", "0.9")
+#figure(
+  grid(columns: (auto, auto, auto), column-gutter: 6pt, row-gutter: 5pt,
+    grid.cell(colspan: 3, align: center, text(size: 9pt)[#text(blue)[● Absolute bias / $Z$] #h(14pt) #text(orange)[○ Standard deviation / $Z$]]),
+    ..shapes.map(k => moment-panel(k)),
+    grid.cell(colspan: 3, align: center, text(size: 9pt)[Squared bias / MSE #h(12pt) #text(blue)[● Uncapped oracle] #h(14pt) #text(orange)[○ Clipped oracle]]),
+    ..shapes.map(k => moment-panel(k, share: true)),
+  ),
+  caption: [Oracle midpoint estimates for unit-scale Pareto draws. Top, points summarize 1,200 replicates at $S=10,000$. Lines connect the leading absolute bias from @eq:leading and the exact standard deviations from @eq:var, both relative to $Z$. Both axes use logarithmic scales. Bottom, empirical squared-bias shares with and without clipping against sample size on a logarithmic scale. Here $M$ follows Algorithm 1.],
+) <fig:moments>
 
-The blend preserves positivity, rank order and scale equivariance. The body weights stay unchanged. For evidence we average the blended weights on their original scale. For a self-normalized expectation we divide the weighted sum of integrand values by the sum of the blended weights.
+For $k >= 0.70$ and $500 <= S <= 200,000$, empirical bias divided by exact bias ranged from 0.981 to 1.018, and empirical variance divided by exact variance ranged from 0.927 to 1.053. Across all seven shapes at these sample sizes the variance ratios ranged from 0.917 to 1.058. The estimated decay exponents of absolute bias were 0.297, 0.201, 0.150 and 0.100 for $k=0.70,0.80,0.85,0.90$, respectively. We obtained these estimates by regressing log absolute bias on $log S$ and changing the sign of the slope. The predicted exponents are $1-k$. For the three largest shapes, the fitted RMSE exponents changed from 0.211, 0.154 and 0.103 for capped PSIS to 0.269, 0.226 and 0.140 for the ungated offset.
 
-Let $A = sum_i tilde(w)_i^"cap"$ and $B = sum_i tilde(w)_i^"HZ"$. In the normalized blend, the fraction of total mass from the offset arm is
-$
-  (alpha B) / ((1 - alpha) A + alpha B).
-$
-Normalizing each arm first would give the offset arm weight $alpha$. For $0 < alpha < 1$ the two coefficients differ whenever $A != B$. All gated comparisons use Algorithm 1 on the original scale.
+At $S=200,000$ the squared-bias share for the uncapped oracle reached 0.978 at $k=0.80$ and 0.998 at $k=0.90$ (@fig:moments). The limiting shares for the clipped oracle from @eq:share are 0.902, 0.945, 0.976, 0.987 and 0.994 at $k=0.60,0.70,0.80,0.85,0.90$, respectively. Thus the asymptotic change in variance order can coexist with a large squared-bias share.
+
+#let tails = csv("../results/exp2_tail_concentration.csv", row-type: dictionary)
+#let tail-panel(k) = {
+  let data = tails.filter(r => r.k == k)
+  assert(data.len() == 30)
+  let x(t) = calc.log(t/0.04) / calc.log(1.5/0.04)
+  let y(p) = -calc.log(calc.max(0.0001, float(p))) / 4
+  panel(184pt, 109pt, [$k = #k$],
+    (0.04, 0.1, 0.25, 0.6, 1.5).map(t => (x(t), str(t))),
+    ((0,[$10^(-4)$]), (0.25,[$10^(-3)$]), (0.5,[$10^(-2)$]), (0.75,[$10^(-1)$]), (1,[1])),
+    [Relative deviation $t/Z$], (w,h) => {
+      for (field, color, style) in (
+        ("th_psis_bound", blue, "solid"),
+        ("th_psis_lower_bound", orange, "dashed"),
+        ("emp_raw_upper", luma(90), "dotted"),
+      ) {
+        for (a,b) in data.zip(data.slice(1)) {
+          if float(b.at(field)) >= 0.0001 {
+            segment(w*x(float(a.t_rel)), h*y(a.at(field)), w*x(float(b.t_rel)), h*y(b.at(field)), (paint: color, thickness: 1pt, dash: style))
+          }
+        }
+      }
+      for lower in (false, true) {
+        let color = if lower { orange } else { blue }
+        for r in data {
+          let p = float(if lower { r.emp_ora_g0_lower } else { r.emp_ora_g0_upper })
+          if p > 0 {
+            let at = w*x(float(r.t_rel))
+            let lo = if lower { r.emp_ora_g0_lower_ci_lo } else { r.emp_ora_g0_ci_lo }
+            let hi = if lower { r.emp_ora_g0_lower_ci_hi } else { r.emp_ora_g0_ci_hi }
+            segment(at, h*y(lo), at, h*y(hi), 0.6pt + color)
+            dot-at(at, h*y(p), color, hollow: lower)
+          }
+        }
+      }
+    })
+}
+#figure(
+  grid(columns: (auto,auto), column-gutter: 12pt, row-gutter: 5pt,
+    grid.cell(colspan: 2, align: center, text(size: 9pt)[Tail probability #h(12pt) #text(blue)[● Oracle upper] #h(12pt) #text(orange)[○ Oracle lower] #h(12pt) Raw upper (dotted)]),
+    tail-panel("0.7"), tail-panel("0.85")),
+  caption: [Upper and lower tail frequencies about $g_0$ for the uncapped midpoint oracle at $S=2,000$. Vertical lines give pointwise 95% Wilson intervals from 5,000 replicates. The solid and dashed curves give the upper and lower bounds, respectively. The dotted curve shows the upper tail of the raw mean about $Z$. Both axes use logarithmic scales. We omit zero frequencies and values below $10^(-4)$.],
+) <fig:tails>
+
+At a 10% tolerance, the empirical and exact oracle RMSE crossings differed by at most 0.0016 in $k$. Bias and RMSE crossings differed most at small sample sizes. For $S=100$ they were 0.663 and 0.603, respectively. At $S=100,000$ they were 0.831 and 0.830. The gate changed the fitted 10% RMSE crossing by $-0.0013$ at $S=500$, $+0.0228$ at $S=50,000$ and $+0.0332$ at $S=100,000$. At the stricter 5% tolerance it lowered the crossing at both larger sample sizes.
+
+None of the 120 empirical frequencies for each of the upper, lower and two-sided events exceeded its corresponding bound. Restricting attention to positive frequencies and bounds strictly between zero and one leaves 40 upper, 33 lower and 24 two-sided comparisons. The bounds ranged from 5.9 to 374.2 times the observed frequencies. These comparisons check the implementation and illustrate the slack in the inequalities (@fig:tails). The frequencies at different thresholds reuse the same draws. At $k=0.70$ and $0.85$, the empirical 99.5th percentile of absolute relative error for raw importance sampling was 5.1 to 10.5 times that of the two fitted smoothers (PSIS and the ungated offset).
+
+== Fitted estimates of the normalizing constant
+
+Across 91 scalar-$Z$ comparisons, the gated correction increased RMSE by more than 5% in 0 of 39 cells at $k<=0.6$, 5 of 13 at $k=0.7$, and 0 of 39 at $k>=0.8$. The threshold hides smaller changes. At $k<=0.6$ we observed 14 ties and 25 increases, with a median change of $+0.59%$ and a maximum of $+4.24%$. At $k=0.7$ the gate increased RMSE in 12 of 13 cells.
+
+#let bench = csv("../results/exp3_hz_psis_benchmark.csv", row-type: dictionary)
+#let scalar = bench.filter(r => r.target == "Z")
+#let gated = scalar.filter(r => r.method == "HZ_PSIS_Gated")
+#let losses = gated.filter(r => float(r.rmse_ratio_vs_psis) > 1.05)
+#assert(gated.len() == 91 and losses.len() == 5 and losses.all(r => r.k == "0.7"))
+#let rounded(x, digits) = {
+  let parts = str(calc.round(float(x), digits: digits)).split(".")
+  let fraction = parts.at(1, default: "")
+  parts.first() + "." + fraction + "0" * (digits - fraction.len())
+}
+#figure(
+  table(
+    columns: 7, align: (left, right, right, right, right, right, right),
+    table.hline(),
+    table.header([Family], [$S$], [$R$], [PSIS], [Gated], [Increase], [Paired SE]),
+    table.hline(stroke: 0.45pt),
+    ..losses.map(r => {
+      let ref = scalar.find(b => b.method == "PSIS" and b.family == r.family and b.k == r.k and b.S == r.S)
+      (r.family, r.S, r.R, rounded(ref.rmse, 5), rounded(r.rmse, 5),
+        [#rounded(100 * (float(r.rmse_ratio_vs_psis) - 1), 2)%], rounded(r.paired_rmse_diff_se, 5))
+    }).flatten(),
+    table.hline(),
+  ),
+  caption: [All increases above 5% for $Z$, each at $k=0.7$. The PSIS and gated columns give RMSE in units of $Z$. The last column gives the Monte Carlo SE of their difference in the same units.],
+) <tab:losses>
+
+On Pareto weights, the increases were 7.3%, 9.7% and 12.64% at $S=10,000$, $50,000$ and $100,000$, respectively (@tab:losses). The largest loss occurred even though the absolute estimated bias fell from 0.06345 to 0.04707. Relative RMSE rose from 2.663% to 3.000%. On Gaussian ratios the corresponding increases at $S=10,000$ and $50,000$ were 6.92% and 8.15%.
+
+#let groups = (
+  gated.filter(r => float(r.k) <= 0.6),
+  gated.filter(r => float(r.k) == 0.7),
+  gated.filter(r => float(r.k) >= 0.8),
+)
+#assert(groups.map(g => g.len()) == (39, 13, 39))
+#let comparisons = (
+  ("HZ_PSIS_Gated", "Gated offset"),
+  ("HZ_PSIS_Reg", "Ungated offset"),
+  ("HZ_PSIS_Capped", "Clipped offset"),
+  ("PSIS_Uncapped", "Uncapped midpoint"),
+  ("PSIS_Uncapped_Cap096", "Uncapped midpoint, limited shape"),
+  ("HZ_PSIS_Analytic", "Rescaled excesses"),
+  ("GPD_TailMean", "Direct GPD mean"),
+  ("TIS", "Truncation"),
+)
+#figure(
+  table(
+    columns: 7, align: (left, right, right, right, right, right, right),
+    table.hline(),
+    table.header([], ..groups.enumerate().map(((i, g)) => table.cell(colspan: 2, align: center)[#(($k<=0.6$, $k=0.7$, $k>=0.8$).at(i)) (#g.len())]),
+      [Method], ..([Median], [Losses]) * 3),
+    table.hline(stroke: 0.45pt),
+    ..comparisons.map(((id, name)) => {
+      let rows = scalar.filter(r => r.method == id)
+      (name,) + groups.map(g => {
+        let ks = g.map(r => r.k).dedup()
+        let x = rows.filter(r => ks.contains(r.k)).map(r => float(r.rmse_ratio_vs_psis)).sorted()
+        assert(x.len() == g.len())
+        (rounded(x.at(calc.floor(x.len()/2)), 3), str(x.filter(y => y > 1.05).len()))
+      }).flatten()
+    }).flatten(),
+    table.hline(),
+  ),
+  caption: [Median RMSE ratio to capped fitted PSIS for $Z$ and count of ratios above 1.05. Each combination of family, shape and sample size has equal weight. Parentheses give the number of cells.],
+) <tab:comparisons>
+
+At $k>=0.8$, the gate reduced RMSE in 37 of 39 cells. The exceptions were Student ratios at $k=0.8$, with increases of 1.02% and 0.65% at $S=10,000$ and $50,000$. At $S=50,000$ the ratio of PSIS RMSE to gated RMSE ranged from 1.17 to 1.31 on Pareto weights and from 1.05 to 1.24 on Gaussian ratios. It reached 1.16 on Student ratios at $k=0.9$. On Pareto weights at $S=100,000$ the range was 1.21 to 1.42.
+
+Other choices performed better on parts of the grid (@tab:comparisons). The ungated offset reduced RMSE in all 39 heavy-tail cells but increased it by more than 5% in 21 of the 39 cells at $k<=0.6$. Clipping the offset at the sample maximum yielded no increases above 5% across this grid. At $k=0.7$ even the uncapped midpoint improved on capped PSIS in all 13 cells. Selecting a rule by these counts would reuse the data on which we tuned the gate.
+
+For Pareto weights at $k=0.90$ and $S=50,000$, relative RMSE was 39.13% for TIS, 29.72% for PSIS and 25.35% for the gate. The direct GPD mean gave 35.76%. Raw importance sampling gave 56.00% in these replicates. For $k>=1/2$ the raw mean has infinite population MSE in all three families. In the Gaussian case the quadratic term in the log second-moment integrand is $(k-1/2) theta^2$, and at equality the nonzero linear term gives divergence. For Student ratios the integrand is asymptotic to a constant times $abs(theta)^(10(2k-1)-1)$ in the tails.
+
+== Self-normalized estimates
+
+For the Gaussian second moment, the gate reduced RMSE in 14 of 28 cells, tied in four and increased it in ten. At $S=50,000$ relative RMSE fell from 24.19% to 21.96% for $k=0.80$ and from 48.85% to 43.92% for $k=0.90$. At $k=0.70$ it rose from 12.48% to 12.95%. For the Student tail probability we observed 15 reductions, four ties and nine increases.
+
+For $tanh(theta)$ the ungated offset increased RMSE in all 28 cells, by up to 40%. The signed fallback reproduced PSIS in all 28. Smoothing the positive and negative contributions separately with PSIS reduced RMSE in all 28 cells relative to smoothing only the weights. Applying the gate to these separate sums increased RMSE in five cells relative to weight-only PSIS.
 
 == Tail diagnostics
 
-We classify finite fits independently of the gate. A fitted shape $khat < 0.5$ implies finite variance under the fitted GPD. For $0.5 <= khat < 0.7$ the fitted variance is infinite, and for $khat >= 0.7$ we flag the estimate as unreliable. These fixed cutoffs serve a different purpose from the sample-size rule in the introduction. If the tail is too short or all excesses vanish, the zero returned in Algorithm 1 marks a missing diagnostic and carries no information about tail shape.
+At $S=10,000$ and true $k=0.7$, mean $khat$ was 0.688 on Pareto weights, 0.671 on Gaussian ratios and 0.604 on Student ratios. The corresponding proportions below 0.7 were 56.9%, 62.3% and 84.9%. On Student ratios the proportion reached 93.6% at $S=50,000$.
 
-#algorithm(title: "Nested-tail diagnostics")[
-  1. From the unshrunk fit compute $T_j = log(1 + khat_"raw" X_j / hat(sigma))$ when $khat_"raw" > 10^(-4)$ and $hat(sigma) > 0$. Write $m_r = M^(-1) sum_(j=1)^M T_j^r$. Use $khat_"GMR" = m_2 / (2 m_1)$ when $m_1 > 10^(-12)$. Otherwise use $khat_"raw"$.
-  2. Refit without shrinkage above the inner threshold with $M_"in" = max(20, floor(M / 2))$ when $M_"in" < M - 2$. Set $Delta_"in" = khat_"inner" - khat_"raw"$, or zero if the refit is unavailable. The point estimate is $khat_"2nd" = khat_"GMR" + Delta_"in" / 2$.
-  3. Write $b(x) = (1 + max(x, 0)) / sqrt(M)$. Compare $khat_"safe"(z) = khat_"GMR" + max(0, Delta_"in" / 2) + z b(khat_"GMR")$ with $khat_"Fisher"(z) = khat_"std" + z b(khat_"std")$, where $khat_"std" = khat$. We use $z = 1$ for both scores unless we vary the cutoff.
-]
+We compared a change in the threshold for $khat$ with a composite diagnostic that also uses the inner half of the tail (Appendix D). At a 5% false-alarm rate under $k=0.50$, the proportions missed at $k=0.70$ were 27.70% versus 34.56% on Pareto weights, 51.84% versus 55.48% on Gaussian ratios and 48.40% versus 48.26% on Student ratios. Paired bootstrap SEs of the differences were 1.96, 1.97 and 2.23 percentage points. The ordering depended on the operating point. For example, calibrating at $k=0.65$ and evaluating at $k=0.75$ gave 71.77% versus 70.61% on Pareto weights at 5% false alarms.
 
-For the sweep in Appendix C, testing $khat_"Fisher"(z) >= 0.7$ amounts to testing $khat_"std" >= (0.7 - z / sqrt(M)) / (1 + z / sqrt(M))$. The Fisher adjustment moves the cutoff along the standard diagnostic's ROC curve. Neither score gives a calibrated confidence bound.
+== Leave-one-out prediction and Gaussian approximation
 
-= Empirical Verification and Bayesian Benchmarks
-
-== Experiment 1: Exact Oracle Laws, Clipping, and $M$-Cancellation
-
-Across $"Pareto"(1, k)$ weights ($k in [0.30, 0.90]$, $S in [100, 200000]$; @tab:exp1), uncapped oracle bias matches @eq:exact-bias-id (ratios 0.981 to 1.018 for $k in [0.70, 0.90]$) and variance matches @eq:oracle-var-exact (0.917 to 1.058). Log-log bias slopes over $S in [500, 200000]$ are 0.297, 0.201, 0.150, 0.100 vs. theory 0.30, 0.20, 0.15, 0.10; plug-in HZ-PSIS steepens RMSE slopes at $k = 0.80, 0.85, 0.90$ from 0.211, 0.154, 0.103 to 0.269, 0.226, 0.140.
-
-#figure(
-  include "../results/tables/tab1_hurwitz_verification.typ",
-  caption: [Exact $"Pareto"(1, k)$ verification of Theorems 1 and 2 across $S in [500, 200000]$. Cells report B / V / F for *uncapped oracle PSIS* (empirical/exact bias ratio B, variance ratio V, $op("Bias")^2 / op("MSE")$ F); rightmost columns show fitted uncapped and max-clipped squared-bias shares.],
-) <tab:exp1>
-
-At fixed $S = 10,000$, increasing $M$ from 100 to 2,000 leaves the observed bias between 0.955 and 1.016 times @eq:hurwitz-bias-law (@fig:exp1). The asymptotic formulas converge more slowly for variance. The empirical plug-in ratios to the Fisher prediction are 0.232 at $k = 0.80$ and 0.039 at $0.90$. Each midpoint quantile stays finite even at shape one, where the integrated mean has a pole.
-
-At $S = 200,000$, the uncapped squared-bias shares reach 0.978 and 0.998 at $k = 0.80$ and $0.90$. For $k = 0.60, 0.70, 0.80, 0.85, 0.90$, clipped oracle variance is still 9.2, 3.2, 1.5, 1.4 and 1.3 times @eq:clipped-var-law. The uncapped variance contributes at relative order $M^(1 - 2k)$. At $k = 0.70$ the clipped squared-bias share (0.844) even exceeds the uncapped share (0.834). The expression in @eq:clipped-share-limit gives a limit, with no finite-sample ordering.
-
-#figure(
-  image("../results/figures/fig1_hurwitz_bias_variance.svg", width: 82%),
-  caption: [(a) $M$-cancellation at $S = 10,000$: uncapped oracle $|op("Bias")| / Z$ tracks the horizontal $M$-invariant law across $20 times$ $M$, while SD declines as $M^(1 / 2 - k)$. (b) Squared-bias shares comparing uncapped oracle, max-clipped oracle, fitted uncapped midpoint, and fitted max-clipped PSIS.],
-) <fig:exp1>
-
-== Experiment 2. RMSE crossings and concentration
-
-We varied $k in [0.30, 0.94]$, $S in [100, 100000]$ and $epsilon in {0.05, 0.10, 0.20}$ (@fig:exp2, @tab:exp2a). At 10% relative RMSE, empirical oracle crossings lie within 0.0016 of the theoretical roots. Subtracting the capped PSIS crossing from the gated crossing gives $-0.0001$, $-0.0013$, $-0.0012$, $+0.0037$, $+0.0228$ and $+0.0332$ in order of increasing $S$. We interpolated across a grid with spacing 0.02. The digits describe the interpolation, with no uncertainty intervals for the crossings.
-
-For each of four shapes we examined 30 thresholds at $S = 2,000$ with $R = 5,000$ replicates. Restricting to positive empirical frequencies and bounds below one leaves 40 upper, 33 lower and 24 two-sided comparisons. No point estimate exceeded its bound. The bounds were 5.9 to 374.2 times the corresponding frequencies. Zero observed events cannot resolve probabilities far below $1 / R$.
-
-#figure(
-  image("../results/figures/fig2_phase_diagram_concentration.svg", width: 82%),
-  caption: [(a) Empirical RMSE crossings at 5%, 10% and 20%. (b) Oracle deviations around $g(u_0)$ for $k in {0.70, 0.85}$. The raw upper tail uses $Z$ as its center. The two curves therefore measure different events.],
-) <fig:exp2>
-
-#figure(
-  include "../results/tables/tab3_phase_boundary.typ",
-  caption: [Critical tail index $k^*(S; 0.10)$ where relative RMSE crosses 10% (0.02 $k$-grid, $R = 250$--$600$). Oracle theory matches empirical oracle within 0.0016; Gated HZ-PSIS is close to capped PSIS at small $S$ and gains +0.0228 ($S = 50,000$) and +0.0332 ($S = 100,000$).],
-) <tab:exp2a>
-
-== Experiment 3: Regime-Gated HZ-PSIS, Ionides TIS, and Integrand Splitting
-
-We benchmark all smoothers and Ionides TIS @ionides2008truncated across Exact Pareto, Shifted Gaussian ($g = Normal(0, 1)$, $p = Normal(0.5, (1 - k)^(-1))$, evaluating $Z, theta^2, tanh(theta)$), and Student-$t$ ($g = t_10, p = t_(10(1 - k))$, evaluating $Z$ and $PP_p(|theta| > 1)$) over $k in [0.30, 0.90]$ and $S in [500, 50000]$ (plus $100,000$ on Pareto; @fig:exp3, @tab:exp3).
-
-For $k <= 0.60$, the ungated offset raised scalar RMSE in 36 of 39 cells. In 21 cells the increase exceeded 5%, with a maximum of 18.8%. Gating reduced the median increase to 0.6% and the maximum to 4.2%. TIS had a median increase of 0.9% and a maximum of 22.3% on Student-$t$ at $S = 500$.
-
-At $k = 0.70$, the gate raised Pareto RMSE by 9.7% at $S = 50,000$ (3.80% versus 3.46% relative RMSE) and 12.6% at $S = 100,000$. The paired differences in RMSE on the original scale were $0.01115 plus.minus 0.00243$ and $0.01122 plus.minus 0.00278$ (one SE). On the same Pareto samples with $k >= 0.80$, capped PSIS RMSE divided by gated RMSE ranged from 1.17 to 1.31 at $S = 50,000$ and from 1.21 to 1.42 at $100,000$. At $k = 0.90$ and $S = 50,000$, TIS had 39.13% relative RMSE against 25.35% for the gated estimate.
-
-For Gaussian ratios at $S = 50,000$, the corresponding factors were 1.05, 1.21 and 1.24 for $k = 0.80, 0.85, 0.90$. For Student-$t$ they were 0.99, 1.06 and 1.16. At $k = 0.80$ the Student-$t$ difference was $0.000099 plus.minus 0.000101$.
-
-For the self-normalized estimate of $EE_p[theta^2]$, gating reduced relative RMSE from 24.19% to 21.96% at $k = 0.80$ and from 48.85% to 43.92% at $0.90$. For $tanh(theta)$ the ungated offset raised RMSE in all 28 cells, by up to 40%. The signed fallback reproduces capped PSIS by construction. Smoothing the positive and negative contributions separately improved on capped PSIS in all 28 cells.
-
-#figure(
-  image("../results/figures/fig3_hz_psis_benchmark.svg", width: 82%),
-  caption: [Regime-Gated HZ-PSIS vs. capped PSIS, Ionides TIS, and ungated HZ-PSIS for $Zhat$ across Exact Pareto, Shifted Gaussian, and Student-$t$ at $k = 0.60$ and $k = 0.80$.],
-) <fig:exp3>
-
-#figure(
-  include "../results/tables/tab4_hz_psis_head_to_head.typ",
-  caption: [Matched relative RMSE at $S = 50,000$ ($R = 400$). For scalar $Z$ at $k >= 0.50$, Raw IS is a finite-replicate summary where population MSE is infinite. Rightmost column: Direct GPD Mean for $Z$ and Vehtari's integrand-specific split ($dagger$) for $tanh(theta)$.],
-) <tab:exp3>
-
-== Experiment 4: Diagnostic Calibration and Bayesian Benchmarks
-
-At $S = 10,000$, $R = 1,000$, the standard diagnostic classified 84.9% of Student-$t$ samples with $k = 0.70$ as safe at the 0.70 cutoff. At $S = 50,000$ this rose to 93.6%. At matched 5% false alarms, the composite diagnostic had 3.6 to 6.9 percentage points more false-safe decisions on Gaussian and Pareto ratios. On Student-$t$ the difference was small compared with its bootstrap SE (Appendix C).
-
-We drew independent samples from the Eight Schools grid posterior ($r_"eff" = 1$) and normalized the smoothed weights for each held-out school (@fig:exp5, @tab:exp5). At $S = 10,000$ and $R = 200$, school means of $khat_"std"$ ranged from 0.460 to 0.564. The ungated offset raised RMSE by about 1.98 to 2.57 paired SEs for schools 3, 4, 5 and 8. Gating changed total LOO RMSE from 0.0297 to 0.0296 nats, although five individual schools had small increases. TIS reached 0.0248.
-
-In the high-leverage variant, school 1 had mean $khat_"std" = 1.012$. In 56% of replicates $khat_"std" >= 1$, so Algorithm 1 returned capped PSIS for that school. Total RMSE was 0.9633 for TIS, 0.4719 for capped PSIS and 0.3793 for the gated correction (a factor of 1.24). This stress test falls well beyond the usual diagnostic cutoff.
-
-For simulated evidence estimation ($R = 150$), pilot shapes of 0.419 to 0.585 concealed poor proposal tails. The ungated offset raised RMSE in all three tasks. On diagonal-Hessian logistic regression the gate still raised RMSE by $0.00312$ nats (combined SE about $0.0011$). The increase was about $0.0001$ for the $0.85^2 H^(-1)$ proposal and negligible for Radon $t_4$. For a common independent reference $z$, we added $(-b_A / R_A + b_B / R_B)^2 op("SE")(z)^2$ to the paired variance of each RMSE difference, where $b_i$ and $R_i$ denote bias and RMSE.
-
-#figure(
-  image("../results/figures/fig5_real_bayesian.svg", width: 82%),
-  caption: [Bayesian validation at $S = 10,000$: Rubin's Eight Schools (normalized PSIS-LOO, $R = 200$) and three marginal-likelihood polishing benchmarks ($R = 150$: 6D LogReg and 22D Radon $t_4$).],
-) <fig:exp5>
+On standard Eight Schools, total LOO RMSE was 0.0297 nats for PSIS and 0.0296 for the gate at $S=10,000$ (@tab:bayes). Mean $khat$ by school ranged from 0.460 to 0.564. The gated estimate had slightly higher pointwise RMSE for five schools. TIS and the ungated offset both gave lower total RMSE than the gate.
 
 #figure(
   include "../results/tables/tab5_real_bayesian.typ",
-  caption: [Bayesian benchmark RMSE (nats, $S = 10,000$; $R = 200$ Eight Schools, $R = 150$ polishing). Gated-PSIS (SE) is paired HZ (Gated) $-$ PSIS (Cap) (propagating MC reference SE for LogReg/Radon).],
-) <tab:exp5>
+  caption: [RMSE in nats for log predictive densities and $log Z$ at $S=10,000$. We used 200 replicates for Eight Schools and 150 for each simulated model. HZ denotes the shifted fit with or without the gate. Parentheses give paired SEs for gated minus capped PSIS, including reference uncertainty for $log Z$. For total LOO the last column averages the maximum $khat$ across schools within each replicate. Hi-Lev denotes the high-leverage stress case.],
+) <tab:bayes>
 
-= Discussion and Conclusion
+In the high-leverage stress case, the mean $khat$ for school 1 was 1.012 and 56% of replicates had $khat>=1$ for that school. Total RMSE was 0.4719 for PSIS, 0.3793 for the gate, 0.3077 for the ungated offset and 0.9633 for TIS. The ratio of PSIS to gated RMSE was 1.24. At $S=2,000$, the same comparison was 0.7693 versus 0.7502 in the stress case and 0.0560 versus 0.0558 on the original data.
 
-Increasing the tail length reduces uncapped oracle variance for $k > 1 / 2$ while leaving the leading midpoint bias unchanged. Changing the plotting position can remove that bias under the Pareto model. Capping makes the random sample maximum part of the estimator again, and its contribution to variance eventually dominates.
+For the diagonal logistic proposal, the gate increased $log Z$ RMSE by 0.00312 nats (paired SE 0.00108) at $S=10,000$. RMSE for the first slope's posterior mean rose from 0.0115 to 0.0141. With the scaled Laplace proposal, $log Z$ RMSE changed from 0.0179 to 0.0181. For the hierarchical model both methods gave 0.0109. The unshrunk pilot shape estimates ranged from 0.419 to 0.585, even though the two logistic proposals had moment cutoffs corresponding to indices of 0.993 and 0.996 (Appendix D).
 
-A fitted correction involves a tradeoff. The gate limited losses for $k <= 0.60$ and retained much of the gain for heavy Pareto tails. At $k = 0.70$ and on diagonal-Hessian logistic regression, capped PSIS performed better. For signed expectations, separate smoothing of the two contributions deserves consideration. The decision to use the signed fallback depends on how one writes the integrand. Adding a constant can change that decision even though a fixed set of normalized weights would simply shift the answer.
+= Discussion
 
-The concentration bounds apply to the Pareto oracle around $g(u_0)$, which can differ substantially from $Z$. Finite-sample bounds for the fitted Zhang–Stephens smoother remain open. The fixed polynomial approximation and the 0.96 cap can leave residual bias. Extending the asymptotic cancellation to all fixed $k in (0, 1)$ would require vanishing approximation error and a cap approaching one. Where the proposal misses important regions, a small fitted shape offers little reassurance. Proposal adaptation @paananen2021implicitly or refitting can address failures that smoothing alone cannot.
+For exact Pareto weights, increasing $M$ changes the threshold and the spacing of the replacement quantiles in opposite directions. The leading midpoint error in the normalizing constant is therefore independent of $M$. A practitioner who knows the tail law can integrate the upper weights conditionally. If the practitioner instead clips the midpoint quantiles, the sample maximum reenters the estimate. Its Fréchet limit explains why clipping changes the order of the variance when $k>1/2$.
 
-#heading(level: 1, numbering: none)[Appendix A: Proofs of Theoretical Results]
+These conclusions rely on independent draws and an exact conditional Pareto law. With a fitted tail, increasing $M$ can also change the approximation error and the variability of the fit. Neither the oracle bounds nor the maximum likelihood limit in Appendix C gives a risk bound conditional on the empirical Bayes estimate $khat$. In particular, a small pilot estimate can coexist with poor proposal coverage.
 
-*Theorem 1.* (1) Given $u = W_((S - M))$, the unordered exceeders are independent draws from $"Pareto"(u, k)$ with conditional mean $u / (1 - k)$, so $EE[B_(S, M)] + (M / S) EE[u] / (1 - k) = Z$; subtracting from $EE[Zhat_"PSIS"^"oracle"(delta)]$ gives @eq:exact-bias-id. Since $P = (u / a)^(-1 / k) = U_((M + 1)) tilde.op op("Beta")(M + 1, S - M)$, $EE[u] = a EE[P^(-k)] = a B(M + 1 - k, S - M) / B(M + 1, S - M)$. (2) Analytic continuation of $sum_(m=0)^(M - 1) (m + delta)^(-s) = zeta(s, delta) - zeta(s, M + delta)$ with Euler-Maclaurin (@olver2010nist, eq. 25.11.43) gives @eq:em-expansion; strict convexity of $v mapsto v^(-k)$ gives $Q_M(k; 1 / 2) < (1 - k)^(-1)$. (3) Stirling's ratio $EE[u] = a (S / M)^k (1 + O(M^(-1)))$ and $zeta(k, 1 / 2) = (2^k - 1) zeta(k)$ yield @eq:hurwitz-bias-law and @eq:hurwitz-rel-bias. #h(1fr) $square$
+We tuned the exploratory gate on the benchmark grid. RMSE increases above 5% occurred in 0 of 39 comparisons at $k<=0.6$, 5 of 13 at $k=0.7$ and 0 of 39 at $k>=0.8$. The largest increase was 12.64%. These counts describe the tuning grid. An out-of-sample comparison should freeze the gate and all constants before drawing new samples, include new proposal families, and evaluate the intended functional. The clipped offset merits inclusion given its results on the same grid.
 
-*Proposition 1.* $partial_delta zeta(k, delta) = -k zeta(k + 1, delta) < 0$, $lim_(delta arrow.b 0) zeta(k, delta) = +infinity$, and $zeta(k, 1 / 2) < 0$ yield unique $delta^*(k) in (0, 1 / 2)$, with limits from $zeta(0, delta) = 1 / 2 - delta$ and $zeta(k, 1 + delta) = (k - 1)^(-1) - psi(1 + delta) + O(1 - k)$. Substituting $zeta(k, delta^*(k)) = 0$ into @eq:em-expansion gives @eq:hz-zero-bias; strict monotonicity of $Q_M(k; delta)$ yields unique $delta_M^*(k) in (0, 1 / 2)$. #h(1fr) $square$
+For _loo_, the near parity on standard Eight Schools and the larger reduction in the high-leverage stress case answer different questions. The frequent large $khat$ values in the stress case give reason to check the influential observation by refitting or adapting the proposal @paananen2021implicitly. For VI polishing, @eq:ratio gives a reason to check posterior means directly even when a correction reduces error in $Z$. The numerator can lose the cancellation that made the original ratio accurate.
 
-*Theorem 2.* (1) Conditioning on $u = P^(-k)$ gives @eq:oracle-var-exact by the Law of Total Variance. For fixed real $r$, the beta identity $EE[(P / p_0)^r] = p_0^(-r) B(M + 1 + r, S - M) / B(M + 1, S - M) = 1 + O(1 / M)$ controls negative moments. Logarithmic differentiation gives $EE[log P] = log p_0 + O(1 / M)$ and $Var(log P) = O(1 / M)$. The fourth centered moment of $P / p_0$ is $O(M^(-2))$ by the same identity. On $|P / p_0 - 1| <= 1 / 2$ the second derivative of $G(p) = g(p^(-k))$ is $O(p_0^(-k - 1))$, so the Taylor remainder has root mean square $O(p_0^(1-k) / M)$. Outside this interval binomial tail bounds give exponentially small probability in $M$, and the negative moments control the contribution by Cauchy–Schwarz. Writing $G'(p) = -(n / S)(p^(-k) - mu_<(p^(-k))) / (1 - p) - k((1 + M Q_M) / S) p^(-k - 1)$ with Beta moments $EE[P] = p_0 + O(S^(-1))$, $Var(P) = (p_0(1 - p_0) / S)(1 + O(M^(-1) + S^(-1)))$ yields @eq:oracle-var-asym (for $k = 1 / 2$, $v(u_0) = log(S / M) - 4 + o(1)$ and $S Var(g(u)) = 4 + o(1)$ cancel $\pm 4$).
+#heading(level: 1, numbering: none)[Appendix A. Proof of Theorem 2]
 
-(2) Independence of $(W_((S - M + j)) - u) / u$ from $(u, B_(S, M))$ yields @eq:exact-fitted-var; contracting $(M u_0 / S)(k / (1 - k)^2, k / (1 - k))$ against GPD-MLE Fisher covariance @smith1987estimating gives @eq:v-plug.
+*Conditional variance.* Given $u$, the body consists of the threshold itself and $n$ draws from the law of $W$ given $W<u$. Only their sum varies. The law of total variance gives @eq:var. The oracle and threshold second moments exist since $2k<M+1$ and $oracle$ is bounded above by a finite multiple of $u$.
 
-(3) For $T_M := Y_M^(-1 / k) = M(W_((S)) / u)^(-1 / k)$, $PP(T_M > x | u) = (1 - x / M)_+^M <= e^(-x)$, so $Y_M arrow.r^d Y = E^(-k)$ ($E tilde.op op("Exp")(1)$). Writing $L_(S, M) = (u M^k / S) Phi_(k, M)(Y_M)$ with $0 <= Phi_(k, M)(Y_M) <= C_k(1 + T_M^(1 - k))$ gives uniform integrability of $Phi_(k, M)^2$; conditioning on $u$ ($EE[(u M^k / S)^2] = S^(2k - 2)(1 + O(M^(-1)))$) and bounding the covariance via Cauchy-Schwarz (since $Var(Zhat_"PSIS"^"oracle") = o(S^(2k - 2))$ for $k > 1 / 2$) proves @eq:clipped-var-law and @eq:clipped-share-limit. #h(1fr) $square$
-
-*Theorem 3.* (1) Multiplying $zeta(1 - h) = -h^(-1) + gamma_E + O(h)$ by $2^(1 - h) - 1 = 1 - 2 h log 2 + O(h^2)$ yields @eq:pole-expansion; taking logs of $(1 - (2 log 2 + gamma_E) h + O(h^2)) e^(-h log S) = epsilon$ (remainders $O(M^(-1)) = o((log S)^(-3))$) gives @eq:kstar-derivation. (2) Splitting $Zhat - g(u_0) = (B_(S, M) - EE[B_(S, M) | u]) + (g(u) - g(u_0))$ at $theta in (0, 1)$, Sanov-Chernoff @boucheron2013concentration bounds $\{g(u) - g(u_0) > theta t\} = \{op("Bin")(S, p^*) >= M + 1\}$ by $exp(-S D_"KL"(p_1 || p^*))$. Since decreasing density on $[1, u]$ implies $u - mu_<(u) > (u - 1) / 2 >= op("SD")_<(u)$ (Popoviciu), $v'(u) > 0$, so $v(u) <= v(u^*)$ and conditional Bernstein yields @eq:psis-concentration; $1 <= W_((i)) <= u$ yields @eq:extreme-sandwich. For the lower tail, $Zhat >= g(1)$; partitioning $\{u < u_*\}, \{u > u_"hi"\}, \{u_* <= u <= u_"hi"\}$ and applying one-sided Bernstein (@boucheron2013concentration, Theorem 2.9) with $mu_<(u) - Y_i <= mu_<(u_"hi") - 1$ gives @eq:psis-lower-concentration. For $t = o(p_0 u_0)$ both threshold shifts in probability are of order $t / u_0$ since $|G'(p_0)| asymp u_0$. With $u_"hi" = u^*$, the common high-threshold event enters only once. The two KL exponents are at least of order $S t^2 / (p_0 u_0^2)$ and the Bernstein denominators are $O(S^2 V_"oracle")$ since $u_0 t = o(p_0 u_0^2)$. As $p_0 u_0^2 / S = O(V_"oracle")$, summing the four probabilities gives $4 exp(-c t^2 / V_"oracle")$. #h(1fr) $square$
-
-*Theorem 4.* (1) Substituting $Psi(x) = (x^(rho - k) - 1) / (k rho)$ into @drees2004maximum (eq. 10) evaluates $(1 + k)^2 k^(-1) integral_0^1 [x^k - (2k + 1) x^(2k)] Psi(x) dif x = -(k - rho)(1 + k) / (k(1 + rho)(1 + k + rho))$, proving @eq:gpd-2nd-bias for $rho != k$; for $rho = k$, subtracting $u$ cancels the shift for an exact translation. For an additional $o(1)$ remainder, couple the order statistics by common uniforms. Above the random threshold the normalized excesses differ by $o_p((S / M)^(-k))$. Bounded score derivatives in the excess near the regular root and bounded $sqrt(M)(S / M)^(-k)$ give an $o_p(M^(-1 / 2))$ change in the average score. (2) Expanding $PP(|X| > x)$ for $X tilde.op t_n$ in $W(x) prop x^(n - m)[1 + (n(n + 1) - m(m + 1)) x^(-2) / 2 + O(x^(-4))]$ gives positive $x_0^(-2)$ coefficient $(n - m)(m + 2(n + 1) / (n + 2)) / 2$ with $rho = 2 / n, A(t) > 0$. For shifted Gaussian, $L = c_0 + (k / 2) theta^2 + b theta$ and Mills ratio $-dif log macron(F) / dif theta = theta + theta^(-1) + O(theta^(-3))$ yield @eq:gauss-keff. #h(1fr) $square$
-
-#heading(level: 1, numbering: none)[Appendix B: Implementation Details and Numerical Verification]
-
-*Chebyshev approximation and baselines.* A degree-10 Chebyshev polynomial for $g(k) = delta^*(k) / (1 - k)$ in $x = 2 k / 0.995 - 1$ on $[0, 0.995]$ uses the following rounded coefficients in increasing order.
-$ &+0.65752321, +0.20234519, +0.06225501, +0.02542046, +0.01206707, \
-  &+0.00632740, +0.00355059, +0.00207678, +0.00122682, +0.00069100, +0.00031244. $
-The full-precision implementation achieves $|hat(delta)_"Cheb"(k) - delta^*(k)| <= 7.5 times 10^(-5)$ over 50,000 grid points (max $7.426 times 10^(-5)$ near $k = 0.0201$). The absolute residual coefficients $|zeta(k, hat(delta)_"Cheb"(k))|$ are $7.9 times 10^(-4)$, $4.9 times 10^(-3)$ and $1.5 times 10^(-2)$ at $k = 0.70, 0.90, 0.96$. Compare these with $|zeta(k, 1 / 2)|$ for the relative residual. Above 0.995 the offset routine switches to Newton iteration.
-
-In Experiment 3, the column HZ (Ana) uses a common multiplier on the midpoint GPD excesses at $k_"eval"$. It changes their mean from $macron(q)_"mid"$ to $(1 - lambda) macron(q)_"mid" + lambda hat(sigma) / (1 - k_"eval")$, and *Direct GPD Mean* replaces the tail sum by $M(u + hat(sigma) / (1 - k_"eval"))$ ($k_"eval" = min(khat, 0.96)$). Both revert to capped midpoint smoothing outside $0 < khat < 1$. The numerical bias and RMSE solvers search $[10^(-100), 1 - 10^(-14)]$ in log shape.
-
-*Fitting the excesses.* For Algorithm 1, let $y_j = x_j / x_M$ in increasing order and take $q = y_(floor(M / 4 + 0.5))$. If $q = 0$, use the smallest positive $y_j$ for $q$ and retain the zeros in the fit. With $J = 30 + floor(sqrt(M))$, evaluate the Zhang–Stephens grid @zhang2009new
+*An exact expression.* Write $T=B+p_0 C u$, $d=p_0 (Q-C)$, and $m_r=EE[u^r]$. Thus $oracle=T+d u$. We first compute the variance of $T$, the conditional expectation of the raw mean given the body. Put $J=sum_(i=1)^(S-M) EE[W_((i))^2]$. In the square of the raw sum, the expected sum over ordered pairs of distinct observations is $S(S-1)C^2$. Conditional on the body, the upper observations are independent with mean $C u$. Replacing them by this mean preserves the expectation of all cross products. The new upper diagonal contributes $M C^2 m_2$. This argument avoids the possibly infinite second moment of a raw upper observation. Consequently,
 $
-  t_i = 1 + (1 - sqrt(J / (i - 1 / 2))) / (3 q), quad i = 1, dots, J.
+  Var(T) = (J + C^2 (M m_2-S))/S^2.
+$ <eq:vt>
+For $r=M+1,dots,S$, let $e_r=EE[U_((r))^(-2k)]$. Beta integration gives $(r-2k)e_r=(r-1)e_(r-1)$ whenever $r>M+1$, and $(S-2k)e_S=S$. Summing $(1-2k)e_r=(r-2k)e_r-(r-1)e_r$ telescopes. At $2k=1$ use $e_r=S/(r-1)$ directly. Hence
 $
-Write $K(t) = M^(-1) sum_(j=1)^M log(1 - t y_j)$ and $D(t) = -K(t) / t$, with $D(0) = macron(y)$. Average the grid points $t_i$ with weights proportional to $exp(-M (log D(t_i) + K(t_i) + 1))$, omitting nonfinite fits and nonpositive scales. At the resulting $macron(t)$, set $khat_"raw" = K(macron(t))$ and $tilde(sigma) = D(macron(t))$. Averaging the grid shapes directly would generally give a different estimate. Algorithm 1 shrinks only the shape. The excess quantile at probability $p$ is $sigma ((1 - p)^(-k) - 1) / k$, with limit $-sigma log(1 - p)$ at $k = 0$.
+  J=cases((S-M m_2)/(1-2k) & k != 1/2,
+          S sum_(j=M)^(S-1) 1/j & k=1/2).
+$
+Also $S EE[T u]=n EE[u m(u)]+(1+M C)m_2$. For $n>0$, integrating $n P^b/(1-P)$ against the beta density gives $(S+b) EE[P^b]$ for $b>-(M+1)$. Applying this with $b=-k,1-2k$ and using $(S+1-2k)EE[P^(1-2k)]=(M+1-2k)m_2$ yields
+$
+  Cov(T,u) = (k C)/S (m_2-m_1), quad
+  V_delta = Var(T) + 2d Cov(T,u) + d^2 (m_2-m_1^2).
+$ <eq:closed>
+For $n=0$, substitution of $T=(1+M C)u/S$ and @eq:moments gives the same formula.
 
-*Bayesian reference values.* In Eight Schools, the observed effects were $(28, 8, -3, 7, -1, 1, 18, 12)$ with standard errors $(15, 10, 16, 11, 9, 11, 10, 18)$. The high-leverage variant changed the first pair to $(48, 9)$. We used $y_i | theta_i tilde.op Normal(theta_i, s_i^2)$ and $theta_i | mu, tau tilde.op Normal(mu, tau^2)$ with independent $Normal(0, 5^2)$ and half-Cauchy(scale 5) priors on $mu$ and $tau$. After integrating out the school effects, we computed each reference log predictive density as the difference between log evidences with and without that school. Gauss–Legendre quadrature used 200 nodes for $mu in [-30, 50]$ and 160 for $v in (0, pi / 2)$ with $tau = 5 tan v$. For each full posterior draw we sampled the school effect conditionally, smoothed the reciprocal likelihood weights and took the log of the weighted mean likelihood. Total LOO error sums school errors within each replicate.
+*Rates.* By @eq:moments, $m_r=u_0^r (1+O(1/M))$ for $r=1,2$, so $Var(u)=O(u_0^2/M)$. Define $D_S=M u_0^2/S^2=S^(2k-2)M^(1-2k)$. Since $d=O(p_0 M^(k-1))$, the two corrections in @eq:closed are $O(D_S M^(k-1))$ and $O(D_S M^(2k-2))$. For $k != 1/2$, @eq:vt reduces to
+$
+  Var(T) = (C^2 + 1/(2k-1)) (M m_2/S^2 - 1/S).
+$
+For $k>1/2$ the subtracted term relative to $D_S$ is exactly $(M/S)^(2k-1)$. For $k<1/2$, $D_S=o(1/S)$ and $1/(1-2k)-C^2=k^2/((1-k)^2 (1-2k))$. At $k=1/2$, $M m_2=S$ and the harmonic sum gives $Var(T)=(log(S/M)+O(1/M))/S$. These identities prove @eq:rates.
 
-For the simulated evidence tasks, $H$ denotes the Hessian of the negative log posterior at its mode. All proposals were centered there. We estimated each reference log evidence by taking the log of the mean raw weight from an independent Student-$t$ sample. The pilot shapes used the largest 1,000 of 200,000 Gaussian proposal weights without prior shrinkage.
+*Clipping loss.* Write $Y_M=W_((S))/(u M^k)$ and $T_M=Y_M^(-1/k)$. Given the body, $T_M$ is $M$ times the minimum of $M$ independent standard uniforms. Its survival function is $(1-x/M)_+^M <= exp(-x)$ for $x>=0$. Thus $T_M$ is independent of the body and converges in distribution to $E$. The limit $Y=E^(-k)$ has Fréchet distribution function $exp(-y^(-1/k))$ for $y>0$.
 
-- Logistic regression used 80 observations, an intercept and five Gaussian predictors, with correlation 0.75 between the first two predictors. We replaced two predictor rows with high-leverage values and reversed their simulated outcomes. The six coefficients had independent $Normal(0, 2.5^2)$ priors. Gaussian proposal covariances were $op("diag")(1 / H_(i i))$ and $0.85^2 H^(-1)$. The reference used 400,000 draws with three degrees of freedom and scale matrix $1.35^2 H^(-1)$.
-- The simulated radon model had 20 group means with Gaussian errors of standard deviation $0.75 / sqrt(n_j)$ for group sizes drawn uniformly from 2 through 11. Group effects followed $mu + tau t_4$, with independent priors $mu tilde.op Normal(1.4, 1)$ and $log tau tilde.op Normal(-0.3, 0.5^2)$. We generated effects at $mu = 1.4$, $tau = 0.45$ and set the first two to 2.95 and 2.65. We floored the numerical Hessian eigenvalues at $10^(-3)$ before inversion. The Gaussian proposal used covariance $H^(-1)$ and the reference used 500,000 draws with four degrees of freedom and scale matrix $1.25^2 H^(-1)$.
+Since $T_M<=M$, all terms with $m>=M$ in $Phi_k (Y_M)$ vanish. The loss is exactly
+$
+  mid-capped = (u M^k)/S Phi_k (Y_M).
+$
+The positive terms have $m+1/2<T_M$. An integral comparison bounds their sum by a constant depending on $k$ times $1+T_M^(1-k)$. The exponential tail bound gives uniform integrability of the squares and hence convergence of both moments. The limit has positive variance because it vanishes for $E<=1/2$ and is positive otherwise. By independence and @eq:moments, the mean and variance of the loss are asymptotic to $S^(k-1) EE[Phi_k (Y)]$ and $S^(2k-2) Var(Phi_k (Y))$. The smaller variance is negligible relative to the larger one in each regime of @eq:rates. Cauchy–Schwarz bounds the covariance by the geometric mean of the variances, proving @eq:clip and the claim for $k<=1/2$. #h(1fr) $square$
 
-*Scope of mechanized proofs.* Lean 4 proofs cover unbiasedness of the raw evidence estimate under defensive sampling, second-moment bounds for specified proposals, mixture and allocation identities, and a Bennett exponential inequality. For example, the matched Gaussian proposal mixture has density $g >= 0.50 p$ for the standard Gaussian target $p$. Thus $integral p^2 / g <= 2$, giving a population ESS fraction of at least $0.50$. Appendix A gives the proofs for smoothed weights. Those results have not been mechanized here.
+#heading(level: 1, numbering: none)[Appendix B. Tail bounds and the bias near the pole]
 
-#heading(level: 1, numbering: none)[Appendix C: Auxiliary Sweeps and Diagnostic Calibration]
+*Proof of Theorem 3.* The function $m(x)$ increases with $x$, so $g$ is strictly increasing and unbounded. For the Pareto density $f$ and distribution function $F$,
+$
+  v'(x)= f(x)/F(x) ((x-m(x))^2-v(x)).
+$
+The decreasing density on $[1,x]$ puts the mean below $(1+x)/2$, whereas $v(x)<=(x-1)^2/4$ by the bounded support. Thus $v$ increases as well.
 
-*Twenty-fold $M$-cancellation sweep.* At $S = 10,000$ ($R = 1,200$), uncapped oracle bias matches @eq:hurwitz-bias-law to 0.955 to 1.016 and variance to 0.929 to 1.072; the finite-$M$ oracle reduces RMSE by up to a factor of 20.0. At $k = 0.90$, $M = 2,000$, the fitted ungated gain is 1.44. At $k = 0.60$, $M = 300$, fitted RMSE rises from 0.0696 to 0.0760. For fitted $|Zhat - Z| / Z$ ($S = 2,000$, $k = 0.70, 0.85$), PSIS/HZ-PSIS compress 99.5th-percentile error by $5.1 times$ to $10.5 times$ over Raw IS.
+The event $u>x$ requires at least $M+1$ exceedances of $x$. The event $u<x$ requires at most $M$. The corresponding binomial Chernoff bounds are $A(x)$ for $x>u_0$ and $L(x)$ for $x<u_0$ @boucheron2013concentration. Conditional on $u<=x_+$ and on the value of $u$, the upper event requires the centered sum of the $n$ lower draws to exceed $S r$. Each summand is bounded above by $x_+-1$, and their total conditional variance is at most $n v(x_+)$. The one-sided Bernstein inequality gives @eq:upper. For the lower event, remove $u<x_-$ and $u>x_h$. On the remaining interval the negative centered draws are bounded above by $m(x_h)-1$. Applying the same inequality gives @eq:lower. If $n=0$ the centered sum is zero.
 
-*Diagnostic calibration and matched-false-alarm ROC ($S = 10,000, R = 1,000$).* Standard $khat_"std"$ is nearly unbiased on Exact Pareto (0.500, 0.688, 0.786 at $k = 0.50, 0.70, 0.80$), shifts from upward to downward bias on Shifted Gaussian (0.534 at $k = 0.50$; 0.671 with 62.3% false-safe at $k = 0.70$; 0.743 with 31.7% false-safe at $k = 0.80$), and underestimates Student-$t$ (0.604 with 84.9% false-safe at $k = 0.70$; 93.6% at $S = 50,000$). Sweeping $z in [-2.0, 2.5]$ in $khat_"Fisher"(z)$ with paired bootstrap SEs ($B = 2,000$), re-thresholded $khat_"std"$ beats composite $khat_"safe"$ at 5% false alarms ($k = 0.50$) on Pareto ($27.70\%$ vs. $34.56\%$, $-6.86 plus.minus 1.96$ pp) and Gaussian ($51.84\%$ vs. $55.48\%$, $-3.64 plus.minus 1.97$ pp), ties on Student-$t$ ($48.40\%$ vs. $48.26\%$, $+0.14 plus.minus 2.23$ pp), and gives lower point estimates on all three families at 10% false alarms (by 1.04 to 4.18 percentage points). The ordering reverses on Student-$t$ at 1% false alarms (79.10% versus 76.93%). At 5% false alarms calibrated at $k = 0.65$ and evaluated at $0.75$, the Pareto rates are 71.77% and 70.61%.
+The deterministic inequalities
+$
+  (n+(1+M Q)u)/S <= oracle <= (S-M+M Q)/S u
+$ <eq:sandwich>
+give the support floor $g(1)=(S-M+M Q)/S$, which the estimate approaches when $u$ approaches one. They also bound the upper probability between two binomial survival probabilities. For fixed $M,S$, as $x -> infinity$,
+$
+  PP(u>x) tilde.op binom(S,M+1) x^(-(M+1)/k).
+$
+Both thresholds obtained by solving @eq:sandwich for $u$ are asymptotically proportional to $t$. This proves the claimed upper-tail order.
+
+For @eq:moderate take $eta=1/2$ and $x_h=x_+$. On $[u_0/2,2u_0]$, $g'(x) asymp p_0$ for large $S$. Indeed, $m'(x)=f(x)(x-m(x))/F(x)=O(p_0)$ there and $(1+M Q)/S asymp p_0$. Since $t=o(p_0 u_0)$, both roots lie in this interval, $|x_±-u_0| asymp t/p_0$ and $|p(x_±)-p_0| asymp t/u_0$. A Taylor bound for binary relative entropy at comparable probabilities yields
+$
+  S D(p_0 || p(x_±)) >= c_1 S t^2/(p_0 u_0^2) = c_1 t^2/D_S.
+$
+For the upper event, replacing $p_0$ by $p_1$ only increases the divergence. By @eq:rates, $D_S=O(V_delta)$. The truncated second moment gives $v(x_+)=O(S V_delta)$ in all three regimes, and $u_0 t=o(p_0 u_0^2)=o(S V_delta)$. Both Bernstein exponents are therefore bounded below by a positive constant times $t^2/V_delta$. Counting the shared event $u>x_+$ once leaves two threshold events and two conditional deviations. This gives @eq:moderate. #h(1fr) $square$
+
+*Relative bias near $k=1$.* Let $h=1-k$ and $M asymp S^gamma$ for fixed $0<gamma<1$. The Laurent expansion at the pole gives
+$
+  h b_(1-h) = -1 + (2 log 2 + gamma_E) h + O(h^2),
+$
+where $gamma_E$ is Euler's constant. The remainder in the midpoint expansion after removing the pole is uniform for $k$ in a left neighborhood of one. Indeed, the Euler–Maclaurin remainder after the first derivative term is bounded by a constant times $M^(-2)$ in $Q_M$ using the integral of the absolute second derivative on $[M+1/2,infinity)$. The gamma ratio expansion is uniform there as well. Hence
+$
+  abs(bias(mid))/Z = S^(-h) (1-(2 log 2+gamma_E)h + O(h^2+M^(-1))).
+$
+For fixed $0<epsilon<1$, substituting $h=c/(log S)$ gives a limit of $exp(-c)$. Choosing constants on either side of $log(1/epsilon)$ brackets a root by continuity. Taking logs shows that any such root satisfies
+$
+  h = (log(1/epsilon))/(log S+2 log 2+gamma_E) + O((log S)^(-3)).
+$
+This local argument does not require global uniqueness. For $epsilon=0.10$, the first-order approximation to $k$ coincides with the sample size term in $min(1-1/(log_10 S),0.7)$ from #cite(<vehtari2024psis>, form: "prose"). The oracle calculation concerns relative bias at a fixed true shape. It provides no calibration for a decision based on $khat$.
+
+#heading(level: 1, numbering: none)[Appendix C. Maximum likelihood under a second-order tail model]
+
+Consider a Hall-type quantile expansion @hall1982simple with $U(t)=F^(-1) (1-1/t)$,
+$
+  U(t)=c_0 t^k (1+A(t)/rho+o(|A(t)|)), quad A(t)=b t^(-rho),
+$
+where $c_0,k,rho>0$ and $b != 0$. Suppose $M -> infinity$, $M/S -> 0$ and $sqrt(M) A(S/M) -> lambda$ finite. For $rho != k$, the regular sequence of local GPD likelihood roots in Theorem 2.1 of #cite(<drees2004maximum>, form: "prose") satisfies
+$
+  sqrt(M)(khat_"MLE"-k) arrow.r^d
+  Normal(-lambda ((k-rho)(1+k))/(k(1+rho)(1+k+rho)),(1+k)^2).
+$ <eq:mle>
+To see this, subtract $U(t)$ from $U(t/x)$ and divide by $c_0 k t^k$. The leading term is $(x^(-k)-1)/k$ and the coefficient of $A(t)$ is $Psi(x)=(x^(rho-k)-1)/(k rho)$. Equation (10) of #cite(<drees2004maximum>, form: "prose") gives the coefficient of $lambda$ as
+$
+  (1+k)^2/k integral_0^1 (x^k-(2k+1)x^(2k)) Psi(x) dif x
+  = -((k-rho)(1+k))/(k(1+rho)(1+k+rho)).
+$
+For $rho=k$ the second term in $U$ is constant and $Psi$ vanishes. An exact translation leaves all excesses unchanged sample by sample. If a remainder $o(1)$ remains, couple the samples by common uniforms. The smallest upper quantile argument is asymptotic in probability to $S/M$, so the maximum perturbation of normalized excesses is $o_P ((S/M)^(-k))=o_P (M^(-1/2))$. Near the true positive shape and unit normalized scale, the GPD scores have bounded derivatives in the normalized excess. The same perturbation bound therefore holds for the average score. For a regular root with nonsingular limiting information, the local score expansion preserves the centered limit.
+
+The mean in @eq:mle is a shift in a limiting distribution. An expansion of the expectation would need moment control. The empirical Bayes fit in Algorithm 1 has a different estimating rule. Even for likelihood fitting, the usual delta method for the conditional mean describes local fluctuations. In coordinates (shape, scale divided by its true value), the limiting covariance has entries $(1+k)^2$, $-(1+k)$ and $2(1+k)$ for the shape variance, covariance and scale variance, respectively @drees2004maximum. Applying the gradient $(k/(1-k)^2,k/(1-k))$ of the tail mean divided by $u$ gives a local variance contribution on the scale
+$
+  (k^2 (1+k)(1-k+2k^2))/(1-k)^4 S^(2k-2) M^(1-2k).
+$
+The fitted midpoint sum is finite at shape one, whereas the integrated GPD mean has a pole there. At $S=200,000$, empirical uncapped midpoint variance under the empirical Bayes fit divided by the sum of oracle variance and this local contribution was 0.232 at $k=0.80$ and 0.039 at $k=0.90$. The local approximation overstated the variance in both cases.
+
+For Student ratios with proposal $t_n$ and target $t_m$, $m=n(1-k)$, the density ratio is proportional in the tails to
+$
+  |x|^(n-m) (1+(n(n+1)-m(m+1))/(2x^2)+O(x^(-4))).
+$
+The proposal survival probability for $|X|$ is proportional to $x^(-n) (1-n^2 (n+1)/(2(n+2)x^2)+O(x^(-4)))$. On inversion, the coefficient of the inverse squared leading quantile in the ratio becomes $(n-m)(m+2(n+1)/(n+2))/2>0$. Thus $rho=2/n$ and $b>0$. At $n=10$ and $M asymp sqrt(S)$, $sqrt(M) A(S/M) asymp S^(0.15)$ diverges. The experiment lies outside the finite-$lambda$ regime.
+
+For the Gaussian ratios, $log W=c+k theta^2/2+b theta$ with $b=0.5(1-k)$. The right branch dominates the survival probability. Writing $L=log w$, the normal Mills expansion gives
+$
+  -(dif log w)/(dif log PP(W>w)) = k + (b k)/sqrt(2k L) + (b^2-k^2)/(2L) + O(L^(-3/2)).
+$
+The correction decays logarithmically in $w$, outside the stated Hall model. Neither example justifies using @eq:mle to correct the empirical Bayes shape in the benchmark.
+
+Finally, suppose a fitted estimator has residual bias of order $(M/S)^(1-k+rho)$ after quadrature correction and variance of order $S^(2k-2)M^(1-2k)$ with $k>1/2$. Balancing squared bias and variance gives $M asymp S^(2rho/(1+2rho))$ and RMSE of order $S^(-(1-k+rho)/(1+2rho))$. This calculation depends on both assumed orders and a nonzero bias coefficient. An exact translation illustrates why the latter can fail.
+
+#heading(level: 1, numbering: none)[Appendix D. Reproducibility]
+
+*Computation.* The accompanying `code/python/run_experiments.py` generates the CSV files and `code/python/psis_theory.py` implements the estimators. The archived run records 649.87 seconds with 16 workers. It does not record package versions. We ran the 19 numerical tests with Python 3.13.16, NumPy 2.5.5 and SciPy 1.18.1. We checked the four formal statements with Lean 4.36.0. All simulation seeds below initialize NumPy's `default_rng`. Each task uses a separate seed, incremented by one in the indicated order.
 
 #figure(
-  table(columns: 7, align: (left, right, right, right, right, right, right),
-    table.header([Family], [$S$], [$0.30$], [$0.50$], [$0.60$], [$0.70$], [$0.80$–$0.90$]),
-    [Pareto], [500], [1.000], [0.990], [0.987], [1.002], [1.010–1.016],
-    [Pareto], [2000], [1.000], [0.993], [0.973], [0.983], [1.030–1.046],
-    [Pareto], [10000], [1.000], [1.000], [0.964], [0.932], [1.079–1.116],
-    [Pareto], [50000], [1.000], [1.000], [0.996], [0.912], [1.172–1.308],
-    [Pareto], [100000], [1.000], [1.000], [0.991], [0.888], [1.213–1.423],
-    [Gaussian], [500], [0.994], [0.983], [0.994], [0.992], [1.008–1.011],
-    [Gaussian], [2000], [1.000], [0.971], [0.966], [0.982], [1.018–1.039],
-    [Gaussian], [10000], [1.000], [0.993], [0.959], [0.935], [1.028–1.099],
-    [Gaussian], [50000], [1.000], [1.000], [0.976], [0.925], [1.045–1.242],
-    [Student-$t$], [500], [0.980], [0.969], [0.977], [0.993], [1.009–1.020],
-    [Student-$t$], [2000], [0.990], [0.981], [0.971], [0.975], [1.004–1.029],
-    [Student-$t$], [10000], [1.000], [0.998], [0.999], [0.962], [0.990–1.066],
-    [Student-$t$], [50000], [1.000], [1.000], [1.000], [0.966], [0.994–1.161],
+  table(
+    columns: 4, align: (left, left, left, right),
+    table.hline(),
+    table.header([Experiment], [$S$ in thousands], [Replicates in order], [First seed]),
+    table.hline(stroke: 0.45pt),
+    [Oracle moments], [0.1, 0.5, 2, 10, 50, 200], [2000, 2000, 2000, 1000, 1000, 400], [10001],
+    [Varying $M$], [10], [1200], [10043],
+    [Error crossings], [0.1, 0.5, 2, 10, 50, 100], [600, 600, 600, 500, 350, 250], [20001],
+    [Tail probabilities], [2], [5000], [25000],
+    [Fitted weights], [0.5, 2, 10, 50, 100], [1000, 1000, 800, 400, 250], [30001],
+    [Diagnostics], [2, 10, 50], [1000, 1000, 500], [41001],
+    table.hline(),
   ),
-  caption: [Capped PSIS RMSE divided by gated RMSE for scalar evidence. Values above one favor gating. The final column spans $k = 0.80, 0.85, 0.90$.],
-)
+  caption: [Simulation budgets per shape and family. Only Pareto draws use the largest fitted-weight budget. In the diagnostic experiment we use $S=10,000$ alone at $k=0.65$ and $0.75$.],
+) <tab:budgets>
 
-#heading(numbering: none)[AI Assistance Disclosure]
-This work was developed with research, implementation, and drafting assistance from Gemini 4 Neon and Gemini 4 Hydrogen.
+For the moment study, loop over increasing $k$, then increasing $S$ (@tab:budgets). For the fixed-size study use $k=0.6,0.7,0.8,0.9$, then $M=100,300,1000,2000$. For crossings, loop over $S$ first, then $k$, with tolerances 0.05, 0.10 and 0.20 on the same estimates. The tail study loops over increasing $k$ with relative deviations from 0.015 to 0.35 for $k<=0.5$ and 0.04 to 1.5 otherwise. The fitted and diagnostic experiments loop over Pareto, Gaussian and Student draws in that order, then increasing $k$ and $S$.
+
+*Numerical details.* We evaluate the oracle variance using exponential spacings of $log W$. For $i<=j<=S-M$, $W_((j))/W_((i))$ is independent of $W_((i))$, giving $Cov(W_((i)),W_((j)))=Var(W_((i))) EE[W_((j))]/EE[W_((i))]$. The closed form in Appendix A agrees with the 58 archived variances to within $9.4 times 10^(-11)$ relative error. For @eq:share we integrate against the exponential density on successive intervals between half-integers up to 35.5. For the probability bounds we take the smaller of the exact binomial bound from @eq:sandwich and the optimized Bernstein bound, capped at one. We use 37 equally spaced values of $eta$ on $[0.05,0.95]$ for the upper tail and 25 for the lower. For the latter we set
+$
+  log(x_h/u_0)=b max(log(u_0/x_-),0.25 k/sqrt(M)), quad
+  b in {0.15,0.35,0.7,1.2,2,3.5}.
+$
+
+For the empirical Bayes fit, write $z_j=x_j/x_M$ and take $z_q$ at rank $floor(M/4+0.5)$, using the first positive value if necessary. Put $J=30+floor(sqrt(M))$. For $i=1,dots,J$ set
+$
+  t_i = 1+(1-sqrt(J/(i-0.5)))/(3 z_q), quad
+  K(t)=1/M sum_j log(1-t z_j), quad A(t)=-K(t)/t.
+$
+Use the continuous limit $A(0)=overline(z)$. Average the valid $t_i$ with weights proportional to $exp(-M(log A(t_i)+K(t_i)+1))$. For the resulting $bar(t)$ use $k_0=K(bar(t))$ and $hat(sigma)=x_M A(bar(t))$. We approximate $delta^* (k)/(1-k)$ on $[0,0.995]$ by interpolation at the 11 mapped roots of the Chebyshev polynomial of degree 11. Multiplying the interpolant by $1-k$ gives $d(k)$. We use $d(0)=1/2$ and Newton iteration above 0.995. The limits $delta^* (k) -> 1/2$ as $k arrow.b 0$ and $delta^* (k) tilde.op 1-k$ as $k arrow.t 1$ follow from $zeta(0,delta)=1/2-delta$ and $(delta^*)^(-k) = 1/(1-k)+O(1)$ as $k arrow.t 1$. On 50,000 evenly spaced points the largest absolute offset error was $7.43 times 10^(-5)$ near $k=0.02014$. This grid check gives no uniform error bound.
+
+*Diagnostic study.* We use $k=0.40,0.50,0.65,0.70,0.75,0.80,0.90$. Given the unshrunk fit, define $T_j=log(1+k_0 x_j/hat(sigma))$ and $K=(sum_j T_j^2)/(2 sum_j T_j)$ for $k_0>10^(-4)$ and positive scale and mean spacing. Otherwise set $K=k_0$. Refit the top $max(20,floor(M/2))$ excesses above their own threshold to get the unshrunk $k_i$. The composite statistic is
+$
+  K + max(0,(k_i-k_0)/2) + z (1+max(K,0))/sqrt(M).
+$
+We compare it with $khat+z(1+max(khat,0))/sqrt(M)$ at threshold 0.7. At $S=10,000$, sweep $z$ from $-2$ to $2.5$ in steps of $0.1$. We interpolate the missed fraction at false-alarm rates 1%, 5% and 10% for calibration at $k=0.50$ and evaluation at $0.70,0.80$. For calibration at $0.65$ and evaluation at $0.75$ we use 5% and 10%. We resample calibration and evaluation replicates separately, keeping both methods paired within each sample, for 2,000 bootstrap draws (seed 49001).
+
+*Bayesian examples.* For Eight Schools (seed 45001) the original outcomes are $(28,8,-3,7,-1,1,18,12)$ with standard errors $(15,10,16,11,9,11,10,18)$. We use 200 Gauss–Legendre nodes on $[-30,50]$ for $mu$ and 160 on $(0,pi/2)$ for $arctan(tau/5)$. We use 300 replicates at $S=2,000$ and 200 at $S=10,000$ for each data set. For the two simulated models the corresponding budgets are 300 and 150. Seeds 202612, 45102 and 45202 generate the simulated data, reference draws and proposal draws, respectively.
+
+The logistic model uses 80 observations, an intercept and five standard normal predictors with correlation 0.75 between the first two predictors. We replace the first two predictor rows by $(3,-2.5,2,-1.5,1.5)$ and $(-2.8,2.4,-1.8,1.5,-1.5)$. We simulate Bernoulli responses with coefficients $(-0.3,1.1,-0.9,0.6,-0.4,0.3)$ and flip the first two outcomes. Independent $Normal(0,2.5^2)$ priors give an asymptotic moment cutoff index $k_"cut"=1-(lambda_"min" (V))/2.5^2$ for Gaussian proposal covariance $V$. Indeed, the quadratic precision in $ptilde^r q^(1-r)$ is $(r I)/2.5^2+(1-r)V^(-1)$ and the log likelihood grows at most linearly in absolute value. Positive definiteness gives a finite integral and a negative eigenvalue gives divergence on a cone. The boundary is $r=1/k_"cut"$, irrespective of integrability at equality.
+
+In the simulated hierarchical model we draw 20 group sizes uniformly from the integers 2 through 11. The true effects are $1.4+0.45 t_4$, with the first two set to 2.95 and 2.65. Observed means have independent normal errors with standard deviations $0.75/sqrt(n_j)$. We fit effects with location $mu$ and scale $tau$ under a $t_4$ distribution, with independent priors $mu tilde.op Normal(1.4,1)$ and $log tau tilde.op Normal(-0.3,0.5^2)$. We find both models' modes by BFGS. For the hierarchical Hessian we use centered differences with step $10^(-4)$ and floor eigenvalues at $10^(-3)$ before inversion.
+
+For logistic and hierarchical references we use 400,000 multivariate $t_3$ and 500,000 multivariate $t_4$ draws centered at the respective modes, with scale matrices $1.35^2 H^(-1)$ and $1.25^2 H^(-1)$. For each proposal an independent pilot uses the largest 1,000 of 200,000 weights. For log evidence, let $b_i,r_i$ denote estimated bias and RMSE of method $i$ relative to the reference. We add $(b_1/r_1-b_2/r_2)^2$ times the estimated reference variance to the conditional paired variance of the RMSE difference. These Monte Carlo SEs quantify sampling variability conditional on the experimental design. They exclude uncertainty from tuning on the same grid.
+
+#heading(numbering: none)[AI assistance disclosure]
+Gemini 4 Neon and Gemini 4 Hydrogen assisted with research, implementation and drafting. OpenAI Codex assisted with revision, mathematical derivations and numerical checks.
+
+#pagebreak(weak: true)
+#bibliography("references.bib", title: "References", style: "apa")
