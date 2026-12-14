@@ -4,7 +4,7 @@
   stroke: none,
   inset: (x: 4.5pt, y: 4.5pt),
   table.hline(stroke: 1.0pt),
-  table.header([*Target*], [*Obs.*], [*$d \/ r$*], [*Mono-Sep Width*], [*Cheb-CC Enclosure*], [*Cheb-CC Width*], [*Gain*], [*Res. $norm(r)_1$*]),
+  table.header([*Target*], [*Obs.*], [*$n \/ r$*], [*Mono-Sep Width*], [*Cheb-CC Enclosure*], [*Cheb-CC Width*], [*Gain*], [*Res. $norm(R)_1$*]),
   table.hline(stroke: 0.6pt),
   [1D Student-$t_3$], [$EE[U]$], [6 / 8], [0.5111], [[+0.4617, +0.9221]], [0.4603], [1.11#sym.times], [1.4e-8],
   [1D Student-$t_3$], [$EE[U]$], [8 / 10], [0.1111], [[+0.6511, +0.7467]], [0.0955], [1.16#sym.times], [7.7e-9],

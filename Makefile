@@ -1,4 +1,4 @@
-PAPERS := 01-jet-sheaf-atlas 02-spatial-jit-km 03-bayes-afl 04-levy-curl-transport 05-crown-os-star 06-fep-model-graph 07-compiler-reparam-hmc 08-polished-blackbox-inla 09-stein-sos-moments 10-coalescence-unbiased-hmc 11-speculative-parallel-hmc 12-aegis-amortized-exact 13-single-pass-genbayes 14-psis-hurwitz-concentration 15-cascade 16-sota-posterior-engine 17-epistemic-pfn
+PAPERS := 01-jet-sheaf-atlas 02-spatial-jit-km 03-bayes-afl 04-levy-curl-transport 05-crown-os-star 06-fep-model-graph 07-compiler-reparam-hmc 08-polished-blackbox-inla 09-stein-sos-moments 10-coalescence-unbiased-hmc 11-speculative-parallel-hmc 12-aegis-amortized-exact 13-single-pass-genbayes 14-psis-hurwitz-concentration 15-cascade 16-sota-posterior-engine 17-epistemic-pfn 18-split-reference-evaluation
 
 .PHONY: all pdf analyze bench clean $(PAPERS)
 

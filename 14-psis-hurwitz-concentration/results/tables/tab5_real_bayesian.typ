@@ -5,7 +5,7 @@
   stroke: none,
   inset: (x: 2.6pt, y: 2.5pt),
   table.hline(stroke: 1.0pt),
-  table.header([*Bayesian Benchmark (S=10k)*], [*Raw*], [*TIS*], [*PSIS (Cap)*], [*HZ (Gated)*], [*HZ (Ung)*], [*Gated-PSIS (SE)*], [*E[k\_std]*]),
+  table.header([*Bayesian Benchmark (S=10k)*], [*Raw*], [*TIS*], [*PSIS (Cap)*], [*HZ (Gated)*], [*HZ (Ung)*], [*Gated-PSIS (SE)*], [*$EE[hat(k)]$*]),
   table.hline(stroke: 0.6pt),
   [8-Schools Std (School 1)], [0.0108], [0.0078], [0.0074], [0.0074], [0.0073], [+0.0000 (0.0000)], [0.460],
   [8-Schools Std (Total LOO)], [0.1266], [0.0248], [0.0297], [0.0296], [0.0222], [-0.0001 (0.0000)], [0.653],
@@ -13,6 +13,6 @@
   [8-Schools Hi-Lev (Total LOO)], [0.5011], [0.9633], [0.4719], [0.3793], [0.3077], [-0.0926 (0.0080)], [1.014],
   [Sim LogReg Diag-Hess (log Z)], [0.0455], [0.0224], [0.0238], [0.0269], [0.0273], [+0.0031 (0.0011)], [0.612],
   [Sim LogReg 0.85^2 Lap (log Z)], [0.0268], [0.0172], [0.0179], [0.0181], [0.0193], [+0.0001 (0.0001)], [0.551],
-  [Sim Radon t4 Lap (log Z)], [0.0139], [0.0117], [0.0109], [0.0109], [0.0119], [+0.0000 (0.0000)], [0.486],
+  [Sim Hier t4 Lap (log Z)], [0.0139], [0.0117], [0.0109], [0.0109], [0.0119], [+0.0000 (0.0000)], [0.486],
   table.hline(stroke: 1.0pt),
 )
