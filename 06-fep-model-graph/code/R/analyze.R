@@ -1,6 +1,5 @@
 #!/usr/bin/env Rscript
-# Statistical analysis, publication figures, and Typst tables for Paper 6:
-# FEP-Style Cycle-Closure Perturbation Graphs for Multi-Model Bayesian Inference.
+# Figures and tables for Estimating and Checking Bayes Factors on a Graph.
 
 suppressPackageStartupMessages({
   library(ggplot2)
@@ -11,26 +10,15 @@ suppressPackageStartupMessages({
   library(readr)
 })
 
-# Resolve paths whether invoked from paper root or code/R/
-if (file.exists("results/bench_results.csv")) {
-  paper_root <- "."
-  shared_r <- "../shared/R"
-} else if (file.exists("../../results/bench_results.csv")) {
-  paper_root <- "../.."
-  shared_r <- "../../../shared/R"
-} else {
-  stop("Cannot locate results/bench_results.csv. Run run_bench.py first.")
-}
-
-source(file.path(shared_r, "theme_numenomics.R"))
+# Resolve paths relative to this script when invoked with Rscript.
+script <- grep("^--file=", commandArgs(trailingOnly = FALSE), value = TRUE)
+paper_root <- if (length(script)) {
+  script_dir <- dirname(normalizePath(sub("^--file=", "", script[1])))
+  normalizePath(file.path(script_dir, "../.."))
+} else if (file.exists("results/bench_results.csv")) "." else "../.."
+shared_r <- file.path(paper_root, "..", "shared", "R")
+source(file.path(shared_r, "scholz_theme.R"))
 source(file.path(shared_r, "typst_tables.R"))
-
-save_fig_safe <- function(plot, path_no_ext, width = 6.2, height = 3.6) {
-  dir.create(dirname(path_no_ext), recursive = TRUE, showWarnings = FALSE)
-  ggsave(paste0(path_no_ext, ".pdf"), plot = plot, width = width, height = height, units = "in", device = cairo_pdf)
-  ggsave(paste0(path_no_ext, ".svg"), plot = plot, width = width, height = height, units = "in", device = grDevices::svg)
-  invisible(paste0(path_no_ext, ".svg"))
-}
 
 fmt_pm_u <- function(mean_val, sd_val, digits = 4) {
   sprintf(paste0("%.", digits, "f \u00b1 %.", digits, "f"), mean_val, sd_val)
@@ -51,8 +39,6 @@ bimod_df  <- read_csv(file.path(paper_root, "results/bimodal_ablation.csv"), sho
 inc_df    <- read_csv(file.path(paper_root, "results/incremental_attachment.csv"), show_col_types = FALSE)
 summary_json <- fromJSON(file.path(paper_root, "results/bench_summary.json"))
 
-n_seeds_main <- length(unique(bench_df$seed))
-
 method_levels <- c(
   "FEP Graph (Gen. GLS)",
   "FEP Graph (Diag. GLS)",
@@ -61,26 +47,6 @@ method_levels <- c(
   "Independent Warp-III Bridge",
   "Factored Indep. Bridge",
   "Independent Tempered SMC"
-)
-
-method_colors <- c(
-  "FEP Graph (Gen. GLS)"        = unname(numenomics_palette["primary"]),
-  "FEP Graph (Diag. GLS)"       = "#4E79A7",
-  "Spanning-Tree Graph"         = unname(numenomics_palette["teal"]),
-  "Independent Bridge Sampling" = unname(numenomics_palette["accent"]),
-  "Independent Warp-III Bridge" = "#E15759",
-  "Factored Indep. Bridge"      = "#59A14F",
-  "Independent Tempered SMC"    = unname(numenomics_palette["magenta"])
-)
-
-method_shapes <- c(
-  "FEP Graph (Gen. GLS)"        = 16,
-  "FEP Graph (Diag. GLS)"       = 1,
-  "Spanning-Tree Graph"         = 17,
-  "Independent Bridge Sampling" = 15,
-  "Independent Warp-III Bridge" = 8,
-  "Factored Indep. Bridge"      = 4,
-  "Independent Tempered SMC"    = 18
 )
 
 bench_df <- bench_df %>%
@@ -100,229 +66,194 @@ agg_df <- bench_df %>%
     .groups    = "drop"
   )
 
-# Dynamic ratios for subtitles
-gen_tvd_vec <- agg_df %>% filter(method_key == "fep_gen_gls") %>% arrange(n_draws) %>% pull(tvd_mean)
-br_tvd_vec  <- agg_df %>% filter(method_key == "indep_bridge") %>% arrange(n_draws) %>% pull(tvd_mean)
-tvd_ratios  <- br_tvd_vec / gen_tvd_vec
-gen_rmse_1024 <- agg_df %>% filter(method_key == "fep_gen_gls", n_draws == 1024) %>% pull(rmse_mean)
-br_rmse_1024  <- agg_df %>% filter(method_key == "indep_bridge", n_draws == 1024) %>% pull(rmse_mean)
+# Draw each figure from the archived replicates. The SVGs also work in Typst's
+# HTML export and remain available in a clean checkout without generated PDFs.
+save_plot <- function(plot, stem, height, width = 6.5) {
+  path <- file.path(paper_root, "results/figures", stem)
+  save_scholz_pdf(plot, paste0(path, ".pdf"), width, height)
+  ggsave(paste0(path, ".svg"), plot, width = width, height = height,
+         device = grDevices::svg, bg = "white")
+}
 
-# =============================================================================
-# Figure 1: Pairwise Log-BF RMSE vs Evaluation Budget (Log-Log)
-# =============================================================================
-
-p1 <- ggplot(agg_df, aes(x = evals_mean, y = rmse_mean, color = method, shape = method, linetype = method)) +
-  geom_line(linewidth = 0.85) +
-  geom_errorbar(
-    aes(ymin = pmax(rmse_mean - rmse_sd, 1e-4), ymax = rmse_mean + rmse_sd),
-    width = 0.035,
-    linewidth = 0.45,
-    alpha = 0.75
-  ) +
-  geom_point(size = 2.6) +
-  scale_x_log10(labels = label_number(scale_cut = cut_short_scale())) +
-  scale_y_log10(labels = label_number(accuracy = 0.001)) +
-  scale_color_manual(values = method_colors, name = NULL) +
-  scale_shape_manual(values = method_shapes, name = NULL) +
-  scale_linetype_manual(
-    values = c(
-      "FEP Graph (Gen. GLS)"        = "solid",
-      "FEP Graph (Diag. GLS)"       = "dashed",
-      "Spanning-Tree Graph"         = "dotdash",
-      "Independent Bridge Sampling" = "solid",
-      "Independent Warp-III Bridge" = "longdash",
-      "Factored Indep. Bridge"      = "twodash",
-      "Independent Tempered SMC"    = "dotted"
-    ),
-    name = NULL
-  ) +
-  labs(
-    title = "Pairwise Log-Bayes Factor Accuracy Across 16 Models (120 Pairs)",
-    subtitle = sprintf(
-      "Mean \u00b1 SD over %d seeds (lower bars clipped at 1e-4); %.1fx lower RMSE vs. Warp-III & %.1fx vs. Gaussian at N=1024",
-      n_seeds_main,
-      (agg_df %>% filter(method_key == "indep_warp3_bridge", n_draws == 1024) %>% pull(rmse_mean)) / gen_rmse_1024,
-      br_rmse_1024 / gen_rmse_1024
-    ),
-    x = "Total Log-Density Evaluations (log scale)",
-    y = "Pairwise Log-BF RMSE (nats, log scale)"
-  ) +
-  theme_numenomics(base_size = 9.3) +
-  guides(
-    color = guide_legend(nrow = 3),
-    shape = guide_legend(nrow = 3),
-    linetype = guide_legend(nrow = 3)
+method_scales <- function(n, lines = FALSE) {
+  list(
+    scale_colour_scholz_tol(name = NULL, values = SCHOLZ_TOL_MUTED[c(1, 2, 3, 6)[seq_len(n)]]),
+    scale_shape_manual(name = NULL, values = SCHOLZ_SHAPES[seq_len(n)]),
+    if (lines) scale_linetype_manual(name = NULL, values = SCHOLZ_LINETYPES[seq_len(n)])
   )
+}
 
-save_fig_safe(p1, file.path(paper_root, "results/figures/fig1_rmse_vs_budget"), width = 6.4, height = 3.9)
+reference <- function(y) {
+  geom_hline(yintercept = y, linetype = "dotted", colour = "#555555", linewidth = 0.45)
+}
 
-# =============================================================================
-# Figure 2: Posterior Model Probability TVD Across Draw Budgets
-# =============================================================================
+# Each interval describes variation across seeds. Quantiles avoid clipping
+# intervals for positive quantities on logarithmic axes.
+benchmark <- bench_df %>%
+  mutate(estimator = factor(method, levels = method_levels,
+    labels = c("Full GLS", "Diagonal GLS", "Tree", "Gaussian", "Warp-III",
+               "Factored Gaussian", "Fixed SMC"))) %>%
+  group_by(estimator, n_draws) %>%
+  summarise(calls = mean(total_evals) / 1000,
+            across(c(pairwise_bf_rmse, posterior_tvd),
+                   list(mid = median, lo = ~quantile(.x, .25), hi = ~quantile(.x, .75))),
+            .groups = "drop")
 
-p2 <- ggplot(agg_df, aes(x = factor(n_draws), y = tvd_mean, color = method, shape = method)) +
-  geom_errorbar(
-    aes(ymin = pmax(tvd_mean - tvd_sd, 3e-4), ymax = pmin(tvd_mean + tvd_sd, 1.0)),
-    position = position_dodge(width = 0.68),
-    width = 0.16,
-    linewidth = 0.5,
-    alpha = 0.8
-  ) +
-  geom_point(position = position_dodge(width = 0.68), size = 2.7) +
-  scale_y_log10(
-    breaks = c(1e-3, 1e-2, 1e-1, 1),
-    labels = c("0.001", "0.01", "0.1", "1.0")
-  ) +
-  scale_color_manual(values = method_colors, name = NULL) +
-  scale_shape_manual(values = method_shapes, name = NULL) +
-  labs(
-    title = "Posterior Model Probability Error (Total Variation Distance)",
-    subtitle = sprintf(
-      "%.1fx-%.1fx lower TVD vs. plain independent bridge (%d seeds; lower bars clipped at 3e-4)",
-      min(tvd_ratios), max(tvd_ratios), n_seeds_main
-    ),
-    x = "Posterior Draws per Model (N)",
-    y = "Posterior Model Probability TVD (log scale)"
-  ) +
-  theme_numenomics(base_size = 9.3) +
-  guides(color = guide_legend(nrow = 3), shape = guide_legend(nrow = 3))
-
-save_fig_safe(p2, file.path(paper_root, "results/figures/fig2_posterior_tvd"), width = 6.4, height = 3.8)
-
-# =============================================================================
-# Figure 3: Tie-Aware Fault Localization Accuracy Across Localizers
-# =============================================================================
-
-loc_df <- fault_df %>%
-  filter(magnitude_nats > 0) %>%
-  group_by(magnitude_nats) %>%
-  summarise(
-    `Diag. LOEO (Unique)`          = 100 * mean(diag_unique_top1),
-    `Gen. GLS LOEO (Unique)`       = 100 * mean(gen_unique_top1),
-    `LOEO Tied Top-1 (Either)`     = 100 * mean(gen_tied_top1),
-    `Gen. GLS + On-Demand Audit`   = 100 * mean(bi_unique_top1),
-    .groups = "drop"
-  ) %>%
-  pivot_longer(
-    cols = -magnitude_nats,
-    names_to = "localizer",
-    values_to = "top1_pct"
-  ) %>%
-  mutate(
-    localizer = factor(
-      localizer,
-      levels = c(
-        "Diag. LOEO (Unique)",
-        "Gen. GLS LOEO (Unique)",
-        "LOEO Tied Top-1 (Either)",
-        "Gen. GLS + On-Demand Audit"
-      )
-    ),
-    mag_label = factor(paste0(magnitude_nats, " nats"), levels = c("0.5 nats", "1 nats", "2 nats", "4 nats"))
-  )
-
-strong_fault <- fault_df %>% filter(magnitude_nats >= 1.0)
-p3_sub <- sprintf(
-  "Controlled 1-edge injection (tol=1e-8): Diag. & Gen. LOEO tie identically (%.1f%% unique, %.1f%% tied >=1 nat); audit hits %.1f%%",
-  100 * mean(strong_fault$gen_unique_top1),
-  100 * mean(strong_fault$gen_tied_top1),
-  100 * mean(strong_fault$bi_unique_top1)
+# Show costs alongside RMSE so that coincident budgets remain distinguishable.
+# Fixed SMC used 99,328 calls at both of the lower draw counts.
+budget_plot <- function(data) {
+  ggplot(data, aes(mid, estimator, colour = factor(n_draws), shape = factor(n_draws))) +
+    geom_pointrange(aes(xmin = lo, xmax = hi), orientation = "y",
+                    position = position_dodge(.67), linewidth = .45) +
+    scale_y_discrete(limits = rev) +
+    scale_colour_manual("Draws per model", values = scholz_batlow(5)[c(1, 3, 4)]) +
+    scale_shape_manual("Draws per model", values = SCHOLZ_SHAPES[1:3]) +
+    labs(x = NULL, y = NULL) +
+    theme_scholz()
+}
+cost_error <- bind_rows(
+  benchmark %>% transmute(estimator, n_draws, metric = "Mean calls (thousands)",
+                          mid = calls, lo = calls, hi = calls),
+  benchmark %>% transmute(estimator, n_draws, metric = "Pairwise RMSE (nats)",
+                          mid = pairwise_bf_rmse_mid, lo = pairwise_bf_rmse_lo,
+                          hi = pairwise_bf_rmse_hi)
 )
+p1 <- budget_plot(cost_error) +
+  facet_wrap(~metric, scales = "free_x") +
+  scale_x_log10(breaks = function(x) if (x[1] > 1) c(25, 50, 100, 150) else c(.01, .1, 1, 10, 100),
+                labels = function(x) format(x, scientific = FALSE, trim = TRUE, drop0trailing = TRUE))
+save_plot(p1, "fig1_rmse_vs_budget", 3.5)
 
-p3 <- ggplot(loc_df, aes(x = mag_label, y = top1_pct, fill = localizer)) +
-  geom_col(position = position_dodge(width = 0.80), width = 0.72, alpha = 0.92) +
-  geom_text(
-    aes(label = sprintf("%.0f%%", top1_pct)),
-    position = position_dodge(width = 0.80),
-    vjust = -0.4,
-    size = 2.5,
-    fontface = "bold"
-  ) +
-  scale_y_continuous(limits = c(0, 114), breaks = c(0, 25, 50, 75, 100), labels = function(x) paste0(x, "%")) +
-  scale_fill_manual(
-    values = c(
-      "Diag. LOEO (Unique)"        = "#76B7B2",
-      "Gen. GLS LOEO (Unique)"     = "#4E79A7",
-      "LOEO Tied Top-1 (Either)"   = "#BAB0AC",
-      "Gen. GLS + On-Demand Audit" = unname(numenomics_palette["primary"])
-    ),
-    name = NULL
-  ) +
-  labs(
-    title = "Tie-Aware Injected-Bias Fault Localization on 29-Edge Graph",
-    subtitle = p3_sub,
-    x = "Injected Single-Edge Bias Magnitude",
-    y = "Top-1 Edge Localization Rate"
-  ) +
-  theme_numenomics(base_size = 9.0) +
-  guides(fill = guide_legend(nrow = 2))
+p2 <- budget_plot(benchmark %>% rename(mid = posterior_tvd_mid, lo = posterior_tvd_lo,
+                                       hi = posterior_tvd_hi)) +
+  scale_x_log10(breaks = c(.001, .003, .01, .03, .1, .3, 1),
+                labels = label_number(accuracy = .001)) +
+  labs(x = "Total variation distance between posterior model probabilities")
+save_plot(p2, "fig2_posterior_tvd", 3.25)
 
-save_fig_safe(p3, file.path(paper_root, "results/figures/fig3_blame_localization"), width = 6.5, height = 3.9)
+# Wilson intervals are marginal for each magnitude. Trials share draws across
+# magnitudes, and the weighting schemes agreed on first-place hits.
+faults <- fault_df %>% filter(magnitude_nats > 0)
+stopifnot(all(faults$diag_unique_top1 == faults$gen_unique_top1),
+          all(faults$diag_tied_top1 == faults$gen_tied_top1))
+z <- qnorm(.975)
+localization <- faults %>%
+  select(magnitude_nats, gen_unique_top1, gen_tied_top1, bi_unique_top1) %>%
+  pivot_longer(-magnitude_nats, names_to = "rule") %>%
+  group_by(magnitude_nats, rule) %>%
+  summarise(n = n(), p = mean(value), .groups = "drop") %>%
+  mutate(center = (p + z^2 / (2*n)) / (1 + z^2/n),
+         radius = z * sqrt(p*(1-p)/n + z^2/(4*n^2)) / (1 + z^2/n),
+         rule = factor(rule, levels = c("gen_unique_top1", "gen_tied_top1", "bi_unique_top1"),
+                       labels = c("Unique first", "First including ties", "Unique after audit")))
 
-# =============================================================================
-# Figure 4: Bidirectional vs. Unidirectional Tier C SMC (Matched Compute)
-# =============================================================================
+p3 <- ggplot(localization, aes(factor(magnitude_nats), p, colour = rule, shape = rule)) +
+  reference(1) +
+  geom_pointrange(aes(ymin = center - radius, ymax = center + radius),
+                  position = position_dodge(.55), linewidth = .5) +
+  scale_y_continuous(labels = label_percent(), breaks = seq(0, 1, .25), expand = expansion(.06)) +
+  expand_limits(y = 0) +
+  method_scales(3) +
+  labs(x = "Magnitude of injected error (nats)", y = "Fraction correctly localized") +
+  theme_scholz()
+save_plot(p3, "fig3_blame_localization", 2.9)
 
-tc_hard <- tierc_df %>%
-  filter(regime == "hard_shifted") %>%
-  select(seed, uni_abs_err, bi_ivw_abs_err, bi_eq_abs_err) %>%
-  pivot_longer(
-    cols = c(uni_abs_err, bi_ivw_abs_err, bi_eq_abs_err),
-    names_to = "bridge_type",
-    values_to = "abs_err"
-  ) %>%
-  mutate(
-    bridge_type = factor(
-      recode(
-        bridge_type,
-        uni_abs_err    = "Unidirectional (100% fwd)",
-        bi_ivw_abs_err = "Bidirectional IVW (50/50)",
-        bi_eq_abs_err  = "Bidirectional Equal (50/50)"
-      ),
-      levels = c("Unidirectional (100% fwd)", "Bidirectional IVW (50/50)", "Bidirectional Equal (50/50)")
-    )
-  )
+# Keep the sign of the SMC error and include the comparison with good overlap.
+tempering <- tierc_df %>%
+  select(regime, seed, uni_err, bi_ivw_err, bi_eq_err) %>%
+  pivot_longer(ends_with("_err"), names_to = "method", values_to = "error") %>%
+  mutate(regime = recode(regime, hard_shifted = "Prior shift", clean_overlap = "Greater overlap"),
+         method = factor(method, levels = c("uni_err", "bi_ivw_err", "bi_eq_err"),
+                         labels = c("Forward", "Inverse\nvariance", "Equal\nweights")))
 
-tc_hard_raw <- tierc_df %>% filter(regime == "hard_shifted")
-uni_rmse_h <- sqrt(mean(tc_hard_raw$uni_abs_err^2))
-eq_rmse_h  <- sqrt(mean(tc_hard_raw$bi_eq_abs_err^2))
-ivw_rmse_h <- sqrt(mean(tc_hard_raw$bi_ivw_abs_err^2))
-med_z_h    <- median(tc_hard_raw$bi_discrepancy_z)
+p4 <- ggplot(tempering, aes(method, error, colour = method, shape = method)) +
+  reference(0) +
+  geom_point(position = position_jitter(width = .13, height = 0, seed = 6), alpha = .55, size = 1.65) +
+  stat_summary(fun = median, fun.min = ~quantile(.x, .25), fun.max = ~quantile(.x, .75),
+               geom = "pointrange", linewidth = .7) +
+  facet_wrap(~regime, scales = "free_y") +
+  method_scales(3) +
+  labs(x = NULL, y = "Signed log Bayes factor error (nats)") +
+  theme_scholz(legend_position = "none")
+save_plot(p4, "fig4_bidirectional_tier_c", 2.7)
 
-p4 <- ggplot(tc_hard, aes(x = bridge_type, y = abs_err, fill = bridge_type, color = bridge_type)) +
-  geom_boxplot(alpha = 0.35, outlier.shape = NA, width = 0.45) +
-  geom_jitter(width = 0.08, size = 2.2, alpha = 0.9) +
-  scale_fill_manual(
-    values = c(
-      "Unidirectional (100% fwd)"   = unname(numenomics_palette["accent"]),
-      "Bidirectional IVW (50/50)"   = "#4E79A7",
-      "Bidirectional Equal (50/50)" = unname(numenomics_palette["primary"])
-    ),
-    guide = "none"
-  ) +
-  scale_color_manual(
-    values = c(
-      "Unidirectional (100% fwd)"   = unname(numenomics_palette["accent"]),
-      "Bidirectional IVW (50/50)"   = "#4E79A7",
-      "Bidirectional Equal (50/50)" = unname(numenomics_palette["primary"])
-    ),
-    guide = "none"
-  ) +
-  labs(
-    title = "Matched-Budget Tier C SMC Error on Hard Edge (M15 -> M16)",
-    subtitle = sprintf(
-      "%s evals (%d seeds, pilot-tuned): Equal split cuts RMSE %.0f%% (%.2f -> %.2f; IVW %.2f); med z_bi = %.2f",
-      comma(tc_hard_raw$bi_evals[1]), nrow(tc_hard_raw),
-      100 * (1 - eq_rmse_h / uni_rmse_h), uni_rmse_h, eq_rmse_h, ivw_rmse_h, med_z_h
-    ),
-    x = NULL,
-    y = "Absolute Log-BF Error (nats)"
-  ) +
-  theme_numenomics(base_size = 9.2)
+mixtures <- bimod_df %>%
+  select(separation, seed, ends_with("_overlap"), ends_with("_abs_err")) %>%
+  pivot_longer(-c(separation, seed), names_to = c("fit", "metric"), names_pattern = "([^_]+)_(.*)") %>%
+  mutate(fit = factor(fit, levels = c("unimodal", "mixture"),
+                      labels = c("One component", "Two components")),
+         metric = recode(metric, overlap = "BAR overlap", abs_err = "Absolute error (nats)"))
+p5 <- ggplot(mixtures, aes(factor(separation), value, colour = fit, shape = fit)) +
+  stat_summary(fun = median, fun.min = ~quantile(.x, .25), fun.max = ~quantile(.x, .75),
+               geom = "pointrange", position = position_dodge(.4), linewidth = .6) +
+  facet_wrap(~metric, scales = "free_y") +
+  expand_limits(y = 0) +
+  method_scales(2) +
+  labs(x = "Separation parameter", y = NULL) +
+  theme_scholz()
+save_plot(p5, "fig5_bimodal_ablation", 2.8)
 
-save_fig_safe(p4, file.path(paper_root, "results/figures/fig4_bidirectional_tier_c"), width = 6.4, height = 3.6)
+# Independent bridges use exactly the same budget as incremental updates.
+# Plot that curve once and show the matched-topology refit only where observed.
+updates <- inc_df %>%
+  mutate(method = factor(method_key,
+    levels = c("incremental_attach", "full_rebuild", "indep_bridge_inc", "matched_topo_fresh"),
+    labels = c("Update", "Rebuild", "Independent", "Refit, 31 edges"))) %>%
+  transmute(m_models, method, `Cumulative calls (thousands)` = cum_evals/1000,
+            `Pairwise RMSE (nats)` = pairwise_bf_rmse) %>%
+  pivot_longer(-c(m_models, method), names_to = "metric") %>%
+  filter(metric == "Pairwise RMSE (nats)" | method %in% c("Update", "Rebuild")) %>%
+  group_by(method, m_models, metric) %>%
+  summarise(mid = mean(value), lo = min(value), hi = max(value), .groups = "drop") %>%
+  mutate(x = m_models + c(-.09, -.03, .03, .09)[as.integer(method)])
 
-# =============================================================================
+p6 <- ggplot(updates, aes(x, mid, colour = method, shape = method, linetype = method)) +
+  geom_line(data = filter(updates, method != "Refit, 31 edges"), linewidth = .55) +
+  geom_linerange(aes(ymin = lo, ymax = hi), linetype = "solid", linewidth = .5) +
+  geom_point(size = 2.3) +
+  facet_wrap(~metric, scales = "free_y") +
+  scale_x_continuous(breaks = 13:16) +
+  scale_y_log10(labels = label_number()) +
+  method_scales(4, lines = TRUE) +
+  labs(x = "Number of models", y = NULL) +
+  theme_scholz()
+save_plot(p6, "fig6_incremental_attachment", 3)
+
+# Pair the two estimates on the same posterior draws. Select the graph
+# with the smallest mean RMSE within each application, as in the manuscript.
+application_pairs <- function(file, label) {
+  runs <- read_csv(file.path(paper_root, "results", file), show_col_types = FALSE)
+  best <- runs %>%
+    filter(startsWith(method_key, "fep_")) %>%
+    group_by(method_key) %>%
+    summarise(error = mean(rmse), .groups = "drop") %>%
+    slice_min(error, n = 1, with_ties = FALSE) %>%
+    pull(method_key)
+  pairs <- runs %>%
+    filter(method_key %in% c("indep_warp3", best)) %>%
+    transmute(application = label, replicate = rep + 1,
+              method = if_else(method_key == "indep_warp3", "Independent Warp-III", "Selected graph"),
+              rmse)
+  stopifnot(length(best) == 1L, nrow(pairs) == 6L, all(table(pairs$replicate, pairs$method) == 1))
+  pairs
+}
+pairs <- bind_rows(
+  application_pairs("sota_posteriordb.csv", "PosteriorDB (16)"),
+  application_pairs("linespots_8model.csv", "Linespots (8)"),
+  application_pairs("sblrc_20model_chasm.csv", "PosteriorDB (20)")
+) %>% mutate(application = factor(application, levels = unique(application)))
+
+paired_plot <- ggplot(pairs, aes(rmse, replicate)) +
+  geom_line(aes(group = replicate), colour = "#868686", linewidth = .5) +
+  geom_point(aes(colour = method, shape = method), size = 1.9) +
+  facet_wrap(~application, nrow = 1) +
+  scale_y_reverse(breaks = 1:3, expand = expansion(add = .5)) +
+  scale_x_log10(breaks = c(.01, .02, .05, .1), labels = label_number(accuracy = .01)) +
+  method_scales(2) +
+  labs(x = "Pairwise RMSE (nats)", y = "Replicate") +
+  theme_scholz()
+save_plot(paired_plot, "fig_paired_applications", 2.25)
+
 # Typst Table 1: Multi-Model Benchmark Summary (Head-to-Head + BlackJAX SMC)
 # =============================================================================
 
@@ -429,9 +360,6 @@ write_typst_table_compact(
 )
 
 # =============================================================================
-# Figure 5: Bimodal Private-Parameter Edge Ablation (Overlap & RMSE)
-# =============================================================================
-
 bimod_agg <- bimod_df %>%
   group_by(separation, mode_distance_sigma) %>%
   summarise(
@@ -440,66 +368,8 @@ bimod_agg <- bimod_df %>%
     uni_ov   = mean(unimodal_overlap),
     mix_ov   = mean(mixture_overlap),
     .groups  = "drop"
-  ) %>%
-  mutate(sep_label = factor(
-    sprintf("%.1f (%.0f\u03c3)", separation, mode_distance_sigma),
-    levels = sprintf("%.1f (%.0f\u03c3)", sort(unique(separation)), sort(unique(mode_distance_sigma)))
-  ))
-
-ov_gains   <- bimod_agg$mix_ov / bimod_agg$uni_ov
-rmse_gains <- bimod_agg$uni_rmse / bimod_agg$mix_rmse
-
-bimod_plot_df <- bind_rows(
-  bimod_agg %>%
-    transmute(sep_label, metric = "BAR Overlap I_ij (higher is better)",
-              `Unimodal Student-t` = uni_ov, `ConditionalMixStudentT (C=2)` = mix_ov),
-  bimod_agg %>%
-    transmute(sep_label, metric = "Log-BF RMSE in nats (lower is better)",
-              `Unimodal Student-t` = uni_rmse, `ConditionalMixStudentT (C=2)` = mix_rmse)
-) %>%
-  pivot_longer(
-    cols = c(`Unimodal Student-t`, `ConditionalMixStudentT (C=2)`),
-    names_to = "pseudo_prior",
-    values_to = "value"
-  ) %>%
-  mutate(
-    pseudo_prior = factor(pseudo_prior, levels = c("Unimodal Student-t", "ConditionalMixStudentT (C=2)")),
-    metric = factor(metric, levels = c("BAR Overlap I_ij (higher is better)", "Log-BF RMSE in nats (lower is better)"))
   )
 
-p5 <- ggplot(bimod_plot_df, aes(x = sep_label, y = value, fill = pseudo_prior)) +
-  geom_col(position = position_dodge(width = 0.72), width = 0.62, alpha = 0.92) +
-  geom_text(
-    aes(label = sprintf("%.3f", value)),
-    position = position_dodge(width = 0.72),
-    vjust = -0.4,
-    size = 2.6,
-    fontface = "bold"
-  ) +
-  facet_wrap(~metric, scales = "free_y", ncol = 2) +
-  scale_y_continuous(expand = expansion(mult = c(0, 0.16))) +
-  scale_fill_manual(
-    values = c(
-      "Unimodal Student-t"           = unname(numenomics_palette["accent"]),
-      "ConditionalMixStudentT (C=2)" = unname(numenomics_palette["primary"])
-    ),
-    name = NULL
-  ) +
-  labs(
-    title = "Bimodal Private-Parameter Edge Ablation (8 Seeds per Regime, N = 512)",
-    subtitle = sprintf(
-      "C=2 conditional Student-t mixture boosts BAR overlap %.2fx-%.2fx and cuts Log-BF RMSE %.2fx-%.2fx",
-      min(ov_gains), max(ov_gains), min(rmse_gains), max(rmse_gains)
-    ),
-    x = "Mode Half-Separation s (Euclidean Distance)",
-    y = NULL
-  ) +
-  theme_numenomics(base_size = 9.2) +
-  guides(fill = guide_legend(nrow = 1))
-
-save_fig_safe(p5, file.path(paper_root, "results/figures/fig5_bimodal_ablation"), width = 6.5, height = 3.5)
-
-# =============================================================================
 # Typst Table 4: Bimodal Private-Parameter Edge Ablation
 # =============================================================================
 
@@ -522,16 +392,7 @@ write_typst_table_compact(
 )
 
 # =============================================================================
-# Figure 6: Incremental Online Model Attachment (M = 12 -> 16 Hot-Reload)
-# =============================================================================
-
 inc_levels <- c("Incremental Hot-Reload", "Full Graph Rebuild", "Independent Bridge Sampling")
-inc_colors <- c(
-  "Incremental Hot-Reload"      = unname(numenomics_palette["primary"]),
-  "Full Graph Rebuild"          = unname(numenomics_palette["teal"]),
-  "Independent Bridge Sampling" = unname(numenomics_palette["accent"])
-)
-
 inc_main_df <- inc_df %>% filter(method_key != "matched_topo_fresh")
 
 inc_agg <- inc_main_df %>%
@@ -548,44 +409,6 @@ inc_agg <- inc_main_df %>%
     .groups    = "drop"
   )
 
-inc_final_cum  <- inc_agg %>% filter(m_models == 16, method_key == "incremental_attach") %>% pull(cum_evals)
-full_final_cum <- inc_agg %>% filter(m_models == 16, method_key == "full_rebuild") %>% pull(cum_evals)
-inc_final_e    <- inc_agg %>% filter(m_models == 16, method_key == "incremental_attach") %>% pull(n_edges)
-full_final_e   <- inc_agg %>% filter(m_models == 16, method_key == "full_rebuild") %>% pull(n_edges)
-
-inc_plot_df <- bind_rows(
-  inc_agg %>%
-    filter(method_key != "indep_bridge_inc") %>%
-    transmute(m_models, method, panel = "Cumulative Log-Density Evals (k)", value = cum_evals / 1000.0),
-  inc_agg %>%
-    transmute(m_models, method, panel = "Pairwise Log-BF RMSE (nats)", value = rmse_mean)
-) %>%
-  mutate(
-    panel = factor(panel, levels = c("Cumulative Log-Density Evals (k)", "Pairwise Log-BF RMSE (nats)"))
-  )
-
-p6 <- ggplot(inc_plot_df, aes(x = m_models, y = value, color = method, shape = method)) +
-  geom_line(linewidth = 0.9) +
-  geom_point(size = 2.7) +
-  facet_wrap(~panel, scales = "free_y", ncol = 2) +
-  scale_x_continuous(breaks = 13:16) +
-  scale_color_manual(values = inc_colors, name = NULL) +
-  scale_shape_manual(values = c(16, 17, 15), name = NULL) +
-  labs(
-    title = "Incremental Online Model Attachment (M = 12 -> 16 Hot-Reload, N = 512)",
-    subtitle = sprintf(
-      "Attaching k = 3 neighbors cuts cumulative evals %.2fx vs. full rebuild (%.0f vs. %.0f final edges)",
-      full_final_cum / inc_final_cum, inc_final_e, full_final_e
-    ),
-    x = "Total Models in Graph (M)",
-    y = NULL
-  ) +
-  theme_numenomics(base_size = 9.2) +
-  guides(color = guide_legend(nrow = 1), shape = guide_legend(nrow = 1))
-
-save_fig_safe(p6, file.path(paper_root, "results/figures/fig6_incremental_attachment"), width = 6.5, height = 3.5)
-
-# =============================================================================
 # Typst Table 5: Incremental Online Model Attachment (M = 12 -> 16 + Matched Topo)
 # =============================================================================
 
@@ -756,4 +579,4 @@ if (file.exists(ls_json_path)) {
   )
 }
 
-cat("Generated 6 figures (PDF+SVG) and 9 Typst tables cleanly.\n")
+cat("Generated seven figures (PDF and SVG) and updated the available Typst tables.\n")

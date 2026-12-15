@@ -1,26 +1,32 @@
-# R analysis pipeline for Paper 9:
-# Sampling-Free Certified Global Posterior Inference via Stein-Constrained
-# Lasserre Moment-SOS Hierarchies.
-#
-# Reads CSV outputs from results/data/ and emits publication vector figures
-# (SVG + PDF) to results/figures/ and Typst tables to results/tables/.
-
+# Run from the paper directory with make analyze.
 suppressPackageStartupMessages({
-  library(ggplot2)
   library(dplyr)
   library(tidyr)
   library(scales)
 })
 
-source("../shared/R/theme_numenomics.R")
+source("../shared/R/scholz_theme.R")
 source("../shared/R/typst_tables.R")
 
-# Use built-in Cairo SVG device (avoids requiring optional svglite package)
-save_fig <- function(plot, path_no_ext, width = 6.2, height = 3.6) {
-  dir.create(dirname(path_no_ext), recursive = TRUE, showWarnings = FALSE)
-  ggsave(paste0(path_no_ext, ".pdf"), plot = plot, width = width, height = height, units = "in", device = cairo_pdf)
-  ggsave(paste0(path_no_ext, ".svg"), plot = plot, width = width, height = height, units = "in", device = grDevices::svg)
-  invisible(paste0(path_no_ext, ".svg"))
+# Keep the tracked SVGs and the standalone vector PDFs at the same size.
+save_fig <- function(plot, name, height, width = 6.5) {
+  path <- file.path(fig_dir, name)
+  save_scholz_pdf(plot, paste0(path, ".pdf"), width, height)
+  ggsave(paste0(path, ".svg"), plot, device = grDevices::svg,
+         width = width, height = height, bg = "white")
+}
+
+series_scales <- function(colours) {
+  i <- seq_along(colours)
+  list(
+    scale_colour_scholz_tol(NULL, values = colours),
+    scale_shape_manual(NULL, values = SCHOLZ_SHAPES[i]),
+    scale_linetype_manual(NULL, values = SCHOLZ_LINETYPES[i])
+  )
+}
+
+width_scale <- function() {
+  scale_y_log10(breaks = 10^(-5:0), labels = label_log())
 }
 
 # Exact rational comparison between a decimal string and an IEEE-754 binary64 double
@@ -217,37 +223,22 @@ target_labels <- c(
 df1_plot <- exp1 %>%
   filter(observable %in% c("E[x]", "E[x^2]", "E[x1]", "E[x1^2]")) %>%
   mutate(
-    obs_group = ifelse(observable %in% c("E[x]", "E[x1]"), "First moment E[x_1]", "Second moment E[x_1^2]"),
-    target_label = factor(target_labels[target], levels = unname(target_labels))
+    moment = ifelse(observable %in% c("E[x]", "E[x1]"), "Mean", "Second moment"),
+    model = factor(target, names(target_labels),
+                   c("Skewed", "Bimodal (1.8)", "Bimodal (10.9)", "Coupled"))
   )
 
-p1 <- ggplot(df1_plot, aes(x = order, y = width, color = target_label, shape = target_label)) +
-  geom_line(linewidth = 0.85) +
-  geom_point(size = 2.3) +
-  facet_wrap(~ obs_group, ncol = 2) +
-  scale_y_log10(
-    breaks = 10^(-5:1),
-    labels = trans_format("log10", math_format(10^.x))
-  ) +
-  scale_x_continuous(breaks = c(2, 3, 4, 5, 6, 8, 10)) +
-  scale_color_manual(values = c(
-    "1D Skewed Quartic"                = unname(numenomics_palette["primary"]),
-    "1D Bimodal (barrier = 1.8)"       = unname(numenomics_palette["teal"]),
-    "1D Deep Bimodal (barrier = 10.9)" = unname(numenomics_palette["accent"]),
-    "2D Coupled Quartic"               = unname(numenomics_palette["purple"])
-  )) +
-  labs(
-    title = "Certified Enclosure Width vs. Lasserre Relaxation Order r",
-    subtitle = "A posteriori verified dual SOS bounds (0 containment violations across all targets and orders)",
-    x = "Relaxation order r",
-    y = "Certified interval width (log scale)",
-    color = "Target posterior",
-    shape = "Target posterior"
-  ) +
-  theme_numenomics(base_size = 9.5) +
-  guides(color = guide_legend(nrow = 2), shape = guide_legend(nrow = 2))
+p1 <- ggplot(df1_plot, aes(order, width, colour = model, shape = model, linetype = model)) +
+  geom_line(linewidth = 0.6) +
+  geom_point(size = 2.2) +
+  facet_wrap(~moment) +
+  scale_x_continuous(breaks = sort(unique(df1_plot$order))) +
+  width_scale() +
+  series_scales(SCHOLZ_TOL_MUTED[c(1, 3, 2, 6)]) +
+  labs(x = "Relaxation order", y = "Enclosure width") +
+  theme_scholz()
 
-save_fig(p1, file.path(fig_dir, "fig1_convergence"), width = 6.5, height = 3.7)
+save_fig(p1, "fig1_convergence", height = 3.1)
 
 # ---------------------------------------------------------------------------
 # Figure 2: Multimodal trapping (Stein-SOS vs NUTS & Adaptive SMC)
@@ -258,35 +249,28 @@ t2_labels <- c(
   "2d_bimodal_deep"     = "2D Deep Bimodal"
 )
 
-method_levels <- c("Stein-SOS", "Adaptive SMC", "NUTS (diffuse init)", "NUTS (local init)")
-
 df2_plot <- exp2 %>%
   mutate(
-    target_label = factor(t2_labels[target], levels = unname(t2_labels)),
-    method = factor(method, levels = rev(method_levels)),
-    status = ifelse(contains_truth == "True" | contains_truth == TRUE, "Contains truth", "Misses truth"),
-    obs_label = ifelse(observable == "E[x1]", "First moment E[x_1]", "Second moment E[x_1^2]")
+    model = factor(target, names(t2_labels), c("1D, barrier 1.8", "1D, barrier 10.9", "2D, deep wells")),
+    moment = ifelse(observable == "E[x1]", "Mean", "Second moment"),
+    method = factor(method, c("NUTS (local init)", "NUTS (diffuse init)", "Adaptive SMC", "Stein-SOS"),
+                    c("NUTS, local", "NUTS, diffuse", "Adaptive SMC", "Stein-SOS")),
+    status = ifelse(lo <= truth & truth <= hi, "Includes reference", "Excludes reference")
   )
 
-p2 <- ggplot(df2_plot, aes(y = method, x = estimate, xmin = lo, xmax = hi, color = status)) +
-  geom_vline(aes(xintercept = truth), linetype = "dashed", color = "#222222", linewidth = 0.55) +
-  geom_errorbar(width = 0.25, linewidth = 0.85, orientation = "y") +
-  geom_point(size = 2.0) +
-  facet_grid(target_label ~ obs_label, scales = "free_x") +
-  scale_color_manual(values = c(
-    "Contains truth" = unname(numenomics_palette["teal"]),
-    "Misses truth"   = unname(numenomics_palette["accent"])
-  )) +
-  labs(
-    title = "Global Containment vs. Multimodal Trapping",
-    subtitle = "Dashed vertical line marks high-precision quadrature reference; Stein-SOS shows certified enclosure, MCMC/SMC show 95% MC intervals",
-    x = "Posterior expectation estimate / enclosure",
-    y = NULL,
-    color = "Truth containment"
-  ) +
-  theme_numenomics(base_size = 9)
+p2 <- ggplot(df2_plot, aes(estimate, method)) +
+  geom_vline(data = distinct(df2_plot, model, moment, truth), aes(xintercept = truth),
+             linetype = "dotted", linewidth = 0.6, colour = "#2B2B2B") +
+  geom_pointrange(aes(xmin = lo, xmax = hi, colour = status, shape = status),
+                  orientation = "y", linewidth = 0.65, size = 0.45) +
+  facet_wrap(vars(model, moment), ncol = 2, scales = "free_x", labeller = label_wrap_gen(40, multi_line = FALSE)) +
+  scale_colour_scholz_tol(NULL, values = SCHOLZ_TOL_MUTED[c(9, 1)]) +
+  scale_shape_manual(NULL, values = SCHOLZ_SHAPES[c(2, 1)]) +
+  labs(x = "Posterior moment", y = NULL) +
+  theme_scholz() +
+  theme(panel.grid.minor = element_blank())
 
-save_fig(p2, file.path(fig_dir, "fig2_multimodal_trapping"), width = 6.5, height = 4.4)
+save_fig(p2, "fig2_multimodal_trapping", height = 4.5)
 
 # ---------------------------------------------------------------------------
 # Figure 3: Non-polynomial potential transfer (Theorem 5)
@@ -296,84 +280,55 @@ t3_labels <- c(
   "2d_student_t_trig"    = "2D Student-t + Trigonometric"
 )
 
+# The two widths nearly coincide with their components in some fits.
+# Compare the widths before and after transfer for all three observables.
 df3_plot <- exp3 %>%
-  filter(observable == "E[x1]") %>%
   mutate(
-    target_label = factor(t3_labels[target], levels = unname(t3_labels)),
-    transfer_width = 2.0 * transfer_shift
+    model = factor(target, names(t3_labels), c("Logistic regression", "Student-t and cosine")),
+    moment = factor(observable, c("E[x1]", "E[x2]", "E[x1^2]"),
+                    c("Mean of X₁", "Mean of X₂", "Second moment of X₁"))
   ) %>%
-  select(target_label, poly_deg, surrogate_width, transfer_width, cert_width, delta_v) %>%
-  pivot_longer(
-    cols = c(surrogate_width, transfer_width, cert_width),
-    names_to = "component",
-    values_to = "value"
-  ) %>%
-  mutate(
-    component = factor(
-      component,
-      levels = c("cert_width", "transfer_width", "surrogate_width"),
-      labels = c("Total certified width", "Transfer inflation 2*osc(f)*tanh(delta_V/2)", "Surrogate SDP width")
-    )
-  )
+  pivot_longer(c(surrogate_width, cert_width), names_to = "stage", values_to = "width") %>%
+  mutate(stage = factor(stage, c("surrogate_width", "cert_width"),
+                        c("Surrogate", "After transfer")))
 
-p3 <- ggplot(df3_plot, aes(x = poly_deg, y = value, color = component, linetype = component, shape = component)) +
-  geom_line(linewidth = 0.85) +
-  geom_point(size = 2.4) +
-  facet_wrap(~ target_label, ncol = 2) +
-  scale_x_continuous(breaks = c(2, 4, 6)) +
-  scale_y_log10(
-    breaks = 10^(-4:1),
-    labels = trans_format("log10", math_format(10^.x))
-  ) +
-  scale_color_manual(values = c(
-    "Total certified width"                       = unname(numenomics_palette["primary"]),
-    "Transfer inflation 2*osc(f)*tanh(delta_V/2)" = unname(numenomics_palette["accent"]),
-    "Surrogate SDP width"                         = unname(numenomics_palette["teal"])
-  )) +
-  labs(
-    title = "Certified Non-Polynomial Transfer Decomposition (Theorem 5)",
-    subtitle = "Outward-rounded interval sup-norm bound delta_V vs. surrogate polynomial degree for E[x_1]",
-    x = "Polynomial surrogate degree d_Vhat",
-    y = "Interval width (log scale)",
-    color = "Width component",
-    linetype = "Width component",
-    shape = "Width component"
-  ) +
-  theme_numenomics(base_size = 9.5) +
-  guides(color = guide_legend(nrow = 2), linetype = guide_legend(nrow = 2), shape = guide_legend(nrow = 2))
+p3 <- ggplot(df3_plot, aes(poly_deg, width, colour = stage, shape = stage, linetype = stage)) +
+  geom_line(linewidth = 0.6) +
+  geom_point(size = 2.2) +
+  facet_grid(model ~ moment) +
+  scale_x_continuous(breaks = c(2, 4, 6), expand = expansion(mult = 0.09)) +
+  width_scale() +
+  series_scales(SCHOLZ_TOL_MUTED[c(3, 6)]) +
+  labs(x = "Surrogate degree", y = "Enclosure width") +
+  theme_scholz() +
+  theme(strip.text.y = element_text(size = 8.5))
 
-save_fig(p3, file.path(fig_dir, "fig3_nonpoly_transfer"), width = 6.5, height = 3.6)
+save_fig(p3, "fig3_nonpoly_transfer", height = 4.1)
 
 # ---------------------------------------------------------------------------
 # Figure 4: Chordal clique sparsity scaling (Theorem 4)
 # ---------------------------------------------------------------------------
-df4_sp <- exp4 %>%
-  filter(mode == "Chordal-Sparse", order == 4)
+# Dense sizes are combinatorial counts, including dimensions with no dense solve.
+chains <- exp4 %>% filter(mode == "Chordal-Sparse", order == 4)
+df4_plot <- bind_rows(
+  transmute(chains, dim, formulation = "Edge cliques", moments = n_moments, side = max_block_size),
+  transmute(chains, dim, formulation = "Dense", moments = dense_moments, side = dense_max_block_size)
+) %>%
+  pivot_longer(c(moments, side), names_to = "quantity", values_to = "count") %>%
+  mutate(quantity = factor(quantity, c("side", "moments"),
+                           c("Largest block side", "Number of moments")))
 
-df4_blk <- df4_sp %>%
-  select(dim, `Chordal-Sparse` = max_block_size, `Dense (analytical)` = dense_max_block_size) %>%
-  pivot_longer(cols = c(`Chordal-Sparse`, `Dense (analytical)`), names_to = "formulation", values_to = "block_size")
+p4 <- ggplot(df4_plot, aes(dim, count, colour = formulation, shape = formulation, linetype = formulation)) +
+  geom_line(linewidth = 0.6) +
+  geom_point(size = 2.2) +
+  facet_wrap(~quantity) +
+  scale_y_log10(breaks = c(15, 100, 1000, 10000, 50000), labels = label_comma()) +
+  scale_x_continuous(breaks = chains$dim) +
+  series_scales(SCHOLZ_TOL_MUTED[c(6, 3)]) +
+  labs(x = "Chain length", y = "Count") +
+  theme_scholz()
 
-p4a <- ggplot(df4_blk, aes(x = dim, y = block_size, color = formulation, shape = formulation)) +
-  geom_line(linewidth = 0.9) +
-  geom_point(size = 2.5) +
-  scale_y_log10(breaks = c(10, 15, 50, 100, 500, 1000)) +
-  scale_x_continuous(breaks = c(2, 4, 6, 8, 10)) +
-  scale_color_manual(values = c(
-    "Chordal-Sparse"     = unname(numenomics_palette["teal"]),
-    "Dense (analytical)" = unname(numenomics_palette["accent"])
-  )) +
-  labs(
-    title = "Chordal Clique Scaling at Relaxation Order r = 4 (Theorem 4)",
-    subtitle = "Maximal PSD block size stays constant (15 x 15) on sparse chains up to d = 10 vs. 1,001 x 1,001 dense",
-    x = "Dimension d",
-    y = "Max PSD block dimension (log scale)",
-    color = "Formulation",
-    shape = "Formulation"
-  ) +
-  theme_numenomics(base_size = 9.5)
-
-save_fig(p4a, file.path(fig_dir, "fig4_chordal_scaling"), width = 6.2, height = 3.5)
+save_fig(p4, "fig4_chordal_scaling", height = 2.8)
 
 # ---------------------------------------------------------------------------
 # Typst Table 1: Convergence & Dual SOS Certification (Experiment 1)
@@ -487,36 +442,30 @@ t5_labels <- c(
   "2d_bayesian_logistic" = "2D Logistic Reg. (non-poly)"
 )
 
-df5_conv <- exp5 %>%
-  filter(grepl("^uniform", grid_type), target %in% c("1d_skewed_quartic", "1d_bimodal_moderate")) %>%
+# Center each enclosure on its quadrature reference to compare grid rules.
+df5_plot <- exp5 %>%
+  filter(target %in% names(t5_labels)[1:2]) %>%
   mutate(
-    M = n_grid - 1,
-    target_label = factor(t5_labels[target], levels = unname(t5_labels))
+    model = factor(target, names(t5_labels)[1:2], c("Skewed, order 8", "Bimodal (1.8), order 10")),
+    rule = ifelse(startsWith(grid_type, "uniform"), "Uniform", "Adaptive"),
+    cells = factor(n_grid - 1),
+    grid = factor(paste(rule, cells), c("Adaptive 20", "Uniform 40", "Uniform 20", "Uniform 10")),
+    lower = log_z_lo - log_z_true,
+    upper = log_z_hi - log_z_true
   )
 
-p5 <- ggplot(df5_conv, aes(x = M, y = width, color = target_label, shape = target_label)) +
-  geom_line(linewidth = 0.9) +
-  geom_point(size = 2.6) +
-  scale_x_log10(breaks = c(10, 20, 40)) +
-  scale_y_log10(
-    breaks = c(0.005, 0.01, 0.02, 0.05, 0.1),
-    labels = c("0.005", "0.01", "0.02", "0.05", "0.10")
-  ) +
-  scale_color_manual(values = c(
-    "1D Skewed Quartic"        = unname(numenomics_palette["primary"]),
-    "1D Bimodal (barrier 1.8)" = unname(numenomics_palette["teal"])
-  )) +
-  labs(
-    title = "Certified log Z Enclosure Width vs. Tempering Grid Size M",
-    subtitle = "Monotone-envelope Riemann sums yield O(1/M) discretization contraction with 0 containment violations",
-    x = "Number of tempering intervals M (log scale)",
-    y = "Certified log Z width (nats, log scale)",
-    color = "Target posterior",
-    shape = "Target posterior"
-  ) +
-  theme_numenomics(base_size = 9.5)
+p5 <- ggplot(df5_plot, aes((lower + upper) / 2, grid, colour = cells, shape = cells)) +
+  geom_vline(xintercept = 0, linetype = "dotted", colour = "#2B2B2B", linewidth = 0.6) +
+  geom_pointrange(aes(xmin = lower, xmax = upper), orientation = "y", linewidth = 0.7, size = 0.45) +
+  facet_wrap(~model) +
+  scale_colour_manual(values = scholz_batlow(7)[c(1, 3, 5)]) +
+  scale_shape_manual(values = SCHOLZ_SHAPES[1:3]) +
+  scale_x_continuous(breaks = c(-0.02, 0, 0.02)) +
+  labs(x = "Log normalizer minus quadrature reference (nats)", y = NULL) +
+  theme_scholz(legend_position = "none") +
+  theme(panel.grid.minor = element_blank())
 
-save_fig(p5, file.path(fig_dir, "fig5_certified_logz"), width = 6.2, height = 3.4)
+save_fig(p5, "fig5_certified_logz", height = 2.05)
 
 # ---------------------------------------------------------------------------
 # Typst Table 5: Sampling-Free Certified log Z (Experiment 5)
