@@ -29,13 +29,29 @@ Suppose a decision depends on the sign of a posterior mean. An interval that exc
 
 After an affine change of coordinates, let $K = [-1,1]^d$ and write $p(x)$ for the posterior density $p(x ∣ y)$ given fixed data $y$. For polynomials $V$ and $f$, our target is
 $ mu_f = EE_p[f(X)], quad p(x) = exp(V(x)) / Z, quad Z = integral_K exp(V(x)) dif x. $ <eq:target>
-The endpoints bound a fixed integral. They describe numerical uncertainty about $mu_f$, whereas a posterior credible interval describes uncertainty about $f(X)$. Validated quadrature can bound the numerator and denominator separately @moore2009introduction. We avoid both integrals by imposing linear equations on moments of the normalized distribution.
+Our interval describes numerical uncertainty about the fixed quantity $mu_f$. A posterior credible interval describes uncertainty about $f(X)$. One way to bound $mu_f$ is to enclose the numerator and denominator of the integral separately and divide the intervals @moore2009introduction. This approach requires a positive lower bound on $Z$. We instead work with moments of the normalized posterior. Its score $nabla V$ is available even when $Z$ is unknown.
 
-The equations follow from the density form of Stein's method @ley2017stein. Computational methods also use zero-mean functions to reduce Monte Carlo variance @oates2017control. Here we optimize over moments that satisfy the equations, using the moment and sum-of-squares (SOS) relaxations of Lasserre @lasserre2001global @lasserre2002bounds. Related integration-by-parts constraints arise in the computation of Gaussian and exponential measures of sets @lasserre2017gaussian and in the matrix integral bootstrap @lin2020bootstraps. Tacchi, Lasserre, and Henrion (online 2022) @tacchi2022stokes use Stokes constraints to compute the Lebesgue volume of semialgebraic sets.
+The density form of Stein's method @ley2017stein gives linear equations for these moments. We combine the equations with Lasserre's moment and sum-of-squares (SOS) relaxations @lasserre2001global. Two questions determine whether the resulting bounds are useful. Do the equations identify the posterior among all probability measures on the closed box? How much of the precision of a numerical solution remains once we account for violations of the constraints?
 
-For a stationary diffusion with generator $cal(L)$, the weak stationary Fokker–Planck equation gives $EE[cal(L)q] = 0$ for suitable tests $q$. Kuntz et al. @kuntz2016bounding use such equations to bound stationary averages of polynomial diffusions. Fantuzzi et al. @fantuzzi2016bounds derive SOS bounds on long-time averages and stationary expectations. For jump processes, Kuntz et al. bound stationary distributions of the chemical master equation @kuntz2019bounding and review truncation methods for continuous-time Markov chains @kuntz2021stationary. In our problem the density specifies the score $nabla V$ directly. We can choose a test in each coordinate separately and remove the boundary term on the two corresponding faces.
+We show that coordinatewise polynomial tests exclude mass on the faces and determine the density in the interior. This gives convergence of the dense hierarchy. At a fixed order we can check either endpoint by polynomial arithmetic, even if the optimizer returns an infeasible solution. We examine which expectations we can still bound precisely when we restrict the moments to subsets of variables or approximate the log density by a polynomial.
 
-We prove that these polynomial tests determine the probability law on the closed box, including its boundary. This gives convergence for the dense hierarchy. At any finite order a separate argument converts an approximate dual solution into an interval that a reader can check by polynomial arithmetic. We examine how much precision remains when we restrict the moments to cliques or approximate the log density by a polynomial. The same intervals also bound normalizing constants and selected moments on unbounded domains.
+= Related work
+
+== Stein identities in posterior computation
+
+The same zero-mean functions enter several computational problems @anastasiou2023stein. For example, a control functional approximates an integrand by a function whose expectation is known and estimates the remaining integral from draws @oates2017control. In our setting, suppose $h$ is a linear combination of Stein functions with $EE_p[h]=0$. If $f-h>=gamma$ everywhere on the box, then $mu_f>=gamma$. A good fit to $f$ near a sample can leave a large error in a region the sample missed. Such an error matters for the pointwise inequality.
+
+Stein discrepancies measure how closely a sample satisfies a class of identities @gorham2015measuring. They can bound integration error when one can relate the integrand to that class. Kernelized Stein discrepancies also give goodness-of-fit tests @liu2016kernelized. Whether a vanishing discrepancy implies weak convergence depends on the kernel and target @gorham2017measuring. We fix the integrand and ask how far its expectation can vary over moment vectors satisfying a finite set of identities exactly.
+
+== Bounds on measures and stationary averages
+
+Optimizing a linear functional over measures subject to moment conditions is a generalized moment problem @lasserre2002bounds @lasserre2009moments. Integration by parts supplies additional equations for Gaussian and exponential measures of sets @lasserre2017gaussian. For volume computation, Tacchi, Lasserre, and Henrion @tacchi2023stokes use Stokes' theorem to constrain moments of Lebesgue measure restricted to a set. In matrix models, loop equations similarly restrict the moments allowed by positivity @lin2020bootstraps. Here the unknown measure has total mass one and the derivative of its log density enters the equations.
+
+The closest comparison is with bounds on stationary averages. For a diffusion with generator $cal(L)$, the weak stationary Fokker–Planck equation gives $EE[cal(L)q]=0$ for suitable $q$. The converse requires a sufficiently rich class of tests @echeverria1982criterion. Kuntz et al. @kuntz2016bounding impose generator equations on moments of polynomial diffusions. Fantuzzi et al. @fantuzzi2016bounds bound averages by adding a generator term to an observable and enforcing a polynomial inequality. When several invariant laws are possible, the objective can select an extremal one @korda2021convex. For jump processes, analogous bounds use the stationary chemical master equation @kuntz2019bounding. Truncating a countable state space then requires control of the omitted mass @kuntz2021stationary.
+
+For our posterior, consider the following operator on smooth functions $u$.
+$ cal(L)u = exp(-V) sum_i partial_i (exp(V) (1-x_i^2) partial_i u). $
+The integral of each summand against $p$ vanishes separately. We can therefore replace $partial_i u$ in one coordinate by any polynomial $q$, without specifying the other coordinates of a gradient field. We use this freedom to test for probability mass on each face.
 
 = Methods
 
@@ -86,12 +102,16 @@ $ f - gamma - sum_k lambda_k T_k = S_Q, quad
 
   For $|alpha|<=r$ and $alpha_i>0$, the diagonal entries of the moment and localizing matrices give $0 <= m_(2 alpha) <= m_(2 alpha-2 e_i) <= 1$ by induction from $m_0=1$. Every other entry has absolute value at most one by the two-by-two principal minors. Each moment through degree $2r$ occurs as an entry. Thus the closed feasible set is compact, and Slater's condition gives dual attainment and equality of values @boyd2004convex.
 
-  Choose minimizers at increasing orders. A diagonal subsequence converges coordinatewise to a full moment sequence. Its functional is nonnegative on all sums of squares weighted by $1,g_1,dots,g_d$. Since $sum_i g_i = d-norm(x)_2^2$, the quadratic module is Archimedean. Putinar's theorem @putinar1993positive gives a representing probability measure on $K$. Every fixed Stein equation holds in the limit, so Theorem 1 identifies this measure with the posterior. The subsequence of objective values tends to $mu_f$, hence so does the monotone sequence. Apply the same argument to $-f$.
+  Choose minimizers at increasing orders. A diagonal subsequence converges coordinatewise to a full moment sequence $m$. Its functional is nonnegative on all sums of squares weighted by $1,g_1,dots,g_d$. These weighted sums generate an Archimedean quadratic module because $sum_i g_i = d-norm(x)_2^2$. Putinar's Positivstellensatz @putinar1993positive places every polynomial strictly positive on $K$ in this module. For a polynomial $h>=0$ on $K$, apply the result to $h+epsilon$ and let $epsilon$ decrease to zero. Thus $|L_m(h)|<=norm(h)_infinity$ for every polynomial $h$ by applying positivity to $norm(h)_infinity plus.minus h$. The functional extends by density to a positive functional on $C(K)$ with $L_m(1)=1$, so it has a representing probability measure on $K$. Every fixed Stein equation holds in the limit, so Theorem 1 identifies this measure with the posterior. The subsequence of objective values tends to $mu_f$, hence so does the monotone sequence. Apply the same argument to $-f$.
 ]
+
+The identity $sum_i g_i=d-norm(x)_2^2$ explains why we need only one localizing matrix per coordinate. A construction using the full preordering in Schmüdgen's compact moment theorem @schmudgen1991kmoment would also allow products such as $g_i g_j$. These products can strengthen a finite relaxation. We do not need them for the limit.
 
 == Exact checks of approximate dual solutions
 
-A numerical solver need only supply candidate coefficients. Following work on rigorous SDP bounds and validation of polynomial certificates @jansson2008rigorous @roux2018validating, we account for the entire error in the polynomial identity. In particular, we do not infer positive semidefiniteness from a numerical eigenvalue tolerance.
+One way to check a numerical SOS decomposition is to round the Gram matrix and project it onto the affine space of exact coefficient identities. Peyrl and Parrilo @peyrl2008computing give conditions under which the projected matrix remains positive semidefinite. Magron and Safey El Din @magron2021exact use a perturbation and a symbolic correction to obtain exact rational representations, including Putinar certificates.
+
+We need a lower bound and can afford to decrease it. Following work on rigorous bounds for semidefinite programs @jansson2008rigorous and the validation of numerical SOS proofs @roux2018validating, we account for the error in the identity. Factoring the Gram matrices ensures positivity. The remaining error has a direct interpretation on the box because every monomial has absolute value at most one.
 
 #theorem(title: "Dual Gram certificate")[
   Choose any real $gamma$, multipliers $lambda_k$, and factors $B_j$ with the required row dimensions. Set $Q_j=B_j B_j^top$ and write
@@ -114,7 +134,7 @@ These results do not verify the Python implementation or the archived certificat
 
 == Sparse cliques at a fixed order
 
-Join two variables when they occur in a common monomial of $V$. We use sets of variables $I_1,dots,I_p$ that cover the vertices, for example maximal cliques after chordal completion @waki2006sums @lasserre2006convergent. Store a single moment for each index in
+We use correlative sparsity @waki2006sums. Join two variables when they occur in a common monomial of $V$ and choose sets $I_1,dots,I_p$ that cover the vertices. One choice is the maximal cliques of a chordal completion @vandenberghe2015chordal. Store a single moment for each index in
 $ cal(A)_r = union_(j=1)^p {alpha : |alpha|<=2r, op("supp")(alpha) subset.eq I_j}. $
 Thus overlapping cliques share their moments. Within each clique impose the moment matrix and the localizers for its coordinates. For $i in I_j$ try tests supported on $I_j$ with the dense degree cutoff. Retain the equation only if every monomial of its image belongs to $cal(A)_r$. On a chain with pairwise interactions, a test depending only on $x_i$ can involve both neighbors in its image, one edge at a time.
 
@@ -126,7 +146,11 @@ Thus overlapping cliques share their moments. Within each clique impose the mome
   Restrict the true moments to $cal(A)_r$. Each required matrix is a principal submatrix of a dense matrix, and every retained equation holds. Each clique Gram polynomial is nonnegative on $K$, so the residual argument in Theorem 3 still applies.
 ]
 
-A fixed cover may omit the same mixed tests at every order. The proof of Theorem 2 then cannot identify a limiting joint law. We make no convergence claim for overlapping cliques, even for a chordal graph.
+Consider the chain with $V=x_1 x_2+x_2 x_3$ and cliques ${1,2}$ and ${2,3}$. We retain $cal(T)_2 1$ because its monomials each involve at most one edge. The image $cal(T)_2 x_1$ contains $g_2 x_1 x_3$, so we omit this equation at every order. The cliques satisfy the running intersection property used in sparse polynomial optimization @lasserre2006convergent. Even so, the two edge marginals do not determine the expectation of the omitted test.
+
+To see this, perturb the posterior density to $p_epsilon(x)=p(x)+epsilon x_1 x_3$. For $0<epsilon<min_K p$ this is a positive density. Integrating out either $x_1$ or $x_3$ removes the perturbation, so all stored moments agree at every order. Yet
+$ EE_(p_epsilon)[cal(T)_2 x_1] = epsilon integral_K (1-x_2^2)x_1^2 x_3^2 dif x = 16 epsilon/27. $
+Thus the retained equations cannot identify the joint law by the argument of Theorem 2. This example leaves open whether the bounds converge for a particular observable supported on an edge.
 
 A separate equality holds for disjoint connected components and an additive objective. The posterior factors over components. Restriction maps any feasible dense vector to feasible component vectors. Conversely, form each mixed moment as the product of its component moments. The dense moment and localizing matrices are principal submatrices of Kronecker products of the corresponding component matrices, with one localizing factor for a localizer. Each mixed Stein equation factors into a component equation times moments on the other components. The dense optimum therefore equals the sum of the component optima at the same order.
 
@@ -156,7 +180,7 @@ Given $delta$, we compute an upper bound on $tanh(delta/2)$ by rational arithmet
 
 == Normalizing constants and conditional means
 
-For polynomial $V_0$ and $ell$, let $p_beta$ have log potential $V_0+beta ell$ and normalizer $Z(beta)$. Thermodynamic integration @gelman1998simulating reduces the change in $log Z$ to expectations of $ell$.
+For polynomial $V_0$ and $ell$, let $p_beta$ have log potential $V_0+beta ell$ and normalizer $Z(beta)$. Along this path the path sampling identity @gelman1998simulating expresses $log Z(1)-log Z(0)$ as the integral of $EE_(p_beta)[ell]$ over $beta in [0,1]$. A normalized prior as the base and the log likelihood as $ell$ give the power posterior construction for the marginal likelihood @friel2008marginal. We use monotonicity to bound the integral between grid points even when we know each expectation only up to an interval.
 
 #proposition(title: "Bounds by monotone integration")[
   For a grid $0=beta_0<dots<beta_M=1$, suppose $[l_j,u_j]$ contains $EE_(p_(beta_j))[ell]$. Set $a_j=max_(i<=j) l_i$, $b_j=min_(i>=j) u_i$, and $Delta_j=beta_(j+1)-beta_j$. Then
@@ -167,13 +191,17 @@ For polynomial $V_0$ and $ell$, let $p_beta$ have log potential $V_0+beta ell$ a
   Compactness permits differentiation under the integral. The first derivative of $log Z(beta)$ is $EE_(p_beta)[ell]$ and its derivative is $op("Var")_(p_beta)(ell)>=0$. The integrand on each cell therefore lies between $a_j$ and $b_(j+1)$.
 ]
 
-With exact node values the gap is at most $max_j Delta_j$ times the total increase of the integrand, hence $O(1/M)$ on a uniform grid. Increasing $M$ alone cannot remove uncertainty at the nodes. Our adaptive rule bisects the cell with largest $Delta_j (b_(j+1)-a_j)$. For $V_0=0$ we use exact uniform moments and enclose $log Z(0)=2d op("atanh")(1/3)$ by a rational series with a tail bound. We form the tempered coefficients and the sums in @eq:ti in rational arithmetic. If $norm(V-(V_0+ell))_infinity<=delta$, integration of the pointwise density bounds gives $|log Z-log Z(1)|<=delta$.
+To distinguish uncertainty at the nodes from variation between them, write $c_j=(a_j+b_j)/2$ and $h_j=(b_j-a_j)/2$. The contribution of cell $j$ to the width in @eq:ti is
+$ Delta_j (b_(j+1)-a_j) = Delta_j (c_(j+1)-c_j) + Delta_j (h_j+h_(j+1)). $
+Both terms are nonnegative. We report the sum of the second terms as the contribution of the node intervals. With exact node values the gap is at most $max_j Delta_j$ times the total increase of the integrand, hence $O(1/M)$ on a uniform grid. Increasing $M$ alone cannot remove uncertainty at the nodes. Our adaptive rule bisects the cell with largest $Delta_j (b_(j+1)-a_j)$. For $V_0=0$ we use exact uniform moments and enclose $log Z(0)=2d op("atanh")(1/3)$ by a rational series with a tail bound. We form the tempered coefficients and the sums in @eq:ti in rational arithmetic. If $norm(V-(V_0+ell))_infinity<=delta$, integration of the pointwise density bounds gives $|log Z-log Z(1)|<=delta$.
 
 In one dimension we can also split the box at zero. Map $y in [-1,1]$ to $x=(y-1)/2$ or $x=(y+1)/2$. Write $mu_-$ and $mu_+$ for the conditional means and $Z_-$ and $Z_+$ for the two masses before normalization. Then
 $ mu_f=(1-w_+)mu_-+w_+ mu_+, quad w_+ = 1/(1+exp(log Z_- - log Z_+)). $
 The equal Jacobians cancel in the ratio. When the base potential is even, the two base masses are equal, so @eq:ti bounds the log ratio without evaluating either base mass. This choice gives no absolute normalizer unless we also bound the common base mass.
 
 == A change of variables for selected unbounded moments
+
+On $RR^d$ even a full sequence of finite moments need not determine the law @schmudgen2017moment. For a Student-$t_nu$ variable the difficulty arises earlier. Absolute moments of order $k>=nu$ are infinite. We can still ask for the mean when $nu>1$ by constructing the hierarchy for a bounded variable.
 
 Let $U$ have density $pi$ on $RR^d$. We use $U_i=s X_i/g_i(X)$ for $s>0$. The derivative in coordinate $i$ is $s(1+x_i^2)/g_i^2$. We require the transformed density, including this Jacobian, to have the form
 $ p(x) prop exp(W(x)) product_i g_i(x)^(alpha_i), quad alpha_i > -1, $ <eq:weighted>
@@ -190,9 +218,9 @@ where $W$ extends to a smooth bounded function on the closed box. A univariate S
   The factor $g_i^(1+alpha_i)$ vanishes at both faces. In the boundary argument of Theorem 1 the limiting coefficient becomes $-2(1+alpha_i)$, which is nonzero. On the interior divide the test by the smooth positive weight as well as by $g_i exp(W)$. The moment and Gram arguments use only interior positivity and the identities. Absorbing $g_i^(-k)$ into the common weight in both integrals proves @eq:ratio.
 ]
 
-For a nonpolynomial $W$, Theorem 5 applies with the shifted Jacobi weight and error $delta_W$. One approach bounds numerator and denominator separately and divides the intervals when the denominator lower bound is positive. Alternatively the Charnes–Cooper transformation @charnes1962programming rescales the moments by $1/EE_(tilde(p))[D]$ and replaces $m_0=1$ by $L_m(D)=1$. The dual residual now uses $N-gamma D$ in place of $f-gamma$. If $0<underline(D)<=EE_(tilde(p))[D]$ after transfer, Theorems 3 and 5 give
+For a nonpolynomial $W$, Theorem 5 applies with the shifted Jacobi weight and error $delta_W$. One approach bounds numerator and denominator separately and divides the intervals when the denominator lower bound is positive. Alternatively the Charnes–Cooper transformation @charnes1962programming rescales the moments by $1/EE_(tilde(p))[D]$ and replaces $m_0=1$ by $L_m(D)=1$. The dual residual now uses $N-gamma D$ in place of $f-gamma$. If we have a bound $0<D_"min"<=EE_(tilde(p))[D]$ after transfer, Theorems 3 and 5 give
 $ EE_pi[U_i^k] >= gamma -
- (norm(R)_1 + op("osc")(N-gamma D) tanh(delta_W/2))/underline(D). $
+ (norm(R)_1 + op("osc")(N-gamma D) tanh(delta_W/2))/D_"min". $
 The upper bound follows by negating $N$. In one dimension we also use Chebyshev polynomials $C_j(x)=cos(j arccos(x))$ as the moment basis. The rule $2C_i C_j=C_(i+j)+C_(|i-j|)$ preserves dyadic arithmetic. Since $|C_j|<=1$ on the interval, we can sum the absolute residual coefficients in this basis.
 
 == Numerical protocol
@@ -217,8 +245,9 @@ $ V_1(x) &= -2x^4-1.5x^3+0.5x^2+1.2x, \
 For $V_1,V_2,V_3$ we bounded the first two moments at orders 3, 4, 5, 6, 8, and 10, with order 2 as a control for $V_1$. For $V_4$ we bounded the first two moments of $X_1$ and the cross moment $EE[X_1 X_2]$ at orders 3 through 6.
 
 #figure(
-  image("../results/figures/fig1_convergence.svg", width: 97%),
-  caption: [Width of the verified interval by relaxation order, on a logarithmic scale. Points correspond to individual solves for the mean (left) and second moment (right). The barrier labels refer to the even parts of $V_2$ and $V_3$.],
+  image("../results/figures/fig1_convergence.svg", width: 100%,
+    alt: "The deep bimodal mean interval stays wide while the second moment interval narrows."),
+  caption: [Width of the verified interval by relaxation order, on a logarithmic scale. Each point gives one enclosure for the first coordinate. The numbers in parentheses give the barriers of the even parts of $V_2$ and $V_3$ in log units. Order 2 has no Stein equations.],
 ) <fig:conv>
 
 #figure(
@@ -246,9 +275,9 @@ In four supplemental lower-bound calculations, triangular factors cut the number
 
 Experiment 2 compared $V_2$ and $V_3$ at order 10 and a bivariate potential at order 5,
 $ V_5(x) = -24 sum_(i=1)^2 (x_i^2-0.55)^2 + 0.7x_1 - 0.5x_2 + 4x_1 x_2. $
-We ran the No-U-Turn sampler (NUTS) @hoffman2014no in BlackJAX on $x=tanh(u)$ with the log Jacobian. Each of four chains used 800 warmup iterations and 1,500 retained draws. Local starts clustered near the negative mode (seed 42). Diffuse starts used $-0.75,-0.25,0.25,0.75$ in one dimension and the four sign combinations of $0.75$ in two dimensions (seed 43). We report ordinary split $hat(R)$ and the larger of two standard errors. One uses the effective sample size from split chains and the other uses the variation among the four chain means. The records omit folded rank-normalized diagnostics, bulk and tail effective sample sizes, divergences, and evaluation counts.
+We ran the No-U-Turn sampler (NUTS) @hoffman2014no in BlackJAX on $x=tanh(u)$ with the log Jacobian. Each of four chains used 800 warmup iterations and 1,500 retained draws. Local starts clustered near the negative mode (seed 42). Diffuse starts used $-0.75,-0.25,0.25,0.75$ in one dimension and the four sign combinations of $0.75$ in two dimensions (seed 43). We report ordinary split $hat(R)$ and the larger of two standard errors. One uses the effective sample size from split chains and the other uses the variation among the four chain means. The records omit rank-normalized and folded split $hat(R)$, bulk and tail effective sample sizes @vehtari2021rank, divergences, and evaluation counts.
 
-Adaptive tempered sequential Monte Carlo (SMC) started from a standard normal on the unconstrained scale. We used 512 particles with systematic resampling, a target effective sample fraction of $0.75$, and five Hamiltonian updates per stage, each with five leapfrog steps of size $0.15$ and identity mass matrix. Standard errors came from eight independent weighted estimates (seeds 123 through 130). Both sampling methods use nominal 95% intervals of the form estimate $plus.minus 1.96$ standard errors. BlackJAX times include compilation and warmup where applicable. These runs do not establish relative sampling speeds or coverage rates.
+For sequential Monte Carlo (SMC) we used a sequence of tempered distributions @delmoral2006sequential starting from a standard normal on the unconstrained scale. The algorithm used 512 particles with systematic resampling, a target effective sample fraction of $0.75$, and five Hamiltonian updates per stage, each with five leapfrog steps of size $0.15$ and identity mass matrix. Standard errors came from eight independent weighted estimates (seeds 123 through 130). Both sampling methods use nominal 95% intervals of the form estimate $plus.minus 1.96$ standard errors. BlackJAX times include compilation and warmup where applicable. These runs do not establish relative sampling speeds or coverage rates.
 
 #figure(
   [#set text(size: 8.4pt)
@@ -262,7 +291,13 @@ Adaptive tempered sequential Monte Carlo (SMC) started from a standard normal on
   caption: [First moments for three bimodal targets. The reference column gives quadrature estimates. For Stein-SOS the error is the absolute difference between the interval midpoint and the reference. Only the sampling intervals use estimated standard errors. Times include compilation for BlackJAX.],
 ) <tab:mcmc>
 
-All four intervals included the mean for $V_2$ (@tab:mcmc). For $V_3$, diffuse NUTS gave $[0.7270,0.7343]$ with $hat(R)=1.000$ despite an absolute error of $0.4736$. Local starts gave $hat(R)=9.414$. SMC included the reference $0.2570$ in an interval of width $0.0682$, while the unpartitioned deterministic interval had width $1.4553$. For $V_5$, both NUTS runs had $hat(R)>7.2$ and the Stein-SOS interval spanned $[-0.7574,0.7699]$. The SMC interval $[0.1386,0.1776]$ missed $0.1257$. Replacing $1.96$ by the $t_7$ quantile $2.365$ widens it by $20.7%$ and still misses the reference. Every second-moment interval included its reference.
+#figure(
+  image("../results/figures/fig2_multimodal_trapping.svg", width: 100%,
+    alt: "Only diffuse NUTS for the deep univariate mean and adaptive SMC for the bivariate mean miss the reference."),
+  caption: [First and second moments of $X_1$ for $V_2$, $V_3$, and $V_5$ by row. Points give enclosure midpoints for Stein-SOS and estimates for the samplers. Lines show deterministic bounds or nominal 95% Monte Carlo intervals. Dotted lines mark quadrature references. Each panel has its own horizontal scale.],
+) <fig:sampling>
+
+All four intervals included the reference mean for $V_2$ (@fig:sampling and @tab:mcmc). For $V_3$, diffuse NUTS gave $[0.7270,0.7343]$ with $hat(R)=1.000$ despite an absolute error of $0.4736$. Local starts gave $hat(R)=9.414$. SMC included the reference $0.2570$ in an interval of width $0.0682$, while the unpartitioned deterministic interval had width $1.4553$. For $V_5$, both NUTS runs had $hat(R)>7.2$ and the Stein-SOS interval spanned $[-0.7574,0.7699]$. The SMC interval $[0.1386,0.1776]$ missed $0.1257$. Replacing $1.96$ by the $t_7$ quantile $2.365$ widens it by $20.7%$ and still misses the reference. Every second-moment interval included its reference.
 
 #figure(
   table(
@@ -305,7 +340,13 @@ We bounded the expectations of $X_1,X_2,X_1^2$ for degree and order pairs $(2,5)
   caption: [Intervals for $EE[X_1]$ after transfer under the 2-ULP assumption. The surrogate width excludes the two endpoint corrections in @eq:transfer. Times include fitting, error estimation, and the SDP calculation.],
 ) <tab:nonpoly>
 
-For logistic regression the degree-2 surrogate gave the narrowest interval for its own mean and the widest interval for the target mean (@tab:nonpoly). With degree 6 the surrogate width was $0.00282$ and the total width was $0.00950$ around the reference $0.3159$. For the second target, increasing the degree from 2 to 6 reduced the error bound from $0.704$ to $0.0564$. Even at degree 6 the transfer contributed about $0.113$ of the total width $0.115$ around $0.1488$.
+#figure(
+  image("../results/figures/fig3_nonpoly_transfer.svg", width: 100%,
+    alt: "Transfer widens every interval, particularly for the Student-t target at degree two."),
+  caption: [Widths before and after transfer on a logarithmic scale. The difference on the original scale is twice the endpoint correction in @eq:transfer under the 2-ULP assumption. We used order 5 at degrees 2 and 4 and order 6 at degree 6.],
+) <fig:transfer>
+
+For logistic regression the degree-2 surrogate gave the narrowest interval for its own mean and the widest interval for the target mean (@fig:transfer and @tab:nonpoly). With degree 6 the surrogate width was $0.00282$ and the total width was $0.00950$ around the reference $0.3159$. For the second target, increasing the degree from 2 to 6 reduced the error bound from $0.704$ to $0.0564$. Even at degree 6 the transfer contributed about $0.113$ of the total width $0.115$ around $0.1488$.
 
 == Sparse chains and a nine-dimensional grid
 
@@ -313,7 +354,13 @@ For a graph with edge set $E$ we used
 $ V(x) = sum_(i=1)^d (-0.8x_i^3-1.5x_i^2+b_i x_i) + c sum_((i,j) in E) x_i x_j, $
 with $b_i=0.7$ for odd indices and $-0.5$ otherwise. Experiment 4 used chains of length $d in {2,4,6,8,10}$, coupling $c=0.8$, and observable $X_(d/2+1)$. We used edge cliques at orders 3 and 4.
 
-For $d=2$ the sparse and dense intervals agreed at both orders. At $d=4$ and order 3 the sparse width was $0.2196$ in $0.12$ s, compared with $0.1464$ in $5.93$ s for the dense program. The order-4 sparse widths ranged from $0.138$ to $0.150$ for $d>=6$. At $d=10$ the sparse program used 333 moments and 27 blocks of side at most 15. The dense formulation would require 43,758 moments and a block of side 1,001. In $2.40$ s the sparse program returned $[-0.2624,-0.1126]$ around $-0.1978$.
+For $d=2$ the sparse and dense intervals agreed at both orders. At $d=4$ and order 3 the sparse width was $0.2196$ in $0.12$ s, compared with $0.1464$ in $5.93$ s for the dense program. The order-4 sparse widths ranged from $0.138$ to $0.150$ for $d>=6$. At $d=10$ the sparse program used 333 moments and 27 blocks of side at most 15 (@fig:scaling). The dense formulation would require 43,758 moments and a block of side 1,001. In $2.40$ s the sparse program returned $[-0.2624,-0.1126]$ around $-0.1978$.
+
+#figure(
+  image("../results/figures/fig4_chordal_scaling.svg", width: 100%,
+    alt: "At order four the edge block side stays at 15 while the dense side reaches 1,001 for ten variables."),
+  caption: [Sizes of the order-4 programs for chains on a logarithmic scale. The left panel gives the side length of the largest moment matrix. The right counts distinct moments, including the constant. Dense counts follow from the dimensions of the monomial bases. The formulations coincide at $d=2$.],
+) <fig:scaling>
 
 We next used a $3 times 3$ grid with 12 horizontal and vertical edges, row-major indexing, and $c=0.6$. The center mean $EE[X_5]$ was approximately $-0.03945$ by tensor contraction. At order 3 the interval widths were $0.4299$ for edges, $0.2615$ for four overlapping $2 times 2$ squares, and $0.3108$ for the six cliques from minimum-degree chordal completion. The last two calculations took $9.43$ and $8.21$ s. At order 4 the edge formulation used 409 moments and a maximum block side of 15, compared with 24,310 moments and side 715 for the dense formulation.
 
@@ -336,7 +383,7 @@ We next used a $3 times 3$ grid with 12 horizontal and vertical edges, row-major
   caption: [Widths for the first coordinate mean on the quartic targets and the center mean on the grid. Both grid rows use the same adaptive Taylor quadrature run. For $V_4$ we use the measured dense solve time of $1.80$ s from Experiment 1. The comparison script lists a preset $1.54$ s.],
 ) <tab:grid>
 
-We compared these results with an implementation of validated adaptive Taylor quadrature (@tab:grid). It uses first-order interval bounds, splits boxes with the largest uncertainty in $Z$, and stops at a nominal 60,000 box evaluations, 10 s, or width $10^(-10)$. The code uses seed 42 for the initial log shift and widens floating-point sums by $3 times 10^(-12)$ times their absolute value plus $10^(-15)$. We have no proof that this allowance covers all rounding errors in the quadrature implementation.
+For comparison we implemented adaptive Taylor quadrature (@tab:grid). The idea of self-validating quadrature is to enclose the local integration error on each subinterval @corliss1987adaptive. A rigorous implementation also needs bounds on rounding errors throughout the calculation @tucker2011validated. Our implementation uses first-order interval bounds, splits boxes with the largest uncertainty in $Z$, and stops at a nominal 60,000 box evaluations, 10 s, or width $10^(-10)$. The code uses seed 42 for the initial log shift and widens floating-point sums by $3 times 10^(-12)$ times their absolute value plus $10^(-15)$. We have no proof that this allowance covers all rounding errors in the quadrature implementation.
 
 Quadrature returned narrower intervals on all four low-dimensional targets. On the grid, after 60,001 box evaluations it returned the full range $[-1,1]$ of width $2.0$ and a $log Z$ interval of width $7.106$. The order-4 edge calculation gave $[-0.1392,0.0891]$ in $1.47$ s, with width $0.2282$ and residual norm $2.84 times 10^(-7)$. The interval still straddles zero. None of the four clique configurations determined the sign of the center mean.
 
@@ -359,7 +406,13 @@ In Experiment 5 we integrated from the uniform base to $V_1$ through $V_4$ and t
   caption: [Selected intervals for $log Z$ from 13 grid and order configurations. The two logistic results depend on the 2-ULP assumption. The reference column gives numerical quadrature values.],
 ) <tab:logz>
 
-On $V_1$ the width fell from $0.0207$ to $0.0056$ as the uniform grid grew from 10 to 40 cells (@tab:logz). The node intervals contributed about $0.00050$ throughout. At 20 cells the uniform grid gave smaller widths than adaptive refinement for both $V_1$ ($0.01061$ versus $0.01136$) and $V_2$ ($0.0318$ versus $0.0348$). For $V_3$, node uncertainty accounted for $0.440$ of the total width $0.5985$. On $V_4$, the 10-cell uniform grid gave width $0.1511$ and the 16-cell adaptive grid gave $0.1423$. Holding the logistic grid budget at 16 cells and increasing the order from 4 to 5 reduced the width from $0.2045$ to $0.1446$.
+#figure(
+  image("../results/figures/fig5_certified_logz.svg", width: 100%,
+    alt: "For both quartics the uniform grid with 20 cells gives a slightly narrower interval than the adaptive grid with 20 cells."),
+  caption: [Enclosures for $log Z$ relative to the quadrature reference for $V_1$ and $V_2$. Dotted lines mark zero difference. Points give interval midpoints and horizontal lines extend to the verified endpoints after subtracting the reference. Row labels give the grid rule and number of cells.],
+) <fig:tempering>
+
+On $V_1$ the width fell from $0.0207$ to $0.0056$ as the uniform grid grew from 10 to 40 cells (@fig:tempering and @tab:logz). The node intervals contributed about $0.00050$ throughout. At 20 cells the uniform grid gave smaller widths than adaptive refinement for both $V_1$ ($0.01061$ versus $0.01136$) and $V_2$ ($0.0318$ versus $0.0348$). For $V_3$, node uncertainty accounted for $0.440$ of the total width $0.5985$. On $V_4$, the 10-cell uniform grid gave width $0.1511$ and the 16-cell adaptive grid gave $0.1423$. Holding the logistic grid budget at 16 cells and increasing the order from 4 to 5 reduced the width from $0.2045$ to $0.1446$.
 
 == Student-$t$ moments after transformation
 
@@ -380,11 +433,17 @@ The supplemental comparison used 256 subintervals for both distributions, so its
 
 = Discussion
 
-For a polynomial log density on a box, a candidate dual solution can answer a question about a posterior expectation without evaluating the density at any point during verification. The cost of checking the answer depends on the sizes of the Gram factors and polynomial expansions. Its precision also depends on which moment constraints we can afford. On the deep double well, the small residual at order 10 left most of the possible range of the mean unresolved. Estimating the two basin masses separately changed the result because the relative mass was the main source of uncertainty. That calculation required a useful partition and benefited from a symmetric base measure.
+For the deep double well, the order-10 certificate left the sign of the mean unresolved. The interval had width $1.4553$ even though the residual correction was small. Splitting at zero and bounding the relative basin masses with the even base gave an interval of width $0.000131$ entirely above zero. The even base gives the two halves equal mass before we add the linear tilt. For the second moment, the two modes already give similar values without partitioning. In applications, finding such a partition may itself be difficult.
 
-For the low-dimensional quartics, direct quadrature gave the smallest reported widths. The chain structure also permits an efficient transfer-matrix calculation, although we used it only for numerical references. The nine-dimensional grid illustrates a narrower use for sparse certificates. They ruled out much of the range of the mean at a budget where the implemented box subdivision gave no information about it. One grid and one quadrature implementation do not establish a dimension threshold. A comparison with quadrature that exploits the grid structure would address a different computational question.
+For $V_3$ the chains with diffuse starts agreed on a mean near $0.73$ and gave an ordinary split $hat(R)$ of $1.000$. None of the recorded diagnostics establishes that the chains visited both basins in the correct proportions. The reference mean was $0.257$. The SMC interval included this value but missed the reference for $V_5$. These runs give little information about how often either sampler misses a mode.
 
-The dense convergence theorem gives no rate. For a fixed sparse cover, increasing the order may never settle the sign of a mean. Nonpolynomial targets also require a uniform approximation bound. Subdivision with $n$ cells per coordinate costs $n^d$ boxes, and the host-library assumption remains even when the polynomial certificate is exact. A validated implementation of the elementary functions would remove that assumption. For unbounded moments one must also verify the boundary form in @eq:weighted and obtain a positive lower bound for the denominator. Without it, a narrow interval on the transformed scale gives little information about the original mean.
+The dense convergence proof gives no rate. Degree bounds for Putinar representations depend, among other quantities, on the minimum of a strictly positive polynomial @nie2007complexity. Here the polynomial to be certified also depends on the choice of Stein multipliers. Those degree bounds alone do not tell us which order will resolve a given barrier.
+
+For sparse problems we also need to decide which equations to keep. Term sparsity as used in TSSOS @wang2021tssos partitions the monomial basis within a block. It could reduce the cost of using larger cliques. Any such comparison should report which mixed Stein equations the larger cliques recover and how much the resulting interval narrows.
+
+Direct quadrature gave the smallest reported widths for the four low-dimensional quartics. On the nine-dimensional grid the edge calculation restricted the center mean to $[-0.1392,0.0891]$ when our subdivision rule returned $[-1,1]$. Neither interval settled its sign. This comparison depends on the integration rule and the budget. For example, a univariate comparison could use adaptive quadrature in arbitrary-precision ball arithmetic @johansson2018numerical. On the grid, a more informative comparison would enclose the error of the row contractions we used for the numerical reference.
+
+For nonpolynomial targets the exact Gram calculation certifies the surrogate expectation. Transferring that result to the target requires a separate uniform bound. In 33 of the 113 checks we assumed errors of at most 2 ULPs in elementary functions. Evaluating those functions with interval arithmetic in MPFI @revol2005motivations or ball arithmetic in Arb @johansson2017arb and propagating the resulting intervals would remove this assumption. It would leave the cost of subdivision, which grows as $n^d$ for $n$ cells per coordinate. For an unbounded observable we must also verify the boundary form in @eq:weighted and bound the denominator in @eq:ratio away from zero. The mixture example shows how little a bound on the transformed mean alone says about the mean on the original scale.
 
 #heading(numbering: none)[AI assistance disclosure]
 

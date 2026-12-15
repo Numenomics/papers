@@ -1,4 +1,4 @@
-# Finite-Sample Concentration, Hurwitz-Zeta Bias Laws, and Regime-Gated Debiasing of Pareto-Smoothed Importance Sampling
+# Midpoint Bias and Clipping in Pareto-Smoothed Importance Sampling
 
 [Read the paper](https://papers.numenomics.com/html/14-psis-hurwitz-concentration.html) · [Download the PDF](https://papers.numenomics.com/pdfs/14-psis-hurwitz-concentration.pdf) · [Explore Harlequin Atlas](https://atlas.numenomics.com)
 
@@ -12,11 +12,11 @@ For independent Pareto weights, increasing the number of smoothed weights reduce
 - For $0<\hat k<1$, let $s=(1+\hat k)/\sqrt M$. The regularization uses $r=(1-\hat k)/(1.5s)$ and $\lambda=r^2/(1+r^2)$. The offset interpolates from $1/2$ to the approximate Hurwitz zero at $\max(0,\min(\hat k,1-0.5s))$. The corrected GPD quantiles use $\min(\hat k,0.96)$.
 - Set $v=\operatorname{clip}((\hat k-0.5s-0.68)/0.12,0,1)$. The corrected arm gets weight $v^2(3-2v)$. Outside the open shape interval or with `signed_integrand=True`, Algorithm 1 returns capped midpoint PSIS. The separate `snis_integrand_split_estimate` smooths positive and negative contributions independently.
 
-Algorithm 2 in `khat_second_order_diagnostic` compares a nested-tail heuristic with changing the standard diagnostic cutoff. Both buffers default to $z=1$. Their relative performance varies with the false-alarm rate. Appendix A gives the proofs for the smoothed estimators. Appendix B describes the fit and the Bayesian reference calculations.
+The function `khat_second_order_diagnostic` compares a nested-tail heuristic with changing the standard diagnostic cutoff. Both buffers default to $z=1$. Their relative performance varies with the false-alarm rate. Appendices A and B give the variance and concentration proofs. Appendix C studies maximum likelihood under second-order regular variation. Appendix D describes the fitted smoother, diagnostics and Bayesian reference calculations.
 
 ## Reproduction
 
-Run these commands from this directory in the papers checkout. The Typst builds use the shared templates in the parent directory and the checked-in figures and tables. The separate literature notes have been removed.
+Run these commands from this directory in the papers checkout. The Typst builds use the shared templates in the parent directory and the checked-in figures and tables. The [literature notes](literature/) accompany the [manuscript bibliography](manuscript/references.bib).
 
 ```bash
 make pdf
@@ -26,7 +26,9 @@ python -m pytest -q code/python/test_psis_theory.py
 
 The builds write `manuscript/main.pdf` and `manuscript/main.html`. The 19 [tests](code/python/test_psis_theory.py) require NumPy, SciPy and pytest. They read the archive and use temporary files for write checks.
 
-To regenerate the results, run the [experiment suite](code/python/run_experiments.py) with NumPy and SciPy installed. The first command **overwrites the CSV and JSON files** in [results](results/). The [R analysis](code/R/analyze.R) rebuilds the figures and tables using ggplot2, dplyr, tidyr, readr, scales and gridExtra.
+Run `make analyze` to redraw all five figures and rebuild the six tables from the archived CSVs. The [R analysis](code/R/analyze.R) uses the [shared Scholz theme](../shared/R/scholz_theme.R), ggplot2, dplyr, tidyr, readr, scales and gridExtra. It writes vector PDFs and matching SVGs in [results/figures](results/figures/). Both Typst builds embed the SVGs.
+
+To regenerate the data as well, run the [experiment suite](code/python/run_experiments.py) with NumPy and SciPy installed. The first command **overwrites the CSV and JSON files** in [results](results/).
 
 ```bash
 python code/python/run_experiments.py

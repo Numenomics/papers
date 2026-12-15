@@ -1,7 +1,5 @@
 #!/usr/bin/env Rscript
-# Statistical analysis, vector publication figures, and Typst tables for Paper 14:
-# Sharp Finite-Sample Concentration, Hurwitz-Zeta Phase Transitions, and
-# Second-Order Debiasing of Pareto-Smoothed Importance Sampling.
+# Midpoint bias and clipping in Pareto-smoothed importance sampling
 
 suppressPackageStartupMessages({
   library(ggplot2)
@@ -23,15 +21,8 @@ if (file.exists("results/exp1_hurwitz_scaling.csv")) {
   stop("Cannot locate results/exp1_hurwitz_scaling.csv. Run run_experiments.py first.")
 }
 
-source(file.path(shared_r, "theme_numenomics.R"))
+source(file.path(shared_r, "scholz_theme.R"))
 source(file.path(shared_r, "typst_tables.R"))
-
-save_fig_safe <- function(plot, path_no_ext, width = 6.6, height = 3.6) {
-  dir.create(dirname(path_no_ext), recursive = TRUE, showWarnings = FALSE)
-  ggsave(paste0(path_no_ext, ".pdf"), plot = plot, width = width, height = height, units = "in", device = cairo_pdf)
-  ggsave(paste0(path_no_ext, ".svg"), plot = plot, width = width, height = height, units = "in", device = grDevices::svg)
-  invisible(paste0(path_no_ext, ".svg"))
-}
 
 write_typst_table_compact <- function(df, out_path, ..., inset_x = "4.5pt", inset_y = "3.2pt") {
   write_typst_table(df, out_path = out_path, ...)
@@ -49,7 +40,7 @@ e2_q     <- read_csv(file.path(paper_root, "results/exp2_tail_quantiles.csv"), s
 e2_curve <- read_csv(file.path(paper_root, "results/exp2_tail_concentration.csv"), show_col_types = FALSE)
 e3_bench <- read_csv(file.path(paper_root, "results/exp3_hz_psis_benchmark.csv"), show_col_types = FALSE)
 e4_diag  <- read_csv(file.path(paper_root, "results/exp4_second_order_diagnostics.csv"), show_col_types = FALSE)
-e4_roc   <- read_csv(file.path(paper_root, "results/exp4_diag_roc.csv"), show_col_types = FALSE)
+e4_roc   <- read_csv(file.path(paper_root, "results/exp4_diag_roc_summary.csv"), show_col_types = FALSE)
 e4_es    <- read_csv(file.path(paper_root, "results/exp4_eight_schools_loo.csv"), show_col_types = FALSE)
 e4_bayes <- read_csv(file.path(paper_root, "results/exp4_real_bayesian.csv"), show_col_types = FALSE)
 
@@ -58,413 +49,203 @@ tab_dir <- file.path(paper_root, "results/tables")
 dir.create(fig_dir, recursive = TRUE, showWarnings = FALSE)
 dir.create(tab_dir, recursive = TRUE, showWarnings = FALSE)
 
-pal <- numenomics_palette
+# Use one drawing for the standalone PDF and the SVG embedded in both Typst builds.
+save_figure <- function(plot, name, height, width = 6.5) {
+  path <- file.path(fig_dir, name)
+  save_scholz_pdf(plot, paste0(path, ".pdf"), width, height)
+  ggsave(paste0(path, ".svg"), plot, width = width, height = height,
+         device = grDevices::svg, bg = "white")
+}
 
-# =============================================================================
-# Figure 1: Exact M-Cancellation & Uncapped vs. Max-Clipped Bias^2/MSE (M3)
-# =============================================================================
-mc_plot_df <- e1_mc %>%
-  mutate(
-    k_lbl = sprintf("k = %.1f", k),
-    abs_bias_emp = abs(emp_oracle_bias) / Z_true,
-    abs_bias_th  = abs(th_bias_lead) / Z_true,
-    sd_emp       = sqrt(emp_oracle_var) / Z_true,
-    sd_th        = sqrt(th_oracle_var) / Z_true
-  ) %>%
-  filter(k %in% c(0.6, 0.7, 0.8, 0.9))
+paper_theme <- theme_scholz() + theme(
+  legend.title = element_blank(),
+  legend.key.width = unit(1.7, "lines"),
+  panel.grid.minor = element_blank()
+)
+family_label <- function(x) {
+  factor(x, c("Pareto", "Gaussian", "StudentT"),
+         c("Exact Pareto", "Shifted Gaussian", "Student t"))
+}
+sample_axis <- function(breaks) {
+  scale_x_log10(breaks = breaks, labels = function(x) ifelse(x < 1000, x, paste0(x / 1000, "k")))
+}
+series_scales <- function(colours, shapes = SCHOLZ_SHAPES, lines = SCHOLZ_LINETYPES) {
+  list(scale_colour_manual(values = colours), scale_shape_manual(values = shapes),
+       scale_linetype_manual(values = lines))
+}
+reference <- function(y) {
+  geom_hline(yintercept = y, linetype = "dotted", linewidth = 0.5, colour = "#2B2B2B")
+}
 
-p1a <- ggplot(mc_plot_df, aes(x = M, color = k_lbl, group = k_lbl)) +
-  geom_hline(aes(yintercept = abs_bias_th, color = k_lbl), linetype = "dashed", linewidth = 0.6, alpha = 0.8) +
-  geom_point(aes(y = abs_bias_emp, shape = "Empirical |Bias|/Z"), size = 2.3) +
-  geom_line(aes(y = sd_th), linetype = "solid", linewidth = 0.65, alpha = 0.75) +
-  geom_point(aes(y = sd_emp, shape = "Empirical SD/Z"), size = 1.9) +
-  scale_x_log10(breaks = c(100, 300, 1000, 2000), labels = c("100", "300", "1k", "2k")) +
-  scale_y_log10(labels = label_percent(accuracy = 0.1)) +
-  scale_color_manual(values = c(
-    "k = 0.6" = unname(pal["teal"]),
-    "k = 0.7" = unname(pal["primary"]),
-    "k = 0.8" = unname(pal["accent"]),
-    "k = 0.9" = unname(pal["magenta"])
-  )) +
-  scale_shape_manual(values = c("Empirical |Bias|/Z" = 16, "Empirical SD/Z" = 17)) +
-  labs(
-    title = "(a) M-Cancellation of Bias vs. Exact SD Decay",
-    subtitle = "Uncapped oracle (S = 10k); dashed = |Hurwitz|, solid = exact Beta SD",
-    x = "Tail length M (log scale)",
-    y = "Relative |Bias| or SD",
-    color = "Tail index",
-    shape = "Component"
-  ) +
-  theme_numenomics(base_size = 8.8) +
-  theme(legend.box = "vertical", legend.margin = margin(0, 0, 0, 0))
-
-dom_df <- e1_scale %>%
+# Figure 1. Sampling variation in the bias estimate uses the replicate variance.
+sweep <- e1_mc %>%
   filter(k %in% c(0.7, 0.8, 0.9)) %>%
-  mutate(k_lbl = sprintf("k = %.2f", k)) %>%
-  select(k_lbl, S, oracle_bias_sq_frac, ora_cap_bias_sq_frac, psis_uncap_bias_sq_frac, psis_bias_sq_frac) %>%
-  pivot_longer(
-    cols = c(oracle_bias_sq_frac, ora_cap_bias_sq_frac, psis_uncap_bias_sq_frac, psis_bias_sq_frac),
-    names_to = "est",
-    values_to = "frac"
-  ) %>%
-  mutate(
-    est = factor(
-      est,
-      levels = c("oracle_bias_sq_frac", "ora_cap_bias_sq_frac", "psis_uncap_bias_sq_frac", "psis_bias_sq_frac"),
-      labels = c("Oracle (Uncap)", "Oracle (Cap)", "Fitted (Uncap)", "Fitted (Cap)")
-    )
-  )
+  mutate(shape = sprintf("k = %.1f", k), sd = sqrt(emp_oracle_var) / Z_true)
+moments <- bind_rows(
+  sweep %>% transmute(shape, M, quantity = "Absolute bias", estimate = abs(emp_oracle_bias) / Z_true,
+                      theory = abs(th_bias_lead) / Z_true, se = sd / sqrt(R)),
+  sweep %>% transmute(shape, M, quantity = "Standard deviation", estimate = sd,
+                      theory = sqrt(th_oracle_var) / Z_true)
+)
+p1a <- ggplot(moments, aes(M, estimate, colour = quantity)) +
+  geom_line(aes(y = theory, linetype = quantity), linewidth = 0.55) +
+  geom_errorbar(data = filter(moments, !is.na(se)),
+                aes(ymin = estimate - 1.96 * se, ymax = estimate + 1.96 * se), width = 0.045) +
+  geom_point(aes(shape = quantity), size = 1.9) +
+  facet_wrap(~shape, nrow = 1) +
+  sample_axis(c(100, 300, 1000, 2000)) +
+  scale_y_log10(breaks = c(0.01, 0.03, 0.1, 0.3), labels = label_percent()) +
+  series_scales(SCHOLZ_TOL_MUTED[c(1, 9)]) +
+  labs(x = "Tail length M", y = "Error relative to Z") + paper_theme
 
-p1b <- ggplot(dom_df, aes(x = S, y = frac, color = k_lbl, linetype = est, shape = est)) +
-  geom_line(linewidth = 0.75) +
-  geom_point(size = 1.6) +
-  geom_hline(yintercept = 0.5, linetype = "dotted", color = "#555555", linewidth = 0.5) +
-  scale_x_log10(breaks = c(100, 500, 2000, 10000, 50000, 200000),
-                labels = c("100", "500", "2k", "10k", "50k", "200k")) +
-  scale_y_continuous(limits = c(0.25, 1.02), labels = label_percent(accuracy = 1)) +
-  scale_color_manual(values = c(
-    "k = 0.70" = unname(pal["primary"]),
-    "k = 0.80" = unname(pal["accent"]),
-    "k = 0.90" = unname(pal["magenta"])
-  )) +
-  scale_linetype_manual(values = c(
-    "Oracle (Uncap)" = "solid",
-    "Oracle (Cap)"   = "dashed",
-    "Fitted (Uncap)" = "dotdash",
-    "Fitted (Cap)"   = "dotted"
-  )) +
-  scale_shape_manual(values = c(16, 1, 17, 2)) +
-  labs(
-    title = "(b) Squared-Bias Share: Uncapped vs. Max-Clipped",
-    subtitle = "Oracle uncapped -> 1; capped retains Frechet O(S^(2k-2)) variance",
-    x = "Sample size S (log scale)",
-    y = "Bias^2 / MSE",
-    color = "Tail index",
-    linetype = "Estimator",
-    shape = "Estimator"
-  ) +
-  theme_numenomics(base_size = 8.8) +
-  theme(legend.box = "vertical", legend.margin = margin(0, 0, 0, 0))
+shares <- e1_scale %>%
+  filter(k %in% c(0.7, 0.8, 0.9)) %>%
+  mutate(shape = sprintf("k = %.1f", k)) %>%
+  pivot_longer(c(oracle_bias_sq_frac, ora_cap_bias_sq_frac, psis_uncap_bias_sq_frac, psis_bias_sq_frac),
+               names_to = "method", values_to = "share") %>%
+  mutate(method = factor(method,
+    c("oracle_bias_sq_frac", "ora_cap_bias_sq_frac", "psis_uncap_bias_sq_frac", "psis_bias_sq_frac"),
+    c("Uncapped oracle", "Clipped oracle", "Uncapped fit", "Clipped fit")))
+p1b <- ggplot(shares, aes(S, share, colour = method, shape = method, linetype = method)) +
+  reference(0.5) + geom_line(linewidth = 0.52) + geom_point(size = 1.8) +
+  facet_wrap(~shape, nrow = 1) +
+  sample_axis(c(100, 2000, 50000, 200000)) +
+  scale_y_continuous(labels = label_percent(), breaks = seq(0.25, 1, 0.25)) +
+  series_scales(SCHOLZ_TOL_MUTED[c(1, 9, 3, 6)]) +
+  labs(x = "Sample size S", y = "Squared bias / MSE") + paper_theme
+save_figure(arrangeGrob(p1a, p1b, ncol = 1), "fig1_hurwitz_bias_variance", 4.85)
 
-fig1 <- arrangeGrob(p1a, p1b, ncol = 2)
-save_fig_safe(fig1, file.path(fig_dir, "fig1_hurwitz_bias_variance"), width = 7.4, height = 3.9)
+# Figure 2. Crossings are values of k, not values of the RMSE.
+phase <- e2_phase %>%
+  mutate(tolerance = factor(eps, labels = c("5% tolerance", "10% tolerance", "20% tolerance"))) %>%
+  pivot_longer(c(k_star_exact_bias, k_star_exact_rmse, emp_psis_rmse, emp_hz_gated_rmse),
+               names_to = "method", values_to = "crossing") %>%
+  mutate(method = factor(method,
+    c("k_star_exact_bias", "k_star_exact_rmse", "emp_psis_rmse", "emp_hz_gated_rmse"),
+    c("Oracle bias", "Oracle RMSE", "PSIS RMSE", "Gated RMSE")))
+p2a <- ggplot(phase, aes(S, crossing, colour = method)) +
+  geom_line(aes(linetype = method), linewidth = 0.52) +
+  geom_point(aes(shape = method), size = 1.8) +
+  facet_wrap(~tolerance, nrow = 1) +
+  sample_axis(c(100, 1000, 10000, 100000)) +
+  series_scales(SCHOLZ_TOL_MUTED[c(7, 6, 2, 3)]) +
+  labs(x = "Sample size S", y = "Tail index at crossing") + paper_theme
 
-# =============================================================================
-# Figure 2: Reliability Frontier k*(S; eps) & EXACT Oracle Concentration Event (M6)
-# =============================================================================
-phase_df <- e2_phase %>%
-  mutate(eps_lbl = sprintf("eps = %.0f%%", 100 * eps))
+tails <- e2_curve %>% filter(k %in% c(0.7, 0.85)) %>% mutate(shape = sprintf("k = %.2f", k))
+frequencies <- bind_rows(
+  tails %>% transmute(shape, t_rel, event = "Oracle upper", p = emp_ora_g0_upper,
+                      lo = emp_ora_g0_ci_lo, hi = emp_ora_g0_ci_hi),
+  tails %>% transmute(shape, t_rel, event = "Oracle lower", p = emp_ora_g0_lower,
+                      lo = emp_ora_g0_lower_ci_lo, hi = emp_ora_g0_lower_ci_hi)
+) %>% filter(p > 0)
+curves <- tails %>%
+  pivot_longer(c(th_psis_bound, th_psis_lower_bound, emp_raw_upper),
+               names_to = "curve", values_to = "p") %>%
+  filter(p >= 1e-4) %>%
+  mutate(curve = factor(curve, c("th_psis_bound", "th_psis_lower_bound", "emp_raw_upper"),
+                        c("Upper bound", "Lower bound", "Raw upper")))
+p2b <- ggplot(frequencies, aes(t_rel, p)) +
+  geom_line(data = curves, aes(linetype = curve), colour = "#333333", linewidth = 0.55) +
+  geom_linerange(aes(ymin = pmax(lo, 1e-4), ymax = hi, colour = event), linewidth = 0.45) +
+  geom_point(aes(colour = event, shape = event), size = 1.7) +
+  facet_wrap(~shape, nrow = 1) +
+  scale_x_log10(breaks = c(0.04, 0.1, 0.25, 0.6, 1.5)) +
+  scale_y_log10(limits = c(1e-4, 1), labels = label_log()) +
+  scale_colour_manual(values = SCHOLZ_TOL_MUTED[c(9, 1)]) +
+  scale_shape_manual(values = SCHOLZ_SHAPES[c(2, 1)]) +
+  scale_linetype_manual(values = SCHOLZ_LINETYPES[c(1, 2, 6)]) +
+  labs(x = "Relative deviation t / Z", y = "Tail probability") + paper_theme
+save_figure(arrangeGrob(p2a, p2b, ncol = 1, heights = c(1, 1.15)),
+            "fig2_phase_diagram_concentration", 5.3)
 
-p2a <- ggplot(phase_df, aes(x = S, color = eps_lbl, group = eps_lbl)) +
-  geom_line(aes(y = k_star_asymptotic, linetype = "1 - log10(1/eps)/log10(S)"), linewidth = 0.8) +
-  geom_line(aes(y = k_star_exact_rmse, linetype = "Exact Beta-Oracle RMSE"), linewidth = 0.7, alpha = 0.85) +
-  geom_point(aes(y = emp_psis_rmse, shape = "Fitted PSIS (Cap)"), size = 2.2) +
-  geom_point(aes(y = emp_hz_rmse, shape = "Fitted HZ-PSIS (Uncap)"), size = 2.2) +
-  scale_x_log10(breaks = c(100, 500, 2000, 10000, 50000, 100000),
-                labels = c("100", "500", "2k", "10k", "50k", "100k")) +
-  scale_y_continuous(limits = c(0.32, 0.92), breaks = seq(0.4, 0.9, 0.1)) +
-  scale_color_manual(values = c(
-    "eps = 5%"  = unname(pal["magenta"]),
-    "eps = 10%" = unname(pal["primary"]),
-    "eps = 20%" = unname(pal["teal"])
-  )) +
-  scale_linetype_manual(values = c(
-    "1 - log10(1/eps)/log10(S)" = "solid",
-    "Exact Beta-Oracle RMSE"    = "dashed"
-  )) +
-  scale_shape_manual(values = c(
-    "Fitted PSIS (Cap)"      = 16,
-    "Fitted HZ-PSIS (Uncap)" = 17
-  )) +
-  labs(
-    title = "(a) Reliability Frontier k*(S; eps)",
-    subtitle = "Exact Beta-oracle theory vs. empirical RMSE crossings",
-    x = "Sample size S (log scale)",
-    y = "Critical tail index k*",
-    color = "Target error",
-    linetype = "Theory",
-    shape = "Empirical"
-  ) +
-  theme_numenomics(base_size = 8.8) +
-  theme(legend.box = "vertical", legend.spacing.y = unit(0.05, "cm"))
+# Figure 3. Include the intermediate shape where the gate often increases error.
+methods <- c(TIS = "TIS", HZ_PSIS_Gated = "Gated HZ", HZ_PSIS_Reg = "Ungated HZ")
+method_colours <- setNames(SCHOLZ_TOL_MUTED[c(6, 3, 1)], methods)
+method_shapes <- setNames(SCHOLZ_SHAPES[c(7, 2, 1)], methods)
+benchmark <- e3_bench %>%
+  filter(target == "Z", k %in% c(0.6, 0.7, 0.8), method %in% names(methods)) %>%
+  mutate(family = family_label(family), shape = sprintf("k = %.1f", k),
+         method = factor(method, names(methods), methods),
+         diff = 100 * paired_rmse_diff_vs_psis / truth,
+         half = 1.96 * 100 * paired_rmse_diff_se / truth)
+stopifnot(nrow(benchmark) == 3 * 3 * 13, all(is.finite(benchmark$half)))
+p3 <- ggplot(benchmark, aes(S, diff, colour = method)) +
+  reference(0) +
+  geom_line(aes(linetype = method), linewidth = 0.45) +
+  geom_linerange(aes(ymin = diff - half, ymax = diff + half), linewidth = 0.45) +
+  geom_point(aes(shape = method), size = 1.8) +
+  facet_grid(shape ~ family, scales = "free_y") +
+  sample_axis(c(500, 2000, 10000, 100000)) +
+  series_scales(method_colours, method_shapes, SCHOLZ_LINETYPES[c(2, 1, 3)]) +
+  labs(x = "Sample size S", y = "Difference in relative RMSE (percentage points)") + paper_theme
+save_figure(p3, "fig3_hz_psis_benchmark", 4.95)
 
-# M6 FIX: Plot EXACT Theorem 3 event P((Z_hat_oracle - g(u_0)) / Z > t/Z) with 95% Wilson CI!
-curve_sub <- e2_curve %>%
-  filter(k %in% c(0.70, 0.85)) %>%
-  mutate(k_lbl = sprintf("k = %.2f", k))
+# Figure 4. The bootstrap resamples the two methods together at matched false-alarm rates.
+diagnostics <- e4_diag %>%
+  filter(S == 10000, diagnostic %in% c("k_std", "k_fisher", "k_safe")) %>%
+  mutate(family = family_label(family), se = sd / sqrt(R),
+         method = factor(diagnostic, c("k_std", "k_fisher", "k_safe"),
+                         c("Standard", "Adjusted threshold", "Composite")))
+p4a <- ggplot(diagnostics, aes(k_true, mean, colour = method)) +
+  geom_abline(slope = 1, intercept = 0, linetype = "dotted", linewidth = 0.5) +
+  reference(0.7) +
+  geom_line(aes(linetype = method), linewidth = 0.5) +
+  geom_linerange(aes(ymin = mean - 1.96 * se, ymax = mean + 1.96 * se)) +
+  geom_point(aes(shape = method), size = 1.7) +
+  facet_wrap(~family, nrow = 1) +
+  series_scales(SCHOLZ_TOL_MUTED[c(1, 9, 3)]) +
+  labs(x = "True tail index k", y = "Mean diagnostic") + paper_theme
 
-ci_df <- curve_sub %>%
-  filter(emp_ora_g0_ci_hi >= 1e-4) %>%
-  mutate(
-    ymin_plot = pmax(emp_ora_g0_ci_lo, 1e-4),
-    ymax_plot = pmin(emp_ora_g0_ci_hi, 1.0),
-    y_emp_plot = if_else(emp_ora_g0_upper >= 1e-4, emp_ora_g0_upper, NA_real_)
-  )
+operating_points <- e4_roc %>%
+  mutate(family = family_label(family), setting = sprintf("%.2f to %.2f", k_cal, k_eval),
+         diff = 100 * diff_fisher_minus_safe, half = 1.96 * 100 * boot_se)
+p4b <- ggplot(operating_points, aes(factor(target_fa), diff, colour = setting, shape = setting)) +
+  reference(0) +
+  geom_pointrange(aes(ymin = diff - half, ymax = diff + half),
+                  position = position_dodge(width = 0.58), linewidth = 0.45) +
+  facet_wrap(~family, nrow = 1) +
+  scale_x_discrete(labels = c("1%", "5%", "10%")) +
+  scale_colour_manual(values = scholz_batlow(6)[c(1, 3, 5)]) +
+  scale_shape_manual(values = SCHOLZ_SHAPES) +
+  labs(x = "False-alarm rate", y = "Difference in misses\n(percentage points)",
+       colour = "Calibration to evaluation k", shape = "Calibration to evaluation k") +
+  paper_theme + theme(legend.title = element_text(size = 9))
+save_figure(arrangeGrob(p4a, p4b, ncol = 1), "fig4_second_order_diagnostics", 5.05)
 
-lines_df <- curve_sub %>%
-  pivot_longer(
-    cols = c(emp_raw_upper, emp_ora_g0_upper, th_psis_bound, emp_ora_g0_lower, th_psis_lower_bound),
-    names_to = "series",
-    values_to = "prob"
-  ) %>%
-  filter(prob >= 1e-4, prob <= 1.0) %>%
-  mutate(
-    series = factor(
-      series,
-      levels = c("emp_raw_upper", "emp_ora_g0_upper", "th_psis_bound", "emp_ora_g0_lower", "th_psis_lower_bound"),
-      labels = c("Raw IS (upper, -Z)", "Oracle Upper (-g(u0))", "Thm. 3 Upper Bound", "Oracle Lower (-g(u0))", "Thm. 3 Lower Bound")
-    )
-  )
+# Figure 5. Only differences have paired RMSE standard errors in both archives.
+school_diffs <- e4_es %>%
+  filter(S == 10000, school == "TOTAL_ELPD" |
+           (model == "EightSchools_HighLeverage" & school == "School_1")) %>%
+  mutate(task = case_when(
+    model == "EightSchools_Standard" ~ "Original schools\nTotal LOO",
+    school == "School_1" ~ "High leverage\nSchool 1 LOO",
+    TRUE ~ "High leverage\nTotal LOO")) %>%
+  pivot_longer(matches("^(tis|hz_gated|hz_uncap)_rmse_diff"),
+               names_to = c("method", ".value"), names_pattern = "(.*)_rmse_diff_(.*)") %>%
+  transmute(task, method = case_when(method == "tis" ~ "TIS", method == "hz_gated" ~ "HZ_PSIS_Gated",
+                                     method == "hz_uncap" ~ "HZ_PSIS_Reg"),
+            diff = vs_psis, se)
+model_diffs <- e4_bayes %>%
+  filter(S == 10000, method %in% school_diffs$method) %>%
+  transmute(task = case_when(
+    task == "LogReg_DiagHess_Polishing" ~ "Logistic, diagonal\nLog evidence",
+    task == "LogReg_Laplace_085sd" ~ "Logistic, scaled Laplace\nLog evidence",
+    task == "Radon_Sim_Hierarchical_t4_Laplace" ~ "Hierarchical, Laplace\nLog evidence"),
+    method, diff = paired_rmse_diff_vs_psis, se = paired_rmse_diff_se)
+differences <- bind_rows(school_diffs, model_diffs) %>%
+  mutate(task = factor(task, unique(task)), method = factor(method, names(methods), methods))
+stopifnot(nrow(differences) == 18, !anyNA(differences))
+p5 <- ggplot(differences, aes(diff, method, colour = method, shape = method)) +
+  geom_vline(xintercept = 0, linetype = "dotted", linewidth = 0.55) +
+  geom_pointrange(aes(xmin = diff - 1.96 * se, xmax = diff + 1.96 * se), linewidth = 0.55) +
+  facet_wrap(~task, ncol = 3, scales = "free_x") +
+  scale_x_continuous(n.breaks = 3, labels = label_number()) +
+  scale_colour_manual(values = method_colours) +
+  scale_shape_manual(values = method_shapes) +
+  labs(x = "RMSE difference from capped PSIS (nats)", y = NULL) +
+  paper_theme + theme(legend.position = "none")
+save_figure(p5, "fig5_real_bayesian", 3.25)
 
-p2b <- ggplot() +
-  geom_ribbon(
-    data = ci_df,
-    aes(x = t_rel, ymin = ymin_plot, ymax = ymax_plot),
-    fill = unname(pal["primary"]), alpha = 0.18
-  ) +
-  geom_line(
-    data = lines_df,
-    aes(x = t_rel, y = prob, color = series, linetype = series),
-    linewidth = 0.78
-  ) +
-  facet_wrap(~ k_lbl, scales = "free_x") +
-  scale_x_log10() +
-  scale_y_log10(limits = c(1e-4, 1.0), labels = label_log()) +
-  scale_color_manual(values = c(
-    "Raw IS (upper, -Z)"    = unname(pal["accent"]),
-    "Oracle Upper (-g(u0))" = unname(pal["primary"]),
-    "Thm. 3 Upper Bound"    = unname(pal["teal"]),
-    "Oracle Lower (-g(u0))" = unname(pal["magenta"]),
-    "Thm. 3 Lower Bound"    = unname(pal["gold"])
-  )) +
-  scale_linetype_manual(values = c(
-    "Raw IS (upper, -Z)"    = "dotted",
-    "Oracle Upper (-g(u0))" = "solid",
-    "Thm. 3 Upper Bound"    = "dashed",
-    "Oracle Lower (-g(u0))" = "solid",
-    "Thm. 3 Lower Bound"    = "dotdash"
-  )) +
-  labs(
-    title = "(b) Theorem 3 Two-Sided Oracle Bounds (0 Violations)",
-    subtitle = "S = 2,000, R = 5,000; upper & lower tails around g(u0) (>= 1e-4)",
-    x = "Relative deviation t / Z (log scale)",
-    y = "Tail probability",
-    color = NULL,
-    linetype = NULL
-  ) +
-  theme_numenomics(base_size = 8.6)
-
-fig2 <- arrangeGrob(p2a, p2b, ncol = 2)
-save_fig_safe(fig2, file.path(fig_dir, "fig2_phase_diagram_concentration"), width = 7.5, height = 4.0)
-
-# =============================================================================
-# Figure 3: Matched Ablations (Cap vs Uncap vs Offset vs Analytic) Across Families
-# =============================================================================
-hz_plot_df <- e3_bench %>%
-  filter(
-    target == "Z",
-    k %in% c(0.60, 0.80),
-    method %in% c("Raw_IS", "TIS", "PSIS", "HZ_PSIS_Gated", "HZ_PSIS_Reg")
-  ) %>%
-  mutate(
-    family = factor(family, levels = c("Pareto", "Gaussian", "StudentT"),
-                    labels = c("Exact Pareto", "Shifted Gaussian", "Student-t")),
-    k_lbl = sprintf("k = %.2f", k),
-    method = factor(
-      method,
-      levels = c("Raw_IS", "TIS", "PSIS", "HZ_PSIS_Gated", "HZ_PSIS_Reg"),
-      labels = c("Raw IS", "TIS (Ionides)", "PSIS (Cap)", "HZ-PSIS (Gated)", "HZ-PSIS (Ungated)")
-    )
-  )
-
-p3 <- ggplot(hz_plot_df, aes(x = S, y = rel_rmse, color = method, shape = method, linetype = method)) +
-  geom_line(linewidth = 0.78) +
-  geom_point(size = 1.9) +
-  facet_grid(k_lbl ~ family, scales = "free_y") +
-  scale_x_log10(breaks = c(500, 2000, 10000, 50000, 100000),
-                labels = c("500", "2k", "10k", "50k", "100k")) +
-  scale_y_log10(labels = label_percent(accuracy = 0.1)) +
-  scale_color_manual(values = c(
-    "Raw IS"            = unname(pal["slate"]),
-    "TIS (Ionides)"     = unname(pal["gold"]),
-    "PSIS (Cap)"        = unname(pal["accent"]),
-    "HZ-PSIS (Gated)"   = unname(pal["teal"]),
-    "HZ-PSIS (Ungated)" = unname(pal["primary"])
-  )) +
-  scale_shape_manual(values = c(4, 0, 15, 17, 16)) +
-  scale_linetype_manual(values = c("dotted", "longdash", "dashed", "solid", "dotdash")) +
-  labs(
-    title = "Regime-Gated HZ-PSIS vs. PSIS and Ionides (2008) TIS Across Families",
-    subtitle = "Relative RMSE of Z_hat at k = 0.60 (light/moderate) and k = 0.80 (heavy tail)",
-    x = "Sample size S (log scale)",
-    y = "Relative RMSE (log scale)",
-    color = "Estimator",
-    shape = "Estimator",
-    linetype = "Estimator"
-  ) +
-  theme_numenomics(base_size = 9.2)
-
-save_fig_safe(p3, file.path(fig_dir, "fig3_hz_psis_benchmark"), width = 7.3, height = 4.6)
-
-# =============================================================================
-# Figure 4: Second-Order Bias & Matched-False-Alarm ROC vs Fisher Baseline (M10)
-# =============================================================================
-d4_bias <- e4_diag %>%
-  filter(S == 10000, k_true %in% c(0.40, 0.50, 0.70, 0.80, 0.90),
-         diagnostic %in% c("k_std", "k_2nd", "k_fisher", "k_safe")) %>%
-  mutate(
-    family = factor(family, levels = c("Pareto", "Gaussian", "StudentT"),
-                    labels = c("Exact Pareto", "Shifted Gaussian", "Student-t")),
-    diagnostic = factor(
-      diagnostic,
-      levels = c("k_std", "k_2nd", "k_fisher", "k_safe"),
-      labels = c("Standard k_hat", "2nd-Order k_hat_2nd", "Fisher Baseline (z=1)", "Composite k_hat_safe (z=1)")
-    )
-  )
-
-p4a <- ggplot(d4_bias, aes(x = k_true, y = mean, color = diagnostic, shape = diagnostic)) +
-  geom_abline(slope = 1, intercept = 0, linetype = "dashed", color = "#444444", linewidth = 0.55) +
-  geom_hline(yintercept = 0.7, linetype = "dotted", color = "#999999", linewidth = 0.5) +
-  geom_line(linewidth = 0.78) +
-  geom_point(size = 2.0) +
-  facet_wrap(~ family) +
-  scale_color_manual(values = c(
-    "Standard k_hat"             = unname(pal["accent"]),
-    "2nd-Order k_hat_2nd"        = unname(pal["gold"]),
-    "Fisher Baseline (z=1)"      = unname(pal["teal"]),
-    "Composite k_hat_safe (z=1)" = unname(pal["primary"])
-  )) +
-  scale_shape_manual(values = c(15, 17, 1, 16)) +
-  labs(
-    title = "(a) Finite-Threshold Expectation of Tail-Index Diagnostics (S = 10,000)",
-    subtitle = "Dashed diagonal = true asymptotic k; dotted horizontal = 0.7 warning line",
-    x = "True asymptotic tail index k",
-    y = "Expected diagnostic value E[k_hat]",
-    color = NULL,
-    shape = NULL
-  ) +
-  theme_numenomics(base_size = 8.8)
-
-# M10 FIX: Matched-false-alarm ROC comparing k_hat_safe(z) vs simple Fisher baseline k_hat_fisher(z)
-roc_fa <- e4_roc %>%
-  filter(abs(k_true - 0.50) < 1e-6) %>%
-  select(family, z, fa_safe = safe_flag_rate, fa_fisher = fisher_flag_rate)
-
-roc_fs <- e4_roc %>%
-  filter(k_true %in% c(0.70, 0.80)) %>%
-  left_join(roc_fa, by = c("family", "z")) %>%
-  transmute(
-    family = factor(family, levels = c("Pareto", "Gaussian", "StudentT"),
-                    labels = c("Exact Pareto", "Shifted Gaussian", "Student-t")),
-    k_lbl = sprintf("k = %.1f", k_true),
-    z = z,
-    safe_fa = fa_safe,
-    safe_fs = 1.0 - safe_flag_rate,
-    fisher_fa = fa_fisher,
-    fisher_fs = 1.0 - fisher_flag_rate
-  )
-
-roc_long <- bind_rows(
-  roc_fs %>% transmute(family, k_lbl, method = "Composite k_hat_safe(z)", fa = safe_fa, fs = safe_fs),
-  roc_fs %>% transmute(family, k_lbl, method = "Simple Fisher k_std + z*SE", fa = fisher_fa, fs = fisher_fs)
-) %>%
-  filter(fa <= 0.35)
-
-p4b <- ggplot(roc_long, aes(x = fa, y = fs, color = method, linetype = k_lbl)) +
-  geom_line(linewidth = 0.85) +
-  facet_wrap(~ family) +
-  scale_x_continuous(labels = label_percent(accuracy = 1), limits = c(0, 0.35)) +
-  scale_y_continuous(labels = label_percent(accuracy = 1), limits = c(0, 1.0)) +
-  scale_color_manual(values = c(
-    "Simple Fisher k_std + z*SE" = unname(pal["teal"]),
-    "Composite k_hat_safe(z)"    = unname(pal["primary"])
-  )) +
-  scale_linetype_manual(values = c("k = 0.7" = "solid", "k = 0.8" = "dashed")) +
-  labs(
-    title = "(b) Matched False-Alarm ROC Comparison (S = 10,000)",
-    subtitle = "Fisher leads at 5%/10% FA on Pareto & Gaussian; small crossings on Student-t & 0.1% FA",
-    x = "False-Alarm rate P(flag | k = 0.50)",
-    y = "False-Safe rate P(no flag | k >= 0.70)",
-    color = "Diagnostic",
-    linetype = "True k"
-  ) +
-  theme_numenomics(base_size = 8.8)
-
-fig4 <- arrangeGrob(p4a, p4b, ncol = 1, heights = c(1.0, 1.05))
-save_fig_safe(fig4, file.path(fig_dir, "fig4_second_order_diagnostics"), width = 7.3, height = 5.5)
-
-# =============================================================================
-# Figure 5: Bayesian Benchmarks (Normalized Eight Schools LOO, LogReg & Radon)
-# =============================================================================
-es_sub <- e4_es %>%
-  filter(
-    S == 10000,
-    (model == "EightSchools_Standard" & school == "TOTAL_ELPD") |
-    (model == "EightSchools_HighLeverage" & school %in% c("School_1", "TOTAL_ELPD"))
-  ) %>%
-  select(model, school, raw_rmse, tis_rmse, psis_rmse, hz_gated_rmse, hz_uncap_rmse) %>%
-  pivot_longer(
-    cols = c(raw_rmse, tis_rmse, psis_rmse, hz_gated_rmse, hz_uncap_rmse),
-    names_to = "method", values_to = "rmse"
-  ) %>%
-  mutate(
-    task = case_when(
-      model == "EightSchools_Standard" & school == "TOTAL_ELPD"     ~ "8-Schools Std\nTotal LOO",
-      model == "EightSchools_HighLeverage" & school == "School_1"   ~ "8-Schools Hi-Lev\nSchool 1 LOO",
-      model == "EightSchools_HighLeverage" & school == "TOTAL_ELPD" ~ "8-Schools Hi-Lev\nTotal LOO",
-      TRUE ~ paste(model, school)
-    ),
-    method = factor(
-      method,
-      levels = c("raw_rmse", "tis_rmse", "psis_rmse", "hz_gated_rmse", "hz_uncap_rmse"),
-      labels = c("Raw IS", "TIS (Ionides)", "PSIS (Cap)", "HZ-PSIS (Gated)", "HZ-PSIS (Ungated)")
-    )
-  ) %>%
-  select(task, method, rmse)
-
-bayes_sub <- e4_bayes %>%
-  filter(S == 10000, method %in% c("Raw_IS", "TIS", "PSIS", "HZ_PSIS_Gated", "HZ_PSIS_Reg")) %>%
-  mutate(
-    task = case_when(
-      task == "LogReg_DiagHess_Polishing"         ~ "Sim LogReg (d=6)\nDiag-Hess log Z",
-      task == "LogReg_Laplace_085sd"              ~ "Sim LogReg (d=6)\n0.85^2 Lap log Z",
-      task == "Radon_Sim_Hierarchical_t4_Laplace" ~ "Sim Radon t4 (d=22)\nLaplace log Z",
-      TRUE ~ task
-    ),
-    method = factor(
-      method,
-      levels = c("Raw_IS", "TIS", "PSIS", "HZ_PSIS_Gated", "HZ_PSIS_Reg"),
-      labels = c("Raw IS", "TIS (Ionides)", "PSIS (Cap)", "HZ-PSIS (Gated)", "HZ-PSIS (Ungated)")
-    ),
-    rmse = logz_rmse
-  ) %>%
-  select(task, method, rmse)
-
-fig5_df <- bind_rows(es_sub, bayes_sub) %>%
-  mutate(task = factor(task, levels = unique(task)))
-
-p5 <- ggplot(fig5_df, aes(x = task, y = rmse, fill = method)) +
-  geom_col(position = position_dodge(width = 0.80), width = 0.72) +
-  scale_y_log10() +
-  scale_fill_manual(values = c(
-    "Raw IS"            = unname(pal["slate"]),
-    "TIS (Ionides)"     = unname(pal["gold"]),
-    "PSIS (Cap)"        = unname(pal["accent"]),
-    "HZ-PSIS (Gated)"   = unname(pal["teal"]),
-    "HZ-PSIS (Ungated)" = unname(pal["primary"])
-  )) +
-  labs(
-    title = "Bayesian Benchmarks (S = 10,000): PSIS, Ionides TIS, and Gated HZ-PSIS",
-    subtitle = "RMSE (nats, log scale) vs. exact 2D quadrature (Eight Schools) or defensive Student-t reference",
-    x = NULL,
-    y = "RMSE in nats (log scale)",
-    fill = "Estimator"
-  ) +
-  theme_numenomics(base_size = 8.8)
-
-save_fig_safe(p5, file.path(fig_dir, "fig5_real_bayesian"), width = 7.4, height = 3.9)
-
-# =============================================================================
 # Auto-Generated Typst Tables (6 Tables)
 # =============================================================================
 
@@ -657,7 +438,7 @@ bayes_tab <- e4_bayes %>%
     Task = case_when(
       task == "LogReg_DiagHess_Polishing"         ~ "Sim LogReg Diag-Hess (log Z)",
       task == "LogReg_Laplace_085sd"              ~ "Sim LogReg 0.85^2 Lap (log Z)",
-      task == "Radon_Sim_Hierarchical_t4_Laplace" ~ "Sim Radon t4 Lap (log Z)",
+      task == "Radon_Sim_Hierarchical_t4_Laplace" ~ "Sim Hier t4 Lap (log Z)",
       TRUE ~ task
     ),
     Raw_RMSE = sprintf("%.4f", logz_rmse_Raw_IS),
@@ -673,7 +454,7 @@ tab5_df <- bind_rows(es_tab, bayes_tab)
 write_typst_table_compact(
   tab5_df,
   file.path(tab_dir, "tab5_real_bayesian.typ"),
-  col_names = c("Bayesian Benchmark (S=10k)", "Raw", "TIS", "PSIS (Cap)", "HZ (Gated)", "HZ (Ung)", "Gated-PSIS (SE)", "E[k_std]"),
+  col_names = c("Bayesian Benchmark (S=10k)", "Raw", "TIS", "PSIS (Cap)", "HZ (Gated)", "HZ (Ung)", "Gated-PSIS (SE)", "$EE[hat(k)]$"),
   align = c("left", "right", "right", "right", "right", "right", "right", "right"),
   inset_x = "2.6pt",
   inset_y = "2.5pt"

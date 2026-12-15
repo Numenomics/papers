@@ -1,6 +1,8 @@
 """Recheck the reported outcomes from the archived runs with the standard library."""
+import argparse
 import csv
 import json
+import sys
 from pathlib import Path
 
 PAPER = Path(__file__).resolve().parents[1]
@@ -16,16 +18,20 @@ def external_panel():
     with (EXTERNAL / "sota_posteriordb.csv").open(newline="") as src:
         rows = list(csv.DictReader(src))
     expected = {
-        "bayes_afl_shrunk": (50, 6),
-        "oracle_solvable_redteam": (20, 14),
-        "hierarchical_latent_class": (15, 6),
-        "stress_redteam": (30, 21),
-        "posteriordb": (6, 0),
+        "bayes_afl_shrunk": (50, 20, 6),
+        "oracle_solvable_redteam": (20, 15, 14),
+        "hierarchical_latent_class": (15, 7, 6),
+        "stress_redteam": (30, 21, 21),
+        "posteriordb": (6, 2, 0),
     }
     assert {r["suite"] for r in rows} == set(expected)
+    totals = []
     for suite, counts in expected.items():
         subset = [r for r in rows if r["suite"] == suite]
-        assert (len(subset), sum(int(r["silent_fail"]) for r in subset)) == counts
+        silent = sum(int(r["silent_fail"]) for r in subset)
+        clean = silent + sum(int(r["strict_pass"]) for r in subset)
+        assert (len(subset), clean, silent) == counts, suite
+        totals.append((suite, silent, len(subset), clean))
         if suite == "posteriordb":
             assert [sum(int(r[k]) for r in subset)
                     for k in ("flagged_fail", "strict_pass", "flagged_pass")] == [3, 2, 1]
@@ -36,17 +42,18 @@ def external_panel():
     bj = first["blackjax_nuts_diag"]
     assert (bj["rhat"], bj["tvd"]) == ("1.5275", "0.0367")
     assert sorted(json.loads(bj["minority_occ"])) == [0, 0, 0, 400]
-    print("External panel (attempts, silent failures)", expected)
+    return totals
 
 
 def self_evaluation():
-    report = read(PAPER.parent / "results" / "bayes_afl_self_redteam.json")
+    report = read(EXTERNAL / "bayes_afl_self_redteam.json")
     jet, compiler, inla, coupled = (
         "paper1_jet_sheaf", "paper7_compiler_hmc", "paper8_polished_inla", "paper10_ce_hmc"
     )
     expected = {jet: (30, 20, 9, 8, 1, 1), compiler: (30, 0, 9, 7, 2, 1),
                 inla: (30, 0, 19, 12, 7, 4), coupled: (14, 0, 14, 2, 12, 12)}
     fixed = {r["target_id"]: r["results"] for r in report["suite_a"] + report["suite_b"]}
+    totals = []
     for method, counts in expected.items():
         common = [r[method] for r in fixed.values()]
         runs = common + [r["result"] for r in report["suite_c"].get(method, [])]
@@ -61,7 +68,7 @@ def self_evaluation():
         if method == jet:
             assert sum("KeyError: scatter" in r["status"] for r in runs) == 18
             assert sum("TypeError" in r["status"] for r in runs) == 2
-        print(method, observed)
+        totals.append((method, observed[4], observed[0], observed[2]))
     target = read(EXTERNAL / "panel_programs.json")["panel"][0]
     assert target["ce_id"] == "ce_0" and round(100 * min(target["blinded"]["base"]["weights"]), 1) == 28.6
     j = fixed["ce_0"][jet]["diagnostics"]
@@ -75,6 +82,8 @@ def self_evaluation():
     assert [round(h["metrics"][k], 2) for k in ("mean_err", "mode_tvd")] == [43.52, 20.86]
     h = fixed["suiteB_pcgf_bimodal_d4"][coupled]
     assert h["diagnostics"]["met_rate"] == 1 and round(h["metrics"]["e_true"], 2) == 14.93
+
+    return totals
 
 
 def colab():
@@ -124,6 +133,12 @@ def colab():
 if __name__ == "__main__":
     if not __debug__:
         raise RuntimeError("Run without Python optimization to enable assertions")
-    external_panel()
-    self_evaluation()
-    colab()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--counts", action="store_true",
+                        help="emit campaign counts as CSV and skip the Colab checks")
+    args = parser.parse_args()
+    writer = csv.writer(sys.stdout, lineterminator="\n")
+    writer.writerow(("group", "silent", "attempts", "clean"))
+    writer.writerows(external_panel() + self_evaluation())
+    if not args.counts:
+        colab()

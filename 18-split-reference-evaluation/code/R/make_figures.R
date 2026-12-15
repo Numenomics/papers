@@ -1,87 +1,91 @@
-# Run from the paper directory. Both panels describe fixed designs.
-library(ggplot2)
+# Run from the paper directory. Resolve the shared theme relative to this file.
+script <- sub("^--file=", "", grep("^--file=", commandArgs(), value = TRUE))
+source(file.path(dirname(script), "../../../shared/R/scholz_theme.R"))
 
-blue <- "#0072B2"
-orange <- "#D55E00"
-ink <- "#28333C"
-base <- theme_minimal(base_size = 10, base_family = "Liberation Sans") +
-  theme(text = element_text(colour = ink),
-        axis.text = element_text(colour = ink, size = 9),
-        panel.grid.minor = element_blank(),
-        panel.grid.major = element_line(colour = "#E1E5E8", linewidth = .27),
-        strip.text = element_text(hjust = 0, face = "bold", size = 10),
-        panel.spacing = grid::unit(1.3, "lines"),
-        plot.margin = margin(4, 9, 3, 5))
-dir.create("results", showWarnings = FALSE)
-save_plot <- function(plot, name, height) {
-  ggsave(file.path("results", paste0("fig_", name, ".pdf")), plot,
-         device = grDevices::cairo_pdf, width = 6.5, height = height, bg = "white")
+base <- theme_scholz() +
+  theme(panel.grid.minor = element_blank(), legend.key.width = grid::unit(2, "lines"))
+
+# Mark integer powers of four on each curve. Keep the line legend readable in grayscale.
+curve_plot <- function(data, colours, x, y, breaks) {
+  ggplot(data, aes(n, value, colour = series, linetype = series, shape = series)) +
+    geom_line(linewidth = .62) +
+    geom_point(data = subset(data, n %in% 4^(0:6)), size = 1.95) +
+    scale_colour_manual(NULL, values = colours) +
+    scale_linetype_manual(NULL, values = SCHOLZ_LINETYPES) +
+    scale_shape_manual(NULL, values = SCHOLZ_SHAPES) +
+    scale_x_continuous(transform = "log2", breaks = breaks) +
+    facet_wrap(~panel, nrow = 1) + labs(x = x, y = y) + base
 }
 
-# Independent N(0,1) errors for both methods. Centered reference halves have
-# equal variance v. The two methods share both halves only in the paired curve.
-R <- 2^seq(0, 12, length.out = 241)
+# Independent N(0,1) errors. Only the paired contrast shares batches across methods.
+n <- 2^(seq(0, 12, by = 1/16))
 v <- 1/4
-single <- (2 + 2*v)/R + v^2
+single <- (2 + 2*v)/n + v^2
 curves <- rbind(
-  data.frame(R, value = single, series = "One method", panel = "A   Absolute risk"),
-  data.frame(R, value = 2*single, series = "Separate halves", panel = "B   Risk difference"),
-  data.frame(R, value = 2*(2 + 2*v)/R, series = "Paired halves", panel = "B   Risk difference"))
-floor_lines <- data.frame(panel = unique(curves$panel), value = c(v^2, 2*v^2))
-labels <- data.frame(panel = curves$panel[c(1, 242, 483)], R = c(310, 174, 14),
-                     value = c(.125, .29, .009),
-                     series = c("One method", "Separate halves", "Paired halves"))
-variance <- ggplot(curves, aes(R, value)) +
-  geom_hline(data = floor_lines, aes(yintercept = value), linetype = "dashed",
-             colour = "#727D84", linewidth = .4) +
-  geom_line(aes(colour = series), linewidth = .8) +
-  geom_text(data = labels, aes(label = series, colour = series),
-            family = "Liberation Sans", hjust = 0, size = 3.1) +
-  scale_colour_manual(values = c("One method" = blue, "Separate halves" = orange,
-                                "Paired halves" = blue), guide = "none") +
-  scale_x_continuous(transform = "log2", breaks = 2^seq(0, 12, 3)) +
-  scale_y_log10(breaks = 10^(-3:1), labels = c("0.001", "0.01", "0.1", "1", "10")) +
-  facet_wrap(~panel) + labs(x = "Independent sampler replicates per method (R)",
-                            y = "Variance of estimate") + base
-save_plot(variance, "split_ref_variance", 2.55)
+  data.frame(n, value = single, series = "One method", panel = "Absolute risk"),
+  data.frame(n, value = 2*single, series = "Separate batches", panel = "Risk difference"),
+  data.frame(n, value = 2*(2 + 2*v)/n, series = "Shared batches", panel = "Risk difference"))
+curves$series <- factor(curves$series, levels = unique(curves$series))
+limits <- data.frame(panel = unique(curves$panel), value = c(v^2, 2*v^2))
+variance <- curve_plot(curves, SCHOLZ_TOL_MUTED[c(1, 9, 3)],
+                       "Sampler runs per method (R)", "Variance of the estimate", 8^(0:4)) +
+  geom_hline(data = limits, aes(yintercept = value), linetype = "dotted",
+             linewidth = .5, colour = "#2B2B2B") +
+  scale_y_log10(breaks = 10^(-3:1), labels = c("0.001", "0.01", "0.1", "1", "10"),
+                limits = c(.001, 10))
+save_scholz_pdf(variance, "results/fig_split_ref_variance.pdf", height = 2.85)
 
-# Use the actual integer numerators, since the report rounds its percentages.
-external <- read.csv("../03-bayes-afl/results/sota_posteriordb.csv")
-suites <- c(bayes_afl_shrunk = "Shrunk", oracle_solvable_redteam = "Oracle-solvable",
-            hierarchical_latent_class = "Hierarchical", stress_redteam = "Stress")
-stopifnot(setequal(unique(external$suite), c(names(suites), "posteriordb")))
-ext <- do.call(rbind, lapply(names(suites), function(s) {
-  rows <- external[external$suite == s, ]
-  data.frame(group = suites[[s]], fails = sum(rows$silent_fail), n = nrow(rows))
+# Symmetric two-state chain. A meeting at C contributes C-1 corrections.
+cap <- do.call(rbind, lapply(c(.01, .10), function(p) {
+  n <- 1:256
+  r <- 1 - 2*p
+  missing <- p*r^(n-1)
+  completed_bias <- .5*r^(n-1)*(1 + 2*p*(n-1) - p)/(1 - missing)
+  panel <- sprintf("p = q = %.2f", p)
+  rbind(data.frame(n, panel, value = completed_bias, series = "Completed pairs only"),
+        data.frame(n, panel, value = .5*r^n, series = "Truncated correction"))
 }))
-report <- readLines("../results/bayes_afl_self_redteam.md", warn = FALSE)
-lines <- grep("^\\| .*\\| Suite [ABC] ", report, value = TRUE)
-stopifnot(length(lines) == 12)
-cols <- trimws(do.call(rbind, strsplit(gsub("*", "", lines, fixed = TRUE), "|", fixed = TRUE)))
-methods <- c("Jet-Sheaf", "Compiler HMC", "Polished INLA", "Coupled HMC")
-stopifnot(all(grepl(methods[1], cols[1, 2], fixed = TRUE)),
-          grepl("Compiler-Reparam", cols[4, 2]), grepl("INLA", cols[7, 2]),
-          grepl("CE-HMC", cols[10, 2]), grepl("Skipped", cols[12, 5]))
-ratios <- sub(".*[(]([0-9]+/[0-9]+)[)].*", "\\1", cols[1:11, 5])
-pair <- do.call(rbind, strsplit(ratios, "/", fixed = TRUE))
-stopifnot(all(as.integer(pair[, 2]) == as.integer(cols[1:11, 4])))
-own <- aggregate(cbind(fails, n) ~ group, data.frame(
-  group = factor(rep(methods, c(3, 3, 3, 2)), levels = methods),
-  fails = as.integer(pair[, 1]), n = as.integer(pair[, 2])), sum)
-counts <- rbind(transform(ext, panel = "External panel by suite"),
-                transform(own, panel = "Self-evaluation by method"))
-stopifnot(all(counts$fails == c(6,14,6,21,1,2,7,12)), all(counts$n == c(50,20,15,30,30,30,30,14)))
-counts$group <- factor(as.character(counts$group), levels = rev(c(unname(suites), methods)))
-failures <- ggplot(counts, aes(fails/n, group)) +
-  geom_point(aes(colour = panel), size = 2.7) +
-  geom_text(aes(label = paste0(fails, "/", n)), nudge_x = .038, hjust = 0,
-            family = "Liberation Sans", colour = ink, size = 3.1) +
-  facet_grid(panel ~ ., scales = "free_y", switch = "y") +
-  scale_colour_manual(values = c(blue, orange), guide = "none") +
+cap$series <- factor(cap$series, levels = unique(cap$series))
+bias <- curve_plot(cap, scholz_batlow(7)[c(1, 5)], "Meeting time cap (C)",
+                   "Absolute bias", 4^(0:4)) +
+  geom_hline(yintercept = 0, linetype = "dotted", linewidth = .5, colour = "#2B2B2B") +
+  scale_y_continuous(breaks = (0:5)/10)
+save_scholz_pdf(bias, "results/fig_coupled_cap_bias.pdf", height = 2.65)
+
+# Use the same checked records as make verify. posteriordb has a separate accuracy rule.
+records <- system2("python3", c("code/verify.py", "--counts"), stdout = TRUE)
+stopifnot(is.null(attr(records, "status")))
+counts <- subset(read.csv(text = records), group != "posteriordb")
+groups <- c(bayes_afl_shrunk = "Shrunk", oracle_solvable_redteam = "Oracle-solvable",
+            hierarchical_latent_class = "Hierarchical", stress_redteam = "Stress",
+            paper1_jet_sheaf = "Jet-Sheaf", paper7_compiler_hmc = "Compiler HMC",
+            paper8_polished_inla = "Polished INLA", paper10_ce_hmc = "Coupled HMC")
+stopifnot(setequal(counts$group, names(groups)))
+counts$panel <- ifelse(startsWith(counts$group, "paper"), "Self-evaluation", "External")
+counts$group <- factor(counts$group, levels = rev(names(groups)), labels = rev(groups))
+rates <- rbind(transform(counts, n = attempts, denominator = "All attempts"),
+               transform(counts, n = clean, denominator = "Clean diagnostics"))
+# Nominal Wilson score limits are descriptive here. Attempts share targets.
+z <- qnorm(.975)
+rates <- within(rates, {
+  rate <- silent/n
+  center <- (silent + z^2/2)/(n + z^2)
+  radius <- z*sqrt(n*rate*(1-rate) + z^2/4)/(n + z^2)
+  lower <- pmax(0, center - radius)
+  upper <- pmin(1, center + radius)
+})
+stopifnot(all(rates$n > 0, rates$lower <= rates$rate, rates$rate <= rates$upper))
+failures <- ggplot(rates, aes(rate, group)) +
+  geom_vline(xintercept = .5, colour = "#525252", linewidth = .4, linetype = "dotted") +
+  geom_pointrange(aes(xmin = lower, xmax = upper, colour = denominator, shape = denominator),
+                  orientation = "y", linewidth = .65, size = .62) +
+  geom_text(aes(x = ifelse(rate > .5, .015, .985), hjust = as.numeric(rate <= .5),
+                label = paste0(silent, "/", n)), family = "Liberation Sans", size = 3) +
+  facet_grid(panel ~ denominator, scales = "free_y") +
+  scale_colour_scholz_tol(values = SCHOLZ_TOL_MUTED[c(1, 9)], guide = "none") +
+  scale_shape_manual(values = SCHOLZ_SHAPES, guide = "none") +
   scale_x_continuous(limits = c(0, 1), breaks = (0:4)/4,
-                     labels = paste0(25*(0:4), "%"), expand = expansion(add = .025)) +
-  labs(x = "Silent failures among all attempted runs", y = NULL) +
-  base + theme(panel.grid.major.y = element_blank(),
-               strip.placement = "outside", strip.text.y.left = element_text(angle = 90, size = 8.5, hjust = .5))
-save_plot(failures, "redteam_silent_failures", 3.9)
-print(counts, row.names = FALSE)
+                     labels = paste0(25*(0:4), "%"), expand = expansion(add = .04)) +
+  labs(x = "Proportion of silent failures", y = NULL) +
+  base + theme(panel.grid.major.y = element_blank())
+save_scholz_pdf(failures, "results/fig_redteam_silent_failures.pdf", height = 3.65)
