@@ -70,7 +70,34 @@ PAPERS = [
         "SIAM/ASA JUQ / Statistics & Computing",
         "Compact polynomial posterior enclosures with exact dyadic rational dual Gram certificates.",
     ),
-    # In Progress: Promising specialist methods with open gates
+    # In Progress: Working preprints and specialist methods with open gates
+    (
+        21,
+        "in-progress",
+        "In Progress",
+        "21-bridge-minimax",
+        "Minimax Optimality of Bridge Sampling under Adaptive Allocation",
+        "Annals of Statistics / Biometrika / Bayesian Analysis",
+        "All-estimator adaptive lower bound matching Bennett's constant, unequal-cost allocation dichotomy, and reversible-chain spectral-gap extension.",
+    ),
+    (
+        20,
+        "in-progress",
+        "In Progress",
+        "20-quantitative-sbc",
+        "What One Simulated Truth per Dataset Can Certify: Sharp Limits of Quantitative Simulation-Based Calibration",
+        "JRSS-B / JASA / JMLR",
+        "Normalizer-free TV brackets, adaptive oracle 2a - a^2 testing boundary, mixing-free paired-branch audit, and 30,720-run Cascade replay.",
+    ),
+    (
+        19,
+        "in-progress",
+        "In Progress",
+        "19-product-pinsker-batches",
+        "Sharp Pinsker Bounds for IID Products and Minimax Selection of Posterior Batches",
+        "Annals of Statistics / IEEE TIT",
+        "Exact finite-m product Pinsker curve and Poisson limit via hypergraph overlap, plus minimax posterior batch selection under reverse KL.",
+    ),
     (
         17,
         "in-progress",

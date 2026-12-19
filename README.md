@@ -13,12 +13,15 @@ Peer-review candidates with audited mathematics, verified code, and explicit fai
 | 06 | `06-fep-model-graph/` | Estimating and Checking Bayes Factors on a Graph | Bayesian Analysis / JCGS | [HTML](https://papers.numenomics.com/html/06-fep-model-graph.html) · [PDF](https://papers.numenomics.com/pdfs/06-fep-model-graph.pdf) |
 | 09 | `09-stein-sos-moments/` | Sampling-Free Certified Global Posterior Expectations via Stein-Constrained Moment-SOS Hierarchies | SIAM/ASA JUQ / Statistics & Computing | [HTML](https://papers.numenomics.com/html/09-stein-sos-moments.html) · [PDF](https://papers.numenomics.com/pdfs/09-stein-sos-moments.pdf) |
 
-## In Progress (3)
+## In Progress (6)
 
-Promising specialist methods awaiting specific verification or baseline comparisons before submission.
+Promising methods and working preprints awaiting human proof audit, editorial review, or baseline comparisons before submission.
 
 | # | Directory | Working Title | Open Gate | Read |
 | :-: | :--- | :--- | :--- | :--- |
+| 21 | `21-bridge-minimax/` | Minimax Optimality of Bridge Sampling under Adaptive Allocation | Working preprint; pending human proof review of adaptive Markov bound | [HTML](https://papers.numenomics.com/html/21-bridge-minimax.html) · [PDF](https://papers.numenomics.com/pdfs/21-bridge-minimax.pdf) |
+| 20 | `20-quantitative-sbc/` | What One Simulated Truth per Dataset Can Certify: Sharp Limits of Quantitative Simulation-Based Calibration | Working preprint; pending human proof review and Cascade archive provenance check | [HTML](https://papers.numenomics.com/html/20-quantitative-sbc.html) · [PDF](https://papers.numenomics.com/pdfs/20-quantitative-sbc.pdf) |
+| 19 | `19-product-pinsker-batches/` | Sharp Pinsker Bounds for IID Products and Minimax Selection of Posterior Batches | Working preprint; pending human proof review and split-vs-unified venue decision | [HTML](https://papers.numenomics.com/html/19-product-pinsker-batches.html) · [PDF](https://papers.numenomics.com/pdfs/19-product-pinsker-batches.pdf) |
 | 17 | `17-epistemic-pfn/` | Joint Posterior Predictive Approximation with Epistemic Prior-Fitted Networks | Working preprint; pending full editorial audit | [HTML](https://papers.numenomics.com/html/17-epistemic-pfn.html) · [PDF](https://papers.numenomics.com/pdfs/17-epistemic-pfn.pdf) |
 | 05 | `05-crown-os-star/` | CROWN-Accelerated Piecewise-Tilted OS\* Exact Sampling | End-to-end outward-rounded constants and A\* baseline | [HTML](https://papers.numenomics.com/html/05-crown-os-star.html) · [PDF](https://papers.numenomics.com/pdfs/05-crown-os-star.pdf) |
 | 13 | `13-single-pass-genbayes/` | Single-Pass Calibrated Generalized Bayes via MBAR Path-Sandwich Bridges | Asymptotic inverse-covariance repair and SMC/bootstrap calibration baselines | [HTML](https://papers.numenomics.com/html/13-single-pass-genbayes.html) · [PDF](https://papers.numenomics.com/pdfs/13-single-pass-genbayes.pdf) |
@@ -50,7 +53,7 @@ Superseded, absorbed, or shelved working drafts preserved for provenance and rep
 
 ## Architecture
 
-Each manuscript directory (`01` to `18`) shares the following layout:
+Each manuscript directory (`01` to `21`) shares the following layout:
 
 - `manuscript/`: Typst source (`main.typ`), BibTeX (`references.bib`), and preserved v1 archives where refocused or cut. Typeset via `shared/typst/paper.typ`.
 - `blog/`: Markdown drafts (`post.md`) for technical notes.
@@ -62,7 +65,7 @@ Each manuscript directory (`01` to `18`) shares the following layout:
 ## Quickstart
 
 ```bash
-# Compile all 18 manuscripts to PDF + HTML5 tabbed site
+# Compile all 21 manuscripts to PDF + HTML5 tabbed site
 python3 scripts/build_site.py
 
 # Compile all manuscripts to PDF only
