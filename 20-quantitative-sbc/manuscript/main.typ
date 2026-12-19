@@ -334,26 +334,26 @@ Our lower bounds are worst-case statements over unstructured models whose size g
 
 == Status of the proofs <sec-status>
 
-We distinguish three levels of evidence (@tab-status). Exact-arithmetic checks evaluate an identity or inequality with rational numbers on finite instances; they confirm algebra and constants but do not prove statements for all instances. Written proofs are given in the appendices. They were checked line by line during drafting but have not been refereed. No theorem of this paper has been formalized in a proof assistant. For the optional-stopping step we rely on Ville's inequality @ville1939. An AI-generated Lean formalization of this inequality exists @ville_lean_formal; we cite it only as a supporting check, and it does not cover our construction of the bets.
+We distinguish four levels of evidence (@tab-status). Mechanized Lean 4 proofs live in `pudding/lean/src/Foundations/QuantitativeSbc.lean` (Lean 4.37.0, commit `b3ae422`, 37 audited theorems under `Foundations.QuantitativeSbc`), rebuilt locally and audited via `Foundations/Audit.lean` with zero warnings, zero `sorry` or `native_decide`, and only standard axioms (`propext`, `Classical.choice`, `Quot.sound`). They formalize Proposition 4 (`rankLowerScore_gap`, `rankLowerScore_ge`), both directions of Proposition 5 on finite laws and the exact $K$-block hidden-bit transcript space (`prop5_upper`, `model2Law_eq_model1Law_of_injective`, `collision_prob_le`, `tv_model1_model2_le`, `prop5_lower_lecam`), universal nonnegativity of the Theorem 3 cone-certificate moments (`cone_moments_small`, `cone_moments_nonneg` for all $k >= 0$), and Appendix E's exact Fisher–Neyman sufficiency factorization, marginal law, LP weak duality, and kernel-verified rational contest separation (`contest_string_factorization`, `contest_marginal_law`, `contest_sufficiency_reduction`, `contest_nonneg_lower_bound`, `contest_signed_upper_bound`, `contest_signed_beats_nonneg`). Exact-arithmetic Python checks evaluate finite identities and inequalities in rational arithmetic; they confirm algebra and constants but do not prove general statements. Written proofs are given in the appendices; they cover all remaining theorems (including the continuous-space transfer and adaptive oracle bounds) and were checked line by line during drafting, not externally refereed. For the optional-stopping step we rely on Ville's inequality @ville1939. An AI-generated Lean formalization of this inequality exists @ville_lean_formal; we cite it only as a supporting check, and it does not cover our construction of the bets.
 
 #figure(
   tab[#table(
-    columns: 3,
-    align: (left, left, left),
+    columns: (0.95fr, 0.95fr, 1.35fr, 1.15fr),
+    align: (left, left, left, left),
     table.hline(),
-    [Result], [Written proof], [Exact-arithmetic check (`check_exact.py`, `lp_contest/check.py`)],
+    [Result], [Written proof], [Lean 4 (`pudding`)], [Exact-arithmetic check (`check_exact.py`, `lp_contest/check.py`)],
     table.hline(stroke: 0.5pt),
-    [Proposition 1, Theorem 1], [@app-scores], [Index law, $EE U_S$, $EE L_S$, ordering $0<=L<=U$ on random finite laws, $S <= 3$],
-    [Remark 1, Proposition 2], [@app-scores; interval due to @melot2024gini], [Unbiasedness; Gini–Hoover bounds and AUC identity],
-    [Lemma 1], [@app-scores; standard @waudbysmith2024betting], [None],
-    [Theorem 2], [@app-limit], [$D_A$, $D_B$; collision hazards by enumerating all balanced maps for $H <= 8$],
-    [Corollary 1, parts 1–3], [@app-limit], [Le Cam value $1\/8$],
-    [Corollary 1, boundary $b = 2a - a^2$], [Not proved], [None],
-    [Theorem 3, upper bound], [@app-rates; von Bahr–Esseen], [Figure 2 values],
-    [Theorem 3, lower bound], [@app-rates], [Certificate moments, constant $> 0.09817$, finite-$S$ values],
-    [Remark 2, signed rates], [Not verified (provisional)], [None],
-    [Finite contest (@tab-lp)], [@app-lp (exact sufficiency factorization)], [Count law, primal feasibility and dual bound],
-    [Theorem 4, Propositions 3–5], [@app-blackbox], [Loss identity with ties, rank form, $L_eta$ identity, $abs(S_times) <= 1\/3$, branch identity on a 3-state chain, no-evaluator $1\/8$ gap],
+    [Proposition 1, Theorem 1], [@app-scores], [None], [Index law, $EE U_S$, $EE L_S$, ordering $0<=L<=U$ on random finite laws, $S <= 3$],
+    [Remark 1, Proposition 2], [@app-scores; interval due to @melot2024gini], [None], [Unbiasedness; Gini–Hoover bounds and AUC identity],
+    [Lemma 1], [@app-scores; standard @waudbysmith2024betting], [None], [None],
+    [Theorem 2], [@app-limit], [None], [$D_A$, $D_B$; collision hazards by enumerating all balanced maps for $H <= 8$],
+    [Corollary 1, parts 1–3], [@app-limit], [None], [Le Cam value $1\/8$],
+    [Corollary 1, boundary $b = 2a - a^2$], [Not proved], [None], [None],
+    [Theorem 3, upper bound], [@app-rates; von Bahr–Esseen], [None], [Figure 2 values],
+    [Theorem 3, lower bound], [@app-rates], [Universal cone moments $forall k >= 0$ (`cone_moments_nonneg`)], [Certificate moments, constant $> 0.09817$, finite-$S$ values],
+    [Remark 2, signed rates], [Not verified (provisional)], [None], [None],
+    [Finite contest (@tab-lp)], [@app-lp (exact sufficiency factorization)], [Sufficiency, marginal law, LP duality & certified separation (`contest_signed_beats_nonneg`)], [Count law, primal feasibility and dual bound],
+    [Theorem 4, Propositions 3–5], [@app-blackbox], [Prop. 4 (`rankLowerScore_gap`, `rankLowerScore_ge`); Prop. 5 finite upper & $K$-block Le Cam floor (`prop5_upper`, `prop5_lower_lecam`)], [Loss identity with ties, rank form, $L_eta$ identity, $abs(S_times) <= 1\/3$, branch identity on a 3-state chain, no-evaluator $1\/8$ gap],
     table.hline(),
   )],
   caption: [Status of each result.],
