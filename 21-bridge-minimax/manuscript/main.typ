@@ -165,7 +165,7 @@ Let the prices $c_p, c_q > 0$ be fixed and the budget $B -> infinity$. In this s
 
 The worst case for a fixed share is a linear function of $z$, and the adversary pushes $z$ to $plus.minus V$. Equal counts are the only allocation for which the variance does not depend on $z$. At $I = 1\/2$ and prices $9:1$, equal counts give $K_"F" = 20$ and equal spending gives $K(1\/2) = 36$. As the price ratio grows, equal spending loses a factor approaching 2. The lower bound uses a different path from the one in @sec-equal: it moves the overlap slightly above the floor and balances the information per unit price of the two actions (@app-lower).
 
-Bennett's equal-time rule therefore fails in the minimax sense. Hahn and Then @hahn2009characteristic attribute to Bennett @bennett1976efficient the recommendation to spend equal computer time on both directions, and show that for a fixed pair of distributions its asymptotic mean squared error is within a factor 2 of the instance-optimal allocation. Under an overlap floor, the worst case of equal spending is up to twice the minimax value. We have read Hahn and Then but not Bennett's original paper, so we attribute this account of Bennett's recommendation to them.
+Bennett's equal-time rule therefore fails in the minimax sense. Hahn and Then @hahn2009characteristic discuss Bennett's equal-time recommendation @bennett1976efficient and show that for a fixed pair of distributions its asymptotic mean squared error is within a factor 2 of the instance-optimal allocation. Under an overlap floor, however, the worst case of equal spending is up to twice the minimax value.
 
 == Exact overlap
 

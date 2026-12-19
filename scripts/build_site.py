@@ -72,6 +72,15 @@ PAPERS = [
     ),
     # In Progress: Working preprints and specialist methods with open gates
     (
+        22,
+        "in-progress",
+        "In Progress",
+        "22-posterior-batch-selection",
+        "Minimax Posterior Batch Selection under Reverse KL via Projected Log-Weight Deletion",
+        "Annals of Statistics / JRSS-B",
+        "Parameter-free projected log-weight deletion under reverse KL, 12mD oracle regret, VAROPT separation, and a Bayesian logistic-Laplace study.",
+    ),
+    (
         21,
         "in-progress",
         "In Progress",
@@ -93,10 +102,10 @@ PAPERS = [
         19,
         "in-progress",
         "In Progress",
-        "19-product-pinsker-batches",
-        "Sharp Pinsker Bounds for IID Products and Minimax Selection of Posterior Batches",
-        "Annals of Statistics / IEEE TIT",
-        "Exact finite-m product Pinsker curve and Poisson limit via hypergraph overlap, plus minimax posterior batch selection under reverse KL.",
+        "19-product-pinsker",
+        "Sharp Pinsker Bounds for IID Products and Minimax Selection at Fixed Divergence",
+        "IEEE TIT / Bernoulli",
+        "Exact finite-m product Pinsker curve, Poisson limit with O(1/m) correction, quantitative stability, and fixed-divergence batch selection.",
     ),
     (
         17,
