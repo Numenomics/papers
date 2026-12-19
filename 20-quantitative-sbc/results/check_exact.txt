@@ -1,0 +1,11 @@
+bag identities: exact cases 1266 | TV of two-valued law 1/3 = E U for n = 1..5
+hidden table: D_A, D_B formulas and collision hazards verified; detection probability in one untouched block [(32, 0.1076), (64, 0.37122), (128, 0.84759), (256, 0.99952)]
+certificate: moments [Fraction(0, 1), Fraction(0, 1), Fraction(168, 1), Fraction(0, 1), Fraction(0, 1), Fraction(27384, 25)] | asymptotic excess/d > 0.098170967
+  n =    64, H =   4: worst honest excess >= 0.005238 = 0.08905 d = 0.04190 / sqrt(n)
+  n =   256, H =   8: worst honest excess >= 0.002848 = 0.09397 d = 0.04556 / sqrt(n)
+  n =  1024, H =  16: worst honest excess >= 0.001479 = 0.09616 d = 0.04734 / sqrt(n)
+  n =  4096, H =  32: worst honest excess >= 0.000753 = 0.09719 d = 0.04822 / sqrt(n)
+CDF audit: exact decompositions 1844 | |S| <= 1/3 on 3000 random monotone pairs
+paired branches: identity on a reversible 3-state chain for t = 0..4; antithetic counterexample confirmed
+known-normalizer score, pointwise rank form of L_theta (N < 30), certificate base case, no-evaluator 1/8: ok
+all exact checks passed

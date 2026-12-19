@@ -1,0 +1,26 @@
+table {'d': 0.5, 's': 4, 'H': 64, 'table': 'A (bijection)', 'D': 0.4921875, 'g': 0.73828125}
+table {'d': 0.5, 's': 4, 'H': 64, 'table': 'B (s-to-one)', 'D': 0.66796875, 'g': 0.7265625}
+table {'d': 0.5, 's': 16, 'H': 4096, 'table': 'A (bijection)', 'D': 0.4998779296875, 'g': 0.74981689453125}
+table {'d': 0.5, 's': 16, 'H': 4096, 'table': 'B (s-to-one)', 'D': 0.73333740234375, 'g': 0.7489013671875}
+table {'d': 0.5, 's': 64, 'H': 262144, 'table': 'A (bijection)', 'D': 0.4999980926513672, 'g': 0.7499971389770508}
+table {'d': 0.5, 's': 64, 'H': 262144, 'table': 'B (s-to-one)', 'D': 0.7460317611694336, 'g': 0.7499370574951172}
+r=1.5 S=    8  lower 0.01193  U-excess 0.07518  upper 1.00000  slope ref S^-beta=0.50000
+r=1.5 S=   16  lower 0.01176  U-excess 0.06468  upper 0.79370  slope ref S^-beta=0.39685
+r=1.5 S=   32  lower 0.01063  U-excess 0.05334  upper 0.62996  slope ref S^-beta=0.31498
+r=1.5 S=   64  lower 0.00921  U-excess 0.04341  upper 0.50000  slope ref S^-beta=0.25000
+r=1.5 S=  128  lower 0.00779  U-excess 0.03505  upper 0.39685  slope ref S^-beta=0.19843
+r=1.5 S=  256  lower 0.00648  U-excess 0.02811  upper 0.31498  slope ref S^-beta=0.15749
+r=1.5 S=  512  lower 0.00534  U-excess 0.02247  upper 0.25000  slope ref S^-beta=0.12500
+r=1.5 S= 1024  lower 0.00436  U-excess 0.01794  upper 0.19843  slope ref S^-beta=0.09921
+r=1.5 S= 2048  lower 0.00354  U-excess 0.01429  upper 0.15749  slope ref S^-beta=0.07875
+r=1.5 S= 4096  lower 0.00286  U-excess 0.01138  upper 0.12500  slope ref S^-beta=0.06250
+r=2.0 S=    8  lower 0.00968  U-excess 0.06250  upper 0.50000  slope ref S^-beta=0.35355
+r=2.0 S=   16  lower 0.00855  U-excess 0.04687  upper 0.35355  slope ref S^-beta=0.25000
+r=2.0 S=   32  lower 0.00686  U-excess 0.03472  upper 0.25000  slope ref S^-beta=0.17678
+r=2.0 S=   64  lower 0.00524  U-excess 0.02484  upper 0.17678  slope ref S^-beta=0.12500
+r=2.0 S=  128  lower 0.00389  U-excess 0.01771  upper 0.12500  slope ref S^-beta=0.08839
+r=2.0 S=  256  lower 0.00285  U-excess 0.01247  upper 0.08839  slope ref S^-beta=0.06250
+r=2.0 S=  512  lower 0.00206  U-excess 0.00879  upper 0.06250  slope ref S^-beta=0.04419
+r=2.0 S= 1024  lower 0.00148  U-excess 0.00617  upper 0.04419  slope ref S^-beta=0.03125
+r=2.0 S= 2048  lower 0.00106  U-excess 0.00433  upper 0.03125  slope ref S^-beta=0.02210
+r=2.0 S= 4096  lower 0.00075  U-excess 0.00304  upper 0.02210  slope ref S^-beta=0.01562
