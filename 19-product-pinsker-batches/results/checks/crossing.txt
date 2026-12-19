@@ -1,0 +1,7 @@
+PASS. Projection branch, two tails, concavity and tilt constants.
+PASS. 18 formal residual identities including a tie and P-only mass.
+Integer interval arithmetic in units of 2^-80.
+Cover of y in [1/128,16], reciprocal ranks 1/m (m >= 2) and zero.
+Leaves by successive doubling interval: [81, 79, 79, 83, 102, 173, 1664, 8568, 81, 13, 2]
+10925 leaves, 21839 box tests, maximum depth 22.
+PASS. Cost condition implies strict crossing, with q eliminated analytically.

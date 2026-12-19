@@ -1,0 +1,6 @@
+PASS The optimal event is the complement of two high observations.
+PASS The direct second moment misses by 2/125.
+PASS Directed square and fourth root bounds for t = 1/2.
+PASS Strict violation of unguarded (9).
+PASS The tilt can occur with budget exceeding the example's cost.
+PASS Fixed-r cost slope equals 54/125. The printed product fails at p = p_B.

@@ -1,0 +1,3 @@
+PASS 684 pools, 113102 integer-choice paths. All ordered masses and TV bounds.
+PASS 340 exact count laws, slope and risk bounds. 79 attain the availability gap.
+PASS adverse inputs. Narrow ratio produces TV in (0.038,0.039). Strict maximum has a nonzero flat-limit error.

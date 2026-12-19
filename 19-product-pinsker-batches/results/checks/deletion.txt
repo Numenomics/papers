@@ -1,0 +1,9 @@
+PASS 3900 complete finite rows including ties, clipping, zero masses and rounding bounds
+PASS deterministic group boundaries and distinct counts
+PASS 257 -> 256, reverse KL at most 2097151/9002796913262592
+projected or proportional TV < 0.00000772281, priority TV > 0.00001245609
+worst-case ratio > 1.6128, same-input ratio > 208 using log range
+PASS 34816 complete hypergraph degree and complement identities
+PASS interior critical points, including delta = 36/5 > 4
+1.34064009207 < Phi(36/5) < 1.34064009208 under (H1)
+PASS 128 exact finite symmetric-event moment identities
