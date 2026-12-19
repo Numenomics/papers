@@ -1,0 +1,84 @@
+{
+  "horizon": 12,
+  "coin_adaptive": 0.1676565828219671,
+  "coin_balanced": 0.17782593141289438,
+  "coin_best_fixed": 0.16796737454946845,
+  "coin_best_fixed_target_counts": [
+    0,
+    12
+  ],
+  "coordinate": [
+    {
+      "L": 15,
+      "coordinate_risk": 0.0,
+      "coin_adaptive_risk": 0.1676565828219671,
+      "advantage": 0.1676565828219671,
+      "L_times_advantage": 2.5148487423295065,
+      "states": 21940
+    },
+    {
+      "L": 30,
+      "coordinate_risk": 0.08440197757232192,
+      "coin_adaptive_risk": 0.1676565828219671,
+      "advantage": 0.08325460524964519,
+      "L_times_advantage": 2.4976381574893556,
+      "states": 29273
+    },
+    {
+      "L": 60,
+      "coordinate_risk": 0.12410284999388801,
+      "coin_adaptive_risk": 0.1676565828219671,
+      "advantage": 0.043553732828079096,
+      "L_times_advantage": 2.613223969684746,
+      "states": 30576
+    },
+    {
+      "L": 150,
+      "coordinate_risk": 0.15051939077537327,
+      "coin_adaptive_risk": 0.1676565828219671,
+      "advantage": 0.017137192046593853,
+      "L_times_advantage": 2.5705788069890776,
+      "states": 30576
+    },
+    {
+      "L": 300,
+      "coordinate_risk": 0.1585854754904742,
+      "coin_adaptive_risk": 0.1676565828219671,
+      "advantage": 0.009071107331492911,
+      "L_times_advantage": 2.721332199447873,
+      "states": 30576
+    },
+    {
+      "L": 1500,
+      "coordinate_risk": 0.1658703408473302,
+      "coin_adaptive_risk": 0.1676565828219671,
+      "advantage": 0.001786241974636892,
+      "L_times_advantage": 2.6793629619553383,
+      "states": 30576
+    },
+    {
+      "L": 15000,
+      "coordinate_risk": 0.1674848158580138,
+      "coin_adaptive_risk": 0.1676565828219671,
+      "advantage": 0.00017176696395329848,
+      "L_times_advantage": 2.5765044592994775,
+      "states": 30576
+    },
+    {
+      "L": 150000,
+      "coordinate_risk": 0.16763933812989495,
+      "coin_adaptive_risk": 0.1676565828219671,
+      "advantage": 1.724469207215459e-05,
+      "L_times_advantage": 2.586703810823188,
+      "states": 30576
+    },
+    {
+      "L": 1500000,
+      "coordinate_risk": 0.16765485759134427,
+      "coin_adaptive_risk": 0.1676565828219671,
+      "advantage": 1.7252306228495217e-06,
+      "L_times_advantage": 2.5878459342742826,
+      "states": 30576
+    }
+  ]
+}
