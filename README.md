@@ -13,12 +13,16 @@ Peer-review candidates with audited mathematics, verified code, and explicit fai
 | 06 | `06-fep-model-graph/` | Estimating and Checking Bayes Factors on a Graph | Bayesian Analysis / JCGS | [HTML](https://papers.numenomics.com/html/06-fep-model-graph.html) · [PDF](https://papers.numenomics.com/pdfs/06-fep-model-graph.pdf) |
 | 09 | `09-stein-sos-moments/` | Sampling-Free Certified Global Posterior Expectations via Stein-Constrained Moment-SOS Hierarchies | SIAM/ASA JUQ / Statistics & Computing | [HTML](https://papers.numenomics.com/html/09-stein-sos-moments.html) · [PDF](https://papers.numenomics.com/pdfs/09-stein-sos-moments.pdf) |
 
-## In Progress (3)
+## In Progress (7)
 
-Promising specialist methods awaiting specific verification or baseline comparisons before submission.
+Promising methods and working preprints awaiting human proof audit, editorial review, or baseline comparisons before submission.
 
 | # | Directory | Working Title | Open Gate | Read |
 | :-: | :--- | :--- | :--- | :--- |
+| 22 | `22-posterior-batch-selection/` | Minimax Posterior Batch Selection under Reverse KL via Projected Log-Weight Deletion | Working preprint (*Annals of Statistics* / *JRSS-B*); pending human proof review and local Lean rebuild | [HTML](https://papers.numenomics.com/html/22-posterior-batch-selection.html) · [PDF](https://papers.numenomics.com/pdfs/22-posterior-batch-selection.pdf) |
+| 21 | `21-bridge-minimax/` | Minimax Optimality of Bridge Sampling under Adaptive Allocation | Working preprint (*Annals of Statistics* / *Biometrika*); pending human proof review of adaptive Markov bound | [HTML](https://papers.numenomics.com/html/21-bridge-minimax.html) · [PDF](https://papers.numenomics.com/pdfs/21-bridge-minimax.pdf) |
+| 20 | `20-quantitative-sbc/` | What One Simulated Truth per Dataset Can Certify: Sharp Limits of Quantitative Simulation-Based Calibration | Working preprint (*JRSS-B* / *JASA*); pending human proof review | [HTML](https://papers.numenomics.com/html/20-quantitative-sbc.html) · [PDF](https://papers.numenomics.com/pdfs/20-quantitative-sbc.pdf) |
+| 19 | `19-product-pinsker/` | Sharp Pinsker Bounds for IID Products and Minimax Selection at Fixed Divergence | Working preprint (*IEEE TIT* / *Bernoulli*); conditional on Lebedev (`2612.24469v1`), pending human proof review and local Lean rebuild | [HTML](https://papers.numenomics.com/html/19-product-pinsker.html) · [PDF](https://papers.numenomics.com/pdfs/19-product-pinsker.pdf) |
 | 17 | `17-epistemic-pfn/` | Joint Posterior Predictive Approximation with Epistemic Prior-Fitted Networks | Working preprint; pending full editorial audit | [HTML](https://papers.numenomics.com/html/17-epistemic-pfn.html) · [PDF](https://papers.numenomics.com/pdfs/17-epistemic-pfn.pdf) |
 | 05 | `05-crown-os-star/` | CROWN-Accelerated Piecewise-Tilted OS\* Exact Sampling | End-to-end outward-rounded constants and A\* baseline | [HTML](https://papers.numenomics.com/html/05-crown-os-star.html) · [PDF](https://papers.numenomics.com/pdfs/05-crown-os-star.pdf) |
 | 13 | `13-single-pass-genbayes/` | Single-Pass Calibrated Generalized Bayes via MBAR Path-Sandwich Bridges | Asymptotic inverse-covariance repair and SMC/bootstrap calibration baselines | [HTML](https://papers.numenomics.com/html/13-single-pass-genbayes.html) · [PDF](https://papers.numenomics.com/pdfs/13-single-pass-genbayes.pdf) |
@@ -50,7 +54,7 @@ Superseded, absorbed, or shelved working drafts preserved for provenance and rep
 
 ## Architecture
 
-Each manuscript directory (`01` to `18`) shares the following layout:
+Each manuscript directory (`01` to `22`) shares the following layout:
 
 - `manuscript/`: Typst source (`main.typ`), BibTeX (`references.bib`), and preserved v1 archives where refocused or cut. Typeset via `shared/typst/paper.typ`.
 - `blog/`: Markdown drafts (`post.md`) for technical notes.
@@ -62,7 +66,7 @@ Each manuscript directory (`01` to `18`) shares the following layout:
 ## Quickstart
 
 ```bash
-# Compile all 18 manuscripts to PDF + HTML5 tabbed site
+# Compile all 22 manuscripts to PDF + HTML5 tabbed site
 python3 scripts/build_site.py
 
 # Compile all manuscripts to PDF only

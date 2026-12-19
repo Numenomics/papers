@@ -1,0 +1,1179 @@
+% Paper 20: What one simulated truth per dataset can certify.
+% Verified bibliography, December 2026.
+%
+% Every entry was checked against the arXiv abstract page, the Crossref record of
+% its DOI, or the proceedings/publisher landing page (PMLR, NeurIPS, JMLR). Where
+% related_work.md cites a specific theorem or section, that passage was read in
+% the full text. No entry is unverified; remaining caveats are in `note` fields.
+%
+% This file merges two independent passes (an earlier version with
+% "VENUE UNCHECKED" markers, and a second pass that checked those venues).
+% Keys of the earlier version are kept so that drafts using them keep working;
+% a few keys therefore carry the arXiv year while the entry carries the
+% publication year (hermans2021trust, sailynoja2025posterior,
+% ramdas2022gametheoretic, vovk2019evalues, grunwald2019safe, howard2018cs,
+% schad2019workflow, lopezpaz2016c2st).
+
+% ---------------------------------------------------------------------------
+% (a) Simulation-based calibration, rank statistics, forecast calibration
+% ---------------------------------------------------------------------------
+
+@article{cook2006,
+  author  = {Cook, Samantha R. and Gelman, Andrew and Rubin, Donald B.},
+  title   = {Validation of Software for {Bayesian} Models Using Posterior Quantiles},
+  journal = {Journal of Computational and Graphical Statistics},
+  year    = {2006},
+  volume  = {15},
+  number  = {3},
+  pages   = {675--692},
+  doi     = {10.1198/106186006X136976}
+}
+
+@article{gelman2017correction,
+  author  = {Gelman, Andrew},
+  title   = {Correction to {Cook}, {Gelman}, and {Rubin} (2006)},
+  journal = {Journal of Computational and Graphical Statistics},
+  year    = {2017},
+  volume  = {26},
+  number  = {4},
+  pages   = {940},
+  doi     = {10.1080/10618600.2017.1377082}
+}
+
+@misc{talts2018,
+  author        = {Talts, Sean and Betancourt, Michael and Simpson, Daniel and Vehtari, Aki and Gelman, Andrew},
+  title         = {Validating {Bayesian} Inference Algorithms with Simulation-Based Calibration},
+  year          = {2018},
+  eprint        = {1804.06788},
+  archivePrefix = {arXiv},
+  primaryClass  = {stat.ME},
+  url           = {https://arxiv.org/abs/1804.06788},
+  note          = {First posted 18 April 2018; a later arXiv version is dated 2020 and is cited as 2020 in arXiv:2408.06504. Not published in a journal as far as we could verify}
+}
+
+@article{modrak2025,
+  author        = {Modr{\'a}k, Martin and Moon, Angie H. and Kim, Shinyoung and B{\"u}rkner, Paul-Christian and Huurre, Niko and Faltejskov{\'a}, Kate{\v{r}}ina and Gelman, Andrew and Vehtari, Aki},
+  title         = {Simulation-Based Calibration Checking for {Bayesian} Computation: The Choice of Test Quantities Shapes Sensitivity},
+  journal       = {Bayesian Analysis},
+  year          = {2025},
+  volume        = {20},
+  number        = {2},
+  pages         = {461--488},
+  doi           = {10.1214/23-BA1404},
+  eprint        = {2211.02383},
+  archivePrefix = {arXiv},
+  note          = {Advance online 2023; issue 2025 (Crossref)}
+}
+
+@article{sailynoja2022,
+  author        = {S{\"a}ilynoja, Teemu and B{\"u}rkner, Paul-Christian and Vehtari, Aki},
+  title         = {Graphical Test for Discrete Uniformity and Its Applications in Goodness-of-Fit Evaluation and Multiple Sample Comparison},
+  journal       = {Statistics and Computing},
+  year          = {2022},
+  volume        = {32},
+  number        = {2},
+  pages         = {32},
+  doi           = {10.1007/s11222-022-10090-6},
+  eprint        = {2103.10522},
+  archivePrefix = {arXiv}
+}
+
+@article{sailynoja2025posterior,
+  author        = {S{\"a}ilynoja, Teemu and Schmitt, Marvin and B{\"u}rkner, Paul-Christian and Vehtari, Aki},
+  title         = {Posterior {SBC}: Simulation-Based Calibration Checking Conditional on Data},
+  journal       = {Statistics and Computing},
+  year          = {2026},
+  volume        = {36},
+  number        = {2},
+  doi           = {10.1007/s11222-026-10825-9},
+  eprint        = {2502.03279},
+  archivePrefix = {arXiv},
+  note          = {arXiv 2025; published 2026 (Crossref). Article number not returned by Crossref}
+}
+
+@misc{fazio2024primed,
+  author        = {Fazio, Luna and Scholz, Maximilian and Aguilar, Javier Enrique and B{\"u}rkner, Paul-Christian},
+  title         = {Primed Priors for Simulation-Based Validation of {Bayesian} Models},
+  year          = {2024},
+  eprint        = {2408.06504},
+  archivePrefix = {arXiv},
+  primaryClass  = {stat.ME},
+  url           = {https://arxiv.org/abs/2408.06504},
+  note          = {Fazio and Scholz are shared first authors. arXiv v2 (2025); no journal version found in Crossref}
+}
+
+@misc{scholz2023glm,
+  author        = {Scholz, Maximilian and B{\"u}rkner, Paul-Christian},
+  title         = {Posterior Accuracy and Calibration under Misspecification in {Bayesian} Generalized Linear Models},
+  year          = {2023},
+  eprint        = {2311.09081},
+  archivePrefix = {arXiv},
+  url           = {https://arxiv.org/abs/2311.09081}
+}
+
+@article{scholz2025prediction,
+  author        = {Scholz, Maximilian and B{\"u}rkner, Paul-Christian},
+  title         = {Prediction Can Be Safely Used as a Proxy for Explanation in Causally Consistent {Bayesian} Generalized Linear Models},
+  journal       = {Journal of Statistical Computation and Simulation},
+  year          = {2025},
+  volume        = {95},
+  number        = {6},
+  pages         = {1226--1249},
+  doi           = {10.1080/00949655.2024.2449534},
+  eprint        = {2210.06927},
+  archivePrefix = {arXiv}
+}
+
+@article{prangle2014diagnostic,
+  author        = {Prangle, Dennis and Blum, Michael G. B. and Popovic, Gordana and Sisson, Scott A.},
+  title         = {Diagnostic Tools for Approximate {Bayesian} Computation Using the Coverage Property},
+  journal       = {Australian \& New Zealand Journal of Statistics},
+  year          = {2014},
+  volume        = {56},
+  number        = {4},
+  pages         = {309--329},
+  doi           = {10.1111/anzs.12087},
+  eprint        = {1301.3166},
+  archivePrefix = {arXiv}
+}
+
+@inproceedings{saad2019family,
+  author        = {Saad, Feras A. and Freer, Cameron E. and Ackerman, Nathanael L. and Mansinghka, Vikash K.},
+  title         = {A Family of Exact Goodness-of-Fit Tests for High-Dimensional Discrete Distributions},
+  booktitle     = {Proceedings of the 22nd International Conference on Artificial Intelligence and Statistics (AISTATS)},
+  series        = {Proceedings of Machine Learning Research},
+  volume        = {89},
+  pages         = {1640--1649},
+  year          = {2019},
+  eprint        = {1902.10142},
+  archivePrefix = {arXiv},
+  url           = {https://proceedings.mlr.press/v89/saad19a.html}
+}
+
+@article{dawid1982well,
+  author  = {Dawid, A. P.},
+  title   = {The Well-Calibrated {Bayesian}},
+  journal = {Journal of the American Statistical Association},
+  year    = {1982},
+  volume  = {77},
+  number  = {379},
+  pages   = {605--610},
+  doi     = {10.1080/01621459.1982.10477856}
+}
+
+@article{gneiting2007probabilistic,
+  author  = {Gneiting, Tilmann and Balabdaoui, Fadoua and Raftery, Adrian E.},
+  title   = {Probabilistic Forecasts, Calibration and Sharpness},
+  journal = {Journal of the Royal Statistical Society: Series B (Statistical Methodology)},
+  year    = {2007},
+  volume  = {69},
+  number  = {2},
+  pages   = {243--268},
+  doi     = {10.1111/j.1467-9868.2007.00587.x}
+}
+
+@article{hamill2001interpretation,
+  author  = {Hamill, Thomas M.},
+  title   = {Interpretation of Rank Histograms for Verifying Ensemble Forecasts},
+  journal = {Monthly Weather Review},
+  year    = {2001},
+  volume  = {129},
+  number  = {3},
+  pages   = {550--560},
+  doi     = {10.1175/1520-0493(2001)129<0550:IORHFV>2.0.CO;2}
+}
+
+@article{ferro2014fair,
+  author  = {Ferro, C. A. T.},
+  title   = {Fair Scores for Ensemble Forecasts},
+  journal = {Quarterly Journal of the Royal Meteorological Society},
+  year    = {2014},
+  volume  = {140},
+  number  = {683},
+  pages   = {1917--1923},
+  doi     = {10.1002/qj.2270}
+}
+
+% ---------------------------------------------------------------------------
+% (b) Calibration and accuracy diagnostics for simulation-based / amortized inference
+% ---------------------------------------------------------------------------
+
+@inproceedings{yao2023discriminative,
+  author        = {Yao, Yuling and Domke, Justin},
+  title         = {Discriminative Calibration: Check {Bayesian} Computation from Simulations and Flexible Classifier},
+  booktitle     = {Advances in Neural Information Processing Systems},
+  volume        = {36},
+  year          = {2023},
+  eprint        = {2305.14593},
+  archivePrefix = {arXiv},
+  note          = {Venue from the arXiv comment field (NeurIPS 2023); proceedings pages not checked}
+}
+
+@misc{domke2021symmetric,
+  author        = {Domke, Justin},
+  title         = {An Easy to Interpret Diagnostic for Approximate Inference: Symmetric Divergence Over Simulations},
+  year          = {2021},
+  eprint        = {2103.01030},
+  archivePrefix = {arXiv},
+  url           = {https://arxiv.org/abs/2103.01030}
+}
+
+@inproceedings{domke2018importance,
+  author        = {Domke, Justin and Sheldon, Daniel},
+  title         = {Importance Weighting and Variational Inference},
+  booktitle     = {Advances in Neural Information Processing Systems},
+  volume        = {31},
+  year          = {2018},
+  eprint        = {1808.09034},
+  archivePrefix = {arXiv},
+  note          = {Venue from the arXiv comment field (NeurIPS 2018)}
+}
+
+@inproceedings{lemos2023tarp,
+  author        = {Lemos, Pablo and Coogan, Adam and Hezaveh, Yashar and Perreault-Levasseur, Laurence},
+  title         = {Sampling-Based Accuracy Testing of Posterior Estimators for General Inference},
+  booktitle     = {Proceedings of the 40th International Conference on Machine Learning (ICML)},
+  series        = {Proceedings of Machine Learning Research},
+  volume        = {202},
+  pages         = {19256--19273},
+  year          = {2023},
+  eprint        = {2302.03026},
+  archivePrefix = {arXiv},
+  url           = {https://proceedings.mlr.press/v202/lemos23a.html}
+}
+
+@article{hermans2021trust,
+  author        = {Hermans, Joeri and Delaunoy, Arnaud and Rozet, Fran{\c{c}}ois and Wehenkel, Antoine and Begy, Volodimir and Louppe, Gilles},
+  title         = {A Trust Crisis in Simulation-Based Inference? {Your} Posterior Approximations Can Be Unfaithful},
+  journal       = {Transactions on Machine Learning Research},
+  year          = {2022},
+  eprint        = {2110.06581},
+  archivePrefix = {arXiv},
+  note          = {arXiv 2021; the arXiv record is labelled as the TMLR version (2022)}
+}
+
+@inproceedings{zhao2021diagnostics,
+  author        = {Zhao, David and Dalmasso, Niccol{\`o} and Izbicki, Rafael and Lee, Ann B.},
+  title         = {Diagnostics for Conditional Density Models and {Bayesian} Inference Algorithms},
+  booktitle     = {Proceedings of the 37th Conference on Uncertainty in Artificial Intelligence (UAI)},
+  series        = {Proceedings of Machine Learning Research},
+  volume        = {161},
+  pages         = {1830--1840},
+  year          = {2021},
+  eprint        = {2102.10473},
+  archivePrefix = {arXiv},
+  url           = {https://proceedings.mlr.press/v161/zhao21b.html}
+}
+
+@inproceedings{linhart2023lc2st,
+  author        = {Linhart, Julia and Gramfort, Alexandre and Rodrigues, Pedro L. C.},
+  title         = {{L-C2ST}: Local Diagnostics for Posterior Approximations in Simulation-Based Inference},
+  booktitle     = {Advances in Neural Information Processing Systems},
+  volume        = {36},
+  year          = {2023},
+  eprint        = {2306.03580},
+  archivePrefix = {arXiv},
+  note          = {Venue from the arXiv comment field (NeurIPS 2023)}
+}
+
+@inproceedings{lopezpaz2016c2st,
+  author        = {Lopez-Paz, David and Oquab, Maxime},
+  title         = {Revisiting Classifier Two-Sample Tests},
+  booktitle     = {International Conference on Learning Representations (ICLR)},
+  year          = {2017},
+  eprint        = {1610.06545},
+  archivePrefix = {arXiv},
+  note          = {arXiv 2016. ICLR 2017 venue is standard but was not checked on OpenReview}
+}
+
+@misc{bansal2025conformalc2st,
+  author        = {Bansal, Vansh and Chen, Tianyu and Scott, James G.},
+  title         = {Conformal {C2ST}: Turning Weak Classifiers into Strong Two-Sample Tests},
+  year          = {2025},
+  eprint        = {2507.17026},
+  archivePrefix = {arXiv},
+  url           = {https://arxiv.org/abs/2507.17026},
+  note          = {arXiv v2, May 2026}
+}
+
+@misc{falkiewicz2023calibrating,
+  author        = {Falkiewicz, Maciej and Takeishi, Naoya and Shekhzadeh, Imahn and Wehenkel, Antoine and Delaunoy, Arnaud and Louppe, Gilles and Kalousis, Alexandros},
+  title         = {Calibrating Neural Simulation-Based Inference with Differentiable Coverage Probability},
+  year          = {2023},
+  eprint        = {2310.13402},
+  archivePrefix = {arXiv},
+  url           = {https://arxiv.org/abs/2310.13402},
+  note          = {Authors after the fourth taken from the arXiv listing; NeurIPS 2023 venue not checked}
+}
+
+@misc{delaunoy2022bnre,
+  author        = {Delaunoy, Arnaud and Hermans, Joeri and Rozet, Fran{\c{c}}ois and Wehenkel, Antoine and Louppe, Gilles},
+  title         = {Towards Reliable Simulation-Based Inference with Balanced Neural Ratio Estimation},
+  year          = {2022},
+  eprint        = {2208.13624},
+  archivePrefix = {arXiv},
+  url           = {https://arxiv.org/abs/2208.13624},
+  note          = {NeurIPS 2022 venue not checked}
+}
+
+@misc{schmitt2021misspec,
+  author        = {Schmitt, Marvin and B{\"u}rkner, Paul-Christian and K{\"o}the, Ullrich and Radev, Stefan T.},
+  title         = {Detecting Model Misspecification in Amortized {Bayesian} Inference with Neural Networks},
+  year          = {2021},
+  eprint        = {2112.08866},
+  archivePrefix = {arXiv},
+  url           = {https://arxiv.org/abs/2112.08866},
+  note          = {Extended version arXiv:2406.03154 (not checked here)}
+}
+
+@article{cranmer2020frontier,
+  author        = {Cranmer, Kyle and Brehmer, Johann and Louppe, Gilles},
+  title         = {The Frontier of Simulation-Based Inference},
+  journal       = {Proceedings of the National Academy of Sciences},
+  year          = {2020},
+  volume        = {117},
+  number        = {48},
+  pages         = {30055--30062},
+  doi           = {10.1073/pnas.1912789117},
+  eprint        = {1911.01429},
+  archivePrefix = {arXiv}
+}
+
+@article{radev2022bayesflow,
+  author        = {Radev, Stefan T. and Mertens, Ulf K. and Voss, Andreas and Ardizzone, Lynton and K{\"o}the, Ullrich},
+  title         = {{BayesFlow}: Learning Complex Stochastic Models With Invertible Neural Networks},
+  journal       = {IEEE Transactions on Neural Networks and Learning Systems},
+  year          = {2022},
+  volume        = {33},
+  number        = {4},
+  pages         = {1452--1466},
+  doi           = {10.1109/TNNLS.2020.3042395},
+  eprint        = {2003.06281},
+  archivePrefix = {arXiv}
+}
+
+@inproceedings{yao2018evaluating,
+  author        = {Yao, Yuling and Vehtari, Aki and Simpson, Daniel and Gelman, Andrew},
+  title         = {Yes, but Did It Work?: Evaluating Variational Inference},
+  booktitle     = {Proceedings of the 35th International Conference on Machine Learning (ICML)},
+  series        = {Proceedings of Machine Learning Research},
+  volume        = {80},
+  pages         = {5581--5590},
+  year          = {2018},
+  publisher     = {PMLR},
+  eprint        = {1802.02538},
+  archivePrefix = {arXiv},
+  url           = {https://proceedings.mlr.press/v80/yao18a.html}
+}
+
+@inproceedings{huggins2020validated,
+  author        = {Huggins, Jonathan H. and Kasprzak, Miko{\l}aj and Campbell, Trevor and Broderick, Tamara},
+  title         = {Validated Variational Inference via Practical Posterior Error Bounds},
+  booktitle     = {Proceedings of the 23rd International Conference on Artificial Intelligence and Statistics (AISTATS)},
+  series        = {Proceedings of Machine Learning Research},
+  volume        = {108},
+  year          = {2020},
+  eprint        = {1910.04102},
+  archivePrefix = {arXiv},
+  note          = {Venue from the arXiv journal-ref field; pages not checked}
+}
+
+@article{barber2021limits,
+  author        = {Barber, Rina Foygel and Cand{\`e}s, Emmanuel J. and Ramdas, Aaditya and Tibshirani, Ryan J.},
+  title         = {The Limits of Distribution-Free Conditional Predictive Inference},
+  journal       = {Information and Inference: A Journal of the IMA},
+  year          = {2021},
+  volume        = {10},
+  number        = {2},
+  pages         = {455--482},
+  doi           = {10.1093/imaiai/iaaa017},
+  eprint        = {1903.04684},
+  archivePrefix = {arXiv}
+}
+
+% ---------------------------------------------------------------------------
+% (c) Correctness testing of MCMC and inference software; exact-start audits
+% ---------------------------------------------------------------------------
+
+@article{geweke2004,
+  author  = {Geweke, John},
+  title   = {Getting It Right: Joint Distribution Tests of Posterior Simulators},
+  journal = {Journal of the American Statistical Association},
+  year    = {2004},
+  volume  = {99},
+  number  = {467},
+  pages   = {799--804},
+  doi     = {10.1198/016214504000001132}
+}
+
+@misc{grosse2015sandwich,
+  author        = {Grosse, Roger B. and Ghahramani, Zoubin and Adams, Ryan P.},
+  title         = {Sandwiching the Marginal Likelihood Using Bidirectional {Monte Carlo}},
+  year          = {2015},
+  eprint        = {1511.02543},
+  archivePrefix = {arXiv},
+  url           = {https://arxiv.org/abs/1511.02543}
+}
+
+@inproceedings{grosse2016bdmc,
+  author        = {Grosse, Roger B. and Ancha, Siddharth and Roy, Daniel M.},
+  title         = {Measuring the Reliability of {MCMC} Inference with Bidirectional {Monte Carlo}},
+  booktitle     = {Advances in Neural Information Processing Systems},
+  volume        = {29},
+  year          = {2016},
+  eprint        = {1606.02275},
+  archivePrefix = {arXiv},
+  url           = {https://papers.nips.cc/paper_files/paper/2016/hash/0e9fa1f3e9e66792401a6972d477dcc3-Abstract.html}
+}
+
+@inproceedings{cusumanotowner2017aide,
+  author        = {Cusumano-Towner, Marco F. and Mansinghka, Vikash K.},
+  title         = {{AIDE}: An Algorithm for Measuring the Accuracy of Probabilistic Inference Algorithms},
+  booktitle     = {Advances in Neural Information Processing Systems},
+  volume        = {30},
+  year          = {2017},
+  eprint        = {1705.07224},
+  archivePrefix = {arXiv},
+  note          = {NeurIPS 2017 venue not checked on the proceedings site}
+}
+
+@misc{gandy2020unit,
+  author        = {Gandy, Axel and Scott, James},
+  title         = {Unit Testing for {MCMC} and Other {Monte Carlo} Methods},
+  year          = {2020},
+  eprint        = {2001.06465},
+  archivePrefix = {arXiv},
+  primaryClass  = {stat.ME},
+  url           = {https://arxiv.org/abs/2001.06465}
+}
+
+@misc{grosse2014testing,
+  author        = {Grosse, Roger B. and Duvenaud, David K.},
+  title         = {Testing {MCMC} Code},
+  year          = {2014},
+  eprint        = {1412.5218},
+  archivePrefix = {arXiv},
+  note          = {NIPS 2014 Workshop on Software Engineering for Machine Learning},
+  url           = {https://arxiv.org/abs/1412.5218}
+}
+
+@article{besag1989generalized,
+  author  = {Besag, Julian and Clifford, Peter},
+  title   = {Generalized {Monte Carlo} Significance Tests},
+  journal = {Biometrika},
+  year    = {1989},
+  volume  = {76},
+  number  = {4},
+  pages   = {633--642},
+  doi     = {10.1093/biomet/76.4.633}
+}
+
+@article{gelman1992inference,
+  author  = {Gelman, Andrew and Rubin, Donald B.},
+  title   = {Inference from Iterative Simulation Using Multiple Sequences},
+  journal = {Statistical Science},
+  year    = {1992},
+  volume  = {7},
+  number  = {4},
+  pages   = {457--472},
+  doi     = {10.1214/ss/1177011136}
+}
+
+@article{vehtari2021rank,
+  author  = {Vehtari, Aki and Gelman, Andrew and Simpson, Daniel and Carpenter, Bob and B{\"u}rkner, Paul-Christian},
+  title   = {Rank-Normalization, Folding, and Localization: An Improved {$\widehat{R}$} for Assessing Convergence of {MCMC} (with Discussion)},
+  journal = {Bayesian Analysis},
+  year    = {2021},
+  volume  = {16},
+  number  = {2},
+  pages   = {667--718},
+  doi     = {10.1214/20-BA1221}
+}
+
+@article{margossian2025nested,
+  author  = {Margossian, Charles C. and Hoffman, Matthew D. and Sountsov, Pavel and Riou-Durand, Lionel and Vehtari, Aki and Gelman, Andrew},
+  title   = {Nested {$\widehat{R}$}: Assessing the Convergence of {Markov} Chain {Monte Carlo} When Running Many Short Chains},
+  journal = {Bayesian Analysis},
+  year    = {2025},
+  volume  = {20},
+  number  = {4},
+  pages   = {1587--1614},
+  doi     = {10.1214/24-BA1453}
+}
+
+% Multi-proposal and conditional importance sampling kernels: the truth is
+% inserted among proposals and an index is drawn proportional to weight.
+
+@article{andrieu2010particle,
+  author  = {Andrieu, Christophe and Doucet, Arnaud and Holenstein, Roman},
+  title   = {Particle {Markov} Chain {Monte Carlo} Methods},
+  journal = {Journal of the Royal Statistical Society: Series B (Statistical Methodology)},
+  year    = {2010},
+  volume  = {72},
+  number  = {3},
+  pages   = {269--342},
+  doi     = {10.1111/j.1467-9868.2009.00736.x}
+}
+
+@article{andrieu2018uniform,
+  author        = {Andrieu, Christophe and Lee, Anthony and Vihola, Matti},
+  title         = {Uniform Ergodicity of the Iterated Conditional {SMC} and Geometric Ergodicity of Particle {Gibbs} Samplers},
+  journal       = {Bernoulli},
+  year          = {2018},
+  volume        = {24},
+  number        = {2},
+  pages         = {842--872},
+  doi           = {10.3150/15-BEJ785},
+  eprint        = {1312.6432},
+  archivePrefix = {arXiv}
+}
+
+@article{calderhead2014general,
+  author  = {Calderhead, Ben},
+  title   = {A General Construction for Parallelizing {Metropolis--Hastings} Algorithms},
+  journal = {Proceedings of the National Academy of Sciences},
+  year    = {2014},
+  volume  = {111},
+  number  = {49},
+  pages   = {17408--17413},
+  doi     = {10.1073/pnas.1408184111}
+}
+
+@article{delmas2009waste,
+  author        = {Delmas, Jean-Fran{\c{c}}ois and Jourdain, Benjamin},
+  title         = {Does Waste Recycling Really Improve the Multi-Proposal {Metropolis--Hastings} Algorithm? {An} Analysis Based on Control Variates},
+  journal       = {Journal of Applied Probability},
+  year          = {2009},
+  volume        = {46},
+  number        = {4},
+  pages         = {938--959},
+  doi           = {10.1239/jap/1261670681},
+  eprint        = {math/0611949},
+  archivePrefix = {arXiv},
+  note          = {arXiv title: Does waste-recycling really improve Metropolis-Hastings Monte Carlo algorithm?}
+}
+
+% Independence Metropolis--Hastings and importance sampling under weight moments
+
+@article{liu1996metropolized,
+  author  = {Liu, Jun S.},
+  title   = {Metropolized Independent Sampling with Comparisons to Rejection Sampling and Importance Sampling},
+  journal = {Statistics and Computing},
+  year    = {1996},
+  volume  = {6},
+  number  = {2},
+  pages   = {113--119},
+  doi     = {10.1007/BF00162521}
+}
+
+@article{mengersen1996rates,
+  author  = {Mengersen, K. L. and Tweedie, R. L.},
+  title   = {Rates of Convergence of the {Hastings} and {Metropolis} Algorithms},
+  journal = {The Annals of Statistics},
+  year    = {1996},
+  volume  = {24},
+  number  = {1},
+  pages   = {101--121},
+  doi     = {10.1214/aos/1033066201}
+}
+
+@article{jarner2002polynomial,
+  author  = {Jarner, S{\o}ren F. and Roberts, Gareth O.},
+  title   = {Polynomial Convergence Rates of {Markov} Chains},
+  journal = {The Annals of Applied Probability},
+  year    = {2002},
+  volume  = {12},
+  number  = {1},
+  pages   = {224--247},
+  doi     = {10.1214/aoap/1015961162}
+}
+
+@article{andrieu2022weakpoincare,
+  author        = {Andrieu, Christophe and Lee, Anthony and Power, Sam and Wang, Andi Q.},
+  title         = {Comparison of {Markov} Chains via Weak {Poincar\'e} Inequalities with Application to Pseudo-Marginal {MCMC}},
+  journal       = {The Annals of Statistics},
+  year          = {2022},
+  volume        = {50},
+  number        = {6},
+  pages         = {3592--3618},
+  doi           = {10.1214/22-AOS2241},
+  eprint        = {2112.05605},
+  archivePrefix = {arXiv},
+  note          = {IMH: Proposition 27 (bounded weights), Proposition 28 (weak Poincare inequality), Remark 29 (rate n^{-eta} under a weight moment of order eta > 1, attributed to Jarner and Roberts)}
+}
+
+@misc{wang2020exact,
+  author        = {Wang, Guanyang},
+  title         = {Exact Convergence Rate Analysis of the Independent {Metropolis--Hastings} Algorithms},
+  year          = {2020},
+  eprint        = {2008.02455},
+  archivePrefix = {arXiv},
+  url           = {https://arxiv.org/abs/2008.02455}
+}
+
+@article{chatterjee2018sample,
+  author        = {Chatterjee, Sourav and Diaconis, Persi},
+  title         = {The Sample Size Required in Importance Sampling},
+  journal       = {The Annals of Applied Probability},
+  year          = {2018},
+  volume        = {28},
+  number        = {2},
+  pages         = {1099--1135},
+  doi           = {10.1214/17-AAP1326},
+  eprint        = {1511.01437},
+  archivePrefix = {arXiv}
+}
+
+@article{agapiou2017importance,
+  author        = {Agapiou, S. and Papaspiliopoulos, O. and Sanz-Alonso, D. and Stuart, A. M.},
+  title         = {Importance Sampling: Intrinsic Dimension and Computational Cost},
+  journal       = {Statistical Science},
+  year          = {2017},
+  volume        = {32},
+  number        = {3},
+  pages         = {405--431},
+  doi           = {10.1214/17-STS611},
+  eprint        = {1511.06196},
+  archivePrefix = {arXiv}
+}
+
+@article{vonbahr1965inequalities,
+  author  = {von Bahr, Bengt and Esseen, Carl-Gustav},
+  title   = {Inequalities for the $r$th Absolute Moment of a Sum of Random Variables, $1 \leq r \leq 2$},
+  journal = {The Annals of Mathematical Statistics},
+  year    = {1965},
+  volume  = {36},
+  number  = {1},
+  pages   = {299--303},
+  doi     = {10.1214/aoms/1177700291}
+}
+
+% Pick-freeze second moments (paired audit branches)
+
+@article{janon2014asymptotic,
+  author        = {Janon, Alexandre and Klein, Thierry and Lagnoux, Agn{\`e}s and Nodet, Ma{\"e}lle and Prieur, Cl{\'e}mentine},
+  title         = {Asymptotic Normality and Efficiency of Two {Sobol} Index Estimators},
+  journal       = {ESAIM: Probability and Statistics},
+  year          = {2014},
+  volume        = {18},
+  pages         = {342--364},
+  doi           = {10.1051/ps/2013040},
+  eprint        = {1303.6451},
+  archivePrefix = {arXiv}
+}
+
+@article{goda2017pickfreeze,
+  author        = {Goda, Takashi},
+  title         = {Computing the Variance of a Conditional Expectation via Non-Nested {Monte Carlo}},
+  journal       = {Operations Research Letters},
+  year          = {2017},
+  volume        = {45},
+  number        = {1},
+  pages         = {63--67},
+  doi           = {10.1016/j.orl.2016.12.002},
+  eprint        = {1605.05454},
+  archivePrefix = {arXiv}
+}
+
+% ---------------------------------------------------------------------------
+% (d) Distribution testing, functional-estimation lower bounds, impossibility,
+%     Bernoulli factories, Gini/Hoover/Lorenz and ROC
+% ---------------------------------------------------------------------------
+
+@article{batu2013testing,
+  author  = {Batu, Tu{\u{g}}kan and Fortnow, Lance and Rubinfeld, Ronitt and Smith, Warren D. and White, Patrick},
+  title   = {Testing Closeness of Discrete Distributions},
+  journal = {Journal of the ACM},
+  year    = {2013},
+  volume  = {60},
+  number  = {1},
+  pages   = {4:1--4:25},
+  doi     = {10.1145/2432622.2432626}
+}
+
+@article{valiant2011testing,
+  author  = {Valiant, Paul},
+  title   = {Testing Symmetric Properties of Distributions},
+  journal = {SIAM Journal on Computing},
+  year    = {2011},
+  volume  = {40},
+  number  = {6},
+  pages   = {1927--1968},
+  doi     = {10.1137/080734066}
+}
+
+@inproceedings{valiant2011estimating,
+  author    = {Valiant, Gregory and Valiant, Paul},
+  title     = {Estimating the Unseen: An $n/\log(n)$-Sample Estimator for Entropy and Support Size, Shown Optimal via New {CLTs}},
+  booktitle = {Proceedings of the 43rd Annual ACM Symposium on Theory of Computing (STOC)},
+  year      = {2011},
+  pages     = {685--694},
+  doi       = {10.1145/1993636.1993727}
+}
+
+@inproceedings{chan2014optimal,
+  author        = {Chan, Siu-On and Diakonikolas, Ilias and Valiant, Paul and Valiant, Gregory},
+  title         = {Optimal Algorithms for Testing Closeness of Discrete Distributions},
+  booktitle     = {Proceedings of the Twenty-Fifth Annual ACM-SIAM Symposium on Discrete Algorithms (SODA)},
+  year          = {2014},
+  pages         = {1193--1203},
+  doi           = {10.1137/1.9781611973402.88},
+  eprint        = {1308.3946},
+  archivePrefix = {arXiv}
+}
+
+@inproceedings{bhattacharya2015testing,
+  author        = {Bhattacharya, Bhaswar B. and Valiant, Gregory},
+  title         = {Testing Closeness with Unequal Sized Samples},
+  booktitle     = {Advances in Neural Information Processing Systems},
+  volume        = {28},
+  year          = {2015},
+  eprint        = {1504.04599},
+  archivePrefix = {arXiv},
+  note          = {NeurIPS 2015 venue confirmed by web search only}
+}
+
+@article{paninski2008coincidence,
+  author  = {Paninski, Liam},
+  title   = {A Coincidence-Based Test for Uniformity Given Very Sparsely Sampled Discrete Data},
+  journal = {IEEE Transactions on Information Theory},
+  year    = {2008},
+  volume  = {54},
+  number  = {10},
+  pages   = {4750--4755},
+  doi     = {10.1109/TIT.2008.928987}
+}
+
+@inproceedings{canonne2014aggregated,
+  author        = {Canonne, Cl{\'e}ment and Rubinfeld, Ronitt},
+  title         = {Testing Probability Distributions Underlying Aggregated Data},
+  booktitle     = {Automata, Languages, and Programming (ICALP 2014)},
+  series        = {Lecture Notes in Computer Science},
+  volume        = {8572},
+  publisher     = {Springer},
+  year          = {2014},
+  pages         = {283--295},
+  doi           = {10.1007/978-3-662-43948-7_24},
+  eprint        = {1402.3835},
+  archivePrefix = {arXiv}
+}
+
+@article{canonne2020survey,
+  author  = {Canonne, Cl{\'e}ment L.},
+  title   = {A Survey on Distribution Testing: Your Data Is Big. But Is It Blue?},
+  journal = {Theory of Computing Graduate Surveys},
+  number  = {9},
+  year    = {2020},
+  pages   = {1--100},
+  doi     = {10.4086/toc.gs.2020.009},
+  note    = {Crossref returns no title and lists volume 1; Graduate Surveys number 9. Earlier version ECCC TR15-063 (2015)}
+}
+
+@inproceedings{aaronson2002quantum,
+  author        = {Aaronson, Scott},
+  title         = {Quantum Lower Bound for the Collision Problem},
+  booktitle     = {Proceedings of the 34th Annual ACM Symposium on Theory of Computing (STOC)},
+  year          = {2002},
+  pages         = {635--642},
+  doi           = {10.1145/509907.509999},
+  eprint        = {quant-ph/0111102},
+  archivePrefix = {arXiv},
+  note          = {Quantum query lower bound; cite only for the name of the collision problem}
+}
+
+@article{bahadur1956nonexistence,
+  author  = {Bahadur, R. R. and Savage, Leonard J.},
+  title   = {The Nonexistence of Certain Statistical Procedures in Nonparametric Problems},
+  journal = {The Annals of Mathematical Statistics},
+  year    = {1956},
+  volume  = {27},
+  number  = {4},
+  pages   = {1115--1122},
+  doi     = {10.1214/aoms/1177728077}
+}
+
+@article{donoho1988onesided,
+  author  = {Donoho, David L.},
+  title   = {One-Sided Inference about Functionals of a Density},
+  journal = {The Annals of Statistics},
+  year    = {1988},
+  volume  = {16},
+  number  = {4},
+  pages   = {1390--1420},
+  doi     = {10.1214/aos/1176351045}
+}
+
+@book{tsybakov2009introduction,
+  author    = {Tsybakov, Alexandre B.},
+  title     = {Introduction to Nonparametric Estimation},
+  series    = {Springer Series in Statistics},
+  publisher = {Springer},
+  address   = {New York},
+  year      = {2009},
+  doi       = {10.1007/b13794}
+}
+
+@article{caililow2011,
+  author        = {Cai, T. Tony and Low, Mark G.},
+  title         = {Testing Composite Hypotheses, {Hermite} Polynomials and Optimal Estimation of a Nonsmooth Functional},
+  journal       = {The Annals of Statistics},
+  year          = {2011},
+  volume        = {39},
+  number        = {2},
+  pages         = {1012--1041},
+  doi           = {10.1214/10-AOS849},
+  eprint        = {1105.3039},
+  archivePrefix = {arXiv}
+}
+
+@article{lepski1999estimation,
+  author  = {Lepski, O. and Nemirovski, A. and Spokoiny, V.},
+  title   = {On Estimation of the $L_r$ Norm of a Regression Function},
+  journal = {Probability Theory and Related Fields},
+  year    = {1999},
+  volume  = {113},
+  number  = {2},
+  pages   = {221--253},
+  doi     = {10.1007/s004409970006}
+}
+
+@article{wu2016minimax,
+  author        = {Wu, Yihong and Yang, Pengkun},
+  title         = {Minimax Rates of Entropy Estimation on Large Alphabets via Best Polynomial Approximation},
+  journal       = {IEEE Transactions on Information Theory},
+  year          = {2016},
+  volume        = {62},
+  number        = {6},
+  pages         = {3702--3720},
+  doi           = {10.1109/TIT.2016.2548468},
+  eprint        = {1407.0381},
+  archivePrefix = {arXiv}
+}
+
+@article{jiao2018l1,
+  author        = {Jiao, Jiantao and Han, Yanjun and Weissman, Tsachy},
+  title         = {Minimax Estimation of the {$L_1$} Distance},
+  journal       = {IEEE Transactions on Information Theory},
+  year          = {2018},
+  volume        = {64},
+  number        = {10},
+  pages         = {6672--6706},
+  doi           = {10.1109/TIT.2018.2846245},
+  eprint        = {1705.00807},
+  archivePrefix = {arXiv}
+}
+
+@article{polyanskiy2026dualizing,
+  author        = {Polyanskiy, Yury and Wu, Yihong},
+  title         = {Dualizing {Le Cam}'s Method for Functional Estimation {I}: General Theory},
+  journal       = {The Annals of Statistics},
+  year          = {2026},
+  volume        = {54},
+  number        = {1},
+  pages         = {1--24},
+  doi           = {10.1214/25-AOS2498},
+  eprint        = {1902.05616},
+  archivePrefix = {arXiv},
+  note          = {arXiv title: Dualizing Le Cam's method for functional estimation, with applications to estimating the unseens. The journal part I may not contain all arXiv applications}
+}
+
+@inproceedings{vinayak2019mle,
+  author    = {Vinayak, Ramya Korlakai and Kong, Weihao and Valiant, Gregory and Kakade, Sham},
+  title     = {Maximum Likelihood Estimation for Learning Populations of Parameters},
+  booktitle = {Proceedings of the 36th International Conference on Machine Learning (ICML)},
+  series    = {Proceedings of Machine Learning Research},
+  volume    = {97},
+  pages     = {6448--6457},
+  year      = {2019},
+  url       = {https://proceedings.mlr.press/v97/vinayak19a.html}
+}
+
+@article{keane1994bernoulli,
+  author  = {Keane, M. S. and O'Brien, George L.},
+  title   = {A {Bernoulli} Factory},
+  journal = {ACM Transactions on Modeling and Computer Simulation},
+  year    = {1994},
+  volume  = {4},
+  number  = {2},
+  pages   = {213--219},
+  doi     = {10.1145/175007.175019}
+}
+
+@article{nacu2005fast,
+  author        = {Nacu, {\c{S}}erban and Peres, Yuval},
+  title         = {Fast Simulation of New Coins from Old},
+  journal       = {The Annals of Applied Probability},
+  year          = {2005},
+  volume        = {15},
+  number        = {1A},
+  pages         = {93--115},
+  doi           = {10.1214/105051604000000549},
+  eprint        = {math/0309222},
+  archivePrefix = {arXiv}
+}
+
+@article{jacob2015nonnegative,
+  author        = {Jacob, Pierre E. and Thiery, Alexandre H.},
+  title         = {On Nonnegative Unbiased Estimators},
+  journal       = {The Annals of Statistics},
+  year          = {2015},
+  volume        = {43},
+  number        = {2},
+  pages         = {769--784},
+  doi           = {10.1214/15-AOS1311},
+  eprint        = {1309.6473},
+  archivePrefix = {arXiv}
+}
+
+@misc{melot2024gini,
+  author        = {Melot, Valentin},
+  title         = {Alternate Definitions of {Gini}, {Hoover} and {Lorenz} Measures of Inequalities and Convergence with Respect to the {Wasserstein} {$W_1$} Metric},
+  year          = {2024},
+  eprint        = {2409.12502},
+  archivePrefix = {arXiv},
+  url           = {https://arxiv.org/abs/2409.12502},
+  note          = {Preprint; no journal version found. Proposition 4.2: for fixed Hoover index h in (0,1) the attainable Gini values form [h, 2h-h^2)}
+}
+
+@article{hoover1936measurement,
+  author  = {Hoover, Edgar M.},
+  title   = {The Measurement of Industrial Localization},
+  journal = {The Review of Economics and Statistics},
+  year    = {1936},
+  volume  = {18},
+  number  = {4},
+  pages   = {162--171},
+  doi     = {10.2307/1927875}
+}
+
+@article{gastwirth1972estimation,
+  author  = {Gastwirth, Joseph L.},
+  title   = {The Estimation of the {Lorenz} Curve and {Gini} Index},
+  journal = {The Review of Economics and Statistics},
+  year    = {1972},
+  volume  = {54},
+  number  = {3},
+  pages   = {306--316},
+  doi     = {10.2307/1937992}
+}
+
+@article{eliazar2010pietra,
+  author  = {Eliazar, Iddo I. and Sokolov, Igor M.},
+  title   = {Measuring Statistical Heterogeneity: The {Pietra} Index},
+  journal = {Physica A: Statistical Mechanics and its Applications},
+  year    = {2010},
+  volume  = {389},
+  number  = {1},
+  pages   = {117--125},
+  doi     = {10.1016/j.physa.2009.08.006}
+}
+
+@article{hand2001simple,
+  author  = {Hand, David J. and Till, Robert J.},
+  title   = {A Simple Generalisation of the Area Under the {ROC} Curve for Multiple Class Classification Problems},
+  journal = {Machine Learning},
+  year    = {2001},
+  volume  = {45},
+  number  = {2},
+  pages   = {171--186},
+  doi     = {10.1023/A:1010920819831}
+}
+
+@article{reid2011information,
+  author  = {Reid, Mark D. and Williamson, Robert C.},
+  title   = {Information, Divergence and Risk for Binary Experiments},
+  journal = {Journal of Machine Learning Research},
+  year    = {2011},
+  volume  = {12},
+  pages   = {731--817},
+  url     = {https://www.jmlr.org/papers/v12/reid11a.html}
+}
+
+% ---------------------------------------------------------------------------
+% (e) E-values, test martingales, Ville's inequality, betting
+% ---------------------------------------------------------------------------
+
+@book{ville1939,
+  author    = {Ville, Jean},
+  title     = {{\'E}tude critique de la notion de collectif},
+  series    = {Monographies des probabilit{\'e}s},
+  number    = {3},
+  publisher = {Gauthier-Villars},
+  address   = {Paris},
+  year      = {1939},
+  note      = {Thesis record: https://numdam.org/item/THESE_1939__218__1_0/. Page of the maximal inequality not checked}
+}
+
+@article{shafer2011test,
+  author        = {Shafer, Glenn and Shen, Alexander and Vereshchagin, Nikolai and Vovk, Vladimir},
+  title         = {Test Martingales, {Bayes} Factors and $p$-Values},
+  journal       = {Statistical Science},
+  year          = {2011},
+  volume        = {26},
+  number        = {1},
+  pages         = {84--101},
+  doi           = {10.1214/10-STS347},
+  eprint        = {0912.4269},
+  archivePrefix = {arXiv}
+}
+
+@article{shafer2021testing,
+  author  = {Shafer, Glenn},
+  title   = {Testing by Betting: A Strategy for Statistical and Scientific Communication},
+  journal = {Journal of the Royal Statistical Society: Series A (Statistics in Society)},
+  year    = {2021},
+  volume  = {184},
+  number  = {2},
+  pages   = {407--431},
+  doi     = {10.1111/rssa.12647}
+}
+
+@article{vovk2019evalues,
+  author        = {Vovk, Vladimir and Wang, Ruodu},
+  title         = {E-Values: Calibration, Combination and Applications},
+  journal       = {The Annals of Statistics},
+  year          = {2021},
+  volume        = {49},
+  number        = {3},
+  pages         = {1736--1754},
+  doi           = {10.1214/20-AOS2020},
+  eprint        = {1912.06116},
+  archivePrefix = {arXiv}
+}
+
+@article{howard2018cs,
+  author        = {Howard, Steven R. and Ramdas, Aaditya and McAuliffe, Jon and Sekhon, Jasjeet},
+  title         = {Time-Uniform, Nonparametric, Nonasymptotic Confidence Sequences},
+  journal       = {The Annals of Statistics},
+  year          = {2021},
+  volume        = {49},
+  number        = {2},
+  pages         = {1055--1080},
+  doi           = {10.1214/20-AOS1991},
+  eprint        = {1810.08240},
+  archivePrefix = {arXiv}
+}
+
+@article{ramdas2022gametheoretic,
+  author        = {Ramdas, Aaditya and Gr{\"u}nwald, Peter and Vovk, Vladimir and Shafer, Glenn},
+  title         = {Game-Theoretic Statistics and Safe Anytime-Valid Inference},
+  journal       = {Statistical Science},
+  year          = {2023},
+  volume        = {38},
+  number        = {4},
+  pages         = {576--601},
+  doi           = {10.1214/23-STS894},
+  eprint        = {2210.01948},
+  archivePrefix = {arXiv}
+}
+
+@article{waudbysmith2024betting,
+  author        = {Waudby-Smith, Ian and Ramdas, Aaditya},
+  title         = {Estimating Means of Bounded Random Variables by Betting},
+  journal       = {Journal of the Royal Statistical Society: Series B (Statistical Methodology)},
+  year          = {2024},
+  volume        = {86},
+  number        = {1},
+  pages         = {1--27},
+  doi           = {10.1093/jrsssb/qkad009},
+  eprint        = {2010.09686},
+  archivePrefix = {arXiv}
+}
+
+@article{grunwald2019safe,
+  author        = {Gr{\"u}nwald, Peter and de Heide, Rianne and Koolen, Wouter},
+  title         = {Safe Testing},
+  journal       = {Journal of the Royal Statistical Society: Series B (Statistical Methodology)},
+  year          = {2024},
+  volume        = {86},
+  number        = {5},
+  pages         = {1091--1128},
+  doi           = {10.1093/jrsssb/qkae011},
+  eprint        = {1906.07801},
+  archivePrefix = {arXiv}
+}
+
+@article{ramdas2024hypothesis,
+  author        = {Ramdas, Aaditya and Wang, Ruodu},
+  title         = {Hypothesis Testing with E-Values},
+  journal       = {Foundations and Trends in Statistics},
+  year          = {2024},
+  volume        = {1},
+  number        = {1--2},
+  pages         = {1--390},
+  doi           = {10.1561/3600000002},
+  eprint        = {2410.23614},
+  archivePrefix = {arXiv},
+  note          = {Year is that of the arXiv version; check the year printed on the FnT issue}
+}
+
+@misc{ville_lean_formal,
+  author       = {{Google DeepMind}},
+  title        = {formal-papers: {PaperLib/Statistics/Sequential/Ville.lean}, theorem {Supermartingale.measureReal\_exists\_one\_div\_le\_le}},
+  howpublished = {GitHub repository, commit 6fbdced1be1cb1154052f19f5ca64052e32dc819},
+  url          = {https://github.com/google-deepmind/formal-papers/blob/6fbdced1be1cb1154052f19f5ca64052e32dc819/PaperLib/Statistics/Sequential/Ville.lean#L463-L472},
+  note         = {Software, not a paper. File and theorem (line 466) verified by raw fetch. The repository README states that the formalizations are AI-generated and that statements can diverge from the informal mathematics}
+}
+
+% ---------------------------------------------------------------------------
+% (f) Bayesian workflow
+% ---------------------------------------------------------------------------
+
+@misc{gelman2020workflow,
+  author        = {Gelman, Andrew and Vehtari, Aki and Simpson, Daniel and Margossian, Charles C. and Carpenter, Bob and Yao, Yuling and Kennedy, Lauren and Gabry, Jonah and B{\"u}rkner, Paul-Christian and Modr{\'a}k, Martin},
+  title         = {{Bayesian} Workflow},
+  year          = {2020},
+  eprint        = {2011.01808},
+  archivePrefix = {arXiv},
+  primaryClass  = {stat.ME},
+  url           = {https://arxiv.org/abs/2011.01808}
+}
+
+@article{gabry2019visualization,
+  author        = {Gabry, Jonah and Simpson, Daniel and Vehtari, Aki and Betancourt, Michael and Gelman, Andrew},
+  title         = {Visualization in {Bayesian} Workflow},
+  journal       = {Journal of the Royal Statistical Society: Series A (Statistics in Society)},
+  year          = {2019},
+  volume        = {182},
+  number        = {2},
+  pages         = {389--402},
+  doi           = {10.1111/rssa.12378},
+  eprint        = {1709.01449},
+  archivePrefix = {arXiv}
+}
+
+@article{schad2019workflow,
+  author        = {Schad, Daniel J. and Betancourt, Michael and Vasishth, Shravan},
+  title         = {Toward a Principled {Bayesian} Workflow in Cognitive Science},
+  journal       = {Psychological Methods},
+  year          = {2021},
+  volume        = {26},
+  number        = {1},
+  pages         = {103--126},
+  doi           = {10.1037/met0000275},
+  eprint        = {1904.12765},
+  archivePrefix = {arXiv}
+}
+
+@article{buerkner2023taxonomy,
+  author        = {B{\"u}rkner, Paul-Christian and Scholz, Maximilian and Radev, Stefan T.},
+  title         = {Some Models Are Useful, but How Do We Know Which Ones? {Towards} a Unified {Bayesian} Model Taxonomy},
+  journal       = {Statistics Surveys},
+  year          = {2023},
+  volume        = {17},
+  pages         = {216--310},
+  doi           = {10.1214/23-SS145},
+  eprint        = {2209.02439},
+  archivePrefix = {arXiv}
+}
+
+% ---------------------------------------------------------------------------
+% Team material (local, not externally published)
+% ---------------------------------------------------------------------------
+
+@unpublished{scholz2026splitreference,
+  author = {Scholz, Maximilian},
+  title  = {Split-Reference Risk Estimation, Formal Auditing, and Adversarial Evaluation of Posterior Samplers},
+  note   = {Working preprint, Numenomics papers repository, 18-split-reference-evaluation},
+  year   = {2026}
+}

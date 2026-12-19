@@ -1,0 +1,10 @@
+Analytic tail constants passed.
+Full reciprocal-rank interval [0, 1/2].
+[1/8, 1/4] angle 0, cost 149
+[1/4, 1/2] angle 0, cost 284
+[1/2, 1] angle 0, cost 1352
+[1, 2] angle 0, cost 954
+[2, 4] angle 0, cost 39
+[4, 8] angle 1, cost 10
+[8, 16] angle 8, cost 1
+PASS. 2798 closed boxes, 5589 tests with parents, no q splits.

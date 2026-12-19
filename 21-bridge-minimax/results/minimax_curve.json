@@ -1,0 +1,657 @@
+{
+  "limits": {
+    "h": 1.0,
+    "eta": 0.001,
+    "two_phi": 0.31731050786291415,
+    "grid_limits": {
+      "2": 0.15841340419228006,
+      "32": 0.3069259706225426
+    }
+  },
+  "rows": [
+    {
+      "I": 0.5,
+      "M": 2,
+      "n": 2,
+      "series": "fixed_balanced_bayes",
+      "value": 0.09874887462682769
+    },
+    {
+      "I": 0.5,
+      "M": 2,
+      "n": 2,
+      "series": "bennett_worst_grid",
+      "value": 0.6105898916157391
+    },
+    {
+      "I": 0.5,
+      "M": 2,
+      "n": 2,
+      "series": "adaptive_bayes",
+      "value": 0.06226370120772185
+    },
+    {
+      "I": 0.5,
+      "M": 2,
+      "n": 4,
+      "series": "fixed_balanced_bayes",
+      "value": 0.13424937976823514
+    },
+    {
+      "I": 0.5,
+      "M": 2,
+      "n": 4,
+      "series": "bennett_worst_grid",
+      "value": 0.36022306672426563
+    },
+    {
+      "I": 0.5,
+      "M": 2,
+      "n": 4,
+      "series": "adaptive_bayes",
+      "value": 0.11755065171575263
+    },
+    {
+      "I": 0.5,
+      "M": 2,
+      "n": 8,
+      "series": "fixed_balanced_bayes",
+      "value": 0.14740624582870743
+    },
+    {
+      "I": 0.5,
+      "M": 2,
+      "n": 8,
+      "series": "bennett_worst_grid",
+      "value": 0.40111549066986707
+    },
+    {
+      "I": 0.5,
+      "M": 2,
+      "n": 8,
+      "series": "adaptive_bayes",
+      "value": 0.13938091405153652
+    },
+    {
+      "I": 0.5,
+      "M": 2,
+      "n": 16,
+      "series": "fixed_balanced_bayes",
+      "value": 0.15314366474473617
+    },
+    {
+      "I": 0.5,
+      "M": 2,
+      "n": 16,
+      "series": "bennett_worst_grid",
+      "value": 0.3539566497919042
+    },
+    {
+      "I": 0.5,
+      "M": 2,
+      "n": 16,
+      "series": "adaptive_bayes",
+      "value": 0.1492232945984825
+    },
+    {
+      "I": 0.5,
+      "M": 2,
+      "n": 32,
+      "series": "fixed_balanced_bayes",
+      "value": 0.1558333460821807
+    },
+    {
+      "I": 0.5,
+      "M": 2,
+      "n": 32,
+      "series": "bennett_worst_grid",
+      "value": 0.3534803503795565
+    },
+    {
+      "I": 0.5,
+      "M": 2,
+      "n": 32,
+      "series": "adaptive_bayes",
+      "value": 0.1539007966431235
+    },
+    {
+      "I": 0.5,
+      "M": 2,
+      "n": 64,
+      "series": "fixed_balanced_bayes",
+      "value": 0.1571366582153524
+    },
+    {
+      "I": 0.5,
+      "M": 2,
+      "n": 64,
+      "series": "bennett_worst_grid",
+      "value": 0.34070067956559724
+    },
+    {
+      "I": 0.5,
+      "M": 2,
+      "n": 64,
+      "series": "adaptive_bayes",
+      "value": 0.15617861191277355
+    },
+    {
+      "I": 0.5,
+      "M": 2,
+      "n": 128,
+      "series": "fixed_balanced_bayes",
+      "value": 0.15777830154197803
+    },
+    {
+      "I": 0.5,
+      "M": 2,
+      "n": 128,
+      "series": "bennett_worst_grid",
+      "value": 0.3339558053128302
+    },
+    {
+      "I": 0.5,
+      "M": 2,
+      "n": 128,
+      "series": "adaptive_bayes",
+      "value": 0.1573017443434914
+    },
+    {
+      "I": 0.5,
+      "M": 2,
+      "n": 256,
+      "series": "fixed_balanced_bayes",
+      "value": 0.15809666426916502
+    },
+    {
+      "I": 0.5,
+      "M": 2,
+      "n": 256,
+      "series": "bennett_worst_grid",
+      "value": 0.3282439781100689
+    },
+    {
+      "I": 0.5,
+      "M": 2,
+      "n": 256,
+      "series": "adaptive_bayes",
+      "value": 0.15785913623329711
+    },
+    {
+      "I": 0.5,
+      "M": 2,
+      "n": 512,
+      "series": "fixed_balanced_bayes",
+      "value": 0.15825523631644922
+    },
+    {
+      "I": 0.5,
+      "M": 2,
+      "n": 512,
+      "series": "bennett_worst_grid",
+      "value": 0.3252564072699393
+    },
+    {
+      "I": 0.5,
+      "M": 2,
+      "n": 1024,
+      "series": "fixed_balanced_bayes",
+      "value": 0.1583343706794762
+    },
+    {
+      "I": 0.5,
+      "M": 2,
+      "n": 1024,
+      "series": "bennett_worst_grid",
+      "value": 0.3225734679197998
+    },
+    {
+      "I": 0.5,
+      "M": 2,
+      "n": 2048,
+      "series": "fixed_balanced_bayes",
+      "value": 0.15837390002809848
+    },
+    {
+      "I": 0.5,
+      "M": 2,
+      "n": 2048,
+      "series": "bennett_worst_grid",
+      "value": 0.32094674422379466
+    },
+    {
+      "I": 0.5,
+      "M": 2,
+      "n": 4096,
+      "series": "fixed_balanced_bayes",
+      "value": 0.1583936552548576
+    },
+    {
+      "I": 0.5,
+      "M": 2,
+      "n": 4096,
+      "series": "bennett_worst_grid",
+      "value": 0.3197627689592629
+    },
+    {
+      "I": 0.5,
+      "M": 2,
+      "n": 8192,
+      "series": "fixed_balanced_bayes",
+      "value": 0.15840353052177758
+    },
+    {
+      "I": 0.5,
+      "M": 2,
+      "n": 8192,
+      "series": "bennett_worst_grid",
+      "value": 0.31898766643852916
+    },
+    {
+      "I": 0.5,
+      "M": 2,
+      "n": 16384,
+      "series": "fixed_balanced_bayes",
+      "value": 0.15840846754342874
+    },
+    {
+      "I": 0.5,
+      "M": 2,
+      "n": 16384,
+      "series": "bennett_worst_grid",
+      "value": 0.31841692134378174
+    },
+    {
+      "I": 0.5,
+      "M": 2,
+      "n": 32768,
+      "series": "fixed_balanced_bayes",
+      "value": 0.1584109358198067
+    },
+    {
+      "I": 0.5,
+      "M": 2,
+      "n": 32768,
+      "series": "bennett_worst_grid",
+      "value": 0.3180248006051789
+    },
+    {
+      "I": 0.5,
+      "M": 2,
+      "n": 65536,
+      "series": "fixed_balanced_bayes",
+      "value": 0.15841217000272223
+    },
+    {
+      "I": 0.5,
+      "M": 2,
+      "n": 65536,
+      "series": "bennett_worst_grid",
+      "value": 0.3177413591339763
+    },
+    {
+      "I": 0.5,
+      "M": 32,
+      "n": 2048,
+      "series": "fixed_balanced_bayes",
+      "value": 0.17402229295529914
+    },
+    {
+      "I": 0.5,
+      "M": 32,
+      "n": 4096,
+      "series": "fixed_balanced_bayes",
+      "value": 0.2311008503195353
+    },
+    {
+      "I": 0.5,
+      "M": 32,
+      "n": 8192,
+      "series": "fixed_balanced_bayes",
+      "value": 0.26726722110407286
+    },
+    {
+      "I": 0.5,
+      "M": 32,
+      "n": 16384,
+      "series": "fixed_balanced_bayes",
+      "value": 0.2866842824154878
+    },
+    {
+      "I": 0.5,
+      "M": 32,
+      "n": 32768,
+      "series": "fixed_balanced_bayes",
+      "value": 0.2967018239829178
+    },
+    {
+      "I": 0.5,
+      "M": 32,
+      "n": 65536,
+      "series": "fixed_balanced_bayes",
+      "value": 0.3017878358771303
+    },
+    {
+      "I": 0.2,
+      "M": 2,
+      "n": 2,
+      "series": "fixed_balanced_bayes",
+      "value": 0.05046681124887087
+    },
+    {
+      "I": 0.2,
+      "M": 2,
+      "n": 2,
+      "series": "bennett_worst_grid",
+      "value": 0.8578709918468398
+    },
+    {
+      "I": 0.2,
+      "M": 2,
+      "n": 2,
+      "series": "adaptive_bayes",
+      "value": 0.040174389389374135
+    },
+    {
+      "I": 0.2,
+      "M": 2,
+      "n": 4,
+      "series": "fixed_balanced_bayes",
+      "value": 0.11525855332362234
+    },
+    {
+      "I": 0.2,
+      "M": 2,
+      "n": 4,
+      "series": "bennett_worst_grid",
+      "value": 0.740632946523639
+    },
+    {
+      "I": 0.2,
+      "M": 2,
+      "n": 4,
+      "series": "adaptive_bayes",
+      "value": 0.08943214864996077
+    },
+    {
+      "I": 0.2,
+      "M": 2,
+      "n": 8,
+      "series": "fixed_balanced_bayes",
+      "value": 0.13892851374116888
+    },
+    {
+      "I": 0.2,
+      "M": 2,
+      "n": 8,
+      "series": "bennett_worst_grid",
+      "value": 0.5030235008233044
+    },
+    {
+      "I": 0.2,
+      "M": 2,
+      "n": 8,
+      "series": "adaptive_bayes",
+      "value": 0.11816787163587998
+    },
+    {
+      "I": 0.2,
+      "M": 2,
+      "n": 16,
+      "series": "fixed_balanced_bayes",
+      "value": 0.14913502708358517
+    },
+    {
+      "I": 0.2,
+      "M": 2,
+      "n": 16,
+      "series": "bennett_worst_grid",
+      "value": 0.39924559725488806
+    },
+    {
+      "I": 0.2,
+      "M": 2,
+      "n": 16,
+      "series": "adaptive_bayes",
+      "value": 0.1341059973787249
+    },
+    {
+      "I": 0.2,
+      "M": 2,
+      "n": 32,
+      "series": "fixed_balanced_bayes",
+      "value": 0.1538839186674087
+    },
+    {
+      "I": 0.2,
+      "M": 2,
+      "n": 32,
+      "series": "bennett_worst_grid",
+      "value": 0.3794477087487793
+    },
+    {
+      "I": 0.2,
+      "M": 2,
+      "n": 32,
+      "series": "adaptive_bayes",
+      "value": 0.14336512251804168
+    },
+    {
+      "I": 0.2,
+      "M": 2,
+      "n": 64,
+      "series": "fixed_balanced_bayes",
+      "value": 0.15617533470220735
+    },
+    {
+      "I": 0.2,
+      "M": 2,
+      "n": 64,
+      "series": "bennett_worst_grid",
+      "value": 0.3465988501820555
+    },
+    {
+      "I": 0.2,
+      "M": 2,
+      "n": 64,
+      "series": "adaptive_bayes",
+      "value": 0.14888127688498723
+    },
+    {
+      "I": 0.2,
+      "M": 2,
+      "n": 128,
+      "series": "fixed_balanced_bayes",
+      "value": 0.15730094617712176
+    },
+    {
+      "I": 0.2,
+      "M": 2,
+      "n": 128,
+      "series": "bennett_worst_grid",
+      "value": 0.34363085894807
+    },
+    {
+      "I": 0.2,
+      "M": 2,
+      "n": 128,
+      "series": "adaptive_bayes",
+      "value": 0.1522407115250393
+    },
+    {
+      "I": 0.2,
+      "M": 2,
+      "n": 256,
+      "series": "fixed_balanced_bayes",
+      "value": 0.1578588080731771
+    },
+    {
+      "I": 0.2,
+      "M": 2,
+      "n": 256,
+      "series": "bennett_worst_grid",
+      "value": 0.33446292982361303
+    },
+    {
+      "I": 0.2,
+      "M": 2,
+      "n": 256,
+      "series": "adaptive_bayes",
+      "value": 0.15433967083409927
+    },
+    {
+      "I": 0.2,
+      "M": 2,
+      "n": 512,
+      "series": "fixed_balanced_bayes",
+      "value": 0.15813651295312203
+    },
+    {
+      "I": 0.2,
+      "M": 2,
+      "n": 512,
+      "series": "bennett_worst_grid",
+      "value": 0.32792278158406396
+    },
+    {
+      "I": 0.2,
+      "M": 2,
+      "n": 1024,
+      "series": "fixed_balanced_bayes",
+      "value": 0.1582750601023023
+    },
+    {
+      "I": 0.2,
+      "M": 2,
+      "n": 1024,
+      "series": "bennett_worst_grid",
+      "value": 0.3247167664948887
+    },
+    {
+      "I": 0.2,
+      "M": 2,
+      "n": 2048,
+      "series": "fixed_balanced_bayes",
+      "value": 0.15834425750561554
+    },
+    {
+      "I": 0.2,
+      "M": 2,
+      "n": 2048,
+      "series": "bennett_worst_grid",
+      "value": 0.3221160545881616
+    },
+    {
+      "I": 0.2,
+      "M": 2,
+      "n": 4096,
+      "series": "fixed_balanced_bayes",
+      "value": 0.1583788371801238
+    },
+    {
+      "I": 0.2,
+      "M": 2,
+      "n": 4096,
+      "series": "bennett_worst_grid",
+      "value": 0.3205888083868227
+    },
+    {
+      "I": 0.2,
+      "M": 2,
+      "n": 8192,
+      "series": "fixed_balanced_bayes",
+      "value": 0.15839612229211164
+    },
+    {
+      "I": 0.2,
+      "M": 2,
+      "n": 8192,
+      "series": "bennett_worst_grid",
+      "value": 0.31954488147711224
+    },
+    {
+      "I": 0.2,
+      "M": 2,
+      "n": 16384,
+      "series": "fixed_balanced_bayes",
+      "value": 0.15840476361906008
+    },
+    {
+      "I": 0.2,
+      "M": 2,
+      "n": 16384,
+      "series": "bennett_worst_grid",
+      "value": 0.31880992863928204
+    },
+    {
+      "I": 0.2,
+      "M": 2,
+      "n": 32768,
+      "series": "fixed_balanced_bayes",
+      "value": 0.15840908391392816
+    },
+    {
+      "I": 0.2,
+      "M": 2,
+      "n": 32768,
+      "series": "bennett_worst_grid",
+      "value": 0.31827477514224867
+    },
+    {
+      "I": 0.2,
+      "M": 2,
+      "n": 65536,
+      "series": "fixed_balanced_bayes",
+      "value": 0.15841124402340712
+    },
+    {
+      "I": 0.2,
+      "M": 2,
+      "n": 65536,
+      "series": "bennett_worst_grid",
+      "value": 0.3179159993528299
+    },
+    {
+      "I": 0.2,
+      "M": 32,
+      "n": 2048,
+      "series": "fixed_balanced_bayes",
+      "value": 0.13007974517977772
+    },
+    {
+      "I": 0.2,
+      "M": 32,
+      "n": 4096,
+      "series": "fixed_balanced_bayes",
+      "value": 0.18185912914763036
+    },
+    {
+      "I": 0.2,
+      "M": 32,
+      "n": 8192,
+      "series": "fixed_balanced_bayes",
+      "value": 0.23143543770327224
+    },
+    {
+      "I": 0.2,
+      "M": 32,
+      "n": 16384,
+      "series": "fixed_balanced_bayes",
+      "value": 0.2652236967567394
+    },
+    {
+      "I": 0.2,
+      "M": 32,
+      "n": 32768,
+      "series": "fixed_balanced_bayes",
+      "value": 0.2849475150856535
+    },
+    {
+      "I": 0.2,
+      "M": 32,
+      "n": 65536,
+      "series": "fixed_balanced_bayes",
+      "value": 0.2956317836205773
+    }
+  ]
+}

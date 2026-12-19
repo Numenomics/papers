@@ -1,0 +1,1168 @@
+% Paper 21: Minimax optimality of bridge sampling under adaptive allocation.
+% Verified bibliography. Built 2026-12-18 by the bibliographer agent.
+% Entries with a DOI were resolved through the Crossref API; title, authors, venue, volume,
+% pages and year come from that record (with author-name and accent fixes noted below where needed).
+% Entries without a DOI carry a comment that says how they were checked.
+% Content claims for each entry are summarized in related_work.md.
+
+% ============================================================================
+% (a) Bridge sampling and acceptance-ratio estimators
+% ============================================================================
+
+% Verified: journal PDF (www3.stat.sinica.edu.tw/statistica/oldpdf/a6n43.pdf), header "Statistica Sinica 6(1996), 831-860"; Theorems 1-2 checked.
+@article{meng1996simulating,
+  author  = {Meng, Xiao-Li and Wong, Wing Hung},
+  title   = {Simulating Ratios of Normalizing Constants via a Simple Identity: A Theoretical Exploration},
+  journal = {Statistica Sinica},
+  year    = {1996},
+  volume  = {6},
+  number  = {4},
+  pages   = {831--860},
+  url     = {https://www3.stat.sinica.edu.tw/statistica/oldpdf/a6n43.pdf}
+}
+
+% Verified: jmlr.org/papers/v13/gutmann12a.html metadata.
+@article{gutmann2012noise,
+  author  = {Gutmann, Michael U. and Hyv{\"a}rinen, Aapo},
+  title   = {Noise-Contrastive Estimation of Unnormalized Statistical Models, with Applications to Natural Image Statistics},
+  journal = {Journal of Machine Learning Research},
+  year    = {2012},
+  volume  = {13},
+  pages   = {307--361},
+  url     = {https://jmlr.org/papers/v13/gutmann12a.html}
+}
+
+% Verified: arXiv abstract page. Micaletto (2026) cites it as NeurIPS 36; we did not check the venue.
+@misc{chehab2023provable,
+  author        = {Chehab, Omar and Hyv{\"a}rinen, Aapo and Risteski, Andrej},
+  title         = {Provable benefits of annealing for estimating normalizing constants: Importance Sampling, Noise-Contrastive Estimation, and beyond},
+  year          = {2023},
+  eprint        = {2310.03902},
+  archivePrefix = {arXiv},
+  primaryClass  = {stat.ML}
+}
+
+% Verified: arXiv abstract page.
+@misc{ding2024warpu,
+  author        = {Ding, Fei and He, Shiyuan and Jones, David E. and Meng, Xiao-Li},
+  title         = {Channelling Multimodality Through a Unimodalizing Transport: {Warp-U} Sampler and Stochastic Bridge Sampling Estimator},
+  year          = {2024},
+  eprint        = {2401.00667},
+  archivePrefix = {arXiv}
+}
+
+% Verified: arXiv abstract page.
+@misc{micaletto2025bridge,
+  author        = {Micaletto, Giorgio and Vehtari, Aki},
+  title         = {Bridge Sampling Diagnostics},
+  year          = {2025},
+  eprint        = {2508.14487},
+  archivePrefix = {arXiv},
+  primaryClass  = {stat.CO}
+}
+
+% Verified: arXiv abstract page and v1 PDF (12 Oct 2026). The arXiv listing title differs from the
+% title printed in the v1 PDF ("Overlap, Not Moments: Sample Size and Standard Errors in Bridge Sampling").
+% Section 3.4 (p. 8) states the open all-estimator minimax question.
+@misc{micaletto2026overlap,
+  author        = {Micaletto, Giorgio},
+  title         = {Overlap, Not Moments: Finite-Sample Theory for Bridge Sampling},
+  year          = {2026},
+  eprint        = {2610.17403},
+  archivePrefix = {arXiv},
+  primaryClass  = {stat.CO}
+}
+
+@article{bennett1976efficient,
+  author  = {Bennett, Charles H.},
+  title   = {Efficient estimation of free energy differences from {Monte Carlo} data},
+  journal = {Journal of Computational Physics},
+  volume  = {22},
+  number  = {2},
+  pages   = {245--268},
+  year    = {1976},
+  doi     = {10.1016/0021-9991(76)90078-4}
+}
+
+@article{chen1997monte,
+  author  = {Chen, Ming-Hui and Shao, Qi-Man},
+  title   = {On {Monte Carlo} methods for estimating ratios of normalizing constants},
+  journal = {The Annals of Statistics},
+  volume  = {25},
+  number  = {4},
+  pages   = {1563--1594},
+  year    = {1997},
+  doi     = {10.1214/aos/1031594732}
+}
+
+@article{gelman1998simulating,
+  author  = {Gelman, Andrew and Meng, Xiao-Li},
+  title   = {Simulating normalizing constants: from importance sampling to bridge sampling to path sampling},
+  journal = {Statistical Science},
+  volume  = {13},
+  number  = {2},
+  pages   = {163--185},
+  year    = {1998},
+  doi     = {10.1214/ss/1028905934}
+}
+
+@article{meng2002warp,
+  author  = {Meng, Xiao-Li and Schilling, Stephen},
+  title   = {{Warp} Bridge Sampling},
+  journal = {Journal of Computational and Graphical Statistics},
+  volume  = {11},
+  number  = {3},
+  pages   = {552--586},
+  year    = {2002},
+  doi     = {10.1198/106186002457}
+}
+
+@article{shirts2003equilibrium,
+  author  = {Shirts, Michael R. and Bair, Eric and Hooker, Giles and Pande, Vijay S.},
+  title   = {Equilibrium Free Energies from Nonequilibrium Measurements Using Maximum-Likelihood Methods},
+  journal = {Physical Review Letters},
+  volume  = {91},
+  number  = {14},
+  pages   = {140601},
+  year    = {2003},
+  doi     = {10.1103/PhysRevLett.91.140601}
+}
+
+@article{fruhwirth2004estimating,
+  author  = {Fr{\"u}hwirth-Schnatter, Sylvia},
+  title   = {Estimating marginal likelihoods for mixture and {Markov} switching models using bridge sampling techniques},
+  journal = {The Econometrics Journal},
+  volume  = {7},
+  number  = {1},
+  pages   = {143--167},
+  year    = {2004},
+  doi     = {10.1111/j.1368-423X.2004.00125.x}
+}
+
+@article{gronau2017tutorial,
+  author  = {Gronau, Quentin F. and Sarafoglou, Alexandra and Matzke, Dora and Ly, Alexander and Boehm, Udo and Marsman, Maarten and Leslie, David S. and Forster, Jonathan J. and Wagenmakers, Eric-Jan and Steingroever, Helen},
+  title   = {A tutorial on bridge sampling},
+  journal = {Journal of Mathematical Psychology},
+  volume  = {81},
+  pages   = {80--97},
+  year    = {2017},
+  doi     = {10.1016/j.jmp.2017.09.005}
+}
+
+@article{gronau2020bridgesampling,
+  author  = {Gronau, Quentin F. and Singmann, Henrik and Wagenmakers, Eric-Jan},
+  title   = {{bridgesampling}: An {R} Package for Estimating Normalizing Constants},
+  journal = {Journal of Statistical Software},
+  volume  = {92},
+  number  = {10},
+  pages   = {1--29},
+  year    = {2020},
+  doi     = {10.18637/jss.v092.i10}
+}
+
+@article{wong2020properties,
+  author  = {Wong, Jackie S. T. and Forster, Jonathan J. and Smith, Peter W. F.},
+  title   = {Properties of the bridge sampler with a focus on splitting the MCMC sample},
+  journal = {Statistics and Computing},
+  volume  = {30},
+  number  = {4},
+  pages   = {799--816},
+  year    = {2020},
+  doi     = {10.1007/s11222-019-09918-5}
+}
+
+@article{wang2022warp,
+  author  = {Wang, Lazhi and Jones, David E. and Meng, Xiao-Li},
+  title   = {{Warp} Bridge Sampling: The Next Generation},
+  journal = {Journal of the American Statistical Association},
+  volume  = {117},
+  number  = {538},
+  pages   = {835--851},
+  year    = {2022},
+  doi     = {10.1080/01621459.2020.1825447}
+}
+
+@article{xing2022improving,
+  author  = {Xing, Hanwen},
+  title   = {Improving bridge estimators via $f$-{GAN}},
+  journal = {Statistics and Computing},
+  volume  = {32},
+  number  = {5},
+  pages   = {72},
+  year    = {2022},
+  doi     = {10.1007/s11222-022-10133-y}
+}
+
+@article{reinhardt2021small,
+  author  = {Reinhardt, Martin and Grubmüller, Helmut},
+  title   = {Small-sample limit of the {Bennett} acceptance ratio method and the variationally derived intermediates},
+  journal = {Physical Review E},
+  volume  = {104},
+  number  = {5},
+  pages   = {054133},
+  year    = {2021},
+  doi     = {10.1103/PhysRevE.104.054133}
+}
+
+@article{owen2000safe,
+  author  = {Owen, Art and Zhou, Yi},
+  title   = {Safe and Effective Importance Sampling},
+  journal = {Journal of the American Statistical Association},
+  volume  = {95},
+  number  = {449},
+  pages   = {135--143},
+  year    = {2000},
+  doi     = {10.1080/01621459.2000.10473909}
+}
+
+% ============================================================================
+% (b) Multistate estimators and their efficiency
+% ============================================================================
+
+% Verified: cited with this title and number in Meng and Wong (1996) and Kong et al. (2003).
+% The University of Minnesota repository record (hdl.handle.net/11299/58433) returned HTTP 403 to us.
+% Paper 13 cites the number as 568r (revised version); the citing papers use 568.
+@techreport{geyer1994estimating,
+  author      = {Geyer, Charles J.},
+  title       = {Estimating Normalizing Constants and Reweighting Mixtures in {Markov} Chain {Monte Carlo}},
+  institution = {School of Statistics, University of Minnesota},
+  number      = {568},
+  year        = {1994}
+}
+
+@article{vardi1985empirical,
+  author  = {Vardi, Yehuda},
+  title   = {Empirical Distributions in Selection Bias Models},
+  journal = {The Annals of Statistics},
+  volume  = {13},
+  number  = {1},
+  pages   = {178--203},
+  year    = {1985},
+  doi     = {10.1214/aos/1176346585}
+}
+
+@article{gill1988large,
+  author  = {Gill, Richard D. and Vardi, Yehuda and Wellner, Jon A.},
+  title   = {Large Sample Theory of Empirical Distributions in Biased Sampling Models},
+  journal = {The Annals of Statistics},
+  volume  = {16},
+  number  = {3},
+  pages   = {1069--1112},
+  year    = {1988},
+  doi     = {10.1214/aos/1176350948}
+}
+
+@article{kumar1992weighted,
+  author  = {Kumar, Shankar and Rosenberg, John M. and Bouzida, Djamal and Swendsen, Robert H. and Kollman, Peter A.},
+  title   = {The Weighted Histogram Analysis Method for Free-Energy Calculations on Biomolecules. {I}. {T}he Method},
+  journal = {Journal of Computational Chemistry},
+  volume  = {13},
+  number  = {8},
+  pages   = {1011--1021},
+  year    = {1992},
+  doi     = {10.1002/jcc.540130812}
+}
+
+@article{kong2003theory,
+  author  = {Kong, Augustine and McCullagh, Peter and Meng, Xiao-Li and Nicolae, Dan and Tan, Zhiqiang},
+  title   = {A Theory of Statistical Models for {Monte Carlo} Integration},
+  journal = {Journal of the Royal Statistical Society: Series B (Statistical Methodology)},
+  volume  = {65},
+  number  = {3},
+  pages   = {585--604},
+  year    = {2003},
+  doi     = {10.1111/1467-9868.00404}
+}
+
+@article{tan2004likelihood,
+  author  = {Tan, Zhiqiang},
+  title   = {On a Likelihood Approach for {Monte Carlo} Integration},
+  journal = {Journal of the American Statistical Association},
+  volume  = {99},
+  number  = {468},
+  pages   = {1027--1036},
+  year    = {2004},
+  doi     = {10.1198/016214504000001664}
+}
+
+@article{shirts2008statistically,
+  author  = {Shirts, Michael R. and Chodera, John D.},
+  title   = {Statistically optimal analysis of samples from multiple equilibrium states},
+  journal = {The Journal of Chemical Physics},
+  volume  = {129},
+  number  = {12},
+  pages   = {124105},
+  year    = {2008},
+  doi     = {10.1063/1.2978177}
+}
+
+@article{tan2012theory,
+  author  = {Tan, Zhiqiang and Gallicchio, Emilio and Lapelosa, Mauro and Levy, Ronald M.},
+  title   = {Theory of binless multi-state free energy estimation with applications to protein-ligand binding},
+  journal = {The Journal of Chemical Physics},
+  volume  = {136},
+  number  = {14},
+  pages   = {144102},
+  year    = {2012},
+  doi     = {10.1063/1.3701175}
+}
+
+@article{thiede2016eigenvector,
+  author  = {Thiede, Erik H. and Van Koten, Brian and Weare, Jonathan and Dinner, Aaron R.},
+  title   = {Eigenvector method for umbrella sampling enables error analysis},
+  journal = {The Journal of Chemical Physics},
+  volume  = {145},
+  number  = {8},
+  pages   = {084115},
+  year    = {2016},
+  doi     = {10.1063/1.4960649}
+}
+
+% Note: Author order as on arXiv:1509.06310 and the journal listing; Crossref lists Tan first
+@article{roy2018estimating,
+  author  = {Roy, Vivekananda and Tan, Aixin and Flegal, James M.},
+  title   = {Estimating standard errors for importance sampling estimators with multiple {Markov} chains},
+  journal = {Statistica Sinica},
+  volume  = {28},
+  number  = {2},
+  pages   = {1079--1101},
+  year    = {2018},
+  doi     = {10.5705/ss.202016.0378}
+}
+
+@article{li2023understanding,
+  author  = {Li, Xiang Sherry and Van Koten, Brian and Dinner, Aaron R. and Thiede, Erik H.},
+  title   = {Understanding the sources of error in {MBAR} through asymptotic analysis},
+  journal = {The Journal of Chemical Physics},
+  volume  = {158},
+  number  = {21},
+  pages   = {214107},
+  year    = {2023},
+  doi     = {10.1063/5.0147243}
+}
+
+@article{ding2024bayesian,
+  author  = {Ding, Xinqiang},
+  title   = {{Bayesian} Multistate {Bennett} Acceptance Ratio Methods},
+  journal = {Journal of Chemical Theory and Computation},
+  volume  = {20},
+  number  = {5},
+  pages   = {1878--1888},
+  year    = {2024},
+  doi     = {10.1021/acs.jctc.3c01212}
+}
+
+% ============================================================================
+% (c) Free-energy estimation in molecular simulation and allocation of samples
+% ============================================================================
+
+@article{crooks2000path,
+  author  = {Crooks, Gavin E.},
+  title   = {Path-ensemble averages in systems driven far from equilibrium},
+  journal = {Physical Review E},
+  volume  = {61},
+  number  = {3},
+  pages   = {2361--2366},
+  year    = {2000},
+  doi     = {10.1103/PhysRevE.61.2361}
+}
+
+@article{lu2003appropriate,
+  author  = {Lu, Nandou and Singh, Jayant K. and Kofke, David A.},
+  title   = {Appropriate methods to combine forward and reverse free-energy perturbation averages},
+  journal = {The Journal of Chemical Physics},
+  volume  = {118},
+  number  = {7},
+  pages   = {2977--2984},
+  year    = {2003},
+  doi     = {10.1063/1.1537241}
+}
+
+@article{shirts2005comparison,
+  author  = {Shirts, Michael R. and Pande, Vijay S.},
+  title   = {Comparison of efficiency and bias of free energies computed by exponential averaging, the {Bennett} acceptance ratio, and thermodynamic integration},
+  journal = {The Journal of Chemical Physics},
+  volume  = {122},
+  number  = {14},
+  pages   = {144107},
+  year    = {2005},
+  doi     = {10.1063/1.1873592}
+}
+
+@article{wu2005phase,
+  author  = {Wu, Di and Kofke, David A.},
+  title   = {Phase-space overlap measures. I. Fail-safe bias detection in free energies calculated by molecular simulation},
+  journal = {The Journal of Chemical Physics},
+  volume  = {123},
+  number  = {5},
+  pages   = {054103},
+  year    = {2005},
+  doi     = {10.1063/1.1992483}
+}
+
+@article{jarzynski2006rare,
+  author  = {Jarzynski, Christopher},
+  title   = {Rare events and the convergence of exponentially averaged work values},
+  journal = {Physical Review E},
+  volume  = {73},
+  number  = {4},
+  pages   = {046105},
+  year    = {2006},
+  doi     = {10.1103/PhysRevE.73.046105}
+}
+
+@article{hahn2009characteristic,
+  author  = {Hahn, Aljoscha M. and Then, Holger},
+  title   = {Characteristic of {Bennett}'s acceptance ratio method},
+  journal = {Physical Review E},
+  volume  = {80},
+  number  = {3},
+  pages   = {031111},
+  year    = {2009},
+  doi     = {10.1103/PhysRevE.80.031111}
+}
+
+@article{pohorille2010good,
+  author  = {Pohorille, Andrew and Jarzynski, Christopher and Chipot, Christophe},
+  title   = {Good Practices in Free-Energy Calculations},
+  journal = {The Journal of Physical Chemistry B},
+  volume  = {114},
+  number  = {32},
+  pages   = {10235--10253},
+  year    = {2010},
+  doi     = {10.1021/jp102971x}
+}
+
+@article{klimovich2015guidelines,
+  author  = {Klimovich, Pavel V. and Shirts, Michael R. and Mobley, David L.},
+  title   = {Guidelines for the analysis of free energy calculations},
+  journal = {Journal of Computer-Aided Molecular Design},
+  volume  = {29},
+  number  = {5},
+  pages   = {397--411},
+  year    = {2015},
+  doi     = {10.1007/s10822-015-9840-9}
+}
+
+@article{tan2017optimally,
+  author  = {Tan, Zhiqiang},
+  title   = {Optimally Adjusted Mixture Sampling and Locally Weighted Histogram Analysis},
+  journal = {Journal of Computational and Graphical Statistics},
+  volume  = {26},
+  number  = {1},
+  pages   = {54--65},
+  year    = {2017},
+  doi     = {10.1080/10618600.2015.1113975}
+}
+
+@article{xu2019optimal,
+  author  = {Xu, Huafeng},
+  title   = {Optimal Measurement Network of Pairwise Differences},
+  journal = {Journal of Chemical Information and Modeling},
+  volume  = {59},
+  number  = {11},
+  pages   = {4720--4728},
+  year    = {2019},
+  doi     = {10.1021/acs.jcim.9b00528}
+}
+
+@article{yang2020optimal,
+  author  = {Yang, Qingyi and Burchett, Woodrow and Steeno, Gregory S. and Liu, Shuai and Yang, Mingjun and Mobley, David L. and Hou, Xinjun},
+  title   = {Optimal designs for pairwise calculation: An application to free energy perturbation in minimizing prediction variability},
+  journal = {Journal of Computational Chemistry},
+  volume  = {41},
+  number  = {3},
+  pages   = {247--257},
+  year    = {2020},
+  doi     = {10.1002/jcc.26095}
+}
+
+% Note: Preprint arXiv:2112.05109; section and equation numbers differ between versions
+@article{predescu2024times,
+  author  = {Predescu, Cristian and Snarski, Michael and Robinson-Mosher, Avi and Sritharan, Duluxan and Szalay, Tamas and Shaw, David E.},
+  title   = {{Times Square} Sampling: An Adaptive Algorithm for Free Energy Estimation},
+  journal = {Journal of Computational and Graphical Statistics},
+  volume  = {33},
+  number  = {3},
+  pages   = {1073--1083},
+  year    = {2024},
+  doi     = {10.1080/10618600.2023.2291108}
+}
+
+@article{jarzynski1997equilibrium,
+  author  = {Jarzynski, Christopher},
+  title   = {Equilibrium free-energy differences from nonequilibrium measurements: A master-equation approach},
+  journal = {Physical Review E},
+  volume  = {56},
+  number  = {5},
+  pages   = {5018--5035},
+  year    = {1997},
+  doi     = {10.1103/PhysRevE.56.5018}
+}
+
+@article{crooks1999entropy,
+  author  = {Crooks, Gavin E.},
+  title   = {Entropy production fluctuation theorem and the nonequilibrium work relation for free energy differences},
+  journal = {Physical Review E},
+  volume  = {60},
+  number  = {3},
+  pages   = {2721--2726},
+  year    = {1999},
+  doi     = {10.1103/PhysRevE.60.2721}
+}
+
+@article{pitman2023design,
+  author  = {Pitman, Mary and Hahn, David F. and Tresadern, Gary and Mobley, David L.},
+  title   = {To Design Scalable Free Energy Perturbation Networks, Optimal Is Not Enough},
+  journal = {Journal of Chemical Information and Modeling},
+  volume  = {63},
+  number  = {6},
+  pages   = {1776--1793},
+  year    = {2023},
+  doi     = {10.1021/acs.jcim.2c01579}
+}
+
+% ============================================================================
+% (d) Lower bounds for partition-function and normalizing-constant estimation
+% ============================================================================
+
+% Verified: arXiv abstract page.
+@misc{guo2025complexity,
+  author        = {Guo, Wei and Tao, Molei and Chen, Yongxin},
+  title         = {Complexity Analysis of Normalizing Constant Estimation: from {Jarzynski} Equality to Annealed Importance Sampling and beyond},
+  year          = {2025},
+  eprint        = {2502.04575},
+  archivePrefix = {arXiv}
+}
+
+% Verified: arXiv abstract page and v1 PDF (26 Feb 2026).
+@misc{block2026partition,
+  author        = {Block, Adam and Shetty, Abhishek},
+  title         = {Partition Function Estimation under Bounded $f$-Divergence},
+  year          = {2026},
+  eprint        = {2602.23535},
+  archivePrefix = {arXiv},
+  primaryClass  = {stat.ML}
+}
+
+% Verified: arXiv abstract page.
+@misc{guo2026optimal,
+  author        = {Guo, Heng and Liu, Hongyang and Yang, Xiongxin and Yin, Yitong and Zhang, Yiyao},
+  title         = {Optimal Simulated Annealing for Partition Function Estimation},
+  year          = {2026},
+  eprint        = {2609.20337},
+  archivePrefix = {arXiv}
+}
+
+@article{jerrum1986random,
+  author  = {Jerrum, Mark R. and Valiant, Leslie G. and Vazirani, Vijay V.},
+  title   = {Random generation of combinatorial structures from a uniform distribution},
+  journal = {Theoretical Computer Science},
+  volume  = {43},
+  pages   = {169--188},
+  year    = {1986},
+  doi     = {10.1016/0304-3975(86)90174-X}
+}
+
+@inproceedings{motwani2007estimating,
+  author    = {Motwani, Rajeev and Panigrahy, Rina and Xu, Ying},
+  title     = {Estimating Sum by Weighted Sampling},
+  booktitle = {Automata, Languages and Programming (ICALP 2007)},
+  series    = {Lecture Notes in Computer Science},
+  pages     = {53--64},
+  publisher = {Springer Berlin Heidelberg},
+  year      = {2007},
+  doi       = {10.1007/978-3-540-73420-8_7}
+}
+
+@article{stefankovic2009adaptive,
+  author  = {{\v{S}}tefankovi{\v{c}}, Daniel and Vempala, Santosh and Vigoda, Eric},
+  title   = {Adaptive simulated annealing: A near-optimal connection between sampling and counting},
+  journal = {Journal of the ACM},
+  volume  = {56},
+  number  = {3},
+  pages   = {1--36},
+  year    = {2009},
+  doi     = {10.1145/1516512.1516520}
+}
+
+@inproceedings{canonne2014testing,
+  author    = {Canonne, Clément and Rubinfeld, Ronitt},
+  title     = {Testing Probability Distributions Underlying Aggregated Data},
+  booktitle = {Automata, Languages, and Programming (ICALP 2014)},
+  series    = {Lecture Notes in Computer Science},
+  pages     = {283--295},
+  publisher = {Springer Berlin Heidelberg},
+  year      = {2014},
+  doi       = {10.1007/978-3-662-43948-7_24}
+}
+
+@article{huber2015approximation,
+  author  = {Huber, Mark},
+  title   = {Approximation algorithms for the normalizing constant of {Gibbs} distributions},
+  journal = {The Annals of Applied Probability},
+  volume  = {25},
+  number  = {2},
+  pages   = {974--985},
+  year    = {2015},
+  doi     = {10.1214/14-AAP1015}
+}
+
+@article{chatterjee2018sample,
+  author  = {Chatterjee, Sourav and Diaconis, Persi},
+  title   = {The sample size required in importance sampling},
+  journal = {The Annals of Applied Probability},
+  volume  = {28},
+  number  = {2},
+  pages   = {1099--1135},
+  year    = {2018},
+  doi     = {10.1214/17-AAP1326}
+}
+
+@inproceedings{ge2020estimating,
+  author    = {Ge, Rong and Lee, Holden and Lu, Jianfeng},
+  title     = {Estimating normalizing constants for log-concave distributions: algorithms and lower bounds},
+  booktitle = {Proceedings of the 52nd Annual ACM SIGACT Symposium on Theory of Computing (STOC 2020)},
+  pages     = {579--586},
+  publisher = {ACM},
+  year      = {2020},
+  doi       = {10.1145/3357713.3384289}
+}
+
+@article{beretta2024better,
+  author  = {Beretta, Lorenzo and T{\v{e}}tek, Jakub},
+  title   = {Better Sum Estimation via Weighted Sampling},
+  journal = {ACM Transactions on Algorithms},
+  volume  = {20},
+  number  = {3},
+  pages   = {1--33},
+  year    = {2024},
+  doi     = {10.1145/3650030}
+}
+
+% ============================================================================
+% (e) Bayes factors and model evidence in Bayesian workflow
+% ============================================================================
+
+% Verified: arXiv abstract page.
+@misc{grosse2015sandwiching,
+  author        = {Grosse, Roger B. and Ghahramani, Zoubin and Adams, Ryan P.},
+  title         = {Sandwiching the marginal likelihood using bidirectional {Monte Carlo}},
+  year          = {2015},
+  eprint        = {1511.02543},
+  archivePrefix = {arXiv}
+}
+
+% Verified: arXiv abstract page; author list as in the arXiv metadata.
+@misc{gelman2020bayesian,
+  author        = {Gelman, Andrew and Vehtari, Aki and Simpson, Daniel and Margossian, Charles C. and Carpenter, Bob and Yao, Yuling and Kennedy, Lauren and Gabry, Jonah and B{\"u}rkner, Paul-Christian and Modr{\'a}k, Martin},
+  title         = {{Bayesian} Workflow},
+  year          = {2020},
+  eprint        = {2011.01808},
+  archivePrefix = {arXiv},
+  primaryClass  = {stat.ME}
+}
+
+% Team paper (this repository: 06-fep-model-graph/manuscript/main.typ).
+@misc{scholz06bayesfactorgraph,
+  author       = {Scholz, Maximilian},
+  title        = {Estimating and Checking {Bayes} Factors on a Graph: Shared posterior draws, cycle residuals, and imperfect reference models},
+  howpublished = {Working preprint},
+  url          = {https://papers.numenomics.com/pdfs/06-fep-model-graph.pdf}
+}
+
+% Team paper (this repository: 13-single-pass-genbayes/manuscript/main.typ).
+@misc{scholz13mbar,
+  author       = {Scholz, Maximilian},
+  title        = {Single-Pass Calibrated Generalized {Bayes} via {MBAR} Path-Sandwich Bridges},
+  howpublished = {Working preprint},
+  url          = {https://papers.numenomics.com/pdfs/13-single-pass-genbayes.pdf}
+}
+
+@article{kass1995bayes,
+  author  = {Kass, Robert E. and Raftery, Adrian E.},
+  title   = {{Bayes} Factors},
+  journal = {Journal of the American Statistical Association},
+  volume  = {90},
+  number  = {430},
+  pages   = {773--795},
+  year    = {1995},
+  doi     = {10.1080/01621459.1995.10476572}
+}
+
+@article{chib1995marginal,
+  author  = {Chib, Siddhartha},
+  title   = {Marginal Likelihood from the {Gibbs} Output},
+  journal = {Journal of the American Statistical Association},
+  volume  = {90},
+  number  = {432},
+  pages   = {1313--1321},
+  year    = {1995},
+  doi     = {10.1080/01621459.1995.10476635}
+}
+
+@article{neal2001annealed,
+  author  = {Neal, Radford M.},
+  title   = {Annealed importance sampling},
+  journal = {Statistics and Computing},
+  volume  = {11},
+  number  = {2},
+  pages   = {125--139},
+  year    = {2001},
+  doi     = {10.1023/A:1008923215028}
+}
+
+@article{skilling2006nested,
+  author  = {Skilling, John},
+  title   = {Nested sampling for general {Bayesian} computation},
+  journal = {Bayesian Analysis},
+  volume  = {1},
+  number  = {4},
+  pages   = {833--859},
+  year    = {2006},
+  doi     = {10.1214/06-BA127}
+}
+
+@article{delmoral2006sequential,
+  author  = {Del Moral, Pierre and Doucet, Arnaud and Jasra, Ajay},
+  title   = {Sequential {Monte Carlo} Samplers},
+  journal = {Journal of the Royal Statistical Society: Series B (Statistical Methodology)},
+  volume  = {68},
+  number  = {3},
+  pages   = {411--436},
+  year    = {2006},
+  doi     = {10.1111/j.1467-9868.2006.00553.x}
+}
+
+@article{friel2008marginal,
+  author  = {Friel, Nial and Pettitt, Anthony N.},
+  title   = {Marginal Likelihood Estimation via Power Posteriors},
+  journal = {Journal of the Royal Statistical Society: Series B (Statistical Methodology)},
+  volume  = {70},
+  number  = {3},
+  pages   = {589--607},
+  year    = {2008},
+  doi     = {10.1111/j.1467-9868.2007.00650.x}
+}
+
+@article{friel2012estimating,
+  author  = {Friel, Nial and Wyse, Jason},
+  title   = {Estimating the evidence – a review},
+  journal = {Statistica Neerlandica},
+  volume  = {66},
+  number  = {3},
+  pages   = {288--308},
+  year    = {2012},
+  doi     = {10.1111/j.1467-9574.2011.00515.x}
+}
+
+@article{llorente2023marginal,
+  author  = {Llorente, Fernando and Martino, Luca and Delgado, David and L{\'o}pez-Santiago, Javier},
+  title   = {Marginal Likelihood Computation for Model Selection and Hypothesis Testing: An Extensive Review},
+  journal = {SIAM Review},
+  volume  = {65},
+  number  = {1},
+  pages   = {3--58},
+  year    = {2023},
+  doi     = {10.1137/20M1310849}
+}
+
+@article{schad2023workflow,
+  author  = {Schad, Daniel J. and Nicenboim, Bruno and Bürkner, Paul-Christian and Betancourt, Michael and Vasishth, Shravan},
+  title   = {Workflow techniques for the robust use of {Bayes} factors},
+  journal = {Psychological Methods},
+  volume  = {28},
+  number  = {6},
+  pages   = {1404--1426},
+  year    = {2023},
+  doi     = {10.1037/met0000472}
+}
+
+% Note: Not peer reviewed
+@misc{allahyar2026local,
+  author       = {Allahyar, Sahibzada},
+  title        = {A local asymptotic minimax bound for evidence estimation from ideal nested sampling runs},
+  howpublished = {Research Square preprint},
+  year         = {2026},
+  doi          = {10.21203/rs.3.rs-11775906/v1}
+}
+
+@article{radev2023amortized,
+  author  = {Radev, Stefan T. and D'Alessandro, Marco and Mertens, Ulf K. and Voss, Andreas and K{\"o}the, Ullrich and B{\"u}rkner, Paul-Christian},
+  title   = {Amortized {Bayesian} Model Comparison With Evidential Deep Learning},
+  journal = {IEEE Transactions on Neural Networks and Learning Systems},
+  volume  = {34},
+  number  = {8},
+  pages   = {4903--4917},
+  year    = {2023},
+  doi     = {10.1109/TNNLS.2021.3124052}
+}
+
+% ============================================================================
+% (f) Local asymptotic minimax theory, sequential design and anytime-valid tests
+% ============================================================================
+
+% Verified: jmlr.org/papers/v17/kaufman16a.html metadata.
+@article{kaufmann2016complexity,
+  author  = {Kaufmann, Emilie and Capp{\'e}, Olivier and Garivier, Aur{\'e}lien},
+  title   = {On the Complexity of Best-Arm Identification in Multi-Armed Bandit Models},
+  journal = {Journal of Machine Learning Research},
+  year    = {2016},
+  volume  = {17},
+  number  = {1},
+  pages   = {1--42},
+  url     = {https://jmlr.org/papers/v17/kaufman16a.html}
+}
+
+% Verified: arXiv abstract page.
+@misc{hirano2023asymptotic,
+  author        = {Hirano, Keisuke and Porter, Jack R.},
+  title         = {Asymptotic Representations for Sequential Decisions, Adaptive Experiments, and Batched Bandits},
+  year          = {2023},
+  eprint        = {2302.03117},
+  archivePrefix = {arXiv}
+}
+
+@article{wald1945sequential,
+  author  = {Wald, Abraham},
+  title   = {Sequential Tests of Statistical Hypotheses},
+  journal = {The Annals of Mathematical Statistics},
+  volume  = {16},
+  number  = {2},
+  pages   = {117--186},
+  year    = {1945},
+  doi     = {10.1214/aoms/1177731118}
+}
+
+@article{chernoff1959sequential,
+  author  = {Chernoff, Herman},
+  title   = {Sequential Design of Experiments},
+  journal = {The Annals of Mathematical Statistics},
+  volume  = {30},
+  number  = {3},
+  pages   = {755--770},
+  year    = {1959},
+  doi     = {10.1214/aoms/1177706205}
+}
+
+@article{hajek1970characterization,
+  author  = {H{\'a}jek, Jaroslav},
+  title   = {A characterization of limiting distributions of regular estimates},
+  journal = {Zeitschrift f{\"u}r Wahrscheinlichkeitstheorie und Verwandte Gebiete},
+  volume  = {14},
+  number  = {4},
+  pages   = {323--330},
+  year    = {1970},
+  doi     = {10.1007/BF00533669}
+}
+
+@incollection{hajek1972local,
+  author    = {H{\'a}jek, Jaroslav},
+  title     = {Local Asymptotic Minimax and Admissibility in Estimation},
+  booktitle = {Proceedings of the Sixth Berkeley Symposium on Mathematical Statistics and Probability, Volume 1: Theory of Statistics},
+  pages     = {175--194},
+  publisher = {University of California Press},
+  year      = {1972},
+  doi       = {10.1525/9780520325883-012}
+}
+
+@book{ibragimov1981statistical,
+  author    = {Ibragimov, I. A. and Has'minskii, R. Z.},
+  title     = {Statistical Estimation: Asymptotic Theory},
+  publisher = {Springer},
+  year      = {1981},
+  doi       = {10.1007/978-1-4899-0027-2}
+}
+
+@book{lecam1986asymptotic,
+  author    = {Le Cam, Lucien},
+  title     = {Asymptotic Methods in Statistical Decision Theory},
+  series    = {Springer Series in Statistics},
+  publisher = {Springer},
+  year      = {1986},
+  doi       = {10.1007/978-1-4612-4946-7}
+}
+
+@book{vandervaart1998asymptotic,
+  author    = {van der Vaart, A. W.},
+  title     = {Asymptotic Statistics},
+  publisher = {Cambridge University Press},
+  year      = {1998},
+  doi       = {10.1017/CBO9780511802256}
+}
+
+@book{tsybakov2009introduction,
+  author    = {Tsybakov, Alexandre B.},
+  title     = {Introduction to Nonparametric Estimation},
+  series    = {Springer Series in Statistics},
+  publisher = {Springer},
+  year      = {2009},
+  doi       = {10.1007/b13794}
+}
+
+@article{garivier2019explore,
+  author  = {Garivier, Aurélien and Ménard, Pierre and Stoltz, Gilles},
+  title   = {Explore First, Exploit Next: The True Shape of Regret in Bandit Problems},
+  journal = {Mathematics of Operations Research},
+  volume  = {44},
+  number  = {2},
+  pages   = {377--399},
+  year    = {2019},
+  doi     = {10.1287/moor.2017.0928}
+}
+
+@article{shafer2021testing,
+  author  = {Shafer, Glenn},
+  title   = {Testing by Betting: A Strategy for Statistical and Scientific Communication},
+  journal = {Journal of the Royal Statistical Society: Series A (Statistics in Society)},
+  volume  = {184},
+  number  = {2},
+  pages   = {407--431},
+  year    = {2021},
+  doi     = {10.1111/rssa.12647}
+}
+
+@article{howard2021time,
+  author  = {Howard, Steven R. and Ramdas, Aaditya and McAuliffe, Jon and Sekhon, Jasjeet},
+  title   = {Time-uniform, nonparametric, nonasymptotic confidence sequences},
+  journal = {The Annals of Statistics},
+  volume  = {49},
+  number  = {2},
+  pages   = {1055--1080},
+  year    = {2021},
+  doi     = {10.1214/20-AOS1991}
+}
+
+@article{ramdas2023game,
+  author  = {Ramdas, Aaditya and Grünwald, Peter and Vovk, Vladimir and Shafer, Glenn},
+  title   = {Game-Theoretic Statistics and Safe Anytime-Valid Inference},
+  journal = {Statistical Science},
+  volume  = {38},
+  number  = {4},
+  pages   = {576--601},
+  year    = {2023},
+  doi     = {10.1214/23-STS894}
+}
+
+@article{waudby2024estimating,
+  author  = {Waudby-Smith, Ian and Ramdas, Aaditya},
+  title   = {Estimating means of bounded random variables by betting},
+  journal = {Journal of the Royal Statistical Society: Series B (Statistical Methodology)},
+  volume  = {86},
+  number  = {1},
+  pages   = {1--27},
+  year    = {2024},
+  doi     = {10.1093/jrsssb/qkad009}
+}
+
+@article{grunwald2024safe,
+  author  = {Grünwald, Peter and de Heide, Rianne and Koolen, Wouter},
+  title   = {Safe testing},
+  journal = {Journal of the Royal Statistical Society: Series B (Statistical Methodology)},
+  volume  = {86},
+  number  = {5},
+  pages   = {1091--1128},
+  year    = {2024},
+  doi     = {10.1093/jrsssb/qkae011}
+}
+
+% ============================================================================
+% (g) MCMC spectral gap and asymptotic variance
+% ============================================================================
+
+@article{peskun1973optimum,
+  author  = {Peskun, P. H.},
+  title   = {Optimum Monte-Carlo sampling using {Markov} chains},
+  journal = {Biometrika},
+  volume  = {60},
+  number  = {3},
+  pages   = {607--612},
+  year    = {1973},
+  doi     = {10.1093/biomet/60.3.607}
+}
+
+@article{kipnis1986central,
+  author  = {Kipnis, C. and Varadhan, S. R. S.},
+  title   = {Central limit theorem for additive functionals of reversible {Markov} processes and applications to simple exclusions},
+  journal = {Communications in Mathematical Physics},
+  volume  = {104},
+  number  = {1},
+  pages   = {1--19},
+  year    = {1986},
+  doi     = {10.1007/BF01210789}
+}
+
+@article{geyer1992practical,
+  author  = {Geyer, Charles J.},
+  title   = {Practical {Markov} Chain {Monte Carlo}},
+  journal = {Statistical Science},
+  volume  = {7},
+  number  = {4},
+  pages   = {473--483},
+  year    = {1992},
+  doi     = {10.1214/ss/1177011137}
+}
+
+@article{frigessi1992optimal,
+  author  = {Frigessi, Arnoldo and Hwang, Chii-Ruey and Younes, Laurent},
+  title   = {Optimal Spectral Structure of Reversible Stochastic Matrices, {Monte Carlo} Methods and the Simulation of {Markov} Random Fields},
+  journal = {The Annals of Applied Probability},
+  volume  = {2},
+  number  = {3},
+  pages   = {610--628},
+  year    = {1992},
+  doi     = {10.1214/aoap/1177005652}
+}
+
+@article{greenwood1995efficiency,
+  author  = {Greenwood, Priscilla E. and Wefelmeyer, Wolfgang},
+  title   = {Efficiency of Empirical Estimators for {Markov} Chains},
+  journal = {The Annals of Statistics},
+  volume  = {23},
+  number  = {1},
+  pages   = {132--143},
+  year    = {1995},
+  doi     = {10.1214/aos/1176324459}
+}
+
+@article{roberts1997geometric,
+  author  = {Roberts, Gareth O. and Rosenthal, Jeffrey S.},
+  title   = {Geometric Ergodicity and Hybrid {Markov} Chains},
+  journal = {Electronic Communications in Probability},
+  volume  = {2},
+  number  = {none},
+  pages   = {13--25},
+  year    = {1997},
+  doi     = {10.1214/ECP.v2-981}
+}
+
+@article{greenwood1998information,
+  author  = {Greenwood, Priscilla E. and McKeague, Ian W. and Wefelmeyer, Wolfgang},
+  title   = {Information bounds for {Gibbs} samplers},
+  journal = {The Annals of Statistics},
+  volume  = {26},
+  number  = {6},
+  pages   = {2128--2156},
+  year    = {1998},
+  doi     = {10.1214/aos/1024691464}
+}
+
+@article{lezaud1998chernoff,
+  author  = {Lezaud, Pascal},
+  title   = {{Chernoff}-type bound for finite {Markov} chains},
+  journal = {The Annals of Applied Probability},
+  volume  = {8},
+  number  = {3},
+  pages   = {849--867},
+  year    = {1998},
+  doi     = {10.1214/aoap/1028903453}
+}
+
+@article{mira2001ordering,
+  author  = {Mira, Antonietta},
+  title   = {Ordering and Improving the Performance of {Monte Carlo} {Markov} Chains},
+  journal = {Statistical Science},
+  volume  = {16},
+  number  = {4},
+  pages   = {340--350},
+  year    = {2001},
+  doi     = {10.1214/ss/1015346319}
+}
+
+@article{jones2004markov,
+  author  = {Jones, Galin L.},
+  title   = {On the {Markov} chain central limit theorem},
+  journal = {Probability Surveys},
+  volume  = {1},
+  number  = {none},
+  pages   = {299--320},
+  year    = {2004},
+  doi     = {10.1214/154957804100000051}
+}
+
+@article{leon2004optimal,
+  author  = {Le{\'o}n, Carlos A. and Perron, Fran{\c{c}}ois},
+  title   = {Optimal {Hoeffding} bounds for discrete reversible {Markov} chains},
+  journal = {The Annals of Applied Probability},
+  volume  = {14},
+  number  = {2},
+  pages   = {958--970},
+  year    = {2004},
+  doi     = {10.1214/105051604000000170}
+}
+
+@article{flegal2010batch,
+  author  = {Flegal, James M. and Jones, Galin L.},
+  title   = {Batch means and spectral variance estimators in {Markov} chain {Monte Carlo}},
+  journal = {The Annals of Statistics},
+  volume  = {38},
+  number  = {2},
+  pages   = {1034--1070},
+  year    = {2010},
+  doi     = {10.1214/09-AOS735}
+}
+
+@article{rudolf2012explicit,
+  author  = {Rudolf, Daniel},
+  title   = {Explicit error bounds for {Markov} chain {Monte Carlo}},
+  journal = {Dissertationes Mathematicae},
+  volume  = {485},
+  pages   = {1--93},
+  year    = {2012},
+  doi     = {10.4064/dm485-0-1}
+}
+
+@article{paulin2015concentration,
+  author  = {Paulin, Daniel},
+  title   = {Concentration inequalities for {Markov} chains by Marton couplings and spectral methods},
+  journal = {Electronic Journal of Probability},
+  volume  = {20},
+  number  = {none},
+  pages   = {1--32},
+  year    = {2015},
+  doi     = {10.1214/EJP.v20-4039}
+}
+
+@article{kloeckner2019effective,
+  author  = {Kloeckner, Benoît},
+  title   = {Effective {Berry}–{Esseen} and concentration bounds for {Markov} chains with a spectral gap},
+  journal = {The Annals of Applied Probability},
+  volume  = {29},
+  number  = {3},
+  pages   = {1778--1807},
+  year    = {2019},
+  doi     = {10.1214/18-AAP1438}
+}
+
+@article{vats2019multivariate,
+  author  = {Vats, Dootika and Flegal, James M. and Jones, Galin L.},
+  title   = {Multivariate output analysis for {Markov} chain {Monte Carlo}},
+  journal = {Biometrika},
+  volume  = {106},
+  number  = {2},
+  pages   = {321--337},
+  year    = {2019},
+  doi     = {10.1093/biomet/asz002}
+}
+
+@article{diaconis1991geometric,
+  author  = {Diaconis, Persi and Stroock, Daniel},
+  title   = {Geometric Bounds for Eigenvalues of {Markov} Chains},
+  journal = {The Annals of Applied Probability},
+  volume  = {1},
+  number  = {1},
+  pages   = {36--61},
+  year    = {1991},
+  doi     = {10.1214/aoap/1177005980}
+}
+
+@article{tierney1994markov,
+  author  = {Tierney, Luke},
+  title   = {{Markov} Chains for Exploring Posterior Distributions},
+  journal = {The Annals of Statistics},
+  volume  = {22},
+  number  = {4},
+  pages   = {1701--1728},
+  year    = {1994},
+  doi     = {10.1214/aos/1176325750}
+}

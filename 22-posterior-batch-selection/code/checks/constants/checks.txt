@@ -1,0 +1,14 @@
+§4 budget 2097151/9002796913262592 projected upper bound 23175615701/3000932304420864
+  priority all-low excess >= 0.00001245609423, ratio to m*budget >= 208.87654
+  DRPL all-low excess >= 0.00010735049937, ratio to m*budget >= 1800.16310
+  VAROPT all-low excess >= 0.00000041316345, ratio to m*budget >= 6.92834
+  priority / global upper >= 1.612897
+§§6–7 all 256 pools, 19 cutoffs, half-L1 55/1024, mean positive B 7/48, mean A 215/1536
+§8.1 k = 1  c spare 7/16, square margin 9453/2117632, A 47/5, regret < 12t
+§8.1 k >= 2  c spare 1/28, square margin 8457/1306624, A 29/3, regret < 12t
+  extension to t <= 1/12, multiplier <= 43/41, k >= 2 spare 1/328
+§§9–12 squared limiting ratio 13/12, upper coefficient 119/12
+§13 binary converse valid for h <= 1/4
+§14 75 exact CDF cuts, T/256 pre-collision margin 15/32768 T
+  T/32 alternative, oracle <= 2187/8 T^2, post-collision margin 885/262144 T
+PASS exact arithmetic

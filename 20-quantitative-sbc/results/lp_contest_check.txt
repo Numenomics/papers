@@ -1,0 +1,16 @@
+image queries and collision probability 32 0.107595521
+image queries and collision probability 64 0.371223361
+image queries and collision probability 128 0.847590980
+image queries and collision probability 256 0.999519708
+small adaptive collision experiment 1080 1800
+asymptotic nonnegative excess / d, rigorous lower endpoint (display rounded) 0.098170967491
+n, H, finite lower excess / d 64 4 0.089047845
+n, H, finite lower excess / d 256 8 0.093967802
+n, H, finite lower excess / d 1024 16 0.096160701
+number of cases, max E(W^2), iid bag excess at k=100 201 119/81 0.024836867
+range 0 1 certified bounds (display rounded) 0.00528196158 0.00528197195 SD at 100 0.085407717
+outside count range k=400: TV, E(T), E(W^2) 0.191176471 0.159968331 1.700000000
+range -1 1 certified bounds (display rounded) 0.00402159580 0.00402160567 SD at 100 0.156853919
+outside count range k=400: TV, E(T), E(W^2) 0.191176471 -0.051631236 1.700000000
+signed relative reduction at least 0.23861512
+exact CDF decompositions with ties 3164

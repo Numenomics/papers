@@ -1,0 +1,33 @@
+{
+  "equal_price_K_over_V_div_I": 4.0,
+  "example_9_to_1": {
+    "I": 0.5,
+    "cp": 9.0,
+    "cq": 1.0,
+    "K_floor_equal_counts": 20.0,
+    "K_floor_equal_spending": 36.0,
+    "K_exact": 11.012436791653753,
+    "z_star": 0.2579610255635573,
+    "w_star": 0.41234454010432814,
+    "alpha_star": 0.2927371547015921,
+    "probes_per_target_draw": 12.82640759041672,
+    "K_exact_equal_spending_calibrated": 11.152476878907969,
+    "z_half": 0.22738016470432332,
+    "alpha_half": 0.3201672083606553,
+    "K_exact_share_0p1": 14.048193457073426,
+    "K_exact_share_0p9": 20.0
+  },
+  "envelope_cases_checked": 20,
+  "z_star_over_V_range_9to1_and_1to9": [
+    -0.7999994240011556,
+    0.7999994240011508
+  ],
+  "moment_table_max_abs_error": 3.885780586188048e-16,
+  "chain_information_identity_max_rel_error": 2.7555790760303012e-08,
+  "kappa_at_gamma_0p2": 9.0,
+  "finite_confidence_max_kl_over_I_d2": 1.130126613062396,
+  "overlap_laplacian_identity": {
+    "instances": 480,
+    "max_rel_error": 1.3633538742396922e-13
+  }
+}
