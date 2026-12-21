@@ -1,0 +1,953 @@
+% ==============================================================================
+% Verified Bibliography for Cascade v0.6 / v0.6.1 Manuscript
+% Merged and deduplicated from primary-source literature reviews:
+%   - literature/lit_sampling_adaptation.md
+%   - literature/lit_ir_geometry_verification.md
+% ==============================================================================
+
+% --- 1. Adaptive HMC, NUTS, Preconditioning & Local Step Sizes ---
+
+@article{hoffman2014nuts,
+  author  = {Hoffman, Matthew D. and Gelman, Andrew},
+  title   = {The {No-U-Turn} Sampler: Adaptively Setting Path Lengths in {Hamiltonian} {Monte} {Carlo}},
+  journal = {Journal of Machine Learning Research},
+  year    = {2014},
+  volume  = {15},
+  number  = {47},
+  pages   = {1593--1623},
+  url     = {https://jmlr.org/papers/v15/hoffman14a.html}
+}
+
+@misc{betancourt2017conceptual,
+  author        = {Betancourt, Michael},
+  title         = {A Conceptual Introduction to {Hamiltonian} {Monte} {Carlo}},
+  year          = {2017},
+  eprint        = {1701.02434},
+  archivePrefix = {arXiv},
+  primaryClass  = {stat.ME},
+  url           = {https://arxiv.org/abs/1701.02434}
+}
+
+@article{carpenter2017stan,
+  author  = {Carpenter, Bob and Gelman, Andrew and Hoffman, Matthew D. and Lee, Daniel and Goodrich, Ben and Betancourt, Michael and Brubaker, Marcus A. and Guo, Jiqiang and Li, Peter and Riddell, Allen},
+  title   = {{Stan}: A Probabilistic Programming Language},
+  journal = {Journal of Statistical Software},
+  year    = {2017},
+  volume  = {76},
+  number  = {1},
+  pages   = {1--32},
+  doi     = {10.18637/jss.v076.i01}
+}
+
+@article{girolami2011rmhmc,
+  author  = {Girolami, Mark and Calderhead, Ben},
+  title   = {{Riemann} Manifold {Langevin} and {Hamiltonian} {Monte} {Carlo} Methods},
+  journal = {Journal of the Royal Statistical Society: Series B (Statistical Methodology)},
+  year    = {2011},
+  volume  = {73},
+  number  = {2},
+  pages   = {123--214},
+  doi     = {10.1111/j.1467-9868.2010.00765.x}
+}
+
+@misc{hoffman2019neutra,
+  author        = {Hoffman, Matthew D. and Sountsov, Pavel and Dillon, Joshua V. and Langmore, Ian and Tran, Dustin and Vasudevan, Srinivas},
+  title         = {{NeuTra}-lizing Bad Geometry in {Hamiltonian} {Monte} {Carlo} Using Neural Transport},
+  year          = {2019},
+  eprint        = {1903.03704},
+  archivePrefix = {arXiv},
+  primaryClass  = {stat.CO},
+  url           = {https://arxiv.org/abs/1903.03704}
+}
+
+@misc{seyboldt2026fisher,
+  author        = {Seyboldt, Adrian and Carlson, Eliot L. and Carpenter, Bob},
+  title         = {Preconditioning {Hamiltonian} {Monte} {Carlo} by Minimizing {Fisher} Divergence},
+  year          = {2026},
+  eprint        = {2603.18845},
+  archivePrefix = {arXiv},
+  primaryClass  = {stat.CO},
+  url           = {https://arxiv.org/abs/2603.18845}
+}
+
+@misc{seyboldt2025nutpie,
+  author    = {Seyboldt, Adrian and {PyMC Developers}},
+  title     = {nutpie (Version 0.16.0)},
+  year      = {2025},
+  publisher = {Zenodo},
+  doi       = {10.5281/zenodo.17302767},
+  url       = {https://github.com/pymc-devs/nutpie}
+}
+
+@article{bourabee2026walnuts,
+  author  = {Bou-Rabee, Nawaf and Carpenter, Bob and Kleppe, Tore Selland and Liu, Sifan},
+  title   = {The Within-Orbit Adaptive Leapfrog {No-U-Turn} Sampler ({WALNUTS})},
+  journal = {Journal of Machine Learning Research},
+  year    = {2026},
+  volume  = {27},
+  number  = {113},
+  pages   = {1--64},
+  url     = {https://www.jmlr.org/papers/v27/25-1452.html}
+}
+
+@misc{walnutpie2026,
+  author       = {{Flatiron Institute}},
+  title        = {{walnutpie}: {C++} Implementation of the {WALNUTS} Sampler},
+  year         = {2026},
+  howpublished = {GitHub repository},
+  url          = {https://github.com/flatironinstitute/walnutpie}
+}
+
+@article{zhang2022pathfinder,
+  author  = {Zhang, Lu and Carpenter, Bob and Gelman, Andrew and Vehtari, Aki},
+  title   = {Pathfinder: Parallel Quasi-{Newton} Variational Inference},
+  journal = {Journal of Machine Learning Research},
+  year    = {2022},
+  volume  = {23},
+  number  = {306},
+  pages   = {1--49},
+  url     = {https://www.jmlr.org/papers/v23/21-0889.html}
+}
+
+@inproceedings{hoffman2021chees,
+  author    = {Hoffman, Matthew D. and Radul, Alexey and Sountsov, Pavel},
+  title     = {An Adaptive-{MCMC} Scheme for Setting Trajectory Lengths in {Hamiltonian} {Monte} {Carlo}},
+  booktitle = {Proceedings of the 24th International Conference on Artificial Intelligence and Statistics (AISTATS)},
+  series    = {Proceedings of Machine Learning Research},
+  volume    = {130},
+  pages     = {3907--3915},
+  year      = {2021},
+  publisher = {PMLR},
+  url       = {https://proceedings.mlr.press/v130/hoffman21a.html}
+}
+
+@inproceedings{hoffman2022meads,
+  author    = {Hoffman, Matthew D. and Sountsov, Pavel},
+  title     = {Tuning-Free Generalized {Hamiltonian} {Monte} {Carlo}},
+  booktitle = {Proceedings of the 25th International Conference on Artificial Intelligence and Statistics (AISTATS)},
+  series    = {Proceedings of Machine Learning Research},
+  volume    = {151},
+  pages     = {7799--7813},
+  year      = {2022},
+  publisher = {PMLR},
+  url       = {https://proceedings.mlr.press/v151/hoffman22a.html}
+}
+
+@inproceedings{rioudurand2023malt,
+  author        = {Riou-Durand, Lionel and Sountsov, Pavel and Vogrinc, Jure and Margossian, Charles C. and Power, Sam},
+  title         = {Adaptive Tuning for {Metropolis} Adjusted {Langevin} Trajectories},
+  booktitle     = {Proceedings of the 26th International Conference on Artificial Intelligence and Statistics (AISTATS)},
+  series        = {Proceedings of Machine Learning Research},
+  volume        = {206},
+  pages         = {8102--8116},
+  year          = {2023},
+  publisher     = {PMLR},
+  eprint        = {2210.12200},
+  archivePrefix = {arXiv},
+  url           = {https://arxiv.org/abs/2210.12200}
+}
+
+@inproceedings{robnik2024mclmc,
+  author    = {Robnik, Jakob and Seljak, Uro{\v{s}}},
+  title     = {Fluctuation Without Dissipation: Microcanonical {Langevin} {Monte} {Carlo}},
+  booktitle = {Proceedings of the 6th Symposium on Advances in Approximate Bayesian Inference (AABI)},
+  series    = {Proceedings of Machine Learning Research},
+  volume    = {253},
+  pages     = {111--126},
+  year      = {2024},
+  publisher = {PMLR},
+  url       = {https://proceedings.mlr.press/v253/robnik24a.html}
+}
+
+@inproceedings{robnik2025mams,
+  author        = {Robnik, Jakob and Cohn-Gordon, Reuben and Seljak, Uro{\v{s}}},
+  title         = {{Metropolis} Adjusted Microcanonical {Hamiltonian} {Monte} {Carlo}},
+  booktitle     = {Advances in Neural Information Processing Systems},
+  volume        = {38},
+  year          = {2025},
+  eprint        = {2503.01707},
+  archivePrefix = {arXiv},
+  url           = {https://arxiv.org/abs/2503.01707}
+}
+
+@misc{cabezas2024blackjax,
+  author        = {Cabezas, Alberto and Corenflos, Adrien and Lao, Junpeng and Louf, R{\'e}mi},
+  title         = {{BlackJAX}: Composable {Bayesian} Inference in {JAX}},
+  year          = {2024},
+  eprint        = {2402.10797},
+  archivePrefix = {arXiv},
+  primaryClass  = {stat.CO},
+  url           = {https://arxiv.org/abs/2402.10797}
+}
+
+@misc{phan2019numpyro,
+  author        = {Phan, Du and Pradhan, Neeraj and Jankowiak, Martin},
+  title         = {Composable Effects for Flexible and Accelerated Probabilistic Programming in {NumPyro}},
+  year          = {2019},
+  eprint        = {1912.11554},
+  archivePrefix = {arXiv},
+  primaryClass  = {stat.ML},
+  url           = {https://arxiv.org/abs/1912.11554}
+}
+
+% --- 2. Multimodal, Tempered & Multi-Chart Bridges ---
+
+@article{delmoral2006smc,
+  author  = {Del Moral, Pierre and Doucet, Arnaud and Jasra, Ajay},
+  title   = {Sequential {Monte} {Carlo} Samplers},
+  journal = {Journal of the Royal Statistical Society: Series B (Statistical Methodology)},
+  year    = {2006},
+  volume  = {68},
+  number  = {3},
+  pages   = {411--436},
+  doi     = {10.1111/j.1467-9868.2006.00553.x}
+}
+
+@article{syed2022nrpt,
+  author  = {Syed, Saifuddin and Bouchard-C{\^o}t{\'e}, Alexandre and Deligiannidis, George and Doucet, Arnaud},
+  title   = {Non-Reversible Parallel Tempering: A Scalable Highly Parallel {MCMC} Scheme},
+  journal = {Journal of the Royal Statistical Society: Series B (Statistical Methodology)},
+  year    = {2022},
+  volume  = {84},
+  number  = {2},
+  pages   = {321--350},
+  doi     = {10.1111/rssb.12464}
+}
+
+@inproceedings{surjanovic2022varpt,
+  author        = {Surjanovic, Nikola and Syed, Saifuddin and Bouchard-C{\^o}t{\'e}, Alexandre and Campbell, Trevor},
+  title         = {Parallel Tempering with a Variational Reference},
+  booktitle     = {Advances in Neural Information Processing Systems},
+  volume        = {35},
+  pages         = {565--577},
+  year          = {2022},
+  eprint        = {2206.00080},
+  archivePrefix = {arXiv},
+  url           = {https://arxiv.org/abs/2206.00080}
+}
+
+@book{chopin2020smc,
+  author    = {Chopin, Nicolas and Papaspiliopoulos, Omiros},
+  title     = {An Introduction to Sequential {Monte} {Carlo}},
+  series    = {Springer Series in Statistics},
+  publisher = {Springer International Publishing},
+  address   = {Cham},
+  year      = {2020},
+  isbn      = {978-3-030-47844-5},
+  doi       = {10.1007/978-3-030-47845-2}
+}
+
+@article{johnson2012variable,
+  author  = {Johnson, Leif T. and Geyer, Charles J.},
+  title   = {Variable Transformation to Obtain Geometric Ergodicity in the Random-Walk {Metropolis} Algorithm},
+  journal = {The Annals of Statistics},
+  year    = {2012},
+  volume  = {40},
+  number  = {6},
+  pages   = {3050--3076},
+  doi     = {10.1214/12-AOS1048}
+}
+
+@article{owen2000safe,
+  author  = {Owen, Art B. and Zhou, Yi},
+  title   = {Safe and Effective Importance Sampling},
+  journal = {Journal of the American Statistical Association},
+  year    = {2000},
+  volume  = {95},
+  number  = {449},
+  pages   = {135--143},
+  doi     = {10.2307/2669533}
+}
+
+@article{pompe2020multimodal,
+  author  = {Pompe, Emilia and Holmes, Chris and {\L}atuszy{\'n}ski, Krzysztof},
+  title   = {A Framework for Adaptive {MCMC} Targeting Multimodal Distributions},
+  journal = {The Annals of Statistics},
+  year    = {2020},
+  volume  = {48},
+  number  = {5},
+  pages   = {2930--2952},
+  doi     = {10.1214/19-AOS1916}
+}
+
+% --- 3. Output Contracts, RQMC & Variance Reduction ---
+
+@incollection{owen1995randomly,
+  author    = {Owen, Art B.},
+  title     = {Randomly Permuted $(t,m,s)$-Nets and $(t,s)$-Sequences},
+  booktitle = {Monte Carlo and Quasi-Monte Carlo Methods in Scientific Computing},
+  editor    = {Niederreiter, Harald and Shiue, Peter J.-S.},
+  series    = {Lecture Notes in Statistics},
+  volume    = {106},
+  pages     = {299--317},
+  publisher = {Springer},
+  address   = {New York},
+  year      = {1995},
+  doi       = {10.1007/978-1-4612-2552-2_19}
+}
+
+@article{owen1997scrambled,
+  author  = {Owen, Art B.},
+  title   = {Scrambled Net Variance for Integrals of Smooth Functions},
+  journal = {The Annals of Statistics},
+  year    = {1997},
+  volume  = {25},
+  number  = {4},
+  pages   = {1541--1562},
+  doi     = {10.1214/aos/1031594731}
+}
+
+@misc{owen2017rhalton,
+  author        = {Owen, Art B.},
+  title         = {A Randomized {Halton} Algorithm in {R}},
+  year          = {2017},
+  eprint        = {1706.02808},
+  archivePrefix = {arXiv},
+  primaryClass  = {stat.CO},
+  url           = {https://arxiv.org/abs/1706.02808}
+}
+
+@article{joe2008sobol,
+  author  = {Joe, Stephen and Kuo, Frances Y.},
+  title   = {Constructing {Sobol} Sequences with Better Two-Dimensional Projections},
+  journal = {SIAM Journal on Scientific Computing},
+  year    = {2008},
+  volume  = {30},
+  number  = {5},
+  pages   = {2635--2654},
+  doi     = {10.1137/070709359}
+}
+
+@book{dick2010digital,
+  author    = {Dick, Josef and Pillichshammer, Friedrich},
+  title     = {Digital Nets and Sequences: Discrepancy Theory and Quasi-{Monte} {Carlo} Integration},
+  publisher = {Cambridge University Press},
+  address   = {Cambridge},
+  year      = {2010},
+  doi       = {10.1017/CBO9780511761188}
+}
+
+@article{gerber2015sqmc,
+  author  = {Gerber, Mathieu and Chopin, Nicolas},
+  title   = {Sequential Quasi {Monte} {Carlo}},
+  journal = {Journal of the Royal Statistical Society: Series B (Statistical Methodology)},
+  year    = {2015},
+  volume  = {77},
+  number  = {3},
+  pages   = {509--579},
+  doi     = {10.1111/rssb.12104}
+}
+
+@article{craiu2005antithetic,
+  author  = {Craiu, Radu V. and Meng, Xiao-Li},
+  title   = {Multiprocess Parallel Antithetic Coupling for Backward and Forward {Markov} Chain {Monte} {Carlo}},
+  journal = {The Annals of Statistics},
+  year    = {2005},
+  volume  = {33},
+  number  = {2},
+  pages   = {661--697},
+  doi     = {10.1214/009053604000001075}
+}
+
+@article{mira2013zv,
+  author  = {Mira, Antonietta and Solgi, Reza and Imparato, Daniele},
+  title   = {Zero Variance {Markov} Chain {Monte} {Carlo} for {Bayesian} Estimators},
+  journal = {Statistics and Computing},
+  year    = {2013},
+  volume  = {23},
+  number  = {5},
+  pages   = {653--662},
+  doi     = {10.1007/s11222-012-9344-6}
+}
+
+@article{oates2017control,
+  author  = {Oates, Chris J. and Girolami, Mark and Chopin, Nicolas},
+  title   = {Control Functionals for {Monte} {Carlo} Integration},
+  journal = {Journal of the Royal Statistical Society: Series B (Statistical Methodology)},
+  year    = {2017},
+  volume  = {79},
+  number  = {3},
+  pages   = {695--718},
+  doi     = {10.1111/rssb.12185}
+}
+
+% --- 4. Diagnostics, Bayesian Workflow & Evaluation ---
+
+@misc{gelman2020workflow,
+  author        = {Gelman, Andrew and Vehtari, Aki and Simpson, Daniel and Margossian, Charles C. and Carpenter, Bob and Yao, Yuling and Kennedy, Lauren and Gabry, Jonah and B{\"u}rkner, Paul-Christian and Modr{\'a}k, Martin},
+  title         = {{Bayesian} Workflow},
+  year          = {2020},
+  eprint        = {2011.01808},
+  archivePrefix = {arXiv},
+  primaryClass  = {stat.ME},
+  url           = {https://arxiv.org/abs/2011.01808}
+}
+
+@article{buerkner2023pad,
+  author  = {B{\"u}rkner, Paul-Christian and Scholz, Maximilian and Radev, Stefan T.},
+  title   = {Some Models Are Useful, but How Do We Know Which Ones? Towards a Unified {Bayesian} Model Taxonomy},
+  journal = {Statistics Surveys},
+  year    = {2023},
+  volume  = {17},
+  pages   = {216--310},
+  doi     = {10.1214/23-SS145}
+}
+
+@article{scholz2025prediction,
+  author  = {Scholz, Maximilian and B{\"u}rkner, Paul-Christian},
+  title   = {Prediction Can Be Safely Used as a Proxy for Explanation in Causally Consistent {Bayesian} Generalized Linear Models},
+  journal = {Journal of Statistical Computation and Simulation},
+  year    = {2025},
+  volume  = {95},
+  number  = {6},
+  pages   = {1226--1249},
+  doi     = {10.1080/00949655.2024.2449534}
+}
+
+@misc{scholz2023misspecification,
+  author        = {Scholz, Maximilian and B{\"u}rkner, Paul-Christian},
+  title         = {Posterior Accuracy and Calibration Under Misspecification in {Bayesian} Generalized Linear Models},
+  year          = {2023},
+  eprint        = {2311.09081},
+  archivePrefix = {arXiv},
+  primaryClass  = {stat.ME},
+  doi           = {10.48550/arXiv.2311.09081},
+  url           = {https://arxiv.org/abs/2311.09081}
+}
+
+@article{vehtari2021rank,
+  author  = {Vehtari, Aki and Gelman, Andrew and Simpson, Daniel and Carpenter, Bob and B{\"u}rkner, Paul-Christian},
+  title   = {Rank-Normalization, Folding, and Localization: An Improved {$\widehat{R}$} for Assessing Convergence of {MCMC} (with Discussion)},
+  journal = {Bayesian Analysis},
+  year    = {2021},
+  volume  = {16},
+  number  = {2},
+  pages   = {667--718},
+  doi     = {10.1214/20-BA1221}
+}
+
+@article{margossian2025nested,
+  author  = {Margossian, Charles C. and Hoffman, Matthew D. and Sountsov, Pavel and Riou-Durand, Lionel and Vehtari, Aki and Gelman, Andrew},
+  title   = {Nested {$\widehat{R}$}: Assessing the Convergence of {Markov} Chain {Monte} {Carlo} When Running Many Short Chains},
+  journal = {Bayesian Analysis},
+  year    = {2025},
+  volume  = {20},
+  number  = {4},
+  pages   = {1587--1614},
+  doi     = {10.1214/24-BA1453}
+}
+
+@inproceedings{magnusson2025posteriordb,
+  author    = {Magnusson, M{\aa}ns and Torgander, Jakob and B{\"u}rkner, Paul-Christian and Zhang, Lu and Carpenter, Bob and Vehtari, Aki},
+  title     = {{posteriordb}: Testing, Benchmarking and Developing {Bayesian} Inference Algorithms},
+  booktitle = {Proceedings of the 28th International Conference on Artificial Intelligence and Statistics (AISTATS)},
+  series    = {Proceedings of Machine Learning Research},
+  volume    = {258},
+  pages     = {1198--1206},
+  year      = {2025},
+  publisher = {PMLR},
+  url       = {https://proceedings.mlr.press/v258/magnusson25a.html}
+}
+
+@article{yao2018stacking,
+  author  = {Yao, Yuling and Vehtari, Aki and Simpson, Daniel and Gelman, Andrew},
+  title   = {Using Stacking to Average {Bayesian} Predictive Distributions (with Discussion)},
+  journal = {Bayesian Analysis},
+  year    = {2018},
+  volume  = {13},
+  number  = {3},
+  pages   = {917--1007},
+  doi     = {10.1214/17-BA1091}
+}
+
+@article{yao2022stacking,
+  author  = {Yao, Yuling and Vehtari, Aki and Gelman, Andrew},
+  title   = {Stacking for Non-Mixing {Bayesian} Computations: The Curse and Blessing of Multimodal Posteriors},
+  journal = {Journal of Machine Learning Research},
+  year    = {2022},
+  volume  = {23},
+  number  = {79},
+  pages   = {1--45},
+  url     = {https://www.jmlr.org/papers/v23/20-1412.html}
+}
+
+@book{mcelreath2020rethinking,
+  author    = {McElreath, Richard},
+  title     = {Statistical Rethinking: A {Bayesian} Course with Examples in {R} and {Stan}},
+  edition   = {2nd},
+  publisher = {Chapman and Hall/CRC},
+  address   = {Boca Raton, FL},
+  year      = {2020},
+  isbn      = {978-0-367-13991-9},
+  doi       = {10.1201/9780429029608}
+}
+
+@book{gelman2020ros,
+  author    = {Gelman, Andrew and Hill, Jennifer and Vehtari, Aki},
+  title     = {Regression and Other Stories},
+  publisher = {Cambridge University Press},
+  address   = {Cambridge},
+  year      = {2020},
+  isbn      = {978-1-107-02398-7},
+  doi       = {10.1017/9781139161879}
+}
+
+@article{vehtari2024psis,
+  author  = {Vehtari, Aki and Simpson, Daniel and Gelman, Andrew and Yao, Yuling and Gabry, Jonah},
+  title   = {{Pareto} Smoothed Importance Sampling},
+  journal = {Journal of Machine Learning Research},
+  year    = {2024},
+  volume  = {25},
+  number  = {72},
+  pages   = {1--58},
+  url     = {https://jmlr.org/papers/v25/19-556.html}
+}
+
+@article{modrak2025sbc,
+  author  = {Modr{\'a}k, Martin and Moon, Angie H. and Kim, Shinyoung and B{\"u}rkner, Paul-Christian and Huurre, Niko and Faltejskov{\'a}, Kate{\v{r}}ina and Gelman, Andrew and Vehtari, Aki},
+  title   = {Simulation-Based Calibration Checking for {Bayesian} Computation: The Choice of Test Quantities Shapes Sensitivity},
+  journal = {Bayesian Analysis},
+  year    = {2025},
+  volume  = {20},
+  number  = {2},
+  pages   = {461--488},
+  doi     = {10.1214/23-BA1404}
+}
+
+@misc{sountsov2024modern,
+  author        = {Sountsov, Pavel and Carroll, Colin and Hoffman, Matthew D.},
+  title         = {Running {Markov} Chain {Monte} {Carlo} on Modern Hardware and Software},
+  year          = {2024},
+  eprint        = {2411.04260},
+  archivePrefix = {arXiv},
+  primaryClass  = {stat.CO},
+  url           = {https://arxiv.org/abs/2411.04260}
+}
+
+@inproceedings{blessing2024beyond,
+  author    = {Blessing, Denis and Jia, Xiaogang and Esslinger, Johannes and Vargas, Francisco and Neumann, Gerhard},
+  title     = {Beyond {ELBO}s: A Large-Scale Evaluation of Variational Methods for Sampling},
+  booktitle = {Proceedings of the 41st International Conference on Machine Learning (ICML)},
+  series    = {Proceedings of Machine Learning Research},
+  volume    = {235},
+  pages     = {4205--4229},
+  year      = {2024},
+  publisher = {PMLR},
+  url       = {https://proceedings.mlr.press/v235/blessing24a.html}
+}
+
+% --- 5. Compiler IR, White-Box Reparameterization & Hierarchical Geometry ---
+
+@article{papaspiliopoulos2007general,
+  author  = {Papaspiliopoulos, Omiros and Roberts, Gareth O. and Sk{\"o}ld, Martin},
+  title   = {A General Framework for the Parametrization of Hierarchical Models},
+  journal = {Statistical Science},
+  year    = {2007},
+  volume  = {22},
+  number  = {1},
+  pages   = {59--73},
+  doi     = {10.1214/088342307000000014}
+}
+
+@article{yu2011center,
+  author  = {Yu, Yaming and Meng, Xiao-Li},
+  title   = {To Center or Not to Center: That Is Not the Question---An Ancillarity--Sufficiency Interweaving Strategy ({ASIS}) for Boosting {MCMC} Efficiency},
+  journal = {Journal of Computational and Graphical Statistics},
+  year    = {2011},
+  volume  = {20},
+  number  = {3},
+  pages   = {531--570},
+  doi     = {10.1198/jcgs.2011.203main}
+}
+
+@article{neal2003slice,
+  author  = {Neal, Radford M.},
+  title   = {Slice Sampling},
+  journal = {The Annals of Statistics},
+  year    = {2003},
+  volume  = {31},
+  number  = {3},
+  pages   = {705--767},
+  doi     = {10.1214/aos/1056562461}
+}
+
+@incollection{betancourt2015hamiltonian,
+  author    = {Betancourt, Michael and Girolami, Mark},
+  title     = {Hamiltonian {Monte} {Carlo} for Hierarchical Models},
+  booktitle = {Current Trends in {Bayesian} Methodology with Applications},
+  editor    = {Upadhyay, Satyanshu K. and Singh, Umesh and Dey, Dipak K. and Loganathan, Appaia},
+  publisher = {Chapman and Hall/CRC},
+  year      = {2015},
+  pages     = {79--100},
+  doi       = {10.1201/b18502-5}
+}
+
+@article{piironen2017sparsity,
+  author  = {Piironen, Juho and Vehtari, Aki},
+  title   = {Sparsity Information and Regularization in the Horseshoe and Other Shrinkage Priors},
+  journal = {Electronic Journal of Statistics},
+  year    = {2017},
+  volume  = {11},
+  number  = {2},
+  pages   = {5018--5051},
+  doi     = {10.1214/17-EJS1337SI}
+}
+
+@inproceedings{gorinova2020automatic,
+  author    = {Gorinova, Maria I. and Moore, Dave and Hoffman, Matthew D.},
+  title     = {Automatic Reparameterisation of Probabilistic Programs},
+  booktitle = {Proceedings of the 37th International Conference on Machine Learning (ICML)},
+  series    = {Proceedings of Machine Learning Research},
+  volume    = {119},
+  pages     = {3648--3657},
+  year      = {2020},
+  publisher = {PMLR}
+}
+
+@article{parno2018transport,
+  author  = {Parno, Matthew D. and Marzouk, Youssef M.},
+  title   = {Transport Map Accelerated {Markov} Chain {Monte} {Carlo}},
+  journal = {SIAM/ASA Journal on Uncertainty Quantification},
+  year    = {2018},
+  volume  = {6},
+  number  = {2},
+  pages   = {645--682},
+  doi     = {10.1137/17M1134640}
+}
+
+@inproceedings{baudart2021compiling,
+  author    = {Baudart, Guillaume and Burroni, Javier and Hirzel, Martin and Mandel, Louis and Shinnar, Avraham},
+  title     = {Compiling {Stan} to Generative Probabilistic Languages and Extension to Deep Probabilistic Programming},
+  booktitle = {Proceedings of the 42nd ACM SIGPLAN International Conference on Programming Language Design and Implementation (PLDI '21)},
+  year      = {2021},
+  pages     = {717--730},
+  publisher = {ACM},
+  doi       = {10.1145/3453483.3454058}
+}
+
+@article{kahn1962topological,
+  author  = {Kahn, Arthur B.},
+  title   = {Topological Sorting of Large Networks},
+  journal = {Communications of the ACM},
+  year    = {1962},
+  volume  = {5},
+  number  = {11},
+  pages   = {558--562},
+  doi     = {10.1145/368996.369025}
+}
+
+% --- 6. Conditional-Gaussian Marginalization, Laplace/Schur & Sparse AD ---
+
+@article{rue2009inla,
+  author  = {Rue, H{\aa}vard and Martino, Sara and Chopin, Nicolas},
+  title   = {Approximate {Bayesian} Inference for Latent {Gaussian} Models by Using Integrated Nested {Laplace} Approximations},
+  journal = {Journal of the Royal Statistical Society: Series B (Statistical Methodology)},
+  year    = {2009},
+  volume  = {71},
+  number  = {2},
+  pages   = {319--392},
+  doi     = {10.1111/j.1467-9868.2008.00700.x}
+}
+
+@article{kristensen2016tmb,
+  author  = {Kristensen, Kasper and Nielsen, Anders and Berg, Casper W. and Skaug, Hans and Bell, Bradley M.},
+  title   = {{TMB}: Automatic Differentiation and {Laplace} Approximation},
+  journal = {Journal of Statistical Software},
+  year    = {2016},
+  volume  = {70},
+  number  = {5},
+  pages   = {1--21},
+  doi     = {10.18637/jss.v070.i05}
+}
+
+@inproceedings{margossian2020hamiltonian,
+  author    = {Margossian, Charles C. and Vehtari, Aki and Simpson, Daniel and Agrawal, Raj},
+  title     = {{Hamiltonian} {Monte} {Carlo} Using an Adjoint-Differentiated {Laplace} Approximation: {Bayesian} Inference for Latent {Gaussian} Models and Beyond},
+  booktitle = {Advances in Neural Information Processing Systems (NeurIPS)},
+  volume    = {33},
+  pages     = {9086--9097},
+  year      = {2020}
+}
+
+@inproceedings{lai2023marginalized,
+  author    = {Lai, Jinlin and Burroni, Javier and Guan, Hui and Sheldon, Daniel},
+  title     = {Automatically Marginalized {MCMC} in Probabilistic Programming},
+  booktitle = {Proceedings of the 40th International Conference on Machine Learning (ICML)},
+  series    = {Proceedings of Machine Learning Research},
+  volume    = {202},
+  pages     = {18301--18318},
+  year      = {2023},
+  publisher = {PMLR},
+  url       = {https://proceedings.mlr.press/v202/lai23a.html}
+}
+
+@inproceedings{lai2024mixed,
+  author    = {Lai, Jinlin and Domke, Justin and Sheldon, Daniel},
+  title     = {{Hamiltonian} {Monte} {Carlo} Inference of Marginalized Linear Mixed-Effects Models},
+  booktitle = {Advances in Neural Information Processing Systems (NeurIPS)},
+  volume    = {37},
+  year      = {2024},
+  url       = {https://proceedings.neurips.cc/paper_files/paper/2024/hash/34268a70fbb49ff67f2de39331fd27b9-Abstract-Conference.html}
+}
+
+@article{curtis1974estimation,
+  author  = {Curtis, A. R. and Powell, M. J. D. and Reid, J. K.},
+  title   = {On the Estimation of Sparse {Jacobian} Matrices},
+  journal = {IMA Journal of Applied Mathematics},
+  year    = {1974},
+  volume  = {13},
+  number  = {1},
+  pages   = {117--119},
+  doi     = {10.1093/imamat/13.1.117}
+}
+
+@article{powell1979estimation,
+  author  = {Powell, M. J. D. and Toint, Ph. L.},
+  title   = {On the Estimation of Sparse {Hessian} Matrices},
+  journal = {SIAM Journal on Numerical Analysis},
+  year    = {1979},
+  volume  = {16},
+  number  = {6},
+  pages   = {1060--1074},
+  doi     = {10.1137/0716078}
+}
+
+@article{gebremedhin2005what,
+  author  = {Gebremedhin, Assefaw Hadish and Manne, Fredrik and Pothen, Alex},
+  title   = {What Color Is Your {Jacobian}? Graph Coloring for Computing Derivatives},
+  journal = {SIAM Review},
+  year    = {2005},
+  volume  = {47},
+  number  = {4},
+  pages   = {629--705},
+  doi     = {10.1137/S0036144504444711}
+}
+
+@book{griewank2008evaluating,
+  author    = {Griewank, Andreas and Walther, Andrea},
+  title     = {Evaluating Derivatives: Principles and Techniques of Algorithmic Differentiation},
+  edition   = {2nd},
+  publisher = {Society for Industrial and Applied Mathematics (SIAM)},
+  address   = {Philadelphia, PA},
+  year      = {2008},
+  isbn      = {978-0-89871-659-7},
+  doi       = {10.1137/1.9780898717761}
+}
+
+% --- 7. Formal Verification of Probabilistic, Statistical & Rust Software ---
+
+@inproceedings{demoura2021lean4,
+  author    = {de Moura, Leonardo and Ullrich, Sebastian},
+  title     = {The {Lean 4} Theorem Prover and Programming Language},
+  booktitle = {Automated Deduction -- CADE 28},
+  editor    = {Platzer, Andr{\'e} and Sutcliffe, Geoff},
+  series    = {Lecture Notes in Computer Science},
+  volume    = {12699},
+  pages     = {625--635},
+  year      = {2021},
+  publisher = {Springer},
+  doi       = {10.1007/978-3-030-79876-5_37}
+}
+
+@inproceedings{mathlib2020lean,
+  author    = {{The mathlib Community}},
+  title     = {The {Lean} Mathematical Library},
+  booktitle = {Proceedings of the 9th ACM SIGPLAN International Conference on Certified Programs and Proofs (CPP '20)},
+  year      = {2020},
+  pages     = {93--107},
+  publisher = {ACM},
+  doi       = {10.1145/3372885.3373824}
+}
+
+@article{tassarotti2023verified,
+  author    = {Tassarotti, Joseph and Tristan, Jean-Baptiste},
+  title     = {Verified Density Compilation for a Probabilistic Programming Language},
+  journal   = {Proceedings of the ACM on Programming Languages},
+  volume    = {7},
+  number    = {PLDI},
+  pages     = {131:1--131:23},
+  year      = {2023},
+  publisher = {ACM},
+  doi       = {10.1145/3591245}
+}
+
+@inproceedings{bagnall2019certifying,
+  author    = {Bagnall, Alexander and Stewart, Gordon},
+  title     = {Certifying the True Error: Machine Learning in {Coq} with Verified Generalization Guarantees},
+  booktitle = {Proceedings of the AAAI Conference on Artificial Intelligence (AAAI-19)},
+  volume    = {33},
+  number    = {01},
+  pages     = {2662--2669},
+  year      = {2019},
+  doi       = {10.1609/aaai.v33i01.33012662}
+}
+
+@article{affeldt2023measure,
+  author  = {Affeldt, Reynald and Cohen, Cyril},
+  title   = {Measure Construction by Extension in Dependent Type Theory with Application to Integration},
+  journal = {Journal of Automated Reasoning},
+  year    = {2023},
+  volume  = {67},
+  number  = {3},
+  pages   = {28:1--28:27},
+  doi     = {10.1007/s10817-023-09671-5}
+}
+
+@article{ho2022aeneas,
+  author    = {Ho, Son and Protzenko, Jonathan},
+  title     = {{Aeneas}: {Rust} Verification by Functional Translation},
+  journal   = {Proceedings of the ACM on Programming Languages},
+  volume    = {6},
+  number    = {ICFP},
+  pages     = {711--741},
+  year      = {2022},
+  publisher = {ACM},
+  doi       = {10.1145/3547647}
+}
+
+@article{jung2020stacked,
+  author    = {Jung, Ralf and Dang, Hoang-Hai and Kang, Jeehoon and Dreyer, Derek},
+  title     = {Stacked Borrows: An Aliasing Model for {Rust}},
+  journal   = {Proceedings of the ACM on Programming Languages},
+  volume    = {4},
+  number    = {POPL},
+  pages     = {41:1--41:32},
+  year      = {2020},
+  publisher = {ACM},
+  doi       = {10.1145/3371109}
+}
+
+@misc{miri2025,
+  author       = {{The Rust Project Developers}},
+  title        = {{Miri}: An Interpreter for {Rust}'s Mid-Level Intermediate Representation},
+  year         = {2025},
+  howpublished = {GitHub repository},
+  url          = {https://github.com/rust-lang/miri}
+}
+
+@article{lattuada2023verus,
+  author    = {Lattuada, Andrea and Hance, Travis and Cho, Chanhee and Brun, Matthias and Subasinghe, Isitha and Zhou, Yi and Howell, Jon and Parno, Bryan and Hawblitzel, Chris},
+  title     = {{Verus}: Verifying {Rust} Programs Using Linear Ghost Types},
+  journal   = {Proceedings of the ACM on Programming Languages},
+  volume    = {7},
+  number    = {OOPSLA1},
+  pages     = {286--315},
+  year      = {2023},
+  publisher = {ACM},
+  doi       = {10.1145/3586037}
+}
+
+@inproceedings{vanhattum2022verifying,
+  author    = {VanHattum, Alexa and Schwartz-Narbonne, Daniel and Chong, Nathan and Sampson, Adrian},
+  title     = {Verifying Dynamic Trait Objects in {Rust}},
+  booktitle = {Proceedings of the 44th International Conference on Software Engineering: Software Engineering in Practice (ICSE-SEIP '22)},
+  year      = {2022},
+  pages     = {321--330},
+  publisher = {ACM},
+  doi       = {10.1145/3510457.3513031}
+}
+
+@inproceedings{pnueli1998translation,
+  author    = {Pnueli, Amir and Siegel, Michael and Singerman, Eli},
+  title     = {Translation Validation},
+  booktitle = {Tools and Algorithms for the Construction and Analysis of Systems (TACAS '98)},
+  series    = {Lecture Notes in Computer Science},
+  volume    = {1384},
+  pages     = {151--166},
+  year      = {1998},
+  publisher = {Springer},
+  doi       = {10.1007/BFb0054170}
+}
+
+@inproceedings{necula2000translation,
+  author    = {Necula, George C.},
+  title     = {Translation Validation for an Optimizing Compiler},
+  booktitle = {Proceedings of the ACM SIGPLAN 2000 Conference on Programming Language Design and Implementation (PLDI '00)},
+  year      = {2000},
+  pages     = {83--94},
+  publisher = {ACM},
+  doi       = {10.1145/349299.349314}
+}
+
+@inproceedings{jain2020mcoq,
+  author    = {Jain, Kush and Palmskog, Karl and Celik, Ahmet and Gallego Arias, Emilio Jes{\'u}s and Gligoric, Milos},
+  title     = {{mCoq}: Mutation Analysis for {Coq} Verification Projects},
+  booktitle = {Proceedings of the ACM/IEEE 42nd International Conference on Software Engineering: Companion Proceedings (ICSE '20 Companion)},
+  year      = {2020},
+  pages     = {89--92},
+  publisher = {ACM},
+  doi       = {10.1145/3377812.3382156}
+}
+
+% --- 8. High-Performance Systems, SIMD & Reproducible Floating-Point ---
+
+@misc{carpenter2015stanmath,
+  author        = {Carpenter, Bob and Hoffman, Matthew D. and Brubaker, Marcus and Lee, Daniel and Li, Peter and Betancourt, Michael},
+  title         = {The {Stan} Math Library: Reverse-Mode Automatic Differentiation in {C++}},
+  year          = {2015},
+  eprint        = {1509.07164},
+  archivePrefix = {arXiv},
+  primaryClass  = {cs.MS}
+}
+
+@article{roualdes2023bridgestan,
+  author  = {Roualdes, Edward A. and Ward, Brian and Carpenter, Bob and Seyboldt, Adrian and Axen, Seth D.},
+  title   = {{BridgeStan}: Efficient In-Memory Access to the Methods of a {Stan} Model},
+  journal = {Journal of Open Source Software},
+  year    = {2023},
+  volume  = {8},
+  number  = {87},
+  pages   = {5236},
+  doi     = {10.21105/joss.05236}
+}
+
+@misc{ieee754_2019,
+  author       = {{IEEE Computer Society}},
+  title        = {{IEEE} Standard for Floating-Point Arithmetic ({IEEE} Std 754-2019)},
+  howpublished = {IEEE},
+  year         = {2019},
+  doi          = {10.1109/IEEESTD.2019.8766229}
+}
+
+@article{demmel2015parallel,
+  author  = {Demmel, James and Nguyen, Hong Diep},
+  title   = {Parallel Reproducible Summation},
+  journal = {IEEE Transactions on Computers},
+  year    = {2015},
+  volume  = {64},
+  number  = {7},
+  pages   = {2060--2070},
+  doi     = {10.1109/TC.2014.2345391}
+}
+
+@inproceedings{salmon2011parallel,
+  author    = {Salmon, John K. and Moraes, Mark A. and Dror, Ron O. and Shaw, David E.},
+  title     = {Parallel Random Numbers: As Easy as 1, 2, 3},
+  booktitle = {Proceedings of the 2011 International Conference for High Performance Computing, Networking, Storage and Analysis (SC '11)},
+  year      = {2011},
+  pages     = {16:1--16:12},
+  publisher = {ACM},
+  doi       = {10.1145/2063384.2063405}
+}
+
+@article{mahani2015simd,
+  author  = {Mahani, Alireza S. and Sharabiani, Mansour T. A.},
+  title   = {{SIMD} Parallel {MCMC} Sampling with Applications for Big-Data {Bayesian} Analytics},
+  journal = {Computational Statistics \& Data Analysis},
+  year    = {2015},
+  volume  = {88},
+  pages   = {75--99},
+  doi     = {10.1016/j.csda.2015.02.010}
+}
+
+@book{hairer2006geometric,
+  author    = {Hairer, Ernst and Lubich, Christian and Wanner, Gerhard},
+  title     = {Geometric Numerical Integration: Structure-Preserving Algorithms for Ordinary Differential Equations},
+  edition   = {2nd},
+  series    = {Springer Series in Computational Mathematics},
+  volume    = {31},
+  publisher = {Springer},
+  address   = {Berlin},
+  year      = {2006},
+  doi       = {10.1007/3-540-30666-8}
+}
