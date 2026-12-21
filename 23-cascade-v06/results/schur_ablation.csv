@@ -1,0 +1,6 @@
+target,dim,mode,eliminated,bias_ess,bias_ess_per_s,bias_ess_per_1k,diag_clean,rhat,divs,wall_s,evals
+friends_meas_error_missing,199,SCHUR=0 (funnel only),0,35.8,13.08,0.307,4/4,1.007,0,2.74,116672
+friends_meas_error_missing,199,SCHUR=1 (FD-HVP),180,51.3,8.99,0.506,4/4,1.007,0,5.71,101341
+friends_meas_error_missing,199,SCHUR=1 (ExactSecant+SymDiag),180,62.7,24.91,0.563,4/4,1.005,0,2.52,111387
+pdb_eight_schools_centered,10,SCHUR=0 (funnel only),0,464.1,4907.2,7.058,4/4,1.002,0,0.09,65759
+pdb_eight_schools_centered,10,SCHUR=1 (ExactSecant+SymDiag),8,821.3,11448.3,10.534,4/4,1.002,0,0.07,77962

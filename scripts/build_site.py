@@ -72,6 +72,15 @@ PAPERS = [
     ),
     # In Progress: Working preprints and specialist methods with open gates
     (
+        23,
+        "in-progress",
+        "In Progress",
+        "23-cascade-v06",
+        "Cascade: Structural Program Analysis and Conditional-Gaussian Marginalization for Adaptive Hamiltonian Monte Carlo",
+        "JCGS / JMLR / Bayesian Analysis",
+        "Two-layer white-box program analysis, two-gradient symbolic-diagonal Schur marginalization, bounded adaptive-leapfrog NUTS, and Lean 4 / compiler-IR verification boundaries.",
+    ),
+    (
         22,
         "in-progress",
         "In Progress",

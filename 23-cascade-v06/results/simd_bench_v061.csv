@@ -1,0 +1,13 @@
+benchmark,category,dim,before_val,after_val,unit,speedup
+White-box funnel wrapper,IR / Transform,244,10186.0,312.8,ns,32.56
+Schur sym-diag eval,IR / Transform,244,14196.0,1315.0,ns,10.80
+End-to-end hier. funnel (WB),End-to-End,244,734.9,138.6,ms,5.30
+solve_upper_t,Linear Algebra,199,14053.0,2747.7,ns,5.11
+dot (SIMD tree),Linear Algebra,199,39.04,14.20,ns,2.75
+matvec,Linear Algebra,199,7036.6,2739.7,ns,2.57
+DPLR fit (k=36),Metric / HMC,199,25.67,11.06,ms,2.32
+Dense inv_mass,Metric / HMC,199,6921.0,3032.0,ns,2.28
+Dense kinetic_energy,Metric / HMC,199,3900.0,1753.0,ns,2.22
+DPLR inv_mass (k=36),Metric / HMC,199,2280.0,1080.0,ns,2.11
+cholesky_in_place,Linear Algebra,244,519.41,289.58,us,1.79
+End-to-end AR(1) dense (BB),End-to-End,100,916.4,643.3,ms,1.42
