@@ -3,7 +3,7 @@
 # Coordinates are PDF points from the top left at the paper's 6.5-inch text width.
 draw_architecture <- function(path) {
   width <- 468
-  height <- 352
+  height <- 368
   dir.create(dirname(path), recursive = TRUE, showWarnings = FALSE)
   grDevices::cairo_pdf(path, width = width / 72, height = height / 72,
                        family = "Liberation Sans", bg = "white")
@@ -34,59 +34,59 @@ draw_architecture <- function(path) {
                     default.units = "native", gp = grid::gpar(fill = fill, col = NA))
     path_line(c(left, right), c(top, top), accent, weight = 1.8)
   }
-  stage <- function(x, y, title, detail, colour, detail_size = 8.8) {
-    label(x, y, title, 10, colour, "bold")
-    label(x, y + 15, detail, detail_size)
+  stage <- function(x, y, title, detail, colour, detail_size = 8.4) {
+    label(x, y, title, 9.6, colour, "bold")
+    label(x, y + 14.5, detail, detail_size)
   }
 
-  # The oracle alone suffices. A graph enables the optional structural passes.
+  # Top input header
   label(234, 14, "Log-density and gradient oracle   (ℓ, ∇ℓ)   +   optional program graph",
-        11, ink, "bold")
+        10.8, ink, "bold")
   path_line(c(234, 234), c(26, 49), tip = TRUE)
-  label(242, 41, "With graph", align = "left")
+  label(242, 40, "With graph", 8.8, ink, "plain", "left")
   path_line(c(234, 18, 18), c(31, 31, 154), tip = TRUE)
-  label(36, 41, "No graph", align = "left")
+  label(36, 40, "No graph", 8.8, ink, "plain", "left")
 
-  # Only a declined Schur attempt leads to hierarchical non-centering.
-  band(36, 52, 460, 124, "#F4F7FA", navy)
+  # Layer 2 band: White-box structural program analysis
+  band(36, 52, 460, 126, "#F4F7FA", navy)
   label(48, 66, "LAYER 2", 8.5, navy, "bold", "left")
-  label(98, 66, "White-box program analysis", 11, navy, "bold", "left")
-  stage(80, 90, "Affine peeling", expression(italic(u) == italic(Az) + italic(b)), navy)
-  path_line(c(119, 134), c(96, 96), navy, tip = TRUE)
-  stage(201, 90, "Schur collapse (checked)", "Marginalize Gaussian block", navy)
-  path_line(c(269, 314), c(96, 96), navy, tip = TRUE)
-  label(291.5, 86, "If declined", 8.3, navy)
-  stage(385, 90, "Hierarchical non-centering", "Acyclic scale–location bijection T₁", navy)
-  path_line(c(201, 201), c(124, 154), tip = TRUE)
-  path_line(c(385, 385, 201), c(124, 145, 145))
-  label(193, 134, "2 gradients / call (symbolic diag.)", 8.4, navy, "italic", "right")
+  label(98, 66, "White-box program analysis", 10.6, navy, "bold", "left")
+  stage(82, 91, "Affine peeling", expression(italic(u) == italic(Az) + italic(b)), navy)
+  path_line(c(121, 134), c(97, 97), navy, tip = TRUE)
+  stage(202, 91, "Schur / Woodbury collapse", "Exact Gaussian marginalization", navy)
+  path_line(c(273, 315), c(97, 97), navy, tip = TRUE)
+  label(294, 87, "If declined", 8.0, navy)
+  stage(387, 91, "Hierarchical non-centering", "Kahn-ordered bijection T₁", navy)
+  path_line(c(202, 202), c(126, 154), tip = TRUE)
+  path_line(c(387, 387, 202), c(126, 145, 145))
+  label(194, 136, "2 grads / call (symbolic diag.)", 8.2, navy, "italic", "right")
 
-  # Scouting can select a specialized kernel before WALNUTS adaptation.
-  band(8, 157, 460, 252, "#F3F8F6", teal)
+  # Layer 1 band: Black-box adaptive inference
+  band(8, 157, 460, 266, "#F3F8F6", teal)
   label(20, 171, "LAYER 1", 8.5, teal, "bold", "left")
-  label(70, 171, "Black-box adaptive inference", 11, teal, "bold", "left")
-  label(448, 171, "Plan fixed after warmup", 9, teal, "italic", "right")
-  stage(76, 195, "Multi-start scouting", "Entropy-adjusted probe scores", teal, 8.2)
-  path_line(c(133, 155), c(201, 201), teal, tip = TRUE)
-  stage(234, 195, "Bounded WALNUTS warmup", "Fisher or block-plus-low-rank metric", teal)
-  path_line(c(311, 333), c(201, 201), teal, tip = TRUE)
-  stage(394, 195, "Frozen production", "Parallel chains (frozen plan)", teal, 8.4)
-  path_line(c(76, 76, 150), c(220, 235, 235), teal, dashed = TRUE)
-  label(234, 235, "Gaussian kernel or multi-chart bridge", 9, teal)
-  path_line(c(318, 394, 394), c(235, 235, 228), teal, dashed = TRUE)
-  path_line(c(394, 394), c(227, 220), teal, tip = TRUE)
+  label(70, 171, "Black-box adaptive inference", 10.6, teal, "bold", "left")
+  label(448, 171, "Plan frozen after warmup", 8.8, teal, "italic", "right")
+  stage(78, 196, "Multi-start scouting", "Plane & transverse modes", teal, 8.2)
+  path_line(c(136, 154), c(202, 202), teal, tip = TRUE)
+  stage(234, 196, "Geometric warmup", "Cond.-Gauss / funnel + Fisher", teal, 8.2)
+  path_line(c(314, 333), c(202, 202), teal, tip = TRUE)
+  stage(394, 196, "Frozen production", "WALNUTS / NUTS chains", teal, 8.2)
+  path_line(c(78, 78, 102), c(222, 246, 246), teal, dashed = TRUE)
+  label(234, 246, "Constant-Hessian Gaussian kernel or Multi-Chart Bridge (IMH)", 8.4, teal)
+  path_line(c(366, 394, 394), c(246, 246, 230), teal, dashed = TRUE)
+  path_line(c(394, 394), c(231, 222), teal, tip = TRUE)
 
-  # The estimator may use variance reduction. The posterior batch never does.
-  path_line(c(234, 234), c(252, 268))
-  path_line(c(234, 111, 111), c(268, 268, 282), tip = TRUE)
-  path_line(c(234, 345, 345), c(268, 268, 282), tip = TRUE)
-  band(8, 285, 214, 344, "#F4F7FA", navy)
-  label(111, 298, "DEFAULT", 8.5, navy, "bold")
-  stage(111, 314, "Posterior sample batch", "MCMC + exact Schur lifts · No RQMC or antithetics", navy, 8.5)
-  band(230, 285, 460, 344, "#FDF8EE", ochre)
-  label(345, 298, "OPT-IN", 8.5, amber_text, "bold")
-  stage(345, 314, "Integral estimate (optional log-Z)",
-        "Frozen defensive RQMC + antithetics · Replicate MCSE", amber_text, 8.5)
+  # Runtime output-contract fork
+  path_line(c(234, 234), c(266, 282))
+  path_line(c(234, 111, 111), c(282, 282, 297), tip = TRUE)
+  path_line(c(234, 345, 345), c(282, 282, 297), tip = TRUE)
+  band(8, 300, 214, 360, "#F4F7FA", navy)
+  label(111, 313, "DEFAULT", 8.5, navy, "bold")
+  stage(111, 329, "Posterior sample batch", "MCMC + exact lifts · No RQMC or antithetics", navy, 8.2)
+  band(230, 300, 460, 360, "#FDF8EE", ochre)
+  label(345, 313, "OPT-IN", 8.5, amber_text, "bold")
+  stage(345, 329, "Integral estimate (optional log-Z)",
+        "Frozen defensive RQMC + antithetics · Replicate MCSE", amber_text, 8.2)
 }
 
 local({
