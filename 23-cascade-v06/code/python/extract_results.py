@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Extract verified Cascade v0.6.2 benchmark summaries and seed records from APIN JSON ledgers."""
+"""Extract verified Cascade benchmark summaries and seed records from APIN JSON ledgers."""
 
 from __future__ import annotations
 
@@ -16,7 +16,7 @@ BASELINES = Path(
 OUT_DIR = Path(__file__).resolve().parents[2] / "results"
 
 SUITES = [
-    ("applied_v06", "cpu-4", "sota_bakeoff_friends_v06_v062.json"),
+    ("textbook", "cpu-4", "sota_bakeoff_friends_v06_v070.json"),
     ("dev", "cpu-1", "sota_bakeoff_cpu1_dev.json"),
     ("val", "cpu-1", "sota_bakeoff_cpu1_val.json"),
     ("holdout", "cpu-1", "sota_bakeoff_cpu1_holdout.json"),
@@ -33,9 +33,9 @@ SUITES = [
 
 def norm_method(raw: str) -> str:
     if raw.startswith("numenomics_whitebox"):
-        return "cascade_v06_whitebox"
+        return "cascade_whitebox"
     if raw.startswith("numenomics_blackbox"):
-        return "cascade_v06_blackbox"
+        return "cascade_blackbox"
     return raw
 
 
@@ -53,7 +53,7 @@ def main() -> None:
     summary_rows: list[dict[str, Any]] = []
     seed_rows: list[dict[str, Any]] = []
 
-    print("=== SHARD DRIFT & METERING AUDIT (v0.6.2) ===")
+    print("=== SHARD DRIFT, QUARANTINE & METERING AUDIT ===")
     wb_meter_diffs: list[tuple[str, str, str, float]] = []
 
     for split, hw, fname in SUITES:
@@ -61,6 +61,7 @@ def main() -> None:
         sha = str(doc.get("numenomics_git_sha", ""))[:10]
         plan_id = str(doc.get("plan_id", ""))
         shards = doc.get("shards", [])
+        quarantined = doc.get("quarantined_shards") or []
         n_drift = 0
         max_drift = 0.0
         for s in shards:
@@ -72,8 +73,8 @@ def main() -> None:
                 if dr > lim:
                     n_drift += 1
         print(
-            f"{split:20s} {hw:5s} sha={sha} q={doc.get('quarantined_shards')} "
-            f"drift>{0.05:.2f}: {n_drift}/{len(shards)} (max={max_drift*100:.2f}%)"
+            f"{split:20s} {hw:5s} sha={sha} q={len(quarantined)} "
+            f"drift>5%: {n_drift}/{len(shards)} (max={max_drift * 100:.2f}%)"
         )
 
         per_case = doc.get("per_case", {})
@@ -92,12 +93,18 @@ def main() -> None:
                 deb_bess = safe_float(be.get("debiased_bias_ess"))
                 wall = safe_float(entry.get("median_wall_s"))
                 evals = safe_float(entry.get("median_evals"))
-                bess_per_s = (bess / wall) if (bess is not None and wall and wall > 0) else None
+                bess_per_s = (
+                    (bess / wall) if (bess is not None and wall and wall > 0) else None
+                )
                 bess_per_1k = (
-                    (1000.0 * bess / evals) if (bess is not None and evals and evals > 0) else None
+                    (1000.0 * bess / evals)
+                    if (bess is not None and evals and evals > 0)
+                    else None
                 )
                 med_rhat = safe_float(entry.get("median_max_rhat"))
                 med_divs = safe_float(entry.get("median_divs"))
+                med_ess_bulk = safe_float(entry.get("median_min_ess_bulk"))
+                med_ess_tail = safe_float(entry.get("median_min_ess_tail"))
 
                 seed_clean = entry.get("seed_diag_clean") or []
                 seed_rhat = entry.get("seed_max_rhat") or []
@@ -107,7 +114,14 @@ def main() -> None:
                 n_clean = sum(1 for x in seed_clean if x is True)
                 n_clean_nonnull = sum(1 for x in seed_clean if x is not None)
                 n_rhat_101 = sum(
-                    1 for x in seed_rhat if safe_float(x) is not None and float(x) <= 1.01
+                    1
+                    for x in seed_rhat
+                    if safe_float(x) is not None and float(x) <= 1.01
+                )
+                sum_divs = (
+                    sum(safe_float(x) or 0.0 for x in seed_divs)
+                    if len(seed_divs) > 0
+                    else None
                 )
 
                 routing = entry.get("routing") or {}
@@ -116,13 +130,29 @@ def main() -> None:
                 if isinstance(kmap, dict) and kmap:
                     dom_kernel = max(kmap.items(), key=lambda kv: kv[1])[0]
                 else:
-                    dom_kernel = routing.get("dominant_kernel") or diag.get("dominant_kernel") or ""
+                    dom_kernel = (
+                        routing.get("dominant_kernel")
+                        or diag.get("dominant_kernel")
+                        or ""
+                    )
                 wb_lift = diag.get("whitebox_lift_level") or ""
-                wb_funnels = diag.get("median_whitebox_funnel_edges") or diag.get("whitebox_funnel_edges") or 0
-                wb_schur = diag.get("median_whitebox_schur_eliminated") or diag.get("whitebox_schur_eliminated") or 0
+                wb_funnels = (
+                    diag.get("median_whitebox_funnel_edges")
+                    or diag.get("whitebox_funnel_edges")
+                    or 0
+                )
+                wb_schur = (
+                    diag.get("median_whitebox_schur_eliminated")
+                    or diag.get("whitebox_schur_eliminated")
+                    or 0
+                )
                 evals_source = entry.get("evals_source") or ""
 
-                if method == "cascade_v06_whitebox":
+                ps = entry.get("predictive_summary") or {}
+                mean_nll = safe_float(ps.get("mean_nll"))
+                ece = safe_float(ps.get("ece"))
+
+                if method == "cascade_whitebox":
                     md = safe_float(entry.get("median_meter_evals_diff"))
                     if md is not None:
                         wb_meter_diffs.append((split, hw, case_id, md))
@@ -146,6 +176,9 @@ def main() -> None:
                         "median_evals": "" if evals is None else evals,
                         "median_max_rhat": "" if med_rhat is None else med_rhat,
                         "median_divs": "" if med_divs is None else med_divs,
+                        "sum_seed_divs": "" if sum_divs is None else int(round(sum_divs)),
+                        "median_min_ess_bulk": "" if med_ess_bulk is None else med_ess_bulk,
+                        "median_min_ess_tail": "" if med_ess_tail is None else med_ess_tail,
                         "n_diag_clean": n_clean if n_clean_nonnull > 0 else "",
                         "n_rhat_101": n_rhat_101,
                         "reliability": entry.get("reliability") or "",
@@ -154,6 +187,8 @@ def main() -> None:
                         "wb_funnels": wb_funnels,
                         "wb_schur": wb_schur,
                         "evals_source": evals_source,
+                        "mean_nll": "" if mean_nll is None else mean_nll,
+                        "ece": "" if ece is None else ece,
                     }
                 )
 
@@ -177,13 +212,13 @@ def main() -> None:
                         }
                     )
 
-    # Write CSVs
     sum_cols = [
         "split", "hw", "sha", "plan_id", "case_id", "method", "n_seeds", "n_ok",
         "bias_ess", "bias_ess_median", "debiased_bias_ess", "bias_ess_per_s", "bias_ess_per_1k",
-        "median_wall_s", "median_evals", "median_max_rhat", "median_divs",
+        "median_wall_s", "median_evals", "median_max_rhat", "median_divs", "sum_seed_divs",
+        "median_min_ess_bulk", "median_min_ess_tail",
         "n_diag_clean", "n_rhat_101", "reliability", "dom_kernel", "wb_lift",
-        "wb_funnels", "wb_schur", "evals_source",
+        "wb_funnels", "wb_schur", "evals_source", "mean_nll", "ece",
     ]
     with (OUT_DIR / "bakeoff_summary.csv").open("w", newline="") as f:
         w = csv.DictWriter(f, fieldnames=sum_cols)
@@ -200,7 +235,10 @@ def main() -> None:
         w.writerows(seed_rows)
 
     nonzero_md = [x for x in wb_meter_diffs if x[3] != 0.0]
-    print(f"\nWhite-box meter_evals_diff == 0 on {len(wb_meter_diffs) - len(nonzero_md)}/{len(wb_meter_diffs)} comparisons")
+    print(
+        f"\nWhite-box meter_evals_diff == 0 on "
+        f"{len(wb_meter_diffs) - len(nonzero_md)}/{len(wb_meter_diffs)} comparisons"
+    )
     for x in nonzero_md:
         print("  nonzero diff:", x)
 

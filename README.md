@@ -2,24 +2,24 @@
 
 [Read the published builds](https://papers.numenomics.com) or [explore the interactive samplers](https://atlas.numenomics.com). Not every directory in this repository is intended for journal submission; manuscripts are organized into four maturity tiers on both this page and the live site.
 
-## Manuscripts (4)
+## Manuscripts (5)
 
 Peer-review candidates with audited mathematics, verified code, and explicit failure boundaries.
 
 | # | Directory | Working Title | Target Venues | Read |
 | :-: | :--- | :--- | :--- | :--- |
+| 23 | `23-cascade-v06/` | Cascade: Structural Program Analysis and Conditional-Gaussian Marginalization for Adaptive Hamiltonian Monte Carlo | JCGS / JMLR / Bayesian Analysis | [HTML](https://papers.numenomics.com/html/23-cascade-v06.html) · [PDF](https://papers.numenomics.com/pdfs/23-cascade-v06.pdf) |
 | 18 | `18-split-reference-evaluation/` | Split-Reference Risk Estimation, Formal Auditing, and Adversarial Evaluation of Posterior Samplers | JCGS / Statistics & Computing | [HTML](https://papers.numenomics.com/html/18-split-reference-evaluation.html) · [PDF](https://papers.numenomics.com/pdfs/18-split-reference-evaluation.pdf) |
 | 14 | `14-psis-hurwitz-concentration/` | Midpoint Bias and Clipping in Pareto-Smoothed Importance Sampling | JMLR / Bayesian Analysis | [HTML](https://papers.numenomics.com/html/14-psis-hurwitz-concentration.html) · [PDF](https://papers.numenomics.com/pdfs/14-psis-hurwitz-concentration.pdf) |
 | 06 | `06-fep-model-graph/` | Estimating and Checking Bayes Factors on a Graph | Bayesian Analysis / JCGS | [HTML](https://papers.numenomics.com/html/06-fep-model-graph.html) · [PDF](https://papers.numenomics.com/pdfs/06-fep-model-graph.pdf) |
 | 09 | `09-stein-sos-moments/` | Sampling-Free Certified Global Posterior Expectations via Stein-Constrained Moment-SOS Hierarchies | SIAM/ASA JUQ / Statistics & Computing | [HTML](https://papers.numenomics.com/html/09-stein-sos-moments.html) · [PDF](https://papers.numenomics.com/pdfs/09-stein-sos-moments.pdf) |
 
-## In Progress (8)
+## In Progress (7)
 
 Promising methods and working preprints awaiting human proof audit, editorial review, or baseline comparisons before submission.
 
 | # | Directory | Working Title | Open Gate | Read |
 | :-: | :--- | :--- | :--- | :--- |
-| 23 | `23-cascade-v06/` | Cascade: Structural Program Analysis and Conditional-Gaussian Marginalization for Adaptive Hamiltonian Monte Carlo | Working preprint (*JCGS* / *JMLR* / *Bayesian Analysis*); awaiting author review before promotion | [HTML](https://papers.numenomics.com/html/23-cascade-v06.html) · [PDF](https://papers.numenomics.com/pdfs/23-cascade-v06.pdf) |
 | 22 | `22-posterior-batch-selection/` | Minimax Posterior Batch Selection under Reverse KL via Projected Log-Weight Deletion | Working preprint (*Annals of Statistics* / *JRSS-B*); pending human proof review and local Lean rebuild | [HTML](https://papers.numenomics.com/html/22-posterior-batch-selection.html) · [PDF](https://papers.numenomics.com/pdfs/22-posterior-batch-selection.pdf) |
 | 21 | `21-bridge-minimax/` | Minimax Optimality of Bridge Sampling under Adaptive Allocation | Working preprint (*Annals of Statistics* / *Biometrika*); pending human proof review of adaptive Markov bound | [HTML](https://papers.numenomics.com/html/21-bridge-minimax.html) · [PDF](https://papers.numenomics.com/pdfs/21-bridge-minimax.pdf) |
 | 20 | `20-quantitative-sbc/` | What One Simulated Truth per Dataset Can Certify: Sharp Limits of Quantitative Simulation-Based Calibration | Working preprint (*JRSS-B* / *JASA*); pending human proof review | [HTML](https://papers.numenomics.com/html/20-quantitative-sbc.html) · [PDF](https://papers.numenomics.com/pdfs/20-quantitative-sbc.pdf) |
