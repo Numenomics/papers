@@ -8,7 +8,7 @@ Peer-review candidates with audited mathematics, verified code, and explicit fai
 
 | # | Directory | Working Title | Target Venues | Read |
 | :-: | :--- | :--- | :--- | :--- |
-| 23 | `23-cascade-v06/` | Cascade: Structural Program Analysis and Conditional-Gaussian Marginalization for Adaptive Hamiltonian Monte Carlo | JCGS / JMLR / Bayesian Analysis | [HTML](https://papers.numenomics.com/html/23-cascade-v06.html) · [PDF](https://papers.numenomics.com/pdfs/23-cascade-v06.pdf) |
+| 23 | `23-cascade/` | Cascade: Structural Program Analysis and Conditional-Gaussian Marginalization for Adaptive Hamiltonian Monte Carlo | JCGS / JMLR / Bayesian Analysis | [HTML](https://papers.numenomics.com/html/23-cascade.html) · [PDF](https://papers.numenomics.com/pdfs/23-cascade.pdf) |
 | 18 | `18-split-reference-evaluation/` | Split-Reference Risk Estimation, Formal Auditing, and Adversarial Evaluation of Posterior Samplers | JCGS / Statistics & Computing | [HTML](https://papers.numenomics.com/html/18-split-reference-evaluation.html) · [PDF](https://papers.numenomics.com/pdfs/18-split-reference-evaluation.pdf) |
 | 14 | `14-psis-hurwitz-concentration/` | Midpoint Bias and Clipping in Pareto-Smoothed Importance Sampling | JMLR / Bayesian Analysis | [HTML](https://papers.numenomics.com/html/14-psis-hurwitz-concentration.html) · [PDF](https://papers.numenomics.com/pdfs/14-psis-hurwitz-concentration.pdf) |
 | 06 | `06-fep-model-graph/` | Estimating and Checking Bayes Factors on a Graph | Bayesian Analysis / JCGS | [HTML](https://papers.numenomics.com/html/06-fep-model-graph.html) · [PDF](https://papers.numenomics.com/pdfs/06-fep-model-graph.pdf) |
