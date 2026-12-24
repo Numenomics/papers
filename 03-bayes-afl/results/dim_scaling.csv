@@ -1,4 +1,0 @@
-dim,n_seeds,n_iterations_per_seed,exact_sample_ms,exact_eval_ms,hygiene_ms,pushforward_total_ms,iter_total_ms,mean_solvable_silent,mean_silent_discovery_rate,mean_hygiene_pass_rate,mean_oracle_pass_rate,mean_bitmap_states
-4,2,8,0.81,24.11,1.01,25.92,90.65,1.0,0.125,1.0,1.0,7.0
-8,2,8,1.09,33.32,1.12,35.53,93.22,0.5,0.0625,1.0,0.75,6.5
-12,2,8,1.32,40.53,1.25,43.1,132.75,3.5,0.4375,1.0,1.0,6.5

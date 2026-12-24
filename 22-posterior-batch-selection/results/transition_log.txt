@@ -1,5 +1,0 @@
-PASS F(r, s) <= U(r, s) <= sqrt(e/2) F(r, s) on 121 ratios r/s in [1e-3, 1e3]
-PASS U(r, s) / F(r, s) decreases monotonically in r/s toward 1
-     max U/F = 1.16558064 (sqrt(e/2) = 1.16582199), min U/F = 1.00000000
-PASS small r/s limit: F(1e-4, 1) = 0.60650033 vs 1/sqrt(e) = 0.60653066
-PASS large r/s limit: 2 r F(r, 1) = 0.99999950 at r/s = 1000

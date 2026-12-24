@@ -1,4 +1,0 @@
-method,wall_s_mean,wall_s_sd,wall_speedup_vs_fp64,acc_mean,max_rhat_worst,min_ess_mean,min_ess_per_s_mean,min_ess_per_s_sd,ess_s_speedup_vs_fp64,max_z_mean,max_sd_err_mean
-Pure fp64 HMC,48.0970,0.5725,1.000,0.9076,0.9996,25600.0,532.3,6.4,1.000,0.0122,0.0120
-Prop 1 fp32-Force / fp64-State,6.8146,0.0633,7.058,0.9075,0.9996,25600.0,3756.9,35.1,7.058,0.0120,0.0127
-Prop 1 bf16-Force / fp64-State,5.1793,0.0467,9.286,0.9028,0.9996,25600.0,4943.0,44.4,9.286,0.0118,0.0136
