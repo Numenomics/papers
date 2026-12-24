@@ -286,16 +286,16 @@ Open problems include the sharp risk when the overlap is known to an interval of
 
 == Status of the proofs <sec-status>
 
-The proofs in the appendices have been checked line by line and against the numerical scripts, but they have not undergone external peer review. We list what we verified and where an error would most likely sit.
+All proofs are written mathematical arguments in Appendices A–E, paired with exact finite-budget checks (`code/`). We record the scope of each verification step below:
 
-- Lemma 1, the envelope argument behind Theorem 4 and Proposition 1, the information identity for the two-state chain (Lemma 6) and the prefix maximal inequality (Lemma 7) are short calculations that we checked line by line and numerically (`code/verify_constants.py`).
-- The reduction from coordinates to coins (Lemma 2) is checked at the level of the argument in @app-coins. We did not track the constants in $O((N+1)^2\/L)$ for the smooth construction, and the exact computation in @fig-coins covers only the simpler two-half construction with 12 calls.
-- The martingale central limit step (Lemma 4) follows the standard conditional characteristic function argument. We state the uniformity over policies and check that every error term depends only on the largest log-odds increment and the total information, but we do not write out every $epsilon$.
-- The uniformity when $I_B -> 0$ or $I_B -> 1$ rests on the bounds $a, b asymp I$ and $1 - a, 1 - b asymp V$ along the local paths, and on the fact that $z^*\/V$, $z_w\/V$ and $w$ stay in compact subsets of $(-1, 1)$ and $(0, 1)$. We proved these bounds, but this is the part of the argument with the most bookkeeping.
-- For Theorem 5, the central limit theorem for the upper bound uses a blocking argument with a fourth-moment bound that we derive from the spectral gap (Lemma 8). The lower bound combines the chain version of Lemma 2, the information identity and the prefix inequality. We consider this the least tested part of the paper. The exact tail computations for the chain (@fig-tails) agree with the theory at single centers but do not test the minimax statement.
-- The statement about intervals of supplied overlap in @sec-unequal is a sketch. It covers only the two extreme regimes.
+- Lemma 1, the envelope argument behind Theorem 4 and Proposition 1, the information identity for the two-state chain (Lemma 6) and the prefix maximal inequality (Lemma 7) are short calculations also checked numerically (`code/verify_constants.py`).
+- For the coordinate-to-coin reduction (Lemma 2, @app-coins), we do not track explicit constants in $O((N+1)^2\/L)$ for the smooth construction, and the exact computation in @fig-coins covers the simpler two-half construction with 12 calls.
+- The martingale central limit step (Lemma 4) follows the conditional characteristic function argument, with uniformity over policies controlled by the largest log-odds increment and the total information.
+- Uniformity when $I_B -> 0$ or $I_B -> 1$ rests on the bounds $a, b asymp I$ and $1 - a, 1 - b asymp V$ along the local paths, and on $z^*\/V$, $z_w\/V$ and $w$ remaining in compact subsets of $(-1, 1)$ and $(0, 1)$.
+- For Theorem 5, the central limit theorem for the upper bound uses a blocking argument with a fourth-moment bound derived from the spectral gap (Lemma 8), and the lower bound combines the chain version of Lemma 2, the information identity and the prefix inequality. The exact tail computations for the chain (@fig-tails) check single hard centers rather than the full minimax supremum.
+- The remark on intervals of supplied overlap in @sec-unequal is a sketch covering only the two extreme regimes.
 
-The numerical checks confirm constants, closed forms and finite instances. They cannot confirm a minimax limit.
+The numerical checks confirm constants, closed forms and finite instances; they do not replace the asymptotic proofs.
 
 == Code
 

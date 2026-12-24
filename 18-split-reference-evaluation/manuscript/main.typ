@@ -164,7 +164,7 @@ This estimates risk for the selected function. Another function may have larger 
 
 == What the audit establishes
 
-We used Lean 4 and Mathlib, both version 4.36.0, to check the mathematical specifications in `pudding`. We traced a reporting or transition rule to the quantities it reads, wrote down which of them the proof holds fixed, and tested the claim after relaxing those conditions. For instance, a probability kernel can preserve the target for each fixed tuning parameter while the rule that selects a parameter from the current state changes the target.
+We used Lean 4 and Mathlib, both version 4.37.0, to check the mathematical specifications in the companion formalization. We traced a reporting or transition rule to the quantities it reads, wrote down which of them the proof holds fixed, and tested the claim after relaxing those conditions. For instance, a probability kernel can preserve the target for each fixed tuning parameter while the rule that selects a parameter from the current state changes the target.
 
 We rebuilt the modules listed in `code/Audit.lean`. The declarations use only the standard axioms of propositional extensionality, classical choice, and quotient soundness. We distinguish code findings from general results about estimators. A proof over the reals leaves machine arithmetic unchecked. An existence proof establishes a possible failure, without estimating its frequency.
 
@@ -183,7 +183,7 @@ We rebuilt the modules listed in `code/Audit.lean`. The declarations use only th
     [Radial map \ (SF-SOTA-1)], [The draft tail transform is $C^1$ with a unit jump in its second derivative at the join.], [Formula in the specification. Subtract the quadratic Taylor term as well.],
     table.hline(),
   )),
-  caption: [Audit findings by type of evidence. The first three rows concern code at revision `fec635d` of `numenomics`. The remaining rows explain design constraints. F-1 concerns cost, whereas S14 concerns invariance of conditional sampling importance resampling (CSIR).],
+  caption: [Audit findings by type of evidence. The first three rows concern code at revision `fec635d` of the Numenomics codebase. The remaining rows explain design constraints. F-1 concerns cost, whereas S14 concerns invariance of conditional sampling importance resampling (CSIR).],
 ) <audit>
 
 The CSIR example in @audit uses equal weights. From state one, the rule keeps the incumbent. From zero, it adds one fair proposal and selects uniformly between the two candidates. Starting at stationarity, the probability of one after a step is $1/2+(1/2)(1/2)(1/2)=5/8$. The corresponding invariant-kernel theorem assumes a fixed count. The distinction between invariance at each fixed setting and convergence under adaptation also arises in adaptive MCMC @roberts2007coupling. Here the discrepancy occurs after a single transition from stationarity.
@@ -355,4 +355,4 @@ The external generator uses base seeds 10000, 80000, 90000, and 50000 in the sui
 
 The self-evaluation archive lacks a complete seed schedule. We can reproduce the analysis of the recorded runs but cannot replay their generation exactly.
 
-The command `make audit` rebuilds the imported modules in the companion `pudding` checkout and prints the axiom dependencies. Specifically, `RefereeRisk` formalizes the expectation identities of @estimand, `RefereeWeightedRisk` checks @variance, @paired, @contamination, the raw importance identities, and the four-outcome example, and `CoupledCensoring` verifies the two-state construction and both cap policies. The audit file lists the individual declarations for @audit.
+The command `make audit` rebuilds the imported modules in the companion Lean 4 formalization and prints the axiom dependencies. Specifically, `Cascade.Certificates.RefereeRisk` formalizes the expectation identities of @estimand, `Cascade.Certificates.RefereeWeightedRisk` checks @variance, @paired, @contamination, the raw importance identities, and the four-outcome example, and `Cascade.Bridges.CoupledCensoring` verifies the two-state construction and both cap policies. The audit file `code/Audit.lean` lists the individual declarations for @audit.

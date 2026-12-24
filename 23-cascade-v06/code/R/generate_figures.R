@@ -239,23 +239,23 @@ pareto_df <- suite_df %>%
     method_f = factor(method_labels[method], levels = method_labels[method_levels]),
     hw_f     = factor(ifelse(hw == "cpu-1", "Single-threaded", "Four-threaded"),
                       levels = c("Single-threaded", "Four-threaded")),
-    subset_note = ifelse(n_cases < 20, "12-case subset (JAX)", "All 20 cases"),
+    subset_note = ifelse(n_cases < 20, "19-case subset (SMC)", "All 20 cases"),
     short_lbl = case_when(
       method == "cascade_whitebox" ~ "Cascade WB",
       method == "cascade_blackbox" ~ "Cascade BB",
       method == "cmdstan_diag_e"   ~ "CmdStan diag",
       method == "cmdstan_dense_e"  ~ "CmdStan dense",
       method == "nutpie"           ~ "nutpie",
-      method == "blackjax_nuts"    ~ "BJX NUTS*",
+      method == "blackjax_nuts"    ~ "BJX NUTS",
       method == "blackjax_smc"     ~ "BJX SMC*",
-      method == "numpyro"          ~ "NumPyro*",
+      method == "numpyro"          ~ "NumPyro",
       method == "walnutpie"        ~ "walnutpie"
     ),
     vjust_lbl = case_when(
       method == "cascade_whitebox" ~ -0.75,
       method == "cascade_blackbox" ~ 1.70,
       method == "cmdstan_diag_e"   ~ -0.85,
-      method == "cmdstan_dense_e"  ~ ifelse(hw == "cpu-1", 0.35, 2.05),
+      method == "cmdstan_dense_e"  ~ ifelse(hw == "cpu-1", 0.35, 1.55),
       method == "nutpie"           ~ 1.75,
       method == "blackjax_smc"     ~ 1.65,
       method == "blackjax_nuts"    ~ -0.85,
@@ -266,7 +266,7 @@ pareto_df <- suite_df %>%
     hjust_lbl = case_when(
       method == "cascade_whitebox" ~ 0.92,
       method == "cascade_blackbox" ~ 0.92,
-      method == "cmdstan_dense_e"  ~ ifelse(hw == "cpu-1", -0.10, 0.55),
+      method == "cmdstan_dense_e"  ~ ifelse(hw == "cpu-1", -0.10, 1.08),
       method == "nutpie"           ~ 0.15,
       method == "blackjax_smc"     ~ 0.05,
       method == "numpyro"          ~ 0.05,
@@ -281,13 +281,13 @@ p_pareto <- ggplot(pareto_df, aes(x = med_bess_s, y = clean_pct, colour = method
             size = 2.95, family = "Liberation Sans", show.legend = FALSE) +
   facet_wrap(~ hw_f, nrow = 1) +
   scale_x_log10(
-    limits = c(6, 22000),
+    limits = c(6, 35000),
     breaks = c(10, 100, 1000, 10000),
     labels = c("10", "100", "1,000", "10,000")
   ) +
   scale_y_continuous(limits = c(20, 108), breaks = seq(20, 100, 20)) +
   scale_colour_manual(values = method_colors, guide = "none") +
-  scale_shape_manual(values = c("All 20 cases" = 16, "12-case subset (JAX)" = 17), name = "Coverage") +
+  scale_shape_manual(values = c("All 20 cases" = 16, "19-case subset (SMC)" = 17), name = "Coverage") +
   labs(
     x = "Median Bias-ESS / s across evaluated cases (log scale)",
     y = "Diagnostic clean rate (% of runs)"

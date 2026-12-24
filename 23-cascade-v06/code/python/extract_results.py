@@ -3,20 +3,24 @@
 
 from __future__ import annotations
 
+import argparse
 import csv
 import json
 import math
+import os
 import statistics
 from pathlib import Path
 from typing import Any
 
-BASELINES = Path(
-    "/home/m0hawk/.t3/worktrees/numenomics/t3-53812167-3e60146e7811e91d/apin/flywheel/baselines"
+DEFAULT_BASELINES = (
+    Path(os.environ["APIN_BASELINES_DIR"])
+    if "APIN_BASELINES_DIR" in os.environ
+    else Path(__file__).resolve().parents[4] / "apin" / "flywheel" / "baselines"
 )
 OUT_DIR = Path(__file__).resolve().parents[2] / "results"
 
 SUITES = [
-    ("textbook", "cpu-4", "sota_bakeoff_friends_v06_v070.json"),
+    ("textbook", "cpu-4", "sota_bakeoff_friends_v06_v072.json"),
     ("dev", "cpu-1", "sota_bakeoff_cpu1_dev.json"),
     ("val", "cpu-1", "sota_bakeoff_cpu1_val.json"),
     ("holdout", "cpu-1", "sota_bakeoff_cpu1_holdout.json"),
@@ -50,6 +54,16 @@ def safe_float(val: Any) -> float | None:
 
 
 def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--baselines-dir",
+        type=Path,
+        default=DEFAULT_BASELINES,
+        help="Path to apin/flywheel/baselines directory (default: workspace-relative or $APIN_BASELINES_DIR).",
+    )
+    args = parser.parse_args()
+    baselines = args.baselines_dir
+
     summary_rows: list[dict[str, Any]] = []
     seed_rows: list[dict[str, Any]] = []
 
@@ -57,7 +71,7 @@ def main() -> None:
     wb_meter_diffs: list[tuple[str, str, str, float]] = []
 
     for split, hw, fname in SUITES:
-        doc = json.loads((BASELINES / fname).read_text())
+        doc = json.loads((baselines / fname).read_text())
         sha = str(doc.get("numenomics_git_sha", ""))[:10]
         plan_id = str(doc.get("plan_id", ""))
         shards = doc.get("shards", [])

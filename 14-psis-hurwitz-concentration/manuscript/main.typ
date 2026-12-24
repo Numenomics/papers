@@ -232,7 +232,7 @@ With raw weights the first term in the bias vanishes. Smoothing can change both 
 
 The example is algebraic. It makes no claim about how often a fitted smoother changes the weights this way. For LOO, the predictive density computed by the normalized weighting rule in _loo_ depends on both sums in @eq:ratio with $h(theta)=p(y_i | theta)$ @vehtari2017practical @vehtari2024psis. When we reweight VI draws, each posterior functional has its own numerator. A correction assessed on $Z$ alone therefore needs separate evaluation on the predictive density or posterior expectation of interest.
 
-*Scope of formal verification.* In Lean 4, `Cascade/PsisFiniteSample.lean` proves the strict midpoint inequality (`psis_midpoint_strict_underestimation`) and existence and uniqueness of the finite root (`psis_zero_bias_offset_exists_unique`). The same file proves @eq:ratio (`snis_ratio_error_decomp`) and the strict reversal in the example (`snis_unnormalized_debiasing_reversal`). The factor of four follows from the displayed fractions. All four proofs use only the standard axioms `propext`, `Classical.choice`, and `Quot.sound`. We give mathematical proofs here for the probabilistic identities, Euler–Maclaurin expansion, variance limits and concentration bounds. The Lean file does not formalize these results or the fitted procedure.
+*Scope of formal verification.* In Lean 4.37.0, `Cascade/Certificates/PsisFiniteSample.lean` (namespace `Cascade.PsisFiniteSample`) proves the strict midpoint inequality (`psis_midpoint_strict_underestimation`) and existence and uniqueness of the finite root (`psis_zero_bias_offset_exists_unique`). The same file proves @eq:ratio (`snis_ratio_error_decomp`) and the strict reversal in the example (`snis_unnormalized_debiasing_reversal`). The factor of four follows from the displayed fractions. All four proofs use only the standard axioms `propext`, `Classical.choice`, and `Quot.sound`. We give mathematical proofs here for the probabilistic identities, Euler–Maclaurin expansion, variance limits and concentration bounds. The Lean file does not formalize these results or the fitted procedure.
 
 == Estimating the tail
 
@@ -558,7 +558,7 @@ Finally, suppose a fitted estimator has residual bias of order $(M/S)^(1-k+rho)$
 
 #heading(level: 1, numbering: none)[Appendix D. Reproducibility]
 
-*Computation.* The accompanying `code/python/run_experiments.py` generates the CSV files and `code/python/psis_theory.py` implements the estimators. The archived run records 649.87 seconds with 16 workers. It does not record package versions. We ran the 19 numerical tests with Python 3.13.16, NumPy 2.5.5 and SciPy 1.18.1. We checked the four formal statements with Lean 4.36.0. All simulation seeds below initialize NumPy's `default_rng`. Each task uses a separate seed, incremented by one in the indicated order.
+*Computation.* The accompanying `code/python/run_experiments.py` generates the CSV files and `code/python/psis_theory.py` implements the estimators. The archived run records 649.87 seconds with 16 workers. It does not record package versions. We ran the 19 numerical tests with Python 3.13.16, NumPy 2.5.5 and SciPy 1.18.1. We checked the four formal statements with Lean 4.37.0. All simulation seeds below initialize NumPy's `default_rng`. Each task uses a separate seed, incremented by one in the indicated order.
 
 #figure(
   table(

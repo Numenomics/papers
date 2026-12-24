@@ -293,7 +293,7 @@ Near tier boundaries, reverse mismatches rejected roughly $15\%$–$31\%$ of pro
 
 One alternative fixes a diagonal-plus-low-rank harmonic model at a mode found during warmup. It retains the symmetric residual kicks and samples from a trajectory window. For a two-state window, choose the forward or inverse step with equal probability, then select between the current state and its neighbor in proportion to their Boltzmann weights. For an invertible step, this random choice of origin gives pairwise detailed balance. Always stepping forward can violate it.
 
-Lean 4 proofs over the reals establish volume preservation for the canonical kick and drift shears with continuously differentiable forces, reversibility of leapfrog and the frozen split-harmonic step, and the two-state window result. The proofs in @app:proofs treat measurable forces, random anchors and tier selection. The formalization does not cover the full cascade or mixed-precision IEEE-754 roundoff.
+Lean 4 proofs over the reals (`Cascade.Transforms.Shear`, `Cascade.Kernels.Leapfrog`, `Cascade.Kernels.VerletReversibility`, and `Cascade.Kernels.SplitHarmonicWindow`) establish volume preservation for the canonical kick and drift shears with continuously differentiable forces, reversibility of leapfrog and the frozen split-harmonic step, and the two-state window result. The proofs in @app:proofs treat measurable forces, random anchors and tier selection. The formalization does not cover the full cascade or mixed-precision IEEE-754 roundoff.
 
 #heading(numbering: none)[AI Assistance Disclosure]
 Gemini 4 Neon and Gemini 4 Hydrogen assisted with research, implementation and drafting. OpenAI Codex assisted with implementation checks and editing.

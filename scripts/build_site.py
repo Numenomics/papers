@@ -41,7 +41,7 @@ PAPERS = [
         "23-cascade-v06",
         "Cascade: Structural Program Analysis and Conditional-Gaussian Marginalization for Adaptive Hamiltonian Monte Carlo",
         "JCGS / JMLR / Bayesian Analysis",
-        "White-box affine peeling, first-order Schur and Woodbury marginalization, black-box geometric conditioning, adaptive multi-chart bridging, bounded WALNUTS, and Lean 4 / compiler-IR verification boundaries.",
+        "White-box affine peeling, first-order Schur and Woodbury marginalization, audited compiled densities, basin-evidence screening, coordinate symmetry, heavy-tail IMH, bounded WALNUTS, and Lean 4 / compiler-IR verification boundaries.",
     ),
     (
         18,

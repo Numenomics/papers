@@ -285,7 +285,7 @@ The best detector depended on the shift. Summary-MMD flagged more examples of th
 
 For a flagged observation, the LOEO scores show which deletion would reduce disagreement most. Condition D gives the score exactly one corrupted edge to find. Several simultaneous faults could reinforce or cancel each other. When the evidence matters for a decision, the suspect comparison warrants an independent estimate. A small cycle residual alone cannot certify posterior accuracy.
 
-The Lean 4 formalization proves Bayes-factor transitivity and the graph least-squares identities. For positive marginal likelihoods, multiplying the Bayes factors for $(i,j)$ and $(j,k)$ cancels the middle likelihood and gives the factor for $(i,k)$. The least-squares residual is orthogonal to every fitted gradient, and exact differences give zero residual. The proof of @prop:anchor is separate. The detection and localization rates are simulation estimates.
+The Lean 4 formalization (`Cascade.Bridges.CycleGraphHolonomy` and `Cascade.Bridges.StateGraphGls`) proves Bayes-factor transitivity, the weighted graph least-squares Pythagorean and orthogonality identities, invisibility of coherent shifts and single-vertex mode drops, the exact anchored resolvent residual identity of @prop:anchor (generalized to imperfect anchors) together with a Fiedler-value lower bound, and equal profile scores on two-edge cuts. For positive marginal likelihoods, multiplying the Bayes factors for $(i,j)$ and $(j,k)$ cancels the middle likelihood and gives the factor for $(i,k)$. The detection and localization rates are simulation estimates.
 
 = Conclusion
 

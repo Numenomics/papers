@@ -24,7 +24,7 @@ make analyze
 
 ## Companion artifacts
 
-- [Rust engine (`numenomics-sbi::pfn`) and `numenomics.pfn_worker.v2` subprocess](https://github.com/Numenomics/numenomics)
-- [26 Lean 4 theorems (`CascadeVNext.PriorFittedNetwork` and `CascadeVNext.PriorFittedNetworkV2`) and 8 `cargo-anneal` captured-MIR scalar proofs (`rust-verify/anneal/pfn`)](https://github.com/Numenomics/pudding)
+- [Rust engine (`numenomics-sbi::pfn`), `pfn_worker`, and 8 `cargo-anneal` captured-MIR scalar proofs (`numenomics-kernels/src/pfn.rs`, `proofs/pfn/Spec.lean`)](https://github.com/Numenomics/numenomics)
+- [26 PFN Lean 4 theorems (`Sbi/Pfn/Core.lean`, `Sbi/Pfn/V2.lean`) audited alongside 17 SBI calibration theorems in `Sbi/PfnAudit.lean`](https://github.com/Numenomics/pudding)
 - [Joint posterior predictive benchmark suite (`apin_eval.pfn_ppd` and `scripts/run_pfn_ppd_sota.py`)](https://github.com/Numenomics/apin)
 - [Interactive release explorer (`eval.numenomics.com`, PFN & PPD tab)](https://eval.numenomics.com)
