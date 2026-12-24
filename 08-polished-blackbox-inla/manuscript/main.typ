@@ -38,7 +38,7 @@ One way to choose the outer integral is to select two coordinates by their Lapla
 
 When the factor graph is known, we can collect the factors involving a block. If their joint log density is quadratic in that block with positive definite precision, completing the square integrates the block out analytically.
 
-Interior Laplace transport keeps the block in the state. After warmup, the sampler freezes a linear approximation to the conditional mode and uses it to recenter the block. It can then alternate Hamiltonian Monte Carlo with conditional sampling and importance resampling (CSIR). In a CSIR update the current state competes with fresh candidates for resampling. Only the fresh candidates contribute to the unbiased estimate of block evidence. At stationarity the incumbent already follows the conditional target, so including its weight can bias the estimate upward. Proofs mechanized in Lean 4 establish the change of variables, invariance for a fixed candidate count and unbiasedness of the fresh-candidate estimate. They give no guarantee about the numerical partition or tail diagnostics used here.
+Interior Laplace transport keeps the block in the state. After warmup, the sampler freezes a linear approximation to the conditional mode and uses it to recenter the block. It can then alternate Hamiltonian Monte Carlo with conditional sampling and importance resampling (CSIR). In a CSIR update the current state competes with fresh candidates for resampling. Only the fresh candidates contribute to the unbiased estimate of block evidence. At stationarity the incumbent already follows the conditional target, so including its weight can bias the estimate upward. Proofs mechanized in Lean 4 (`Cascade.Transforms.IltTransport`, `Cascade.Kernels.BlockCsir`, and `Cascade.Transforms.SchurHoisting`) establish the change of variables, invariance for a fixed candidate count, and unbiasedness of the fresh-candidate estimate. They give no guarantee about the numerical partition or tail diagnostics used here.
 
 = Method
 
@@ -137,11 +137,11 @@ We report RMS standardized mean error, RMS relative SD error and $|log hat(Z) - 
 
 == Main Benchmark Results
 
-The archived local runs in @tab_main used the earlier $hat(k) >= 0.7$ IMH rule. On Poisson $d = 202$, only seed 2 switched to IMH, giving mean error 0.059 across seeds. The joint rule also switches seed 0 ($hat(k) = 0.659$, ESS fraction 0.0186). With that rule the mean error was 0.080 for IMH and 0.043 for the current NUTS fallback (@tab_poisson_tier2). The change in decisions follows from the rule, even with the same seeds.
+The local benchmark in @tab_main uses the $hat(k) >= 0.7$ IMH escalation threshold. On Poisson $d = 202$, only seed 2 switched to IMH, giving mean error 0.059 across seeds. The joint $(hat(k), "ESS")$ rule also switches seed 0 ($hat(k) = 0.659$, ESS fraction 0.0186). With that rule the mean error was 0.080 for IMH and 0.043 for the Laplace-preconditioned NUTS fallback (@tab_poisson_tier2). The change in decisions follows from the escalation rule, even with the same seeds.
 
 #figure(
   text(size: 7.4pt)[#set par(leading: 0.43em); #include "../results/tables/tab_main_benchmark.typ"],
-  caption: [Archived benchmark (mean ± SD over three seeds). On Poisson $d = 202$, seeds 0 and 1 use Stein means and seed 2 uses IMH. Pathfinder uses component-wise IS with PSIS smoothing. Wall times include XLA JIT as incurred.],
+  caption: [Main local benchmark (mean ± SD over three seeds, using the $hat(k) >= 0.7$ IMH threshold). On Poisson $d = 202$, seeds 0 and 1 use Stein means and seed 2 uses IMH. Pathfinder uses component-wise IS with PSIS smoothing. Wall times include XLA JIT as incurred.],
 ) <tab_main>
 
 #figure(
@@ -185,7 +185,7 @@ Across three seeds the default gave $0.043 plus.minus 0.019$ mean error, 5.5 tim
   caption: [Nested Gaussian Laplace, PSIS means, Polished INLA with split-half Stein CV, and BlackJAX NUTS against numerical references. The $d = 202$ series share the same IMH mean on seed 2. Stein CV cuts Linear-Gaussian error 4.1x; polishing + Stein cuts Poisson error 5.8x at $d = 42$ and 4.0x at $d = 202$ (2.9x under 2/3-IMH gate).],
 ) <fig_stein>
 
-In @fig_stein the Stein adjustment reduced linear Gaussian error from 0.036 to 0.009 (4.1×) and Poisson $d = 42$ error from 0.061 to 0.044. Across six targets the archived JIT-inclusive times were 1.9 to 3.5 times shorter than for BlackJAX NUTS (2.1 to 11.4 s versus 4.6 to 26.3 s). Unweighted counts differed by factors of 2.6 to 18.8. Counting an HVP as roughly two gradients reduces the ratios on HVP-heavy targets to about 2 to 3.4 (@tab_ops).
+In @fig_stein the Stein adjustment reduced linear Gaussian error from 0.036 to 0.009 (4.1×) and Poisson $d = 42$ error from 0.061 to 0.044. Across six targets the local JIT-inclusive times were 1.9 to 3.5 times shorter than for BlackJAX NUTS (2.1 to 11.4 s versus 4.6 to 26.3 s). Unweighted counts differed by factors of 2.6 to 18.8. Counting an HVP as roughly two gradients reduces the ratios on HVP-heavy targets to about 2 to 3.4 (@tab_ops).
 
 == Automatic Partitioning, Sparsity Compression, and Linespots Case Study
 
@@ -195,7 +195,7 @@ Polished INLA took $11.4 plus.minus 0.7$ s against $26.3 plus.minus 3.1$ s for B
 
 #figure(
   text(size: 7.8pt)[#set par(leading: 0.44em); #include "../results/tables/tab_partition_diagnostics.typ"],
-  caption: [Heuristic partition discovery, star-coloring compression ($chi_g / d_x$), and diagnostics across all seven benchmarks (Pareto $hat(k)$ mean ± SD; fallback counts use the archived threshold and NUTS divergences count sampling transitions only).],
+  caption: [Heuristic partition discovery, star-coloring compression ($chi_g / d_x$), and diagnostics across all seven benchmarks (Pareto $hat(k)$ mean ± SD; fallback counts use the $hat(k) >= 0.7$ threshold and NUTS divergences count sampling transitions only).],
 ) <tab_part>
 
 == Cross-Engine Comparison with Compiled NUTS
@@ -219,7 +219,7 @@ A separate cloud experiment used the Linespots AUROC response and a Gamma precis
 
 == What the diagnostics missed
 
-We tested the earlier single-chain IMH fallback on 30 adversarial cases. We constructed targets by applying invertible transformations to distributions we could sample exactly. The test included ten three-dimensional multimodal targets, four rotated hierarchical targets in four or five dimensions and 16 iterations of energy-guided fuzzing. For each case we compared the estimates with 20,000 exact reference draws. We used a cutoff of 0.25 for standardized moment error and 0.15 for the total variation distance between estimated and reference mode probabilities, computed by averaging mode responsibilities.
+We tested the single-chain IMH fallback under the $hat(k) >= 0.7$ rule on 30 adversarial cases. We constructed targets by applying invertible transformations to distributions we could sample exactly. The test included ten three-dimensional multimodal targets, four rotated hierarchical targets in four or five dimensions and 16 iterations of energy-guided fuzzing. For each case we compared the estimates with 20,000 exact reference draws. We used a cutoff of 0.25 for standardized moment error and 0.15 for the total variation distance between estimated and reference mode probabilities, computed by averaging mode responsibilities.
 
 Seven of the 30 cases passed the diagnostics despite exceeding at least one error cutoff. We selected these cases to expose failure mechanisms, so the count does not estimate the failure rate of the current NUTS fallback.
 
@@ -231,7 +231,7 @@ A proposal centered on a single marginal optimum can miss a separated mode. On a
 
 == Where the method helps
 
-The largest gains over nested Gaussian Laplace occurred on the two Poisson models. Conditional weighting cancels on the four Gaussian cases, and Linespots shows no resolvable gain. As $d_x$ grows, $log w$ accumulates conditional Laplace remainders. Kish ESS fractions ranged from 0.17 to 0.39 at $d = 42$. At $d = 202$ the first two archived pools had ESS 29 and 184 out of 1,536, and across all seeds $hat(k) in [0.62, 0.85]$. NUTS added about 46k to 51k gradients on each escalated seed. Delayed acceptance @christen2005delayed @margossian2020embedded and pseudo-marginal MCMC @andrieu2009pseudomarginal remain alternatives for future comparisons.
+The largest gains over nested Gaussian Laplace occurred on the two Poisson models. Conditional weighting cancels on the four Gaussian cases, and Linespots shows no resolvable gain. As $d_x$ grows, $log w$ accumulates conditional Laplace remainders. Kish ESS fractions ranged from 0.17 to 0.39 at $d = 42$. At $d = 202$ the first two pools had ESS 29 and 184 out of 1,536, and across all seeds $hat(k) in [0.62, 0.85]$. NUTS added about 46k to 51k gradients on each escalated seed. Delayed acceptance @christen2005delayed @margossian2020embedded and pseudo-marginal MCMC @andrieu2009pseudomarginal remain alternatives for future comparisons.
 
 Three seeds at fixed budgets give descriptive error ratios. We have no held-out sweep of the partition thresholds ($10^(-4)$, 1.5, $k_("max") = 8$, $R = 8$), mixture scales or Stein settings. Crossed effects, random slopes and larger outer spaces ($d_theta > 8$) remain untested. The cap can leave nonlinear coordinates inside the latent block. Dispersed proposals could improve coverage of separated modes @veach1995mis @cornuet2012amis @elvira2019gmis. The experiments omit R-INLA, TMB, `aghq` and Stan embedded Laplace.
 

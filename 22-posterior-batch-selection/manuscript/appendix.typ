@@ -34,7 +34,7 @@ _Part 1._ Take $m = 256$, $k = 1$, $p = 1 slash 2048$, $d = 1 slash 1024$, $H = 
 $ D <= epsilon_0 = (p d^2) / 2 + ((1 - p) a^2) / (2 (1 - a)) = 2097151 / 9002796913262592. $
 Theorem 1 bounds the projected-deletion risk by $(257 dot 258 slash 2) epsilon_0 < 7.72281 dot 10^(-6)$ for every pair with $D <= epsilon_0$. Priority sampling keeps the $m$ largest values of $W_i slash U_i$. The output contains no high label if either the pool contains none, or the pool contains one high label with uniform $u$ and all $m$ low labels have uniforms below $B u slash H$, an event of probability $(B slash H)^m slash (m + 1)$. Two or more high labels cannot all be discarded. Subtracting the target probability $(1 - p H)^m = (1 - p)^m B^m$ of no high label gives
 $ R_"priority" >= (1 - p)^m [1 - p + p (B slash H)^m - B^m] > 1.245609 dot 10^(-5). $
-On this pair $m log(H slash B) <= m (H slash B - 1) <= 1$, so Theorem 1's range bound gives $R_A <= m D$, and the same-input ratio exceeds $208$. The exact checker `code/checks/deletion` verifies these rational inequalities, and `comparison256` in `pudding/lean` checks the categorical version.
+On this pair $m log(H slash B) <= m (H slash B - 1) <= 1$, so Theorem 1's range bound gives $R_A <= m D$, and the same-input ratio exceeds $208$. The exact checker `code/checks/deletion` verifies these rational inequalities, and `Posterior.LogDelete.comparison256` (in `Foundations/Posterior/Deletion.lean`) formalizes the categorical version.
 
 _Part 2._ With one spare, VAROPT assigns inclusion probabilities $min(1, tau W_i)$ summing to $m$ and deletes one item with complementary probability. Distinct product-weight resampling @thams2023testing selects an $m$-subset with probability proportional to the product of its weights, so with one spare it deletes index $i$ with probability proportional to $1 slash W_i$. When the pool contains one high item among $m + 1$ draws, the probabilities of deleting it are
 $ q_V = (1 - (m H) / (H + m B))_+, quad q_D = B / (B + m H). $
@@ -160,7 +160,7 @@ $ cal(M)(v) = max_(0 <= eta <= 1) (1 + eta / m)^(-m) (sqrt(2 m D eta) - v eta). 
   For part 2, replacing $m Var g(X_1) <= b(1 - b)$ by the sharper inequality $m Var g(X_1) <= m b^2 (b^(-1 slash m) - 1)$ yields $eta <= m (b^(-1 slash m) - 1)$, that is $b <= (1 + eta slash m)^(-m)$, together with $eta <= m (2^(1 slash m) - 1) <= 1$ because $b >= 1 slash 2$ and $(1 + 1 slash m)^m >= 2$. Since the bracket in @eq-J-factor is nonnegative whenever $JJ(U') > 0$, substituting this bound on $b$ gives $JJ(U') <= cal(M)(v)$.
 ]
 
-For finite alphabets, `pudding/overlap` formalizes part 2 of Lemma 2 as `logResidualInequality`.
+For finite alphabets, `AppliedOverlap.lean` formalizes part 2 of Lemma 2 as `logResidualInequality`.
 
 == Proof of Theorem 4
 
