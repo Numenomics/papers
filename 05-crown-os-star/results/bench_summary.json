@@ -1,0 +1,19 @@
+{
+  "code_revision": "400e11e",
+  "source_sha256": {
+    "crown_os_star.py": "c6e23b3996561072522f270d9d9b6e668af6077963de73dbe359fec4485ba650",
+    "run_bench.py": "8a4bdfdb55f2f094e25262b0d45cfd9b175f3599946b2c9497c5f15e9133e640"
+  },
+  "total_wall_clock_s": 628.975,
+  "total_runs": 249,
+  "total_proposals_checked": 890880,
+  "total_soundness_violations": 0,
+  "total_lower_violations": 0,
+  "total_above_zero": 0,
+  "total_tail_draws": 121422,
+  "max_upper_gap": -2.099048373338519e-06,
+  "min_lower_gap": 0.004780916173142913,
+  "device": "cpu:0",
+  "jax_version": "0.12.1",
+  "x64_enabled": true
+}

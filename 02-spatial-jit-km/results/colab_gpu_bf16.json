@@ -1,0 +1,98 @@
+{
+  "hardware": {
+    "platform": "gpu",
+    "device_kind": "NVIDIA L4",
+    "jax_version": "0.11.1",
+    "python_version": "3.13.16"
+  },
+  "problem": {
+    "target": "Bayesian Logistic Regression (dense feature matrix, kappa~25)",
+    "N": 65536,
+    "D": 256,
+    "B_chains": 64,
+    "n_warmup": 100,
+    "n_samples": 400,
+    "n_leapfrog": 8,
+    "step_size": 0.25,
+    "seeds": [0, 1, 2]
+  },
+  "microbenchmark": [
+    {
+      "batch_chains": 16,
+      "fp64_ms": 2.4879,
+      "fp32_ms": 0.5719,
+      "bf16_ms": 0.2953,
+      "speedup_fp32_vs_fp64": 4.35,
+      "speedup_bf16_vs_fp64": 8.425,
+      "speedup_bf16_vs_fp32": 1.937
+    },
+    {
+      "batch_chains": 64,
+      "fp64_ms": 9.8212,
+      "fp32_ms": 0.6731,
+      "bf16_ms": 0.3966,
+      "speedup_fp32_vs_fp64": 14.591,
+      "speedup_bf16_vs_fp64": 24.763,
+      "speedup_bf16_vs_fp32": 1.697
+    },
+    {
+      "batch_chains": 256,
+      "fp64_ms": 39.144,
+      "fp32_ms": 1.1082,
+      "bf16_ms": 1.0237,
+      "speedup_fp32_vs_fp64": 35.322,
+      "speedup_bf16_vs_fp64": 38.238,
+      "speedup_bf16_vs_fp32": 1.083
+    }
+  ],
+  "hmc_summary": [
+    {
+      "method": "Pure fp64 HMC",
+      "wall_s_mean": 48.097,
+      "wall_s_sd": 0.5725,
+      "wall_speedup_vs_fp64": 1.0,
+      "acc_mean": 0.9076,
+      "max_rhat_mean": 0.9995,
+      "max_rhat_worst": 0.9996,
+      "min_ess_mean": 25600.0,
+      "min_ess_sd": 0.0,
+      "min_ess_per_s_mean": 532.3,
+      "min_ess_per_s_sd": 6.4,
+      "ess_s_speedup_vs_fp64": 1.0,
+      "max_z_mean": 0.0122,
+      "max_sd_err_mean": 0.012
+    },
+    {
+      "method": "Prop 1 fp32-Force / fp64-State",
+      "wall_s_mean": 6.8146,
+      "wall_s_sd": 0.0633,
+      "wall_speedup_vs_fp64": 7.058,
+      "acc_mean": 0.9075,
+      "max_rhat_mean": 0.9995,
+      "max_rhat_worst": 0.9996,
+      "min_ess_mean": 25600.0,
+      "min_ess_sd": 0.0,
+      "min_ess_per_s_mean": 3756.9,
+      "min_ess_per_s_sd": 35.1,
+      "ess_s_speedup_vs_fp64": 7.058,
+      "max_z_mean": 0.012,
+      "max_sd_err_mean": 0.0127
+    },
+    {
+      "method": "Prop 1 bf16-Force / fp64-State",
+      "wall_s_mean": 5.1793,
+      "wall_s_sd": 0.0467,
+      "wall_speedup_vs_fp64": 9.286,
+      "acc_mean": 0.9028,
+      "max_rhat_mean": 0.9996,
+      "max_rhat_worst": 0.9996,
+      "min_ess_mean": 25600.0,
+      "min_ess_sd": 0.0,
+      "min_ess_per_s_mean": 4943.0,
+      "min_ess_per_s_sd": 44.4,
+      "ess_s_speedup_vs_fp64": 9.286,
+      "max_z_mean": 0.0118,
+      "max_sd_err_mean": 0.0136
+    }
+  ]
+}

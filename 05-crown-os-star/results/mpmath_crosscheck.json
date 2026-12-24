@@ -1,0 +1,93 @@
+{
+  "mpmath_version": "1.4.1",
+  "mpmath_dps": 50,
+  "python_version": "3.13.16",
+  "numpy_version": "2.5.5",
+  "platform": "Linux-6.18.58.1-microsoft-standard-WSL2-x86_64-with-glibc2.44",
+  "host_libm_max_ulp": {
+    "np.exp": 0.5001248261501212,
+    "np.log": 0.4992458656719717,
+    "np.log1p": 0.6335530895138154,
+    "math.tanh": 0.49964337193974234
+  },
+  "primitive_audit": {
+    "erfcx_n_pts": 168,
+    "erfcx_violations": 0,
+    "erfcx_max_rel_width": 3.0632833107842716e-12,
+    "box_n_cases": 85,
+    "box_violations": 0,
+    "box_max_abs_width": 9.094947017729282e-13
+  },
+  "partitions": [
+    {
+      "name": "blr_6d",
+      "label": "posteriordb blr (6D)",
+      "dim": 6,
+      "K": 128,
+      "log_z_lower_cert": -195.68884000248002,
+      "log_z_lower_mp": -195.68884000247985,
+      "log_z_upper_mp": -195.6412040533376,
+      "log_z_upper_cert": -195.64120405333742,
+      "lo_margin_nats": 1.702901303568477e-13,
+      "hi_margin_nats": 1.8190561778249168e-13,
+      "contained": true,
+      "elapsed_s": 16.108696703999158
+    },
+    {
+      "name": "gmm_4d",
+      "label": "2-Mode GMM (4D)",
+      "dim": 4,
+      "K": 128,
+      "log_z_lower_cert": -7.376111935958265,
+      "log_z_lower_mp": -7.3761119359581775,
+      "log_z_upper_mp": -1.5799070030321667,
+      "log_z_upper_cert": -1.579907003032081,
+      "lo_margin_nats": 8.832174254036731e-14,
+      "hi_margin_nats": 8.575910217043211e-14,
+      "contained": true,
+      "elapsed_s": 17.55149698800051
+    },
+    {
+      "name": "student_t_4d",
+      "label": "Student-t (4D)",
+      "dim": 4,
+      "K": 128,
+      "log_z_lower_cert": -35.358337048753114,
+      "log_z_lower_mp": -35.35833704875181,
+      "log_z_upper_mp": -12.458065888038119,
+      "log_z_upper_cert": -12.45806588803764,
+      "lo_margin_nats": 1.3066911538562872e-12,
+      "hi_margin_nats": 4.795561743485305e-13,
+      "contained": true,
+      "elapsed_s": 19.98618723999971
+    },
+    {
+      "name": "logreg_16d_k128",
+      "label": "LogReg (16D, K=128)",
+      "dim": 16,
+      "K": 128,
+      "log_z_lower_cert": -135.26081337300357,
+      "log_z_lower_mp": -135.26081337300334,
+      "log_z_upper_mp": -14.436317333447526,
+      "log_z_upper_cert": -14.436317333447418,
+      "lo_margin_nats": 2.1518866456710226e-13,
+      "hi_margin_nats": 1.0915325192568369e-13,
+      "contained": true,
+      "elapsed_s": 29.540009837999605
+    },
+    {
+      "name": "logreg_16d_k512_q",
+      "label": "LogReg (16D, Q, K=512)",
+      "dim": 16,
+      "K": 512,
+      "log_z_lower_cert": -75.02304801449384,
+      "log_z_lower_mp": -75.02304801449364,
+      "log_z_upper_mp": -15.135201081204825,
+      "log_z_upper_cert": -15.135201081204613,
+      "lo_margin_nats": 2.0562729679891997e-13,
+      "hi_margin_nats": 2.1203374641659717e-13,
+      "contained": true,
+      "elapsed_s": 37.23586055499982
+    }
+  ]
+}

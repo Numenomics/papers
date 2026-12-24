@@ -1,0 +1,63 @@
+PASS projected deletion exact formula verified (max err 1.1e-16)
+PASS VAROPT exact formula verified (max err 2.2e-16)
+PASS priority sampling exact formula verified (max err 1.7e-16)
+PASS N =   50: 2D Gauss-Hermite (45 vs 65) agrees to 1.5e-14; D = KL(Q||P) = 0.033609, KL(P||Q) = 0.0392725
+PASS N =    50, k = 1, Raw Laplace (k = 0): mean(g) = 1.00000 close to 1
+PASS N =    50, k = 1, Projected deletion: mean(g) = 1.01179 close to 1
+PASS N =    50, k = 1, Power-adjusted VAROPT: mean(g) = 1.00776 close to 1
+PASS N =    50, k = 1, Priority: mean(g) = 1.00890 close to 1
+PASS N =    50, k = 1, VAROPT: mean(g) = 1.00740 close to 1
+     N =    50, m = 16, k = 1: Raw = 0.38094 (±0.01467), Proj = 0.30624 (±0.01411), Prio = 0.30595, VAROPT = 0.30257, PowVAR = 0.30217, Thm1 = 5.14218
+PASS N =    50, k = 1: projected deletion TV (0.30624) <= Theorem 1 bound (5.14218)
+PASS N =    50, k = 4, Raw Laplace (k = 0): mean(g) = 1.00000 close to 1
+PASS N =    50, k = 4, Projected deletion: mean(g) = 1.01495 close to 1
+PASS N =    50, k = 4, Power-adjusted VAROPT: mean(g) = 1.01117 close to 1
+PASS N =    50, k = 4, Priority: mean(g) = 1.01124 close to 1
+PASS N =    50, k = 4, VAROPT: mean(g) = 1.01014 close to 1
+     N =    50, m = 16, k = 4: Raw = 0.38094 (±0.01467), Proj = 0.25717 (±0.01311), Prio = 0.24825, VAROPT = 0.24464, PowVAR = 0.24274, Thm1 = 2.01654
+PASS N =    50, k = 4: projected deletion TV (0.25717) <= Theorem 1 bound (2.01654)
+PASS N =  200: 2D Gauss-Hermite (45 vs 65) agrees to 1.7e-15; D = KL(Q||P) = 0.0150358, KL(P||Q) = 0.015509
+PASS N =   200, k = 1, Raw Laplace (k = 0): mean(g) = 1.00000 close to 1
+PASS N =   200, k = 1, Projected deletion: mean(g) = 0.99473 close to 1
+PASS N =   200, k = 1, Power-adjusted VAROPT: mean(g) = 0.99650 close to 1
+PASS N =   200, k = 1, Priority: mean(g) = 0.99610 close to 1
+PASS N =   200, k = 1, VAROPT: mean(g) = 0.99670 close to 1
+     N =   200, m = 16, k = 1: Raw = 0.26468 (±0.00553), Proj = 0.18325 (±0.00494), Prio = 0.18178, VAROPT = 0.18091, PowVAR = 0.18026, Thm1 = 2.30048
+PASS N =   200, k = 1: projected deletion TV (0.18325) <= Theorem 1 bound (2.30048)
+PASS N =   200, k = 4, Raw Laplace (k = 0): mean(g) = 1.00000 close to 1
+PASS N =   200, k = 4, Projected deletion: mean(g) = 0.99856 close to 1
+PASS N =   200, k = 4, Power-adjusted VAROPT: mean(g) = 1.00019 close to 1
+PASS N =   200, k = 4, Priority: mean(g) = 0.99839 close to 1
+PASS N =   200, k = 4, VAROPT: mean(g) = 1.00075 close to 1
+     N =   200, m = 16, k = 4: Raw = 0.26468 (±0.00553), Proj = 0.13956 (±0.00428), Prio = 0.13277, VAROPT = 0.12895, PowVAR = 0.12641, Thm1 = 0.90215
+PASS N =   200, k = 4: projected deletion TV (0.13956) <= Theorem 1 bound (0.90215)
+PASS N = 1000: 2D Gauss-Hermite (45 vs 65) agrees to 1.4e-14; D = KL(Q||P) = 0.00206886, KL(P||Q) = 0.00208532
+PASS N =  1000, k = 1, Raw Laplace (k = 0): mean(g) = 1.00000 close to 1
+PASS N =  1000, k = 1, Projected deletion: mean(g) = 1.00252 close to 1
+PASS N =  1000, k = 1, Power-adjusted VAROPT: mean(g) = 1.00268 close to 1
+PASS N =  1000, k = 1, Priority: mean(g) = 1.00243 close to 1
+PASS N =  1000, k = 1, VAROPT: mean(g) = 1.00257 close to 1
+     N =  1000, m = 16, k = 1: Raw = 0.09813 (±0.00145), Proj = 0.05037 (±0.00094), Prio = 0.05104, VAROPT = 0.04885, PowVAR = 0.04874, Thm1 = 0.31654
+PASS N =  1000, k = 1: projected deletion TV (0.05037) <= Theorem 1 bound (0.31654)
+PASS N =  1000, k = 4, Raw Laplace (k = 0): mean(g) = 1.00000 close to 1
+PASS N =  1000, k = 4, Projected deletion: mean(g) = 1.00355 close to 1
+PASS N =  1000, k = 4, Power-adjusted VAROPT: mean(g) = 1.00390 close to 1
+PASS N =  1000, k = 4, Priority: mean(g) = 1.00314 close to 1
+PASS N =  1000, k = 4, VAROPT: mean(g) = 1.00263 close to 1
+     N =  1000, m = 16, k = 4: Raw = 0.09813 (±0.00145), Proj = 0.02069 (±0.00059), Prio = 0.02811, VAROPT = 0.02521, PowVAR = 0.01747, Thm1 = 0.12413
+PASS N =  1000, k = 4: projected deletion TV (0.02069) <= Theorem 1 bound (0.12413)
+PASS N = 5000: 2D Gauss-Hermite (45 vs 65) agrees to 2.9e-14; D = KL(Q||P) = 0.000458958, KL(P||Q) = 0.000459636
+PASS N =  5000, k = 1, Raw Laplace (k = 0): mean(g) = 1.00000 close to 1
+PASS N =  5000, k = 1, Projected deletion: mean(g) = 0.99723 close to 1
+PASS N =  5000, k = 1, Power-adjusted VAROPT: mean(g) = 0.99742 close to 1
+PASS N =  5000, k = 1, Priority: mean(g) = 0.99738 close to 1
+PASS N =  5000, k = 1, VAROPT: mean(g) = 0.99747 close to 1
+     N =  5000, m = 16, k = 1: Raw = 0.04478 (±0.00064), Proj = 0.01391 (±0.00031), Prio = 0.01668, VAROPT = 0.01357, PowVAR = 0.01358, Thm1 = 0.07022
+PASS N =  5000, k = 1: projected deletion TV (0.01391) <= Theorem 1 bound (0.07022)
+PASS N =  5000, k = 4, Raw Laplace (k = 0): mean(g) = 1.00000 close to 1
+PASS N =  5000, k = 4, Projected deletion: mean(g) = 0.99641 close to 1
+PASS N =  5000, k = 4, Power-adjusted VAROPT: mean(g) = 0.99648 close to 1
+PASS N =  5000, k = 4, Priority: mean(g) = 0.99690 close to 1
+PASS N =  5000, k = 4, VAROPT: mean(g) = 0.99725 close to 1
+     N =  5000, m = 16, k = 4: Raw = 0.04478 (±0.00064), Proj = 0.00358 (±0.00013), Prio = 0.00747, VAROPT = 0.00927, PowVAR = 0.00259, Thm1 = 0.02754
+PASS N =  5000, k = 4: projected deletion TV (0.00358) <= Theorem 1 bound (0.02754)

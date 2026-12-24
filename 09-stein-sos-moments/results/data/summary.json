@@ -1,0 +1,11 @@
+{
+  "total_certified_bounds": 113,
+  "containment_violations": 0,
+  "total_runtime_sec": 417.7925280969939,
+  "exp1_rows": 50,
+  "exp2_rows": 24,
+  "exp3_rows": 18,
+  "exp4_rows": 13,
+  "exp5_rows": 13,
+  "exp6_rows": 13
+}

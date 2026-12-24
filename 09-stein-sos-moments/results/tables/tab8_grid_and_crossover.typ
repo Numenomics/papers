@@ -1,0 +1,16 @@
+#table(
+  columns: 7,
+  align: (left, right, right, right, right, right, right),
+  stroke: none,
+  inset: (x: 5pt, y: 4.5pt),
+  table.hline(stroke: 1.0pt),
+  table.header([*Target ($d$)*], [*Quad Width*], [*Quad Time*], [*Stein-SOS Width*], [*SOS Time*], [*SOS Config*], [*Narrower*]),
+  table.hline(stroke: 0.6pt),
+  [1D Skewed Quartic (1)], [1.03e-8], [0.16s], [3.10e-5], [0.03s], [Dense $r = 10$], [Quad],
+  [1D Moderate Bimodal (1)], [1.85e-8], [0.15s], [6.62e-3], [0.05s], [Dense $r = 10$], [Quad],
+  [1D Deep Bimodal (1)], [4.17e-8], [0.15s], [3.10e-2], [2.55s], [Basin TI $M = 100$], [Quad],
+  [2D Coupled Quartic (2)], [5.73e-4], [0.27s], [1.11e-1], [1.54s], [Dense $r = 6$], [Quad],
+  [3#sym.times 3 Coupled Grid (9)], [2.000 (vacuous)], [0.48s], [0.2282], [1.47s], [Edge $r = 4$], [*Stein-SOS*],
+  [3#sym.times 3 Coupled Grid (9)], [2.000 (vacuous)], [0.48s], [0.2615], [9.43s], [Plaquette $r = 3$], [*Stein-SOS*],
+  table.hline(stroke: 1.0pt),
+)
