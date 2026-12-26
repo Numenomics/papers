@@ -3,6 +3,8 @@
 
 from __future__ import annotations
 
+import argparse
+from concurrent.futures import ThreadPoolExecutor
 import os
 import subprocess
 import sys
@@ -506,7 +508,87 @@ def human_size(path: Path) -> str:
     return f"{size:.0f}B"
 
 
-def main() -> None:
+def _compile_one_paper(
+    root: Path,
+    pdfs_dir: Path,
+    html_dir: Path,
+    entry: tuple[int, str, str, str, str, str, str],
+) -> tuple[str, str] | None:
+    num, tab_id, badge, slug, title, venues, summary = entry
+    src = root / slug / "manuscript" / "main.typ"
+    if not src.exists():
+        return None
+
+    pdf_out = pdfs_dir / f"{slug}.pdf"
+    html_raw = html_dir / f"{slug}.raw.html"
+    html_out = html_dir / f"{slug}.html"
+
+    pdf_out.unlink(missing_ok=True)
+    html_raw.unlink(missing_ok=True)
+    html_out.unlink(missing_ok=True)
+
+    print(f"Compiling {slug} (PDF + HTML5)...", flush=True)
+    try:
+        subprocess.run(
+            ["typst", "compile", "--root", str(root), str(src), str(pdf_out)],
+            check=True,
+        )
+        res = subprocess.run(
+            ["typst", "compile", "--features", "html", "--format", "html", "--root", str(root), str(src), str(html_raw)],
+            capture_output=True,
+            text=True,
+        )
+        if res.returncode != 0 or not html_raw.exists():
+            if res.stderr:
+                print(res.stderr, file=sys.stderr)
+            raise subprocess.CalledProcessError(res.returncode or 1, res.args, res.stdout, res.stderr)
+    except Exception:
+        pdf_out.unlink(missing_ok=True)
+        html_raw.unlink(missing_ok=True)
+        html_out.unlink(missing_ok=True)
+        raise
+
+    html = html_raw.read_text(encoding="utf-8")
+    paper_nav = (
+        '<nav class="paper-nav" aria-label="Paper navigation">'
+        '<div class="paper-nav-inner">'
+        f'<a href="../#{tab_id}">&larr; All papers</a>'
+        f'<span class="nav-title">{title}</span>'
+        f'<a href="../pdfs/{slug}.pdf">PDF</a>'
+        "</div></nav>"
+    )
+    styles = f'<style id="numenomics-reader">{SITE_CSS}{READER_CSS}</style>'
+    html = html.replace("</head>", styles + "</head>", 1)
+    html = html.replace("<body>", f"<body>{HEADER_HTML}{paper_nav}<main>", 1)
+    html = html.replace("</body>", "</main></body>", 1)
+    html_out.write_text(html, encoding="utf-8")
+    html_raw.unlink(missing_ok=True)
+
+    size_str = human_size(pdf_out)
+    badge_cls = "badge badge-archive" if tab_id == "archive" else "badge"
+    card = (
+        f'<article class="card">'
+        f'<div class="meta"><span class="{badge_cls}">Paper {num:02d} &middot; {badge}</span><span class="venue">{venues}</span></div>'
+        f"<h2>{title}</h2>"
+        f'<p class="summary">{summary}</p>'
+        f'<div class="actions"><a href="html/{slug}.html">Read HTML</a><a href="pdfs/{slug}.pdf">PDF ({size_str})</a></div>'
+        f"</article>"
+    )
+    return tab_id, card
+
+
+def main(argv: list[str] | None = None) -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--jobs",
+        "-j",
+        type=int,
+        default=min(os.cpu_count() or 1, 8),
+        help="Maximum concurrent Typst paper builds (default: min(cpu_count, 8)).",
+    )
+    args = parser.parse_args(argv)
+    jobs = max(1, int(args.jobs))
+
     root = Path(__file__).resolve().parent.parent
     site = root / "site"
     pdfs_dir = site / "pdfs"
@@ -516,66 +598,18 @@ def main() -> None:
 
     cards_by_tab: dict[str, list[str]] = {tab_id: [] for tab_id, _, _ in TABS}
     total_papers = 0
-    for num, tab_id, badge, slug, title, venues, summary in PAPERS:
-        src = root / slug / "manuscript" / "main.typ"
-        if not src.exists():
+    if jobs == 1:
+        results = [_compile_one_paper(root, pdfs_dir, html_dir, entry) for entry in PAPERS]
+    else:
+        with ThreadPoolExecutor(max_workers=jobs) as pool:
+            results = list(
+                pool.map(lambda entry: _compile_one_paper(root, pdfs_dir, html_dir, entry), PAPERS)
+            )
+    for item in results:
+        if item is None:
             continue
-
-        pdf_out = pdfs_dir / f"{slug}.pdf"
-        html_raw = html_dir / f"{slug}.raw.html"
-        html_out = html_dir / f"{slug}.html"
-
-        pdf_out.unlink(missing_ok=True)
-        html_raw.unlink(missing_ok=True)
-        html_out.unlink(missing_ok=True)
-
-        print(f"Compiling {slug} (PDF + HTML5)...")
-        try:
-            subprocess.run(
-                ["typst", "compile", "--root", str(root), str(src), str(pdf_out)],
-                check=True,
-            )
-            res = subprocess.run(
-                ["typst", "compile", "--features", "html", "--format", "html", "--root", str(root), str(src), str(html_raw)],
-                capture_output=True,
-                text=True,
-            )
-            if res.returncode != 0 or not html_raw.exists():
-                if res.stderr:
-                    print(res.stderr, file=sys.stderr)
-                raise subprocess.CalledProcessError(res.returncode or 1, res.args, res.stdout, res.stderr)
-        except Exception:
-            pdf_out.unlink(missing_ok=True)
-            html_raw.unlink(missing_ok=True)
-            html_out.unlink(missing_ok=True)
-            raise
-
-        html = html_raw.read_text(encoding="utf-8")
-        paper_nav = (
-            '<nav class="paper-nav" aria-label="Paper navigation">'
-            '<div class="paper-nav-inner">'
-            f'<a href="../#{tab_id}">&larr; All papers</a>'
-            f'<span class="nav-title">{title}</span>'
-            f'<a href="../pdfs/{slug}.pdf">PDF</a>'
-            "</div></nav>"
-        )
-        styles = f'<style id="numenomics-reader">{SITE_CSS}{READER_CSS}</style>'
-        html = html.replace("</head>", styles + "</head>", 1)
-        html = html.replace("<body>", f"<body>{HEADER_HTML}{paper_nav}<main>", 1)
-        html = html.replace("</body>", "</main></body>", 1)
-        html_out.write_text(html, encoding="utf-8")
-        html_raw.unlink(missing_ok=True)
-
-        size_str = human_size(pdf_out)
-        badge_cls = "badge badge-archive" if tab_id == "archive" else "badge"
-        cards_by_tab[tab_id].append(
-            f'<article class="card">'
-            f'<div class="meta"><span class="{badge_cls}">Paper {num:02d} &middot; {badge}</span><span class="venue">{venues}</span></div>'
-            f"<h2>{title}</h2>"
-            f'<p class="summary">{summary}</p>'
-            f'<div class="actions"><a href="html/{slug}.html">Read HTML</a><a href="pdfs/{slug}.pdf">PDF ({size_str})</a></div>'
-            f"</article>"
-        )
+        tab_id, card = item
+        cards_by_tab[tab_id].append(card)
         total_papers += 1
 
     tab_buttons: list[str] = []
