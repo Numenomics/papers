@@ -3,6 +3,10 @@ name: Build Papers & Deploy to Cloudflare Workers
 on:
   push:
     branches: [main]
+    paths-ignore:
+      - "README.md"
+      - "LICENSE"
+      - ".gitignore"
   workflow_dispatch:
 
 permissions:
