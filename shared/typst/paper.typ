@@ -8,19 +8,29 @@
 #let remark-counter = counter("remark")
 #let algorithm-counter = counter("algorithm")
 
+// Typst's HTML export drops block and text styling, so each statement gets a class there
+// and assets/papers.css sets it.
+#let _html-box(class, label, body) = html.elem("div", attrs: (class: class))[
+  #html.elem("strong", attrs: (class: "box-label"), label) #body
+]
+
 #let _env-box(kind, ctr, title: none, body, accent: rgb("#1f3a5f"), bg: rgb("#f7f9fc")) = {
   ctr.step()
-  block(
-    width: 100%,
-    inset: (x: 10pt, y: 8pt),
-    radius: 3pt,
-    fill: bg,
-    stroke: (left: 2.5pt + accent),
-    breakable: true,
-    [
-      #text(weight: "bold", fill: accent)[#kind #context ctr.display()]#if title != none [ #text(weight: "bold")[(#title)]]. #body
-    ],
-  )
+  context if target() == "html" {
+    _html-box("statement", [#kind #ctr.display()#if title != none [ (#title)].], body)
+  } else {
+    block(
+      width: 100%,
+      inset: (x: 10pt, y: 8pt),
+      radius: 3pt,
+      fill: bg,
+      stroke: (left: 2.5pt + accent),
+      breakable: true,
+      [
+        #text(weight: "bold", fill: accent)[#kind #context ctr.display()]#if title != none [ #text(weight: "bold")[(#title)]]. #body
+      ],
+    )
+  }
 }
 
 #let theorem(title: none, body) = _env-box("Theorem", theorem-counter, title: title, body)
@@ -34,26 +44,30 @@
   inset: (top: 2pt, bottom: 6pt),
   breakable: true,
   [
-    #emph[Proof.] #body #h(1fr) $square$
+    #emph[Proof.] #body #context if target() == "html" [~] else { h(1fr) } $square$
   ],
 )
 
 #let algorithm(title: none, body) = {
   algorithm-counter.step()
-  block(
-    width: 100%,
-    inset: (x: 10pt, y: 8pt),
-    stroke: (top: 1.2pt + black, bottom: 1.2pt + black),
-    breakable: true,
-    [
-      #text(weight: "bold")[Algorithm #context algorithm-counter.display():] #if title != none [#title]
-      #v(4pt)
-      #line(length: 100%, stroke: 0.5pt + luma(160))
-      #v(4pt)
-      #set par(leading: 0.55em)
-      #body
-    ],
-  )
+  context if target() == "html" {
+    _html-box("algorithm", [Algorithm #algorithm-counter.display()#if title != none [: #title]], body)
+  } else {
+    block(
+      width: 100%,
+      inset: (x: 10pt, y: 8pt),
+      stroke: (top: 1.2pt + black, bottom: 1.2pt + black),
+      breakable: true,
+      [
+        #text(weight: "bold")[Algorithm #context algorithm-counter.display():] #if title != none [#title]
+        #v(4pt)
+        #line(length: 100%, stroke: 0.5pt + luma(160))
+        #v(4pt)
+        #set par(leading: 0.55em)
+        #body
+      ],
+    )
+  }
 }
 
 #let paper(
@@ -122,7 +136,7 @@
 
   context if target() == "html" {
     html.elem("header", attrs: (class: "paper-header"))[
-      #html.elem("p", attrs: (class: "paper-venue"))[#venue · #date]
+      #html.elem("p", attrs: (class: "paper-venue"))[#venue, #date]
       #html.elem("h1", attrs: (class: "paper-title"))[#title]
       #if subtitle != none {
         html.elem("p", attrs: (class: "paper-subtitle"))[#subtitle]

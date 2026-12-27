@@ -70,6 +70,8 @@ Each manuscript directory (`01` to `23`) shares the following layout:
 # Compile all 23 manuscripts to PDF + HTML5 tabbed site
 python3 scripts/build_site.py
 
+# (assets/ holds the shared Numenomics styles, theme control and brand images)
+
 # Compile all manuscripts to PDF only
 make pdf
 

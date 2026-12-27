@@ -1,0 +1,65 @@
+/* Header and footer, copied from site/public/assets/chrome.css in Numenomics/site. */
+body { font-synthesis-weight: none; }
+
+.num-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6rem;
+  font: 650 1.4rem/1 var(--num-serif);
+  letter-spacing: -0.015em;
+  color: var(--num-ink);
+  text-decoration: none;
+  white-space: nowrap;
+}
+.num-brand img { display: block; width: 2.5rem; height: 2.5rem; }
+
+.num-tabs {
+  display: flex;
+  align-items: stretch;
+  gap: clamp(1rem, 2.2vw, 1.9rem);
+  font: 500 1.0625rem/1.5 var(--num-sans);
+}
+.num-tabs a {
+  display: inline-flex;
+  align-items: center;
+  position: relative;
+  color: var(--num-body);
+  text-decoration: none;
+  white-space: nowrap;
+}
+.num-tabs a:hover,
+.num-tabs a[aria-current] { color: var(--num-plum); }
+.num-tabs a[aria-current]::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 -1px;
+  height: 2px;
+  background: var(--num-plum);
+}
+/* GitHub leaves the site, so a rule sets it apart from the tabs. */
+.num-tabs .num-gh { padding-inline-start: clamp(0.75rem, 2.2vw, 1.9rem); }
+.num-tabs .num-gh::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  height: 1.15rem;
+  border-left: 1px solid var(--num-edge);
+}
+
+.num-footer {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.25rem 2rem;
+  font: 1rem/1.5 var(--num-sans);
+  color: var(--num-muted);
+}
+.num-footer p { margin: 0; color: inherit; }
+.num-footer nav { display: flex; gap: 1.5rem; }
+.num-footer a {
+  color: var(--num-body);
+  text-decoration: underline;
+  text-decoration-color: var(--num-edge);
+  text-underline-offset: 0.2em;
+}
+.num-footer a:hover { color: var(--num-plum); text-decoration-color: currentColor; }
