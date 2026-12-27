@@ -22,7 +22,7 @@ TABS = [
     (
         "manuscripts",
         "Manuscripts",
-        "Manuscripts being prepared for peer review.",
+        "Working preprints in preparation for peer review.",
     ),
     (
         "in-progress",
@@ -41,8 +41,9 @@ TABS = [
     ),
 ]
 
-# Number, tab id, badge, directory, title, venue and summary. The badge and venue are
-# empty where the tab or badge already says the same thing.
+# Number, tab id, badge, directory, title, target venues, and summary.
+# Leave badge empty when the tab already names the category. Target venues stay
+# internal to this script and do not appear on the site.
 PAPERS = [
     # Manuscripts: Peer-review candidates
     (
@@ -253,7 +254,7 @@ PAPERS = [
         "10-coalescence-unbiased-hmc",
         "Coalescence Engineering for Unbiased Parallel Hamiltonian Monte Carlo",
         "",
-        "Shelved; censoring bias limits and self-red-team failure analysis moved to Paper 18.",
+        "Censoring bias limits and self-red-team failure analysis moved to Paper 18.",
     ),
 ]
 
@@ -397,7 +398,7 @@ def _compile_paper(
     footer: str,
 ) -> tuple[int, str, str]:
     """Compile a single manuscript to PDF + HTML5 and return (index_num, tab_id, card_html)."""
-    num, tab_id, badge, slug, title, venues, summary = entry
+    num, tab_id, badge, slug, title, _venues, summary = entry
     src = root / slug / "manuscript" / "main.typ"
     pdf_out = pdfs_dir / f"{slug}.pdf"
     html_raw = html_dir / f"{slug}.raw.html"
@@ -478,8 +479,6 @@ def _compile_paper(
     html_raw.unlink(missing_ok=True)
 
     status = f'\n          <p class="paper-status">{badge}</p>' if badge else ""
-    target = "Target: " if tab_id in ("manuscripts", "in-progress") else ""
-    venue = f"\n          <p>{target}{escape(venues, quote=False)}</p>" if venues else ""
     card_html = f"""
       <article class="paper">
         <div class="paper-label">
@@ -489,9 +488,7 @@ def _compile_paper(
           <h2><a href="/html/{slug}.html">{title_html}</a></h2>
           <p class="summary">{link_papers(summary)}</p>
         </div>
-        <div class="paper-side">{venue}
-          <p class="paper-links"><a href="/html/{slug}.html">Read HTML</a> <a href="/pdfs/{slug}.pdf">PDF ({human_size(pdf_out)})</a></p>
-        </div>
+        <p class="paper-links"><a href="/html/{slug}.html">Read HTML</a> <a href="/pdfs/{slug}.pdf">PDF ({human_size(pdf_out)})</a></p>
       </article>"""
     return num, tab_id, card_html
 
