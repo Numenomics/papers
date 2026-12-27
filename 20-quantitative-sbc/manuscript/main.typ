@@ -23,12 +23,7 @@
 #let sgn = math.op("sign")
 #let ind = math.bb("1")
 #let corollary-counter = counter("corollary")
-#let corollary(title: none, body) = {
-  corollary-counter.step()
-  block(width: 100%, inset: (x: 10pt, y: 8pt), radius: 3pt, fill: rgb("#f7f9fc"),
-    stroke: (left: 2.5pt + rgb("#2b6cb0")), breakable: true,
-    [#text(weight: "bold", fill: rgb("#2b6cb0"))[Corollary #context corollary-counter.display()]#if title != none [ #text(weight: "bold")[(#title)]]. #body])
-}
+#let corollary(title: none, body) = _env-box("Corollary", corollary-counter, title: title, body, accent: rgb("#2b6cb0"))
 #let tab(body) = {
   set text(size: 9pt)
   set par(justify: false)

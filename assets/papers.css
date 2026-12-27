@@ -1,0 +1,352 @@
+/* Papers index, manuscript reader and 404. Colours and fonts come from tokens.css, header and footer from chrome.css. */
+@font-face {
+  font-family: "STIX Two Math";
+  src: local("STIX Two Math"), local("STIXTwoMath-Regular"), url("/assets/fonts/stix-two-math.woff2") format("woff2");
+  font-display: swap;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  background: var(--num-paper);
+  color: var(--num-ink);
+  font: 1.125rem/1.5 var(--num-sans);
+}
+
+.num-nav,
+main,
+.num-footer {
+  width: min(89%, 74rem);
+  margin-inline: auto;
+}
+
+:focus-visible {
+  outline: 2px solid var(--num-plum);
+  outline-offset: 3px;
+}
+
+h1, h2, h3, h4 {
+  margin: 0;
+  font-family: var(--num-serif);
+  font-weight: 550;
+  line-height: 1.15;
+  letter-spacing: -0.015em;
+  text-wrap: pretty;
+}
+
+p { color: var(--num-body); }
+
+main a {
+  color: var(--num-plum);
+  text-underline-offset: 0.2em;
+  text-decoration-thickness: 1px;
+}
+main a:hover { text-decoration-thickness: 2px; }
+
+/* Header and footer */
+.num-header { border-bottom: 1px solid var(--num-line); }
+.num-nav {
+  display: flex;
+  align-items: stretch;
+  gap: clamp(1rem, 2.2vw, 1.9rem);
+  min-height: 4rem;
+}
+.num-brand { margin-inline-end: auto; }
+
+.theme { display: flex; align-items: center; }
+.theme[hidden] { display: none; }
+.theme select {
+  height: 2rem;
+  padding-inline: 0.4rem;
+  border: 1px solid var(--num-edge);
+  border-radius: 4px;
+  background: var(--num-paper);
+  color: var(--num-body);
+  font: 500 0.9375rem/1 var(--num-sans);
+  cursor: pointer;
+}
+.theme select:hover { border-color: var(--num-plum); color: var(--num-plum); }
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.num-footer { padding-block: 1.5rem 2.5rem; }
+.num-footer code { font: 0.875em var(--num-mono); }
+
+/* Index */
+.index { padding-block: 2.5rem 1rem; }
+.index h1 {
+  margin-left: -0.025em;
+  font-size: clamp(2.5rem, 6vw, 4rem);
+  line-height: 1.05;
+  letter-spacing: -0.025em;
+}
+
+.tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 clamp(1.25rem, 3vw, 2.25rem);
+  margin-top: 1.5rem;
+  border-bottom: 1px solid var(--num-ink);
+}
+.tabs button {
+  position: relative;
+  min-height: 2.75rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--num-body);
+  font: 500 1.125rem/1.5 var(--num-sans);
+  cursor: pointer;
+}
+.tabs button:hover,
+.tabs [aria-selected="true"] { color: var(--num-plum); }
+.tabs [aria-selected="true"]::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 -1px;
+  height: 3px;
+  background: var(--num-plum);
+}
+.tabs span {
+  margin-inline-start: 0.2rem;
+  color: var(--num-muted);
+  font-size: 1rem;
+  font-weight: 400;
+  font-variant-numeric: lining-nums;
+}
+.tier-desc { margin: 1.25rem 0 0; text-wrap: pretty; }
+
+.paper {
+  display: grid;
+  grid-template-columns: 9rem minmax(0, 1fr) 14rem;
+  column-gap: 2.5rem;
+  padding-block: 1.6rem;
+}
+.paper + .paper { border-top: 1px solid var(--num-line); }
+.paper p { margin: 0; }
+.paper-number {
+  color: var(--num-ink);
+  font: 550 1.375rem/1.4 var(--num-serif);
+  font-variant-numeric: lining-nums;
+}
+.paper-status { color: var(--num-muted); font-weight: 500; }
+.paper h2 { font-size: 1.625rem; }
+.paper h2 a { color: inherit; text-decoration: none; }
+.paper h2 a:hover {
+  color: var(--num-plum);
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.15em;
+}
+.paper .summary { margin-top: 0.4rem; text-wrap: pretty; }
+.paper-side { padding-top: 0.3rem; }
+.paper-links { display: flex; gap: 1.25rem; margin-top: 0.4rem; font-weight: 500; }
+
+/* Manuscript reader */
+html { scroll-padding-top: 4rem; }
+
+.reader-nav {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  border-bottom: 1px solid var(--num-line);
+  background: var(--num-wash);
+}
+.reader-nav div {
+  display: flex;
+  justify-content: space-between;
+  gap: 1.25rem;
+  width: min(89%, 42rem);
+  margin-inline: auto;
+  padding-block: 0.6rem;
+  font-size: 1rem;
+}
+.reader-nav a {
+  color: var(--num-plum);
+  font-weight: 500;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.reader-nav a:hover { text-decoration: underline; text-underline-offset: 0.2em; }
+.reader-nav p { min-width: 0; margin: 0; }
+.reader-nav p > span {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.reader-nav .running-number { display: none; }
+/* reader.js sets this while the paper's own title is in view. */
+.reader-nav p[data-idle] { visibility: hidden; opacity: 0; }
+
+.reader {
+  width: min(89%, 42rem);
+  padding-block: 3rem 4rem;
+  color: var(--num-body);
+  font: 1.1875rem/1.6 var(--num-serif);
+  overflow-wrap: anywhere;
+}
+.reader :is(h1, h2, h3, h4) { color: var(--num-ink); overflow-wrap: break-word; }
+.reader h2 { margin: 2.5em 0 0.6em; font-size: 1.625rem; }
+.reader h3 { margin: 1.9em 0 0.5em; font-size: 1.3125rem; }
+.reader h4 { margin: 1.6em 0 0.4em; font-size: 1.1875rem; font-style: italic; }
+.reader :is(h2, h3) + :is(h3, h4) { margin-top: 1em; }
+.reader p { margin: 0 0 1em; }
+.reader li { margin-bottom: 0.4em; }
+.reader strong, .reader b { color: var(--num-ink); font-weight: 650; }
+.reader code { font: 0.85em var(--num-mono); }
+.reader pre { overflow-x: auto; padding: 0.9rem 1.1rem; background: var(--num-wash); }
+.reader math { color: var(--num-ink); font-family: "STIX Two Math", "Cambria Math", math; }
+.reader math[display="block"] {
+  max-width: 100%;
+  padding-block: 0.35rem;
+  overflow: auto hidden;
+}
+
+/*
+ * Boxes that scroll sideways: every table, and the formulas that reader.js finds
+ * too wide. It marks the edges with more to see, and those edges fade out.
+ */
+.scroll { max-width: 100%; overflow: auto hidden; }
+.scroll > math[display="block"] { overflow: visible; }
+.scroll-block { display: block; }
+.scroll-inline { display: inline-block; vertical-align: middle; }
+.scroll {
+  --fade-left: 0px;
+  --fade-right: 0px;
+  mask-image: linear-gradient(to right, transparent, #000 var(--fade-left), #000 calc(100% - var(--fade-right)), transparent);
+}
+.scroll:not([data-more]) { mask-image: none; }
+.scroll[data-more~="left"] { --fade-left: 2.5rem; }
+.scroll[data-more~="right"] { --fade-right: 2.5rem; }
+.scroll:focus-visible { outline-offset: -2px; mask-image: none; }
+
+/* Theorems, lemmas, definitions, remarks and algorithms */
+.statement, .algorithm { margin-block: 1.6em; }
+.statement > :last-child, .algorithm > :last-child { margin-bottom: 0; }
+.algorithm .box-label { display: block; margin-bottom: 0.5rem; }
+.algorithm {
+  padding-block: 0.8rem 0.9rem;
+  border-block: 1px solid var(--num-ink);
+  font-size: 1.0625rem;
+  line-height: 1.5;
+}
+
+.paper-header { padding-bottom: 1.75rem; }
+.reader .paper-venue { margin-bottom: 0.75rem; color: var(--num-muted); font: 1.0625rem/1.5 var(--num-sans); }
+.reader .paper-title {
+  font-size: clamp(2rem, 5.2vw, 2.75rem);
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+}
+.reader .paper-subtitle { margin: 0.75rem 0 0; font-size: 1.3125rem; font-style: italic; line-height: 1.35; text-wrap: pretty; }
+.reader .paper-authors { margin: 1.25rem 0 0; color: var(--num-ink); font: 500 1.125rem/1.5 var(--num-sans); }
+
+.paper-abstract {
+  padding-block: 1.4rem 1.5rem;
+  border-block: 1px solid var(--num-ink);
+}
+.reader .paper-abstract h2 { margin: 0 0 0.4rem; font-size: 1.3125rem; }
+.reader .paper-keywords { margin: 1rem 0 0; font: 1rem/1.5 var(--num-sans); }
+.paper-keywords strong { font-weight: 500; }
+
+.reader figure { margin: 2.25rem 0; }
+/* Figures are drawn in dark ink, so they stay on a light sheet in both themes. */
+.reader img, .reader svg {
+  max-width: 100%;
+  height: auto;
+  margin-inline: auto;
+  padding: 0.5rem;
+  background: #fffefc;
+}
+.reader .figure-link {
+  display: block;
+  width: fit-content;
+  margin: 0.4rem 0 0 auto;
+  font: 500 1rem/1.5 var(--num-sans);
+}
+.reader figcaption { margin-top: 0.75rem; font: 1rem/1.45 var(--num-sans); }
+
+.reader table {
+  /* Long cells wrap at the container's width, but never in less than 40rem. */
+  width: max-content;
+  max-width: max(100%, 40rem);
+  margin-inline: auto;
+  border-block: 1px solid var(--num-ink);
+  border-collapse: collapse;
+  font: 0.9375rem/1.4 var(--num-sans);
+  font-variant-numeric: lining-nums tabular-nums;
+  overflow-wrap: normal;
+}
+.reader :is(th, td) { padding: 0.45rem 0.7rem; border-bottom: 1px solid var(--num-line); text-align: start; vertical-align: top; }
+.reader th { color: var(--num-ink); font-weight: 500; vertical-align: bottom; }
+.reader th strong { font-weight: inherit; }
+.reader thead tr:last-child th { border-bottom-color: var(--num-ink); }
+.reader tbody tr:last-child td { border-bottom: 0; }
+
+.reader [role="doc-bibliography"] ul { padding: 0; font-size: 1.0625rem; line-height: 1.5; }
+[role="doc-bibliography"] li { padding-inline-start: 2.6rem; text-indent: -2.6rem; }
+[role="doc-bibliography"] .prefix { display: inline-block; min-width: 2.35rem; text-indent: 0; }
+[role="doc-bibliography"].hanging-indent li { padding-inline-start: 1.75rem; text-indent: -1.75rem; }
+.reader [role="doc-bibliography"] li { margin-bottom: 0.6em; }
+
+/* Wide tables may use the margins; the caption keeps the text measure. */
+@media (width >= 64rem) {
+  .reader figure:has(table) { margin-inline: -7rem; }
+  .reader figure:has(table) figcaption { max-width: 42rem; margin-inline: auto; }
+}
+
+/* 404 */
+.missing { padding-block: clamp(3rem, 10vh, 7rem); }
+.missing img { display: block; width: 12rem; height: auto; margin-bottom: 1.5rem; }
+.missing h1 { font-size: clamp(2.5rem, 6vw, 4rem); line-height: 1.05; letter-spacing: -0.025em; }
+.missing p { margin: 0.75rem 0 0; font-size: 1.25rem; }
+
+@media (prefers-reduced-motion: no-preference) {
+  a, button, select { transition: color 0.14s, background-color 0.14s, border-color 0.14s; }
+  .reader-nav p { transition: opacity 0.2s, visibility 0.2s; }
+}
+
+@media (width < 60rem) {
+  .paper { grid-template-columns: 1fr; row-gap: 0.4rem; }
+  .paper-label { display: flex; align-items: baseline; gap: 0.9rem; }
+  .paper-side { display: flex; flex-wrap: wrap; gap: 0 2rem; }
+  .paper-links { margin-top: 0; }
+}
+
+@media (width < 46rem) {
+  .num-nav { flex-wrap: wrap; gap: 0 1rem; min-height: 0; }
+  .num-brand { min-height: 3.5rem; }
+  .num-tabs {
+    order: 1;
+    width: 100%;
+    min-height: 2.75rem;
+    justify-content: space-between;
+    gap: 0.5rem;
+  }
+  .num-tabs .num-gh { padding-inline-start: 0.75rem; }
+  .index { padding-top: 1.75rem; }
+  .tabs { display: grid; grid-template-columns: 1fr 1fr; column-gap: 1.5rem; border: 0; }
+  .tabs button { border-bottom: 1px solid var(--num-line); text-align: start; }
+  .paper h2 { font-size: 1.4375rem; }
+  .reader { padding-top: 2rem; font-size: 1.125rem; }
+  .reader ol, .reader ul { padding-inline-start: 1.5rem; }
+  .reader-nav .running-title { display: none; }
+  .reader-nav .running-number { display: block; }
+}
+
+@media (width < 30rem) {
+  .num-tabs { font-size: 1rem; }
+}
+
+@media print {
+  .num-header, .reader-nav, .num-footer, .figure-link { display: none; }
+}
