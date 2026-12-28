@@ -28,12 +28,13 @@ Promising methods and working preprints awaiting human proof audit, editorial re
 | 05 | `05-crown-os-star/` | CROWN-Accelerated Piecewise-Tilted OS\* Exact Sampling | End-to-end outward-rounded constants and A\* baseline | [HTML](https://papers.numenomics.com/html/05-crown-os-star.html) · [PDF](https://papers.numenomics.com/pdfs/05-crown-os-star.pdf) |
 | 13 | `13-single-pass-genbayes/` | Single-Pass Calibrated Generalized Bayes via MBAR Path-Sandwich Bridges | Asymptotic inverse-covariance repair and SMC/bootstrap calibration baselines | [HTML](https://papers.numenomics.com/html/13-single-pass-genbayes.html) · [PDF](https://papers.numenomics.com/pdfs/13-single-pass-genbayes.pdf) |
 
-## Technical Notes (5)
+## Technical Notes (6)
 
 Focused empirical studies, negative results, and engineering reports not intended as journal submissions.
 
 | # | Directory | Working Title | Type | Read |
 | :-: | :--- | :--- | :--- | :--- |
+| 24 | `24-numenomics-methodology-report/` | Proof-First, Zero-Trust, Human-Steered: Transferable Practices from Agent-Assisted Scientific Software Research | Technical report / [`blog/tech_report.md`](24-numenomics-methodology-report/blog/tech_report.md) | [HTML](https://papers.numenomics.com/html/24-numenomics-methodology-report.html) · [PDF](https://papers.numenomics.com/pdfs/24-numenomics-methodology-report.pdf) |
 | 15 | `15-cascade/` | Cascade for Budgeted Posterior Inference (+ [Coupled Final Moves](15-cascade/manuscript/coupled.typ)) | Engineering report & short note | [HTML](https://papers.numenomics.com/html/15-cascade.html) · [PDF](https://papers.numenomics.com/pdfs/15-cascade.pdf) |
 | 07 | `07-compiler-reparam-hmc/` | White-Box Compiler-Pass Reparameterization and Local Flattening for Hamiltonian Monte Carlo | Prototype study | [HTML](https://papers.numenomics.com/html/07-compiler-reparam-hmc.html) · [PDF](https://papers.numenomics.com/pdfs/07-compiler-reparam-hmc.pdf) |
 | 03 | `03-bayes-afl/` | Fuzzing Bayesian Samplers with Invertible Pushforward ASTs | Tooling note / [`blog/post.md`](03-bayes-afl/blog/post.md) | [HTML](https://papers.numenomics.com/html/03-bayes-afl.html) · [PDF](https://papers.numenomics.com/pdfs/03-bayes-afl.pdf) |
@@ -55,7 +56,7 @@ Superseded, absorbed, or shelved working drafts preserved for provenance and rep
 
 ## Architecture
 
-Each manuscript directory (`01` to `23`) shares the following layout:
+Each manuscript directory (`01` to `24`) shares the following layout:
 
 - `manuscript/`: Typst source (`main.typ`), BibTeX (`references.bib`), and preserved v1 archives where refocused or cut. Typeset via `shared/typst/paper.typ`.
 - `blog/`: Markdown drafts (`post.md`) for technical notes.
@@ -67,7 +68,7 @@ Each manuscript directory (`01` to `23`) shares the following layout:
 ## Quickstart
 
 ```bash
-# Compile all 23 manuscripts to PDF + HTML5 tabbed site
+# Compile all 24 manuscripts to PDF + HTML5 tabbed site
 python3 scripts/build_site.py
 
 # (assets/ holds the shared Numenomics styles, theme control and brand images)

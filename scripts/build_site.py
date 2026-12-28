@@ -157,6 +157,15 @@ PAPERS = [
     ),
     # Technical Notes: Engineering reports, negative results, prototypes
     (
+        24,
+        "notes",
+        "Technical Report",
+        "24-numenomics-methodology-report",
+        "Proof-First, Zero-Trust, Human-Steered: Transferable Practices from Agent-Assisted Scientific Software Research",
+        "Technical Report / Blog Draft",
+        "Five transferable engineering, verification, evaluation, and multi-model orchestration principles distilled from building Numenomics, Cascade, Pudding, APIN, and bayesgrove.",
+    ),
+    (
         15,
         "notes",
         "Engineering Report",
