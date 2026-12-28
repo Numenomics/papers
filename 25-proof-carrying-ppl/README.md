@@ -1,0 +1,16 @@
+# Proof-Carrying Compilation for Probabilistic Programming: Exact Measure-Preserving Structural Passes with Minimal-TCB Certificate Replay
+
+Standalone method manuscript developing proof-carrying compilation for probabilistic programming languages:
+
+- **Exact unnormalized-measure soundness** ($\nu.\mathrm{bind}\,K = \mu$) preserving both posterior expectations and exact marginal evidence under sequential Markov-kernel composition (Theorem 1).
+- **Eight certified constrained-frame structural passes** mechanized in Lean 4: expression-level floating-point stabilization, exact HMM forward marginalization with FFBS reconstruction and single-sweep deletion LOO, centered 1D and multivariate Cholesky/augmented-QR quadratic elimination, scale-singularity-free 1D and multivariate non-centered quadratic elimination, multi-observation masked affine-Gaussian elimination with $0 \cdot \mathrm{NaN}$-safe pre-read branching, and automatic hierarchical Gaussian non-centering under arbitrary measurable likelihoods (Theorems 2–8).
+- **Support exhaustiveness and exact normalization provenance** with four necessary counterexamples (Theorems 9–10).
+- **Minimal-TCB replay verification** with canonical SHA-256 certificate chaining, a decoupled $O(\text{nodes})$ overflow-checked Farkas linear-arithmetic proof checker, and a three-tier assumption ledger (`Proved` / `Tested` / `Assumed`).
+
+## Building
+
+```bash
+make pdf
+```
+
+Requires Typst 0.15+.
