@@ -1,0 +1,27 @@
+# Machine-Checked Floating-Point Stabilization for Probabilistic Kernels, Smooth Bijectors, and Exact Second-Order Automatic Differentiation
+
+This directory contains the Typst manuscript and bibliography for Paper 27.
+
+## Scope
+
+The paper develops a unified synthesis-and-verification methodology for IEEE-754 binary64 numerical kernels, smooth constrained parameter bijectors, coupled forward-over-reverse Hessian-vector products (HVPs), and geometric integrator arithmetic in probabilistic programming:
+
+- **Stabilized log-density, link, and reverse-mode primitives (Theorems 1–2):** Sharp asymptotic tail bounds for `log_softplus` beyond $|x| > 37$, overflow-free reciprocal-scaled Cauchy and square-root-ratio Student-$t$ `log1p`, negative-tail `cauchit_inv`, cancellation-free `log_sigmoid`, Mächler-branched log-space Kumaraswamy inverse CDF and log-PDF tails, subnormal-preserving vectorized `softplus`/`sigmoid`, and overflow-safe reverse-mode division adjoints.
+- **Curvature-bounded and tail-stable bijectors (Theorems 3–4):** Mean-centered `OrderedSoftplus` with unimodular centering matrix, exact Fréchet log-Jacobian $-\sum_{j=1}^n \mathrm{softplus}(-u_j)$, and uniform curvature cap $1/4$ (contrasted with `OrderedExp`); DAG-derived dependent triangular bijectors (instantiated on GARCH(1,1) stationarity); and tail-stable Cholesky-correlation, log-space stick-breaking simplex, symmetric nearer-bound interval, and orthonormal Helmert zero-sum transforms.
+- **Tail-stabilized exact second-order AD and integrator arithmetic (Proposition 5 & Theorem 6):** Coupled forward-over-reverse HVP with constrained-transform pullback, signed normal log-CDF/CCDF second derivatives with three-term Mills' ratio asymptotics for $|x| > 30$, exact softmax Hessian weights, conditional-branch tangent frames, position-only leapfrog reversibility and Lebesgue volume preservation (with initial-state gating counterexample), and exact 23-bit binary32 midpoint uniform representability.
+
+All algebraic, derivative, range, curvature, triangularity, and asymptotic identities are machine-checked in Lean 4 under standard axioms alone, paired with an experimental evaluation design against 256-bit MPFR references and cross-library MCMC ablations.
+
+## Building
+
+From this directory:
+
+```bash
+make pdf
+```
+
+To also build the HTML5 output:
+
+```bash
+make html
+```
