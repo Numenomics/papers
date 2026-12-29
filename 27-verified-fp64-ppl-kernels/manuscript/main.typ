@@ -1,5 +1,7 @@
 #import "../../shared/typst/paper.typ": *
 
+#show bibliography: set text(size: 9.5pt)
+
 #show: paper.with(
   title: "Machine-Checked Floating-Point Stabilization for Probabilistic Kernels, Smooth Bijectors, and Exact Second-Order Automatic Differentiation",
   subtitle: "Automated Error Discovery, Mechanized Real-Algebraic Proofs, Curvature-Bounded Parameter Transforms, and Tail-Stable Hessian-Vector Products",
@@ -311,7 +313,7 @@ $ c_0 = 0, wide c_k = sum_(j=1)^k softplus(u_j) quad (1 <= k <= n), wide T(u)_k 
 ]
 
 #proof[
-  *(1)* Because $softplus(u_j) > 0$ for all $u_j in RR$ and the mean-centering shift is independent of $k$, $T(u)_k - T(u)_(k-1) = c_k - c_(k-1) = softplus(u_k) > 0$, so $T(u) in cal(O)_(n+1)$. Summing @eq:ord_softplus over $k = 0, dots, n$ cancels $sum_k c_k$ against $(n+1) dot (sum_m c_m)/(n+1)$, leaving $(n+1) u_0$, hence the mean is $u_0$. Because $softplus(softplus^(-1)(d)) = d$ for $d > 0$ and $softplus^(-1)(softplus(u)) = u$ for $u in RR$, direct substitution verifies $T^(-1)(T(u)) = u$. Conversely, for $x in cal(O)_(n+1)$ with mean $macron(x) := 1/(n+1) sum_(m=0)^n x_m$, induction on $k$ gives $c_k (T^(-1)(x)) = x_k - x_0$, so $sum_m c_m = (sum_m x_m) - (n+1) x_0$ and $T(T^(-1)(x))_k = macron(x) + (x_k - x_0) - (macron(x) - x_0) = x_k$.
+  *(1)* Because $softplus(u_j) > 0$ for all $u_j in RR$ and the mean-centering shift is independent of $k$, $T(u)_k - T(u)_(k-1) = c_k - c_(k-1) = softplus(u_k) > 0$, so $T(u) in cal(O)_(n+1)$. Summing @eq:ord_softplus over $k = 0, dots, n$ cancels $sum_k c_k$ against $(n+1) dot (sum_m c_m) \/ (n+1)$, leaving $(n+1) u_0$, hence the mean is $u_0$. Because $softplus(softplus^(-1)(d)) = d$ for $d > 0$ and $softplus^(-1)(softplus(u)) = u$ for $u in RR$, direct substitution verifies $T^(-1)(T(u)) = u$. Conversely, for $x in cal(O)_(n+1)$ with mean $macron(x) := 1/(n+1) sum_(m=0)^n x_m$, induction on $k$ gives $c_k (T^(-1)(x)) = x_k - x_0$, so $sum_m c_m = (sum_m x_m) - (n+1) x_0$ and $T(T^(-1)(x))_k = macron(x) + (x_k - x_0) - (macron(x) - x_0) = x_k$.
 
   *(2)* Swapping the order of summation in $sum_(m=0)^n c_m$ shows that each $softplus(u_j)$ ($j >= 1$) appears in $c_m$ for the $n + 1 - j$ indices $m in {j, dots, n}$, so $sum_(m=0)^n c_m = sum_(j=1)^n (n + 1 - j) softplus(u_j)$. Substituting into @eq:ord_softplus yields $T(u) = C_"center" g(u)$. To compute $det C_"center"$, let $E in RR^((n+1) times (n+1))$ be the unit lower-triangular first-difference matrix with row $0$ equal to $e_0^top$ and row $i >= 1$ equal to $e_i^top - e_(i-1)^top$. Clearly $det E = 1$. For $i >= 1$,
   $ (E C_"center")_(i, j) = (C_"center")_(i, j) - (C_"center")_(i-1, j) = cases( 0 & "if " j = 0, bb(1)_(j = i) & "if " j >= 1, ) $
@@ -390,7 +392,7 @@ Two binary64 details complement Theorem 4(b). First, in `CholCorr`, $logSech(u) 
 
 = Exact Second-Order Automatic Differentiation and Integrator Arithmetic
 
-Modern Bayesian workflows increasingly require exact Hessian-vector products $H(theta) v = nabla^2 tilde(ell)(theta) v$ for curvature-aware preconditioning, funnel diagnostics, and Newton/trust-region updates. Finite-difference HVPs $(nabla tilde(ell)(theta + h v) - nabla tilde(ell)(theta - h v))/(2 h)$ lose half the available significand digits to truncation and roundoff trade-offs and break down near steep tails or constraint boundaries. We formulate a tail-stabilized forward-over-reverse HVP pass @pearlmutter1994fast @griewank2008evaluating and verify the arithmetic invariants of geometric HMC integrators.
+Modern Bayesian workflows increasingly require exact Hessian-vector products $H(theta) v = nabla^2 tilde(ell)(theta) v$ for curvature-aware preconditioning, funnel diagnostics, and Newton/trust-region updates. Finite-difference HVPs $(nabla tilde(ell)(theta + h v) - nabla tilde(ell)(theta - h v)) \/ (2 h)$ lose half the available significand digits to truncation and roundoff trade-offs and break down near steep tails or constraint boundaries. We formulate a tail-stabilized forward-over-reverse HVP pass @pearlmutter1994fast @griewank2008evaluating and verify the arithmetic invariants of geometric HMC integrators.
 
 == Coupled forward-over-reverse AD HVP with tail stabilization
 
@@ -473,14 +475,14 @@ the velocity-Verlet step $Phi := K_(epsilon/2) compose D_epsilon compose K_(epsi
 ]
 
 #proof[
-  *(1)* Expanding $Phi(q, p) = (q', p')$ gives $p_(1/2) = p + (epsilon/2) F(q)$, $q' = q + epsilon (M^(-1) dot.o p_(1/2))$, and $p' = p_(1/2) + (epsilon/2) F(q')$. Applying $R$ yields $(q', -p')$. The first half-kick of the reverse step adds $(epsilon/2) F(q')$ to $-p'$, recovering $-p_(1/2)$ identically because $F$ depends only on $q'$. The reverse drift maps $q' |-> q' + epsilon (M^(-1) dot.o (-p_(1/2))) = q$, and the final half-kick maps $-p_(1/2) |-> -p_(1/2) + (epsilon/2) F(q) = -p$. Applying $R$ restores $(q, p)$, proving $R compose Phi compose R compose Phi = id$. Induction on $L$ using $Phi^(L+1) = Phi^L compose Phi$ and $R compose R = id$ yields @eq:leapfrog_rev:
+  *(1)* Expanding $Phi(q, p) = (q', p')$ gives $p_(1\/2) = p + (epsilon\/2) F(q)$, $q' = q + epsilon (M^(-1) dot.o p_(1\/2))$, and $p' = p_(1\/2) + (epsilon\/2) F(q')$. Applying $R$ yields $(q', -p')$. The first half-kick of the reverse step adds $(epsilon\/2) F(q')$ to $-p'$, recovering $-p_(1\/2)$ identically because $F$ depends only on $q'$. The reverse drift maps $q' |-> q' + epsilon (M^(-1) dot.o (-p_(1\/2))) = q$, and the final half-kick maps $-p_(1\/2) |-> -p_(1\/2) + (epsilon\/2) F(q) = -p$. Applying $R$ restores $(q, p)$, proving $R compose Phi compose R compose Phi = id$. Induction on $L$ using $Phi^(L+1) = Phi^L compose Phi$ and $R compose R = id$ yields @eq:leapfrog_rev:
   $ R compose Phi^(L+1) compose R compose Phi^(L+1) = R compose Phi^L compose (Phi compose R compose Phi) compose Phi^L = R compose Phi^L compose R compose Phi^L = id. $
 
   *(2)* For any Borel set $S subset.eq RR^d times RR^d$, Tonelli's theorem gives $(lambda_d times.o lambda_d)(K_h^(-1)(S)) = integral_(RR^d) lambda_d ({p : (q, p + h F(q)) in S}) dif q = integral_(RR^d) lambda_d ({p : (q, p) in S}) dif q = (lambda_d times.o lambda_d)(S)$ by translation invariance of $lambda_d$ on each fiber $q$. Symmetrically, integrating over $q$ first shows $D_epsilon$ preserves $lambda_d times.o lambda_d$. Composition preserves measure, so $Phi$ and $Phi^L$ are measure-preserving.
 
-  *(3)* At $s_0 = (0, 1)$, $q_0 = 0 <= 0$ selects $F_1 equiv 0$, so $Phi_"gate" (0, 1) = (1, 1)$ and $R(1, 1) = (1, -1)$. Now $q' = 1 > 0$ selects $F_2 equiv 2$, giving $p_(1/2) = -1 + (1/2)(2) = 0$, $q'' = 1 + 1 dot 0 = 1$, and $p'' = 0 + (1/2)(2) = 1$, so $Phi_"gate" (1, -1) = (1, 1)$ and $R(1, 1) = (1, -1) != (0, 1)$.
+  *(3)* At $s_0 = (0, 1)$, $q_0 = 0 <= 0$ selects $F_1 equiv 0$, so $Phi_"gate" (0, 1) = (1, 1)$ and $R(1, 1) = (1, -1)$. Now $q' = 1 > 0$ selects $F_2 equiv 2$, giving $p_(1\/2) = -1 + (1/2)(2) = 0$, $q'' = 1 + 1 dot 0 = 1$, and $p'' = 0 + (1/2)(2) = 1$, so $Phi_"gate" (1, -1) = (1, 1)$ and $R(1, 1) = (1, -1) != (0, 1)$.
 
-  *(4)* Since $w med "mod" med 2^(32) < 2^(32)$, $k < 2^(32) / 2^9 = 2^(23)$, so $0 <= k <= 2^(23) - 1$ and $1 <= 2k + 1 <= 2^(24) - 1$. Algebraically $(k + 1/2)/2^(23) = (2k + 1)/2^(24)$, which is strictly positive and at most $(2^(24) - 1)/2^(24) = 1 - 2^(-24) < 1$. Because every positive integer $< 2^(24)$ fits exactly in the 24-bit significand of IEEE-754 binary32 and scaling by $2^(-24)$ is exact in the normal exponent range, binary32 represents $U(w)$ with zero rounding error.
+  *(4)* Since $w med "mod" med 2^(32) < 2^(32)$, $k < 2^(32) / 2^9 = 2^(23)$, so $0 <= k <= 2^(23) - 1$ and $1 <= 2k + 1 <= 2^(24) - 1$. Algebraically $(k + 1\/2) \/ 2^(23) = (2k + 1) \/ 2^(24)$, which is strictly positive and at most $(2^(24) - 1) \/ 2^(24) = 1 - 2^(-24) < 1$. Because every positive integer $< 2^(24)$ fits exactly in the 24-bit significand of IEEE-754 binary32 and scaling by $2^(-24)$ is exact in the normal exponent range, binary32 represents $U(w)$ with zero rounding error.
 ]
 
 = Related Work
