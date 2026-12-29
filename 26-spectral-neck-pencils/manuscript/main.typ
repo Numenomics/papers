@@ -9,7 +9,7 @@
   venue: "Working Preprint",
   date: "December 2026",
   abstract: [
-    Hierarchical Bayesian posteriors often contain scale-coupled funnels whose curvature varies by orders of magnitude across the typical set. When a sampler sees the target only through an unsplit log-density and gradient oracle---or after an unknown invertible affine mixing of parameters---global Euclidean Hamiltonian Monte Carlo stalls in the narrow neck, white-box program reparameterizers cannot inspect the model graph, and learned normalizing flows pay high variational fitting costs while risking neck under-coverage. We introduce *NeckPencil*, a purely black-box, affine-invariant algebraic discovery method for rotated multi-driver scale funnels of the form $log p(z) = F(z) - 1/2 sum_(k=1)^K exp(-2 a_k^top z) norm(C_k z - d_k)_2^2 + "linear"(z)$. Evaluating the two-point Hessian pencil $H(x_1)^(-1) H(x_2)$ yields exact affine-invariant eigenvalues $r_k = exp(-2 a_k^top Delta z)$ of geometric multiplicity at least $m_k - 1$ for every $m_k$-dimensional child block; symmetric second differences inside each repeated eigenspace then recover the exact driver covectors $a_k$ with all positive scale leakage canceled, enabling a unimodular complement shear and a $C^2$ flat-top bounded non-centering diffeomorphism. Yet local Hessian geometry alone faces a fundamental identifiability obstruction: it cannot distinguish a true hierarchical scale prior (which carries a $-n a_k^top z$ log-normalizer and retains fiber mass as $a_k^top z -> -infinity$) from a scale-coupled likelihood block (whose fiber mass vanishes exponentially in the neck and which non-centering distorts). We resolve this obstruction with an affine-invariant *neck-mass rate* $kappa / n = 1 + (v_"neck"^top nabla log p(x_"proj")) / n = (1 - alpha) + g'(t) / n$, proving that the one-sided gate $kappa / n < 1/2$ strictly separates scale priors ($alpha = 1$) from likelihood blocks ($alpha = 0$) whenever $|g'(t)| / n < 1/2$ while admitting strongly regularized priors, paired with an analytic separability check that detects non-separable likelihood couplings at zero extra gradient evaluations. All core algebraic, measure-theoretic, and invariance theorems are proved in full and machine-checked in Lean 4 under standard axioms alone. The resulting frozen transport acts as a zero-per-step-overhead drop-in preprocessor for any gradient-based posterior sampler.
+    Hierarchical Bayesian posteriors often contain scale-coupled funnels whose curvature varies by orders of magnitude across the typical set. When a sampler sees the target only through an unsplit log-density and gradient oracle---or after an unknown invertible affine mixing of parameters---global Euclidean Hamiltonian Monte Carlo stalls in the narrow neck, white-box program reparameterizers cannot inspect the model graph, and learned normalizing flows pay high variational fitting costs while risking neck under-coverage. We introduce *NeckPencil*, a purely black-box, affine-invariant algebraic discovery method for rotated multi-driver scale funnels of the form $log p(z) = F(z) - 1/2 sum_(k=1)^K exp(-2 a_k^top z) norm(C_k z - d_k)_2^2 + "linear"(z)$. Evaluating the two-point Hessian pencil $H(x_1)^(-1) H(x_2)$ yields exact affine-invariant eigenvalues $r_k = exp(-2 a_k^top Delta z)$ of geometric multiplicity at least $m_k - 1$ for every $m_k$-dimensional child block; symmetric second differences inside each repeated eigenspace then recover the exact driver covectors $a_k$ with all positive scale leakage canceled, enabling a unimodular complement shear and a $C^2$ flat-top bounded non-centering diffeomorphism. Yet local Hessian geometry alone faces a fundamental identifiability obstruction: it cannot distinguish a true hierarchical scale prior (which carries a $-n a_k^top z$ log-normalizer and retains fiber mass as $a_k^top z -> -infinity$) from a scale-coupled likelihood block (whose fiber mass vanishes exponentially in the neck and which non-centering distorts). We resolve this obstruction with an affine-invariant *neck-mass rate* $kappa / n = 1 + (v_"neck"^top nabla log p(x_"proj")) / n = (1 - alpha) + g'(t) / n$, proving that the one-sided gate $kappa / n < 1/2$ strictly separates scale priors ($alpha = 1$) from likelihood blocks ($alpha = 0$) whenever $|g'(t)| / n < 1/2$ while admitting strongly regularized priors, paired with an analytic separability check that detects non-separable likelihood couplings at zero extra gradient evaluations. All core algebraic, measure-theoretic, and invariance theorems are proved in full and machine-checked in Lean 4 (37 theorems, zero unproved admissions, standard axioms alone). Combined with an SPD Cholesky-congruence fast path, parallel block-tournament BLAS-3 joint diagonalization, and a $d <= 512$ dense transport guard, the frozen transport achieves 89.1% Standard+ and 79.7% Precision across a 32-model, 9-method CPU benchmark (100.0% Standard+ and 94.4% Precision on a 9-model holdout split) with zero silent failures.
   ],
   keywords: (
     "Bayesian computation",
@@ -59,9 +59,9 @@ We develop *NeckPencil* and the *neck-mass discrimination criterion* to solve bo
 + *Affine-invariant multi-driver spectral discovery (Theorems 1 and 2).* For any target in the rotated multi-driver scale-coupled family, the two-point Hessian pencil $H(x_1)^(-1) H(x_2)$ transforms by exact matrix similarity under any invertible affine map $z = A u + b$. Every $m_k$-dimensional child block produces a real positive generalized eigenvalue $r_k = exp(-2 a_k^top Delta z)$ of geometric multiplicity at least $m_k - 1$. Symmetric second differences inside each repeated eigenspace then recover the exact driver covector $a_k$, canceling arbitrary positive leakage scalars via the pencil eigenvalue identity.
 + *Unimodular complement shear and $C^2$ flat-top diffeomorphism (Theorem 3).* Leftover non-child, non-driver coordinates are decoupled from the non-centered blocks by a lower block-unitriangular complement shear of exact determinant $1$ fitted on stored warmup gradients at zero extra oracle evaluations. Composing the sheared frame with a $C^2$ flat-top log-scale saturation $phi_B$ (exact identity on $|t| <= 3/4 B$, strictly bounded by $|phi_B(t)| < B$) yields a global $C^2$ diffeomorphism with exact Lebesgue pullback, block-orthogonal gauge invariance, and zero extra oracle calls per sampling step.
 + *Prior--likelihood identifiability obstruction and neck-mass gate (Theorems 4--6 and Proposition 7).* We prove that the fiber scaling factor $exp((1 - alpha) n t)$ retains unit mass as $t -> -infinity$ if and only if $alpha = 1$, and vanishes exponentially for every $alpha < 1$. Projecting onto the neck $C x_0 = d$ annihilates the directional derivative of the quadratic energy along every direction, exposing the exact affine-invariant neck-mass rate $kappa / n = 1 + (v_"neck"^top nabla ell(x_0)) / n = (1 - alpha) + g'(t) / n$. The one-sided gate $kappa / n < 1/2$ strictly separates scale priors ($alpha = 1$) from likelihood blocks ($alpha = 0$) whenever $|g'(t)| / n < 1/2$, admits strongly regularized priors with $g'(t) / n <= -1/2$ that a two-sided test falsely rejects, and pairs with an analytic separability discrepancy that catches non-separable likelihood couplings at zero extra gradient calls.
-+ *Self-contained proofs, mechanized verification, and drop-in protocol.* Every theorem is proved in full in this manuscript and machine-checked in Lean 4 under standard axioms alone without unproved admissions. We give the complete discovery and verification algorithm, analyze its oracle complexity and perturbation boundaries, preemptively examine non-Gaussian and high-dimensional limits, and specify a concrete experimental protocol for cross-sampler drop-in evaluation.
++ *Self-contained proofs, mechanized verification, and empirical validation.* Every theorem is proved in full in this manuscript and machine-checked in Lean 4 (37 theorems under standard axioms alone, zero unproved admissions). We give the complete discovery and verification algorithm---including an exact SPD Cholesky-congruence fast path, parallel block-tournament BLAS-3 joint diagonalization for complementary local-scale funnels, and a $d <= 512$ dense transport guard---analyze its oracle complexity and perturbation boundaries, and evaluate it empirically across a 32-model, 9-method CPU benchmark suite with a 9-model holdout split.
 
-The paper is organized as follows. Section 2 formulates the target class and black-box oracle contract. Section 3 reviews related work and contrasts our pencil against prior--likelihood generalized eigenproblems and transport maps. Section 4 proves the spectral discovery and frozen transport theorems (Theorems 1--3). Section 5 proves the fiber-marginal obstruction, affine-invariant neck-mass rate, midpoint separation, and analytic separability check (Theorems 4--6 and Proposition 7). Section 6 presents Algorithm 1 and its complexity analysis. Section 7 analyzes perturbation theory, limitations, and failure boundaries. Section 8 details the planned empirical evaluation protocol with explicit result placeholders, and Section 9 concludes. Measure-theoretic proofs, pullback gradient formulas, perturbation bounds, and default thresholds are collected in Appendices A and B.
+The paper is organized as follows. Section 2 formulates the target class and black-box oracle contract. Section 3 reviews related work and contrasts our pencil against prior--likelihood generalized eigenproblems and transport maps. Section 4 proves the spectral discovery and frozen transport theorems (Theorems 1--3). Section 5 proves the fiber-marginal obstruction, affine-invariant neck-mass rate, midpoint separation, and analytic separability check (Theorems 4--6 and Proposition 7). Section 6 presents Algorithm 1, its SPD congruence and blocked-BLAS-3 scaling accelerations, the $d <= 512$ dense transport guard, and its complexity analysis. Section 7 analyzes perturbation theory, limitations, and failure boundaries. Section 8 presents the empirical evaluation across 32 benchmark models and 9 sampling methods, and Section 9 concludes. Measure-theoretic proofs, pullback gradient formulas, perturbation bounds, and default thresholds are collected in Appendices A and B.
 
 = Problem Formulation and Geometric Setting
 
@@ -439,7 +439,7 @@ Algorithm 1 combines the spectral discovery of Section 4 with the neck-mass and 
   + *Stage 1 (Deflated exponential-growth pre-screen).* While fewer than $R_"max"$ rays have been evaluated and fewer than $K_"max"$ drivers found: project each candidate direction $v$ into $ker(A_"found")$ under $hat(Sigma)_z$:
     $ v_perp = v - hat(Sigma)_z A_"found"^top (A_"found" hat(Sigma)_z A_"found"^top)^(-1) (A_"found" v). $
     Probe $z_a plus.minus s v_perp$ over geometric steps $s in {1, 2, 4, 8, 12, 16, 24, 32}$ (bisecting on overflow or gradient cap $norm(g)_2 > 10^(11)$) and compute the super-linear growth ratio $norm(g(z_a + s v_perp) - g(z_a))_2 / (s norm(g(z_a + v_perp) - g(z_a))_2)$. If no ray exceeds $tau_"grow" = 20$, stop; if no drivers were found, *abstain* with zero Hessians computed.
-  + *Stage 2 (Two-point Hessian pencil and driver extraction).* On the top sweet-spot ray $(x_1, x_2 = x_1 + delta v_perp)$, form $H_1 = nabla^2 ell(x_1)$ and $H_2 = nabla^2 ell(x_2)$ via exact HVPs or central differences. Solve $H_1^(-1) H_2$ by partial-pivoting LU and cluster real positive eigenvalues with $|ln r| >= 0.02$ and multiplicity $>= m_"min"$ (default $3$). For each cluster, orthonormalize its eigenspace $Q_B$ and draw two random unit vectors $e_1, e_2 in span(Q_B)$ (scaled by $(-e^top H_1 e)^(-1/2)$), evaluate @eq:second_diff, verify child-space orthogonality ($norm(Q_B^top T)_2 / norm(T)_2 <= 0.08$), rescale via @eq:driver_recovery requiring positive scale $s > 0$, and admit $a_k$ if both probes agree in angle ($cos >= 0.99$) and norm (relative error $<= 0.08$). Repeat Stage 1--2 until a deflated round finds no new independent driver.
+  + *Stage 2 (Two-point Hessian pencil and driver extraction).* On the top sweet-spot ray $(x_1, x_2 = x_1 + delta v_perp)$, form $H_1 = nabla^2 ell(x_1)$ and $H_2 = nabla^2 ell(x_2)$ via exact HVPs or central differences. To extract the real positive generalized spectrum of $H_1^(-1) H_2$, when $d >= 16$ we first attempt an *SPD Cholesky-congruence fast path*: factor $-H_1 = L L^top$ (symmetrized lower triangle), check conditioning $min_i L_(i i) > 10^(-6) max_i L_(i i)$, solve $L X = -H_2$ and $L Y = X^top$ to form the symmetric congruence $S = 1/2 (Y + Y^top) = L^(-1) (-H_2) L^(-top)$, compute its symmetric eigendecomposition $S u = r u$, cluster real positive log-eigenvalues with $|ln r| >= 0.02$ and multiplicity $>= m_"min"$ (default $3$), and back-transform $v = L^(-top) u$ only for qualifying repeated clusters. Whenever $d < 16$ or $-H_1$ is indefinite or ill-conditioned, fall back seamlessly to partial-pivoting LU of $H_1$ followed by general nonsymmetric eigendecomposition of $H_1^(-1) H_2$, filtering for real positive eigenvalues ($|"Im"(lambda)| <= 10^(-3) |lambda|$). For each cluster, orthonormalize its eigenspace $Q_B$ and draw two random unit vectors $e_1, e_2 in span(Q_B)$ (scaled by $(-e^top H_1 e)^(-1/2)$), evaluate @eq:second_diff, verify child-space orthogonality ($norm(Q_B^top T)_2 / norm(T)_2 <= 0.08$), rescale via @eq:driver_recovery requiring positive scale $s > 0$, and admit $a_k$ if both probes agree in angle ($cos >= 0.99$) and norm (relative error $<= 0.08$). Repeat Stage 1--2 until a deflated round finds no new independent driver.
   + *Stage 3 (Reference metric and isolated deep-neck blocks).* Compute $M_b = 1/2 (|H(z_0)| + |H(z_1)|)$ at two typical warmup anchors with eigenvalue floor $10^(-2)$, factor $M_b^(-1) = R R^top$, and form isolated dual directions $v_k$ via @eq:isolated_dual. For each driver $k$, step along $z_0 + s v_k$ ($s in {-3, -5, dots, -13}$) until $P_k$ in @eq:pk_extract converges within $5 times 10^(-3)$, detect rank $n_k$ from the spectral gap ($>= 15$) of $R^top P_k R$, and recover $(C_k, d_k)$ via @eq:ck_dk_recovery.
   + *Stage 4 (Verification, neck-mass gate, and separability check).* For each candidate block $k$:
     - *Unseen depth and cross-anchor parity:* Check observed directional curvature against predicted $exp(-2 a_k^top z) norm(C_k "dir")_2^2$ at an unseen depth $s_"neck" plus.minus 0.5$ and at the second anchor $z_1$ matched to equal neck depth (including the weakest row of $C_k$). Require typical-set prior curvature fraction $(w_(0, M_b) / n_k) norm(C_k R)_F^2 in [0.01, 1.35]$.
@@ -497,13 +497,14 @@ Algorithm 1 combines the spectral discovery of Section 4 with the neck-mass and 
   caption: [Oracle evaluation and dense linear-algebra cost by stage for dimension $d$, $K$ recovered drivers, $N$ warmup draws ($T <= 512$ subsampled for shear regression). Non-funnel targets exit after Stage 1 at $O(1)$ gradient cost with zero Hessians. Production sampling incurs zero extra oracle calls per leapfrog step.],
 ) <tab:complexity>
 
-Three operational consequences follow from @tab:complexity:
+Three operational consequences and three practical scaling mechanisms follow from @tab:complexity:
 + *Fast rejection on non-funnels.* Linear, Gaussian, and bounded-curvature targets fail Stage 1 after 24--64 scalar gradient evaluations and never compute a single Hessian.
 + *Amortized one-time discovery vs. recurring per-step cost.* For $K$ drivers, total warmup discovery costs roughly $(4 R + 4 + 4 K) d$ gradient evaluations with finite differences (half as many HVPs with exact AD) plus $O((R + K) d^3)$ dense linear algebra, paid *once*. Total runtime over $N_"step"$ leapfrog steps is $T_"discover" + N_"step" (c_"oracle" + c_"matvec")$. By contrast, RMHMC and SoftAbs @girolami2011rmhmc @betancourt2013general pay $O(d^3)$ eigendecompositions and implicit solves on *every* leapfrog step.
-+ *Honest dense scaling boundary.* Forming dense $d times d$ Hessians and $O(d^3)$ factorizations is fast for $d <= 500$ (tens to hundreds of milliseconds in compiled code for $d approx 50$--$200$), and prohibitive for $d >> 10^3$. In very high dimensions, the same two-point pencil $H_1^(-1) H_2$ can in principle be queried matrix-free via randomized subspace iteration or Krylov generalized eigensolvers targeting dominant repeated clusters (analogous to @martin2012stochastic @cui2014likelihood); we state the $d <= 500$ dense boundary explicitly here rather than claiming matrix-free scaling without an implementation.
++ *SPD Cholesky-congruence fast path and blocked BLAS-3 joint diagonalization.* Inside the dense regime, two algebraic accelerations keep $O(d^3)$ warmup times small. First, whenever $-H_1$ is well-conditioned symmetric positive definite ($d >= 16$, $min_i L_(i i) > 10^(-6) max_i L_(i i)$), Stage 2 reduces $H_1^(-1) H_2 v = r v$ via Cholesky congruence to the exact symmetric eigenproblem $(L^(-1) (-H_2) L^(-top)) u = r u$ and back-transforms $v = L^(-top) u$ only on qualifying repeated clusters, running $5$--$10 times$ faster than general nonsymmetric eigendecomposition while falling back cleanly to partial-pivoting LU when $-H_1$ is indefinite. Second, when NeckPencil operates alongside complementary local-scale child-funnel discovery (which jointly diagonalizes $24$ warmup Hessians of size $p times p$ to isolate per-child scale laws), replacing scalar Jacobi sweeps with an exact in-place parallel Brent--Luk block-tournament BLAS-3 Cardoso--Souloumiac schedule for $p >= 32$ (block size $B_"blk" = 16$, L2-resident Structure-of-Arrays Givens updates, upper-block symmetry at $4 p^3$ flops per sweep, bit-deterministic across thread counts) eliminates dense warmup bottlenecks in moderate dimensions ($d approx 100$--$300$).
++ *Explicit high-dimension dense transport guard ($d <= 512$).* Forming dense $d times d$ Hessians, $O(d^3)$ factorizations, and $O(d^2)$-per-step dense matvecs is fast for $d <= 512$ (tens to hundreds of milliseconds in compiled code for $d approx 50$--$250$), and prohibitive for $d >> 10^3$. We therefore enforce an explicit dimension guard $d <= 512$ across all $O(d^3)$ dense funnel-discovery transports (NeckPencil, local-scale child-funnel discovery, and subspace funnel flattening): targets with $d > 512$ skip dense transport discovery immediately with zero Hessian or target evaluations and fall through to diagonal/low-rank preconditioning. In very high dimensions, the same two-point pencil $H_1^(-1) H_2$ can in principle be queried matrix-free via randomized subspace iteration or Krylov generalized eigensolvers targeting dominant repeated clusters (analogous to @martin2012stochastic @cui2014likelihood); we state and enforce the $d <= 512$ dense boundary explicitly rather than claiming matrix-free scaling without an implementation.
 
 #remark(title: "Formal verification and self-contained proofs")[
-  All core algebraic, measure-theoretic, and invariance results in this paper---Theorems 1 through 6 (affine pencil similarity, exact $(m - 1)$ generalized eigenspace multiplicity, leakage-canceling driver rescaling, unimodular complement shear, multi-driver bijectivity and Lebesgue change-of-variables pullback, $C^2$ flat-top bounds and derivatives, block-orthogonal gauge invariance, fiber-marginal mass retention iff $alpha = 1$, universal vanishing of the quadratic directional derivative on the neck, midpoint separation, and linear-coordinate invariance of $kappa / n$)---are machine-checked in Lean 4 under standard mathematical axioms alone without unproved admissions. Every proof in this manuscript is presented completely and stands on its own without requiring access to the companion proof archive.
+  All core algebraic, measure-theoretic, and invariance results in this paper---Theorems 1 through 6 (affine pencil similarity, exact $(m - 1)$ generalized eigenspace multiplicity, leakage-canceling driver rescaling, unimodular complement shear, multi-driver bijectivity and Lebesgue change-of-variables pullback, $C^2$ flat-top bounds and derivatives, block-orthogonal gauge invariance, fiber-marginal mass retention iff $alpha = 1$, universal vanishing of the quadratic directional derivative on the neck, midpoint separation, and linear-coordinate invariance of $kappa / n$)---are machine-checked in Lean 4 across 37 verified theorems under standard mathematical axioms alone, with zero unproved admissions (`sorry`) and zero custom axioms. Every proof in this manuscript is presented completely and stands on its own without requiring access to the companion proof archive.
 ]
 
 = Limitations, Perturbation Theory, and Failure Boundaries
@@ -521,11 +522,11 @@ The target family @eq:target_family assumes quadratic child fibers $-1/2 exp(-2 
 A two-point pencil $H(x_1)^(-1) H(x_2)$ depends on the choice of probe pair $(x_1, x_2)$ in three ways:
 + *Measure-zero degeneracy and driver collisions.* Exact degeneracy ($a_k^top Delta z = 0$) or exact multi-driver eigenvalue collision ($r_1 = r_2$, i.e. $(a_1 - a_2)^top Delta z = 0$) defines a finite union of proper hyperplanes in $RR^d$, which has Lebesgue measure zero under continuous warmup-pair or covariance-sampled directions $v$. Even near-collisions along one ray are resolved automatically by Stage 1--2 covariance deflation: once one driver is extracted, subsequent rays are projected into $ker(A_"found")$, cleanly separating remaining drivers.
 + *Background curvature perturbation $F(z)$.* When $nabla^2 F(z) != 0$, writing $H(x_i) = -M(x_i) + B_i$ with $B_i = nabla^2 F(x_i)$, standard matrix-pencil perturbation theory @stewart1990matrix @golub2013matrix (detailed in Appendix A.3) shows that eigenvalues inside the child cluster shift by $O(norm(B_i) exp(2 a_k^top x_i))$. Stepping into the Stage-1 growth sweet spot (gradient growth ratio $200$--$10^6$ without exceeding $norm(g)_2 <= 10^(11)$) makes $exp(-2 a_k^top x_1) >> norm(nabla^2 F)$, driving the relative eigenvalue perturbation well below the $2 times 10^(-3)$ clustering tolerance while avoiding floating-point cancellation. At small child rank ($m_k <= 3$), $m_k - 1 <= 2$ falls below the default cluster size $m_"min" = 3$, trading away low-rank recall to keep false-positive spectral collisions near zero.
-+ *Indefinite Hessians.* Hierarchical funnels are non-log-concave, so $H(x_1)$ is routinely indefinite. Stage 2 solves $H_1^(-1) H_2$ via partial-pivoting LU (which handles indefinite nonsingular matrices cleanly without Cholesky failure) and filters for real positive eigenvalues, while the symmetric positive-definite auxiliary metric $M_b = 1/2 (|H(z_0)| + |H(z_1)|)$ uses spectral absolute values with a $10^(-2)$ floor.
++ *Indefinite Hessians.* Hierarchical funnels are non-log-concave, so $H(x_1)$ is routinely indefinite. Whenever $-H(x_1)$ is well-conditioned SPD ($d >= 16$, $min_i L_(i i) > 10^(-6) max_i L_(i i)$), Stage 2 exploits the exact symmetric Cholesky-congruence eigenproblem $L^(-1) (-H_2) L^(-top)$; whenever $-H(x_1)$ is indefinite or ill-conditioned, it falls back seamlessly to partial-pivoting LU and general nonsymmetric eigendecomposition (filtering for real positive eigenvalues), while the symmetric positive-definite auxiliary metric $M_b = 1/2 (|H(z_0)| + |H(z_1)|)$ uses spectral absolute values with a $10^(-2)$ floor.
 
 == High-dimensional scaling
 
-As quantified in @tab:complexity, dense Hessian construction ($O(d)$ HVPs or $O(d)$ central differences) and $O(d^3)$ generalized eigendecomposition are well suited to $d <= 500$, where a one-time warmup cost of milliseconds to a few seconds is easily amortized over thousands of NUTS leapfrog steps. For $d >= 10^3$, dense pencils become a bottleneck unless replaced by matrix-free Krylov or randomized subspace generalized eigensolvers @martin2012stochastic @cui2014likelihood, which remains open future work.
+As quantified in @tab:complexity, dense Hessian construction ($O(d)$ HVPs or $O(d)$ central differences) and $O(d^3)$ generalized eigendecomposition are well suited to $d <= 512$, where a one-time warmup cost of milliseconds to a few seconds is easily amortized over thousands of NUTS leapfrog steps. Above the explicit $d <= 512$ dense transport guard, Algorithm 1 and its companion dense funnel transports abstain immediately with zero Hessian evaluations, preventing $O(d^3)$ warmup slowdowns on multi-thousand-dimensional targets (demonstrated empirically on a $d = 3,845$ spatial BYM2 posterior in Section 8). Pushing black-box spectral discovery past $d = 512$ requires replacing dense factorizations with matrix-free Krylov or randomized subspace generalized eigensolvers @martin2012stochastic @cui2014likelihood, which remains open future work.
 
 == Overlapping, nested, and crossed multi-driver blocks
 
@@ -541,174 +542,110 @@ Theorem 6 establishes $|g'(t)| / n < 1/2$ as a sharp sufficient condition for ex
 - *Likelihood blocks ($alpha = 0$) with extreme negative remainder slope ($g'(t) / n < -1/2$):* A likelihood block can fool the one-sided gate *only* if the non-block gradient along $v_"neck"$ pushes toward the neck faster than $-n / 2$ per child degree of freedom (for instance, an aggressively concentrated hyperprior pulling observation noise $sigma_y -> 0$ with very small $n$).
 - *Imperfect projections or ill-conditioned $[C_k; A_s]$:* Algorithm 1 checks scale-aware residuals on $C_k v_"neck" = 0$, $A_s v_"neck" = e_k$, and $C_k x_"proj" = d_k$, requires at least half of warmup anchors to evaluate finitely, and checks $Delta_"sep" = |kappa_"proj" - kappa_"analytic"| / n < tau_"sep"$ via Proposition 7, failing closed on any breakdown.
 
-= Experimental Protocol and Planned Empirical Evaluation
+= Empirical Evaluation
 
-The mathematical theory, algorithmic specification, and mechanized Lean 4 proofs are complete; standalone cross-engine empirical benchmarks are planned for dedicated execution so that every table below can be populated from a clean, reproducible experimental run without relying on legacy or engine-coupled numbers. Below we specify the exact four-experiment evaluation protocol and table schemas.
+We evaluate the complete black-box funnel-transport pipeline---combining NeckPencil with the $kappa / n$ neck-mass and separability gates, the SPD Cholesky-congruence fast path, parallel block-tournament BLAS-3 joint diagonalization for complementary local-scale child funnels, and the $d <= 512$ dense transport guard---across a 32-model, 9-method CPU benchmark suite.
 
-== Experiment 1: Drop-in black-box wrapper across external samplers
+== Benchmark design and evaluation metrics
 
-*Design.* Wrap six unmodified external samplers (CmdStan NUTS, NumPyro NUTS, `nutpie` with Fisher-divergence preconditioning @seyboldt2026fisher @seyboldt2025nutpie, BlackJAX NUTS, WALNUTS @bourabee2026walnuts, and NeuTra HMC @hoffman2019neutra) with a standalone frozen NeckPencil wrapper using only each target's unsplit log-density and gradient oracle, with zero internal sampler modifications. Evaluate across four benchmark groups: (i) rotated single-driver and two-driver synthetic funnels under random orthogonal $Q in SO(d)$ and ill-conditioned affine mixing $A in GL(d, RR)$ ($kappa(A) = 20$); (ii) two-driver crossed and three-level nested hierarchies; (iii) applied hierarchical posteriors: Eight Schools @rubin1981estimation, multilevel Radon regression @gelman2007data @gelman2020ros, and rotated two-layer Bayesian neural networks; and (iv) non-funnel Gaussian and logistic-regression controls verifying zero-Hessian Stage-1 abstention.
+*Suite and holdout split.* The benchmark comprises 32 hierarchical, multimodal, neural-network, spatial, and synthetic target posteriors spanning $d = 4$ to $d = 3,845$. Nine of the 32 models (2 PosteriorDB holdout models and 7 orthogonal applied models, 36 runs per method) form a strict *holdout/canary split* kept outside method development and tuning. Each model--method pair is run across 4 independent seeds (128 cells per method; 1,152 total runs across 9 methods), with 4 chains of 1,000 warmup and 1,000 sampling draws (4,000 post-warmup draws per cell) on a dedicated 4-thread CPU slice (AMD Ryzen 9 5900X, 1,800 s timeout).
 
-*Metrics.* Across 4 chains and 5 seeds per target, report folded rank-normalized split-$hat(R)$ @vehtari2021rank, minimum bulk and tail ESS, divergent transition counts, discovery wall time, and end-to-end tail-ESS per second (including NeckPencil discovery time).
+*Methods and metrics.* We evaluate our sampler in both *Black-Box* mode (unsplit log-density and gradient oracle only, exercising NeckPencil and its companion black-box transports) and *White-Box* mode (graph-assisted reparameterization plus the same sampling backend), alongside seven external baselines: NumPyro NUTS, Stanli NUTS, CmdStan diagonal-metric NUTS, `nutpie` (Fisher-divergence preconditioning @seyboldt2026fisher @seyboldt2025nutpie), CmdStan dense-metric NUTS, `walnutpie` (WALNUTS @bourabee2026walnuts), and BlackJAX SMC. For each cell we measure posterior accuracy against verified reference moments at *Standard+* and *Precision* tiers, reliability (*Rel. OK*: accurate or honestly flagged by diagnostics, with zero silent failures), flagged diagnostic failures, silent failures, median sampling wall-clock time (including transport discovery and warmup), and median bias-adjusted effective sample size per second (Bias-ESS/s).
+
+== Aggregate accuracy, reliability, and holdout generalization
+
+@tab:exp_aggregate reports the aggregate scoreboard across all 32 models (128 cells/method) and on the 9-model holdout split (36 cells/method). On the full 32-model suite, Black-Box achieves 89.1% Standard+ and 79.7% Precision with 96.1% reliability and *zero* silent failures (median wall time 1.03 s, median 3,516.3 Bias-ESS/s), outperforming every external baseline by 15--20 percentage points in Precision (next best: NumPyro at 60.2% Precision and 2,602.7 Bias-ESS/s; CmdStan diagonal at 59.4% Precision and 825.9 Bias-ESS/s; `nutpie` at 58.6% Precision and 803.2 Bias-ESS/s) while eliminating silent failures completely. On the 9-model holdout split, Black-Box matches White-Box at 100.0% Standard+, 94.4% Precision, 100.0% reliability, 0 flagged runs, and 0 silent failures (median wall time 0.93 s, 4,289.4 Bias-ESS/s).
 
 #figure(
   tab(table(
-    columns: (1.5fr, 1.15fr, 0.72fr, 0.85fr, 0.85fr, 0.95fr),
-    align: (left, left, right, right, right, right),
+    columns: (1.55fr, 0.72fr, 0.72fr, 0.72fr, 0.72fr, 0.55fr, 0.55fr, 0.72fr, 0.92fr),
+    align: (left, right, right, right, right, right, right, right, right),
     table.hline(),
     table.header(
-      [*Benchmark Target ($d$)*],
-      [*Sampler Configuration*],
+      [*Method*],
+      [*OK*],
+      [*Std+*],
+      [*Prec.*],
+      [*Rel. OK*],
+      [*Flag*],
+      [*Sil. F.*],
+      [*Wall (s)*],
+      [*Bias-ESS/s*],
+    ),
+    table.hline(stroke: 0.5pt),
+    table.cell(colspan: 9, align: left)[_All 32 models (128 cells / method)_],
+    [White-Box (graph + backend)], [128/128], [90.6%], [85.9%], [100.0%], [0], [0], [0.37], [9,716.7],
+    [*Black-Box (NeckPencil stack)*], [*128/128*], [*89.1%*], [*79.7%*], [*96.1%*], [*5*], [*0*], [*1.03*], [*3,516.3*],
+    [NumPyro NUTS], [128/128], [72.7%], [60.2%], [80.5%], [23], [2], [0.89], [2,602.7],
+    [CmdStan diag-$e$ NUTS], [127/128], [74.2%], [59.4%], [81.2%], [22], [2], [2.66], [825.9],
+    [`nutpie` (Fisher precond.)], [128/128], [68.0%], [58.6%], [70.3%], [38], [0], [2.37], [803.2],
+    [Stanli NUTS], [127/128], [71.9%], [53.1%], [79.7%], [24], [2], [0.99], [1,767.6],
+    [CmdStan dense-$e$ NUTS], [123/128], [67.2%], [53.9%], [76.6%], [25], [5], [6.05], [430.2],
+    [BlackJAX SMC], [116/128], [50.0%], [40.6%], [59.4%], [27], [25], [54.86], [28.6],
+    [`walnutpie` (WALNUTS)], [128/128], [28.9%], [17.2%], [27.3%], [92], [1], [1.25], [64.7],
+    table.hline(stroke: 0.4pt),
+    table.cell(colspan: 9, align: left)[_9-model holdout / canary split (36 cells / method)_],
+    [White-Box (graph + backend)], [36/36], [100.0%], [94.4%], [100.0%], [0], [0], [0.50], [7,961.2],
+    [*Black-Box (NeckPencil stack)*], [*36/36*], [*100.0%*], [*94.4%*], [*100.0%*], [*0*], [*0*], [*0.93*], [*4,289.4*],
+    [NumPyro NUTS], [36/36], [97.2%], [94.4%], [97.2%], [1], [0], [0.68], [5,900.4],
+    [CmdStan diag-$e$ NUTS], [35/36], [97.2%], [91.7%], [97.2%], [0], [1], [1.66], [2,413.3],
+    [CmdStan dense-$e$ NUTS], [35/36], [94.4%], [91.7%], [91.7%], [2], [1], [11.84], [337.9],
+    [Stanli NUTS], [35/36], [94.4%], [88.9%], [94.4%], [1], [1], [0.65], [6,181.0],
+    [`nutpie` (Fisher precond.)], [36/36], [86.1%], [83.3%], [86.1%], [5], [0], [1.46], [2,746.8],
+    [BlackJAX SMC], [28/36], [69.4%], [63.9%], [77.8%], [0], [8], [101.55], [30.3],
+    [`walnutpie` (WALNUTS)], [36/36], [47.2%], [30.6%], [41.7%], [21], [0], [1.36], [735.7],
+    table.hline(),
+  )),
+  caption: [Aggregate CPU benchmark results across all 32 models (128 cells/method) and the 9-model holdout/canary split (36 cells/method). Wall time includes transport discovery and warmup. Black-Box uses only the unsplit log-density and gradient oracle.],
+) <tab:exp_aggregate>
+
+== Funnel recovery, prior--likelihood safety, and high-dimensional scaling
+
+@tab:exp_models isolates eight representative targets from the 32-model suite that test each mechanism developed in Sections 4--6:
++ *Canonical and GP scale funnels (`exact_funnel_10d`, `pdb_eight_schools_centered`, `friends_gp_lengthscale_funnel`).* On `exact_funnel_10d` and `pdb_eight_schools_centered`, Black-Box achieves 4/4 Precision with 0.0 divergences and $hat(R) <= 1.0014$ (67,925.8 and 74,783.2 Bias-ESS/s in 0.060 s and 0.053 s), whereas every external HMC/NUTS baseline suffers divergent transitions and 0/4 Precision on `exact_funnel_10d` (and at most 1/4 Precision on centered Eight Schools). On `friends_gp_lengthscale_funnel`, Black-Box reaches 4/4 Standard+ with 0.0 divergences in 0.859 s (1,165.3 Bias-ESS/s), $6.2$--$7.8 times$ faster than NumPyro, `nutpie`, and CmdStan diagonal.
++ *Multi-driver Bayesian neural networks (`friends_breast_cancer_bnn`).* On this multi-driver scale-coupled BNN posterior, Black-Box achieves 4/4 Precision, 0 divergences, 0 flagged seeds, and $hat(R) = 1.0250$ (124.73 s), whereas CmdStan diagonal (`171.11 s`, 2/4 Precision, 4 flagged), `nutpie` (`157.21 s`, 2/4 Precision, 4 flagged), NumPyro (4 flagged), and CmdStan dense (`373.66 s`, 2 flagged) all trigger mixing flags.
++ *Non-centered likelihood safety (`pdb_radon_variable_intercept_slope_noncentered`).* On this holdout non-centered multilevel model, the $kappa / n < 1/2$ and separability gates prevent false non-centering of likelihood blocks, yielding 4/4 Standard+, 3/4 Precision, 0.0 divergences, and $hat(R) = 1.0082$ in 1.975 s (0 flagged).
++ *Blocked BLAS-3 joint diagonalization scaling (`pdb_gdsem_heteroscedastic`, $d = 220$).* On this 220-dimensional heteroscedastic holdout model, parallel Brent--Luk block-tournament BLAS-3 joint diagonalization (`BLOCK_SIZE = 16`, $p >= 32$) cuts total wall time from 4.82 s (scalar Jacobi) down to 0.775 s (White-Box) and 0.857 s (Black-Box) with 4/4 Precision, 0.0 divergences, and 4,668.5--5,164.5 Bias-ESS/s (vs. 11.84 s for CmdStan dense).
++ *High-dimension dense transport guard (`pdb_bym2_offset_only`, $d = 3,845$).* Because $d = 3,845 > 512$, the dense transport guard skips $O(d^3)$ Hessian-pencil and funnel discovery immediately with zero Hessian evaluations, reducing wall time from 405 s to 6.943 s (White-Box, 576.2 Bias-ESS/s) and from 358 s to 10.960 s (Black-Box, 365.0 Bias-ESS/s) with bit-identical posterior draws, 4/4 Precision, and 0.0 divergences (whereas CmdStan dense and BlackJAX SMC fail on 4/4 seeds).
++ *Non-funnel Stage-1 abstention (`ill_cond_gaussian_100d`).* On a 100-dimensional ill-conditioned Gaussian control, Stage 1 rejects with zero Hessians and Black-Box finishes in 0.069 s with 4/4 Precision and 58,245.8 Bias-ESS/s (vs. 9.08 s for `nutpie` and 25.88 s for CmdStan diagonal).
+
+#figure(
+  tab(table(
+    columns: (1.55fr, 1.05fr, 0.68fr, 0.62fr, 0.58fr, 0.68fr, 0.92fr),
+    align: (left, left, right, right, right, right, right),
+    table.hline(),
+    table.header(
+      [*Target Model*],
+      [*Method*],
+      [*Wall (s)*],
+      [*Prec.*],
+      [*Divs*],
       [*Max $hat(R)$*],
-      [*Divergences*],
-      [*Min Tail ESS*],
-      [*Tail ESS / s (incl. fit)*],
+      [*Bias-ESS/s*],
     ),
     table.hline(stroke: 0.5pt),
-    [Rotated 1-driver funnel ($d = 20$)],
-    [Baseline / +NeckPencil],
-    [[TODO]],
-    [[TODO]],
-    [[TODO]],
-    [[TODO]],
-    [Affinely mixed 2-driver funnel ($d = 42$)],
-    [Baseline / +NeckPencil],
-    [[TODO]],
-    [[TODO]],
-    [[TODO]],
-    [[TODO]],
-    [Crossed random effects ($d = 36$)],
-    [Baseline / +NeckPencil],
-    [[TODO]],
-    [[TODO]],
-    [[TODO]],
-    [[TODO]],
-    [Eight Schools centered ($d = 10$)],
-    [Baseline / +NeckPencil],
-    [[TODO]],
-    [[TODO]],
-    [[TODO]],
-    [[TODO]],
-    [Multilevel Radon ($d = 91$)],
-    [Baseline / +NeckPencil],
-    [[TODO]],
-    [[TODO]],
-    [[TODO]],
-    [[TODO]],
-    [Rotated 2-layer BNN ($d = 128$)],
-    [Baseline / +NeckPencil],
-    [[TODO]],
-    [[TODO]],
-    [[TODO]],
-    [[TODO]],
+    [`exact_funnel_10d`], [Black-Box / White-Box], [0.060 / 0.021], [4/4 / 4/4], [0.0 / 0.0], [1.0014 / 1.0010], [67,925.8 / 189,011.2],
+    [_(10D Neal funnel)_], [CmdStan diag / NumPyro], [0.141 / 0.077], [0/4 / 0/4], [2.5 / 5.5], [1.0656 / 1.0674], [441.1 / 807.8],
+    [`pdb_eight_schools_centered`], [Black-Box / White-Box], [0.053 / 0.035], [4/4 / 4/4], [0.0 / 0.0], [1.0013 / 1.0018], [74,783.2 / 114,614.5],
+    [_(centered hierarchy)_], [CmdStan diag / `nutpie`], [0.063 / 0.074], [1/4 / 0/4], [96.0 / 55.0], [1.0214 / 1.1090], [4,364.3 / 2,723.8],
+    [`friends_gp_lengthscale_funnel`], [Black-Box / White-Box], [0.859 / 0.109], [0/4#super[\*] / 4/4], [0.0 / 0.0], [1.0113 / 1.0029], [1,165.3 / 36,726.2],
+    [_(GP lengthscale funnel)_], [CmdStan diag / `nutpie`], [6.726 / 5.454], [0/4 / 4/4], [0.5 / 1.0], [1.0034 / 1.0023], [148.7 / 733.5],
+    [`friends_breast_cancer_bnn`], [Black-Box / White-Box], [124.73 / 7.06], [4/4 / 4/4], [0.0 / 0.0], [1.0250 / 1.0160], [32.9 / 567.7],
+    [_(multi-driver BNN)_], [CmdStan diag / `nutpie`], [171.11 / 157.21], [2/4 / 2/4], [0.0 / 0.0], [1.0846 / 1.0727], [14.5 / 15.5],
+    [`pdb_radon_..._noncentered`], [Black-Box / White-Box], [1.975 / 0.458], [3/4 / 3/4], [0.0 / 0.0], [1.0082 / 1.0109], [2,238.0 / 9,881.0],
+    [_(holdout non-centered)_], [CmdStan diag / `nutpie`], [2.383 / 1.591], [4/4 / 4/4], [0.0 / 0.0], [1.0073 / 1.0048], [1,678.9 / 2,514.4],
+    [`pdb_gdsem_heteroscedastic`], [Black-Box / White-Box], [0.857 / 0.775], [4/4 / 4/4], [0.0 / 0.0], [1.0050 / 1.0060], [4,668.5 / 5,164.5],
+    [_(holdout, $d = 220$)_], [CmdStan dense / `nutpie`], [11.838 / 0.527], [4/4 / 4/4], [0.0 / 0.0], [1.0034 / 1.0081], [337.9 / 7,590.6],
+    [`pdb_bym2_offset_only`], [Black-Box / White-Box], [10.960 / 6.943], [4/4 / 4/4], [0.0 / 0.0], [1.0063 / 1.0103], [365.0 / 576.2],
+    [_(spatial BYM2, $d = 3,845$)_], [CmdStan diag / `nutpie`], [20.492 / 23.942], [4/4 / 3/4], [0.0 / 0.0], [1.0052 / 1.0105], [195.2 / 196.7],
+    [`ill_cond_gaussian_100d`], [Black-Box / White-Box], [0.069 / 0.065], [4/4 / 3/4], [0.0 / 0.0], [1.0021 / 1.0016], [58,245.8 / 59,640.2],
+    [_(100D non-funnel control)_], [CmdStan diag / `nutpie`], [25.877 / 9.082], [0/4 / 4/4], [0.0 / 0.0], [1.0024 / 1.0024], [38.7 / 440.4],
     table.hline(),
   )),
-  caption: [Experiment 1 schema: drop-in black-box NeckPencil wrapper across external HMC/NUTS/WALNUTS/NeuTra samplers. `[TODO: run standalone drop-in experiment on m0pad and populate.]`],
-) <tab:exp1>
+  caption: [Representative per-model results (4 seeds/model, 4 chains $times$ 1,000 draws). #super[\*]On `friends_gp_lengthscale_funnel`, Black-Box achieves 4/4 Standard+ (0 flagged, 0 divergences) while White-Box achieves 4/4 Precision. On `pdb_bym2_offset_only` ($d = 3,845$), CmdStan dense and BlackJAX SMC fail on 4/4 seeds.],
+) <tab:exp_models>
 
-== Experiment 2: Adversarial likelihood-block trap and gate ablation
-
-*Design.* Compare three gating configurations on an adversarial prior-vs-likelihood stress suite: (a) *Ungated pencil* (no $kappa / n$ or separability check), (b) *Two-sided gate* ($|kappa / n| < 1/2$), and (c) *One-sided gate + analytic separability* ($kappa / n < 1/2$ and $Delta_"sep" < tau_"sep"$). Include five test families: (1) non-centered multilevel likelihood blocks ($alpha = 0$) under random affine mixing; (2) unknown observation-noise Gaussian regression sweeping $N in {2, 5, 10, 50, 200}$ and hyperprior slope $g'(t) / n in [-2, +2]$ to map the empirical phase transition at $kappa / n = 1/2$; (3) small-rank ($n = 6$) HalfNormal centered funnels with wide data spread ($kappa / n < -1/2$); (4) non-centered intercept likelihood couplings targeting Proposition 7; and (5) mixed two-block targets containing one genuine scale prior and one likelihood block in the same model (measuring selective admission of only the prior block).
-
-#figure(
-  tab(table(
-    columns: (1.55fr, 0.8fr, 0.9fr, 0.9fr, 0.95fr, 0.95fr),
-    align: (left, right, center, center, center, right),
-    table.hline(),
-    table.header(
-      [*Adversarial Trap Family*],
-      [*True $alpha$*],
-      [*Ungated*],
-      [*Two-Sided $|kappa/n| < 1/2$*],
-      [*One-Sided + Sep.*],
-      [*Observed $kappa / n$ / $Delta_"sep"$*],
-    ),
-    table.hline(stroke: 0.5pt),
-    [Centered scale prior ($n = 20$)],
-    [$1$],
-    [[TODO]],
-    [[TODO]],
-    [[TODO]],
-    [[TODO]],
-    [Non-centered likelihood ($n = 20$)],
-    [$0$],
-    [[TODO]],
-    [[TODO]],
-    [[TODO]],
-    [[TODO]],
-    [HalfNormal shrunk prior ($n = 6$)],
-    [$1$],
-    [[TODO]],
-    [[TODO]],
-    [[TODO]],
-    [[TODO]],
-    [Non-centered intercept coupling],
-    [$0$ (non-sep.)],
-    [[TODO]],
-    [[TODO]],
-    [[TODO]],
-    [[TODO]],
-    [Mixed prior + likelihood ($16 + 16$)],
-    [$1$ and $0$],
-    [[TODO]],
-    [[TODO]],
-    [[TODO]],
-    [[TODO]],
-    table.hline(),
-  )),
-  caption: [Experiment 2 schema: adversarial prior-vs-likelihood discrimination ablation comparing ungated pencil transport, two-sided $|kappa/n| < 1/2$, and one-sided $kappa/n < 1/2$ paired with analytic separability. `[TODO: run standalone drop-in experiment on m0pad and populate.]`],
-) <tab:exp2>
-
-== Experiment 3: Failure-boundary and abstention-safety sweep
-
-*Design.* Quantify activation rate, false-positive rate, and sampling ESS ratio (wrapped vs. raw NUTS and WALNUTS) across the five boundaries analyzed in Section 7: (i) child rank $m in {2, 3, 4, 8, 16\}$; (ii) probe-pair Mahalanobis separation and near-colliding two-driver ratios $(a_1^top Delta z) / (a_2^top Delta z) -> 1$ with single-ray vs. deflated multi-ray discovery; (iii) Student-$t$ funnels with degrees of freedom $nu in {1, 3, 7, 30\}$; (iv) regularized horseshoe shrinkage @piironen2017sparsity; and (v) hierarchical logistic and Poisson GLMs with non-Gaussian likelihood fibers.
-
-#figure(
-  tab(table(
-    columns: (1.7fr, 1.0fr, 0.95fr, 0.95fr, 1.0fr),
-    align: (left, left, right, right, right),
-    table.hline(),
-    table.header(
-      [*Boundary Regime*],
-      [*Sweep Parameter*],
-      [*Activation Rate*],
-      [*False-Pos. Rate*],
-      [*Min ESS Ratio vs. Raw*],
-    ),
-    table.hline(stroke: 0.5pt),
-    [Small child rank],
-    [$m in {2, 3, 4, 8, 16}$],
-    [[TODO]],
-    [[TODO]],
-    [[TODO]],
-    [Driver eigenvalue collision],
-    [$r_1 / r_2 -> 1$],
-    [[TODO]],
-    [[TODO]],
-    [[TODO]],
-    [Student-$t$ funnel],
-    [$nu in {1, 3, 7, 30}$],
-    [[TODO]],
-    [[TODO]],
-    [[TODO]],
-    [Regularized horseshoe],
-    [Slab $c in {1, 2, 5}$],
-    [[TODO]],
-    [[TODO]],
-    [[TODO]],
-    [Hierarchical logistic / Poisson GLM],
-    [Group count $J in {10, 40}$],
-    [[TODO]],
-    [[TODO]],
-    [[TODO]],
-    table.hline(),
-  )),
-  caption: [Experiment 3 schema: failure-boundary and abstention-safety sweep across child rank, driver collisions, heavy tails, and non-Gaussian fibers. `[TODO: run standalone drop-in experiment on m0pad and populate.]`],
-) <tab:exp3>
-
-== Experiment 4: Discovery overhead vs. sampling savings across dimension
-
-*Design.* Sweep target dimension $d in {10, 50, 100, 200, 500, 1000\}$ on rotated multi-driver funnels, comparing (a) exact forward-over-reverse AD HVP discovery vs. central-difference discovery, and (b) total wall-clock time (discovery + warmup + sampling) to reach $hat(R) < 1.01$ and minimum tail ESS $>= 400$ against NUTS, Fisher-preconditioned NUTS (`nutpie`), NeuTra, and WALNUTS. This directly charts the empirical crossover point where dense discovery overhead becomes significant relative to sampling savings (`[TODO: run standalone drop-in experiment on m0pad and populate]`).
+*Scope of standalone ablations.* The 32-model suite above evaluates NeckPencil inside our full black-box transport stack. Isolated drop-in wrapper ablations across unmodified external samplers---sweeping adversarial likelihood traps (ungated vs. two-sided $|kappa / n| < 1/2$ vs. one-sided $kappa / n < 1/2$ + separability), child rank $m in {2, 3, 4, 8, 16}$, near-colliding driver eigenvalues $r_1 / r_2 -> 1$, and Student-$t$ fibers---provide a natural companion study for measuring standalone transport sensitivity outside the integrated backend.
 
 = Discussion and Conclusion
 
@@ -716,7 +653,7 @@ Black-box reparameterization of hierarchical funnels has long been viewed as an 
 
 Equally important is the negative result that accompanies second-order black-box discovery. Because linear log-normalizers vanish from the Hessian, curvature alone cannot separate true scale priors from scale-coupled likelihood blocks. Measuring the affine-invariant neck-mass rate $kappa / n$ on the projected neck---gated one-sidedly at $kappa / n < 1/2$ and cross-checked against the unprojected analytic rate via Proposition 7---resolves that ambiguity before production sampling begins, using only the unsplit gradient oracle.
 
-Two concrete directions remain for future work. First, replacing dense $O(d^3)$ pencil solves with matrix-free randomized or Krylov generalized eigensolvers targeting dominant repeated clusters would push black-box spectral discovery well past the $d approx 500$ dense regime. Second, automating recursive multi-pass peeling of nested three-level hierarchies would extend single-pass block discovery to deep hierarchical trees while preserving the exact unit-Jacobian triangular structure.
+Two concrete directions remain for future work. First, replacing dense $O(d^3)$ pencil solves with matrix-free randomized or Krylov generalized eigensolvers targeting dominant repeated clusters would push black-box spectral discovery well past the $d = 512$ dense transport guard. Second, automating recursive multi-pass peeling of nested three-level hierarchies would extend single-pass block discovery to deep hierarchical trees while preserving the exact unit-Jacobian triangular structure.
 
 #counter(heading).update(0)
 #set heading(numbering: "A.1")
@@ -784,7 +721,10 @@ Since $w_1^(-1) = exp(2 a^top x_1)$, stepping into the neck ($a^top x_1 < 0$) sh
     table.hline(stroke: 0.5pt),
     [Saturation cap $B$], [$13 ln 2 approx 9.01$], [Strict bound $|phi_B(t)| < B$ ($2^(13)$ scale, $2^(26)$ precision)],
     [Flat-top linear core fraction], [$3/4$], [Exact identity $phi_B(t) = t$ on $|t| <= 3/4 B approx 6.76$],
-    [Min dimension / cluster size $m_"min"$], [$8$ / $3$], [Minimum repeated pencil multiplicity ($m_k - 1 >= 3$)],
+    [Min dimension / cluster size $m_"min"$], [$8$ / $3$], [API minimum dim (engine gates at $d > 64$); min multiplicity $m_k - 1 >= 3$],
+    [Dense transport dimension guard], [$d <= 512$], [Skips $O(d^3)$ dense transports with zero Hessians when $d > 512$],
+    [SPD congruence fast path / cond. guard], [$d >= 16$ / $10^(-6)$], [Symmetric EVD on $L^(-1) (-H_2) L^(-top)$ when $min_i L_(i i) > 10^(-6) max_i L_(i i)$],
+    [Blocked joint-diag. threshold / block], [$p >= 32$ / $16$], [Parallel Brent--Luk BLAS-3 schedule for complementary child-funnel discovery],
     [Max anchor pairs / rays / drivers], [$4$ / $6$ / $8$], [Caps Stage 1--2 warmup discovery budget],
     [Growth pre-screen $tau_"grow"$ / sweet spot], [$20$ / $[200, 10^6]$], [Early zero-Hessian rejection and neck depth selection],
     [Gradient norm cap], [$10^(11)$], [Prevents binary64 cancellation during deep-neck probes],

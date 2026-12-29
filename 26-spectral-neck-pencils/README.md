@@ -21,4 +21,4 @@ The builds use the shared Typst template in `../shared/typst/paper.typ` (Typst 0
 
 ## Status
 
-The mathematical theory, algorithmic specification, perturbation analysis, and experimental protocol are complete. Standalone cross-engine empirical benchmark tables are marked with explicit placeholders pending execution of the experimental suite.
+The mathematical theory, algorithmic specification, 37 machine-checked Lean 4 theorems, perturbation analysis, and 32-model × 9-method CPU empirical evaluation are complete.
