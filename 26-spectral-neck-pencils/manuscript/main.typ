@@ -550,13 +550,13 @@ We evaluate the integrated *Cascade* sampler---whose black-box pipeline combines
 
 == Benchmark design and evaluation metrics
 
-*Suite and holdout split.* The benchmark comprises 32 hierarchical, multimodal, neural-network, spatial, and synthetic target posteriors spanning $d = 4$ to $d = 3,845$. Nine of the 32 models (2 PosteriorDB holdout models and 7 orthogonal applied models, 36 runs per method) form a strict *holdout/canary split* kept outside method development and tuning. Each model--method pair is run across 4 independent seeds (128 cells per method; 1,152 total runs across 9 methods), with 4 chains of 1,000 warmup and 1,000 sampling draws (4,000 post-warmup draws per cell) on a dedicated 4-thread CPU slice (AMD Ryzen 9 5900X, 1,800 s timeout).
+*Suite and holdout split.* The benchmark comprises 32 hierarchical, multimodal, neural-network, spatial, and synthetic target posteriors spanning $d = 4$ to $d = 3,845$. Nine of the 32 models (2 PosteriorDB holdout models and 7 orthogonal applied models, 36 runs per method) form a strict *holdout/canary split* kept outside method development and tuning. Each model--method pair is run across 4 independent seeds (128 cells per method; 1,152 total runs across 9 methods), with 4 chains of 1,000 warmup and 1,000 sampling draws (4,000 post-warmup draws per cell) on a dedicated 4-thread CPU slice (AMD Ryzen 9 5900X, 1,800 s timeout). As a provenance note, the descriptive 32-model summary includes drift-quarantined shards alongside separately refreshed Cascade plans and a separately refreshed 2-model `nutpie` plan.
 
-*Methods and metrics.* We evaluate Cascade in both *Black-Box* mode (unsplit log-density and gradient oracle only, running the integrated black-box transport stack) and *White-Box* mode (graph-assisted reparameterization plus the same sampling backend), alongside seven external baselines: NumPyro NUTS, Stanli NUTS, CmdStan diagonal-metric NUTS, `nutpie` (Fisher-divergence preconditioning @seyboldt2026fisher @seyboldt2025nutpie), CmdStan dense-metric NUTS, `walnutpie` (WALNUTS @bourabee2026walnuts), and BlackJAX SMC. For each cell we measure posterior accuracy against verified reference moments at *Standard+* and *Precision* tiers, reliability (*Rel. OK*: the fraction of runs that are neither flagged by diagnostics nor silent failures), flagged diagnostic failures, silent failures, median sampling wall-clock time (including transport discovery and warmup), and median bias-adjusted effective sample size per second (Bias-ESS/s).
+*Methods and metrics.* We evaluate Cascade in both *Black-Box* mode (unsplit log-density and gradient oracle only, running the integrated black-box transport stack) and *White-Box* mode (graph-assisted reparameterization plus the same sampling backend), alongside seven external baselines: NumPyro NUTS, Stanli NUTS, CmdStan diagonal-metric NUTS, `nutpie` (Fisher-divergence preconditioning @seyboldt2026fisher @seyboldt2025nutpie), CmdStan dense-metric NUTS, `walnutpie` (WALNUTS @bourabee2026walnuts), and BlackJAX SMC. For each cell we measure posterior accuracy against verified reference moments at *Standard+* and *Precision* tiers, reliability (*Rel. OK*: the fraction of runs that are neither flagged by diagnostics nor silent failures), flagged diagnostic failures, silent failures, median sampling wall-clock time (including transport discovery and warmup), and split-reference bias-adjusted effective sample size per second (Bias-ESS/s, computed as per-model bias-adjusted ESS divided by median wall-clock time).
 
 == Aggregate accuracy, reliability, and holdout generalization
 
-@tab:exp_aggregate reports the aggregate integrated Cascade scoreboard across all 32 models (128 cells/method) and on the 9-model holdout split (36 cells/method). On the full 32-model suite, Black-Box achieves 89.1% Standard+ and 79.7% Precision with 96.1% reliability and *zero* silent failures (median wall time 1.03 s, median 3,516.3 Bias-ESS/s), outperforming external baselines by 19.5 to 62.5 percentage points in Precision (next best: NumPyro at 60.2% Precision and 2,602.7 Bias-ESS/s; CmdStan diagonal at 59.4% Precision and 825.9 Bias-ESS/s; `nutpie` at 58.6% Precision and 803.2 Bias-ESS/s; lowest: `walnutpie` at 17.2% Precision) while eliminating silent failures completely. On the 9-model holdout split, Black-Box matches White-Box at 100.0% Standard+, 94.4% Precision, 100.0% reliability, 0 flagged runs, and 0 silent failures (median wall time 0.93 s, 4,289.4 Bias-ESS/s).
+@tab:exp_aggregate reports the aggregate integrated Cascade scoreboard across all 32 models (128 cells/method) and on the 9-model holdout split (36 cells/method). On the full 32-model suite, Black-Box achieves 89.1% Standard+ and 79.7% Precision with 96.1% reliability and *zero* silent failures (median wall time 1.03 s, median 287.8 Bias-ESS/s), outperforming external baselines by 19.5 to 62.5 percentage points in Precision (next best: NumPyro at 60.2% Precision and 186.6 Bias-ESS/s; CmdStan diagonal at 59.4% Precision and 88.6 Bias-ESS/s; `nutpie` at 58.6% Precision and 78.7 Bias-ESS/s; lowest: `walnutpie` at 17.2% Precision) while eliminating silent failures completely. On the 9-model holdout split, Black-Box matches White-Box at 100.0% Standard+, 94.4% Precision, 100.0% reliability, 0 flagged runs, and 0 silent failures (median wall time 0.93 s, 193.2 Bias-ESS/s).
 
 #figure(
   tab(table(
@@ -576,26 +576,26 @@ We evaluate the integrated *Cascade* sampler---whose black-box pipeline combines
     ),
     table.hline(stroke: 0.5pt),
     table.cell(colspan: 9, align: left)[_All 32 models (128 cells / method)_],
-    [White-Box (Cascade graph)], [128/128], [90.6%], [85.9%], [100.0%], [0], [0], [0.37], [9,716.7],
-    [*Black-Box (Cascade stack)*], [*128/128*], [*89.1%*], [*79.7%*], [*96.1%*], [*5*], [*0*], [*1.03*], [*3,516.3*],
-    [NumPyro NUTS], [128/128], [72.7%], [60.2%], [80.5%], [23], [2], [0.89], [2,602.7],
-    [CmdStan diag-$e$ NUTS], [127/128], [74.2%], [59.4%], [81.2%], [22], [2], [2.66], [825.9],
-    [`nutpie` (Fisher precond.)], [128/128], [68.0%], [58.6%], [70.3%], [38], [0], [2.37], [803.2],
-    [Stanli NUTS], [127/128], [71.9%], [53.1%], [79.7%], [24], [2], [0.99], [1,767.6],
-    [CmdStan dense-$e$ NUTS], [123/128], [67.2%], [53.9%], [76.6%], [25], [5], [6.05], [430.2],
-    [BlackJAX SMC], [116/128], [50.0%], [40.6%], [59.4%], [27], [25], [54.86], [28.6],
-    [`walnutpie` (WALNUTS)], [128/128], [28.9%], [17.2%], [27.3%], [92], [1], [1.25], [64.7],
+    [White-Box (Cascade graph)], [128/128], [90.6%], [85.9%], [100.0%], [0], [0], [0.37], [848.7],
+    [*Black-Box (Cascade stack)*], [*128/128*], [*89.1%*], [*79.7%*], [*96.1%*], [*5*], [*0*], [*1.03*], [*287.8*],
+    [NumPyro NUTS], [128/128], [72.7%], [60.2%], [80.5%], [23], [2], [0.89], [186.6],
+    [CmdStan diag-$e$ NUTS], [127/128], [74.2%], [59.4%], [81.2%], [22], [2], [2.66], [88.6],
+    [`nutpie` (Fisher precond.)], [128/128], [68.0%], [58.6%], [70.3%], [38], [0], [2.37], [78.7],
+    [Stanli NUTS], [127/128], [71.9%], [53.1%], [79.7%], [24], [2], [0.99], [211.9],
+    [CmdStan dense-$e$ NUTS], [123/128], [67.2%], [53.9%], [76.6%], [25], [5], [6.05], [57.0],
+    [BlackJAX SMC], [116/128], [50.0%], [40.6%], [59.4%], [27], [25], [54.86], [3.1],
+    [`walnutpie` (WALNUTS)], [128/128], [28.9%], [17.2%], [27.3%], [92], [1], [1.25], [3.5],
     table.hline(stroke: 0.4pt),
     table.cell(colspan: 9, align: left)[_9-model holdout / canary split (36 cells / method)_],
-    [White-Box (Cascade graph)], [36/36], [100.0%], [94.4%], [100.0%], [0], [0], [0.50], [7,961.2],
-    [*Black-Box (Cascade stack)*], [*36/36*], [*100.0%*], [*94.4%*], [*100.0%*], [*0*], [*0*], [*0.93*], [*4,289.4*],
-    [NumPyro NUTS], [36/36], [97.2%], [94.4%], [97.2%], [1], [0], [0.68], [5,900.4],
-    [CmdStan diag-$e$ NUTS], [35/36], [97.2%], [91.7%], [97.2%], [0], [1], [1.66], [2,413.3],
-    [CmdStan dense-$e$ NUTS], [35/36], [94.4%], [91.7%], [91.7%], [2], [1], [11.84], [337.9],
-    [Stanli NUTS], [35/36], [94.4%], [88.9%], [94.4%], [1], [1], [0.65], [6,181.0],
-    [`nutpie` (Fisher precond.)], [36/36], [86.1%], [83.3%], [86.1%], [5], [0], [1.46], [2,746.8],
-    [BlackJAX SMC], [28/36], [69.4%], [63.9%], [77.8%], [0], [8], [101.55], [30.3],
-    [`walnutpie` (WALNUTS)], [36/36], [47.2%], [30.6%], [41.7%], [21], [0], [1.36], [735.7],
+    [White-Box (Cascade graph)], [36/36], [100.0%], [94.4%], [100.0%], [0], [0], [0.50], [272.3],
+    [*Black-Box (Cascade stack)*], [*36/36*], [*100.0%*], [*94.4%*], [*100.0%*], [*0*], [*0*], [*0.93*], [*193.2*],
+    [NumPyro NUTS], [36/36], [97.2%], [94.4%], [97.2%], [1], [0], [0.68], [287.2],
+    [CmdStan diag-$e$ NUTS], [35/36], [97.2%], [91.7%], [97.2%], [0], [1], [1.66], [121.5],
+    [CmdStan dense-$e$ NUTS], [35/36], [94.4%], [91.7%], [91.7%], [2], [1], [11.84], [8.1],
+    [Stanli NUTS], [35/36], [94.4%], [88.9%], [94.4%], [1], [1], [0.65], [307.9],
+    [`nutpie` (Fisher precond.)], [36/36], [86.1%], [83.3%], [86.1%], [5], [0], [1.46], [117.7],
+    [BlackJAX SMC], [28/36], [69.4%], [63.9%], [77.8%], [0], [8], [101.55], [3.1],
+    [`walnutpie` (WALNUTS)], [36/36], [47.2%], [30.6%], [41.7%], [21], [0], [1.36], [4.9],
     table.hline(),
   )),
   caption: [Aggregate CPU benchmark results for the integrated Cascade sampler across all 32 models (128 cells/method) and the 9-model holdout/canary split (36 cells/method). Wall time includes transport discovery and warmup. Black-Box uses only the unsplit log-density and gradient oracle; `Rel. OK` excludes both flagged runs and silent failures.],
@@ -604,12 +604,12 @@ We evaluate the integrated *Cascade* sampler---whose black-box pipeline combines
 == Per-model mechanism attribution and high-dimensional scaling
 
 @tab:exp_models isolates eight representative targets from the 32-model suite, reporting *median* per-seed divergences and *median* per-seed max $hat(R)$ across 4 seeds and attributing each Black-Box run to the exact transport recorded in the benchmark shards:
-+ *Low-dimensional and GP scale funnels (`exact_funnel_10d`, `pdb_eight_schools_centered`, `friends_gp_lengthscale_funnel`).* Because `NeckPencil` is gated to $64 < d <= 512$ in the integrated engine, the $d <= 64$ targets `exact_funnel_10d` and `pdb_eight_schools_centered` bypass `NeckPencil` and are handled by Cascade's conditional Gaussian transport, achieving 4/4 Precision with 0 divergences across all seeds and median max $hat(R) <= 1.0014$ (worst per-seed max $hat(R)$ is `1.0017` on `exact_funnel_10d` and `1.0027` on `pdb_eight_schools_centered`; 67,925.8 and 74,783.2 Bias-ESS/s in 0.060 s and 0.053 s), whereas every external HMC/NUTS baseline suffers divergent transitions and 0/4 Precision on `exact_funnel_10d` (and at most 1/4 Precision on centered Eight Schools). On `friends_gp_lengthscale_funnel`, Cascade activates `SubspaceFunnel`, reaching 4/4 Standard+ with median 0.0 divergences in 0.859 s (1,165.3 Bias-ESS/s), $6.2$--$7.8 times$ faster than NumPyro, `nutpie`, and CmdStan diagonal.
++ *Low-dimensional and GP scale funnels (`exact_funnel_10d`, `pdb_eight_schools_centered`, `friends_gp_lengthscale_funnel`).* Because `NeckPencil` is gated to $64 < d <= 512$ in the integrated engine, the $d <= 64$ targets `exact_funnel_10d` and `pdb_eight_schools_centered` bypass `NeckPencil` and are handled by Cascade's conditional Gaussian transport, achieving 4/4 Precision with 0 divergences across all seeds and median max $hat(R) <= 1.0014$ (worst per-seed max $hat(R)$ is `1.0017` on `exact_funnel_10d` and `1.0027` on `pdb_eight_schools_centered`; 11,067.3 and 29,285.0 Bias-ESS/s in 0.060 s and 0.053 s), whereas every external HMC/NUTS baseline suffers divergent transitions and 0/4 Precision on `exact_funnel_10d` (and at most 1/4 Precision on centered Eight Schools). On `friends_gp_lengthscale_funnel`, Cascade activates `SubspaceFunnel`, reaching 4/4 Standard+ with median 0.0 divergences in 0.859 s (600.2 Bias-ESS/s), $6.2$--$7.8 times$ faster than NumPyro, `nutpie`, and CmdStan diagonal.
 + *Multi-driver Bayesian neural networks (`friends_breast_cancer_bnn`).* On this multi-driver scale-coupled BNN posterior, Black-Box activates `NeckPencil` on all 4 seeds (4 of the 10 `NeckPencil` activations across 3 models in the 128-run sweep), achieving 4/4 Precision, median 0.0 divergences (with 1 divergence on seed 0), 0 flagged seeds, and median max $hat(R) = 1.0250$ (124.73 s), whereas CmdStan diagonal (`171.11 s`, 2/4 Precision, 4 flagged), `nutpie` (`157.21 s`, 2/4 Precision, 4 flagged), NumPyro (4 flagged), and CmdStan dense (`373.66 s`, 2 flagged) all trigger mixing flags.
 + *Non-centered holdout control (`pdb_radon_variable_intercept_slope_noncentered`).* On this holdout non-centered multilevel model, the Black-Box Cascade stack preserves the well-conditioned non-centered geometry without introducing artificial funnel distortion, yielding 4/4 Standard+, 3/4 Precision, median 0.0 divergences, and median max $hat(R) = 1.0082$ in 1.975 s (0 flagged).
-+ *Blocked BLAS-3 joint diagonalization scaling (`pdb_gdsem_heteroscedastic`, $d = 220$).* On this 220-dimensional heteroscedastic holdout model, parallel Brent--Luk block-tournament BLAS-3 joint diagonalization (`BLOCK_SIZE = 16`, $p >= 32$) cuts workstation median wall time on the Ryzen 9 5900X from pre-optimization medians of 2.67 s (White-Box) and 2.63 s (Black-Box) down to 0.775 s (White-Box) and 0.857 s (Black-Box) with 4/4 Precision, median 0.0 divergences, and 4,668.5--5,164.5 Bias-ESS/s (vs. 11.84 s for CmdStan dense).
-+ *High-dimension dense transport guard (`pdb_bym2_offset_only`, $d = 3,845$).* Because $d = 3,845 > 512$, capping dense transports at $d <= 512$ skips $O(d^3)$ Hessian-pencil and funnel discovery immediately with zero dense-transport Hessian evaluations, reducing BYM2 wall time from 405 s to 6.943 s (White-Box, 576.2 Bias-ESS/s) and from 358 s to 10.960 s (Black-Box, 365.0 Bias-ESS/s) while achieving 4/4 Precision and 0 divergences (whereas CmdStan dense and BlackJAX SMC fail on 4/4 seeds).
-+ *Ill-conditioned Gaussian control (`ill_cond_gaussian_100d`).* On this 100-dimensional ill-conditioned Gaussian control, `NeckPencil` does not activate and the Cascade stack selects `RowMHMC` with exact Hessian Cholesky whitening, finishing in 0.069 s with 4/4 Precision and 58,245.8 Bias-ESS/s (vs. 9.08 s for `nutpie` and 25.88 s for CmdStan diagonal).
++ *Blocked BLAS-3 joint diagonalization scaling (`pdb_gdsem_heteroscedastic`, $d = 220$).* On this 220-dimensional heteroscedastic holdout model, parallel Brent--Luk block-tournament BLAS-3 joint diagonalization (`BLOCK_SIZE = 16`, $p >= 32$) cuts workstation median wall time on the Ryzen 9 5900X from pre-optimization medians of 2.67 s (White-Box) and 2.63 s (Black-Box) down to 0.775 s (White-Box) and 0.857 s (Black-Box) with 4/4 Precision, median 0.0 divergences, and 154.0--193.2 Bias-ESS/s (vs. 11.84 s for CmdStan dense).
++ *High-dimension dense transport guard (`pdb_bym2_offset_only`, $d = 3,845$).* Because $d = 3,845 > 512$, capping dense transports at $d <= 512$ skips $O(d^3)$ Hessian-pencil and funnel discovery immediately with zero dense-transport Hessian evaluations, reducing BYM2 wall time from 405 s to 6.943 s (White-Box, 51.0 Bias-ESS/s) and from 358 s to 10.960 s (Black-Box, 48.0 Bias-ESS/s) while achieving 4/4 Precision and 0 divergences (whereas CmdStan dense and BlackJAX SMC fail on 4/4 seeds).
++ *Ill-conditioned Gaussian control (`ill_cond_gaussian_100d`).* On this 100-dimensional ill-conditioned Gaussian control, `NeckPencil` does not activate and the Cascade stack selects `RowMHMC` with exact Hessian Cholesky whitening, finishing in 0.069 s with 4/4 Precision and 15,613.4 Bias-ESS/s (vs. 9.08 s for `nutpie` and 25.88 s for CmdStan diagonal).
 
 #figure(
   tab(table(
@@ -626,22 +626,22 @@ We evaluate the integrated *Cascade* sampler---whose black-box pipeline combines
       [*Bias-ESS/s*],
     ),
     table.hline(stroke: 0.5pt),
-    [`exact_funnel_10d`], [Black-Box / White-Box], [0.060 / 0.021], [4/4 / 4/4], [0.0 / 0.0], [1.0014 / 1.0010], [67,925.8 / 189,011.2],
-    [_(10D Neal funnel)_], [CmdStan diag / NumPyro], [0.141 / 0.077], [0/4 / 0/4], [2.5 / 5.5], [1.0656 / 1.0674], [441.1 / 807.8],
-    [`pdb_eight_schools_centered`], [Black-Box / White-Box], [0.053 / 0.035], [4/4 / 4/4], [0.0 / 0.0], [1.0013 / 1.0018], [74,783.2 / 114,614.5],
-    [_(centered hierarchy)_], [CmdStan diag / `nutpie`], [0.063 / 0.074], [1/4 / 0/4], [96.0 / 55.0], [1.0214 / 1.1090], [4,364.3 / 2,723.8],
-    [`friends_gp_lengthscale_funnel`], [Black-Box / White-Box], [0.859 / 0.109], [0/4#super[\*] / 4/4], [0.0 / 0.0], [1.0113 / 1.0029], [1,165.3 / 36,726.2],
-    [_(GP lengthscale funnel)_], [CmdStan diag / `nutpie`], [6.726 / 5.454], [0/4 / 4/4], [0.5 / 1.0], [1.0034 / 1.0023], [148.7 / 733.5],
-    [`friends_breast_cancer_bnn`], [Black-Box / White-Box], [124.73 / 7.06], [4/4 / 4/4], [0.0#super[$dagger$] / 0.0], [1.0250 / 1.0160], [32.9 / 567.7],
-    [_(multi-driver BNN; NeckPencil)_], [CmdStan diag / `nutpie`], [171.11 / 157.21], [2/4 / 2/4], [0.0 / 0.0], [1.0846 / 1.0727], [14.5 / 15.5],
-    [`pdb_radon_..._noncentered`], [Black-Box / White-Box], [1.975 / 0.458], [3/4 / 3/4], [0.0 / 0.0], [1.0082 / 1.0109], [2,238.0 / 9,881.0],
-    [_(holdout non-centered)_], [CmdStan diag / `nutpie`], [2.383 / 1.591], [4/4 / 4/4], [0.0 / 0.0], [1.0073 / 1.0048], [1,678.9 / 2,514.4],
-    [`pdb_gdsem_heteroscedastic`], [Black-Box / White-Box], [0.857 / 0.775], [4/4 / 4/4], [0.0 / 0.0], [1.0050 / 1.0060], [4,668.5 / 5,164.5],
-    [_(holdout, $d = 220$)_], [CmdStan dense / `nutpie`], [11.838 / 0.527], [4/4 / 4/4], [0.0 / 0.0], [1.0034 / 1.0081], [337.9 / 7,590.6],
-    [`pdb_bym2_offset_only`], [Black-Box / White-Box], [10.960 / 6.943], [4/4 / 4/4], [0.0 / 0.0], [1.0063 / 1.0103], [365.0 / 576.2],
-    [_(spatial BYM2, $d = 3,845$)_], [CmdStan diag / `nutpie`], [20.492 / 23.942], [4/4 / 3/4], [0.0 / 0.0], [1.0052 / 1.0105], [195.2 / 196.7],
-    [`ill_cond_gaussian_100d`], [Black-Box / White-Box], [0.069 / 0.065], [4/4 / 3/4], [0.0 / 0.0], [1.0021 / 1.0016], [58,245.8 / 59,640.2],
-    [_(100D control; RowMHMC)_], [CmdStan diag / `nutpie`], [25.877 / 9.082], [0/4 / 4/4], [0.0 / 0.0], [1.0024 / 1.0024], [38.7 / 440.4],
+    [`exact_funnel_10d`], [Black-Box / White-Box], [0.060 / 0.021], [4/4 / 4/4], [0.0 / 0.0], [1.0014 / 1.0010], [11,067.3 / 49,972.0],
+    [_(10D Neal funnel)_], [CmdStan diag / NumPyro], [0.141 / 0.077], [0/4 / 0/4], [2.5 / 5.5], [1.0656 / 1.0674], [291.5 / 696.7],
+    [`pdb_eight_schools_centered`], [Black-Box / White-Box], [0.053 / 0.035], [4/4 / 4/4], [0.0 / 0.0], [1.0013 / 1.0018], [29,285.0 / 22,083.2],
+    [_(centered hierarchy)_], [CmdStan diag / `nutpie`], [0.063 / 0.074], [1/4 / 0/4], [96.0 / 55.0], [1.0214 / 1.1090], [595.2 / 384.8],
+    [`friends_gp_lengthscale_funnel`], [Black-Box / White-Box], [0.859 / 0.109], [0/4#super[\*] / 4/4], [0.0 / 0.0], [1.0113 / 1.0029], [600.2 / 10,567.9],
+    [_(GP lengthscale funnel)_], [CmdStan diag / `nutpie`], [6.726 / 5.454], [0/4 / 4/4], [0.5 / 1.0], [1.0034 / 1.0023], [94.7 / 195.3],
+    [`friends_breast_cancer_bnn`], [Black-Box / White-Box], [124.73 / 7.06], [4/4 / 4/4], [0.0#super[$dagger$] / 0.0], [1.0250 / 1.0160], [0.4 / 5.0],
+    [_(multi-driver BNN; NeckPencil)_], [CmdStan diag / `nutpie`], [171.11 / 157.21], [2/4 / 2/4], [0.0 / 0.0], [1.0846 / 1.0727], [0.2 / 0.2],
+    [`pdb_radon_..._noncentered`], [Black-Box / White-Box], [1.975 / 0.458], [3/4 / 3/4], [0.0 / 0.0], [1.0082 / 1.0109], [59.3 / 223.5],
+    [_(holdout non-centered)_], [CmdStan diag / `nutpie`], [2.383 / 1.591], [4/4 / 4/4], [0.0 / 0.0], [1.0073 / 1.0048], [54.1 / 117.7],
+    [`pdb_gdsem_heteroscedastic`], [Black-Box / White-Box], [0.857 / 0.775], [4/4 / 4/4], [0.0 / 0.0], [1.0050 / 1.0060], [193.2 / 154.0],
+    [_(holdout, $d = 220$)_], [CmdStan dense / `nutpie`], [11.838 / 0.527], [4/4 / 4/4], [0.0 / 0.0], [1.0034 / 1.0081], [8.1 / 166.9],
+    [`pdb_bym2_offset_only`], [Black-Box / White-Box], [10.960 / 6.943], [4/4 / 4/4], [0.0 / 0.0], [1.0063 / 1.0103], [48.0 / 51.0],
+    [_(spatial BYM2, $d = 3,845$)_], [CmdStan diag / `nutpie`], [20.492 / 23.942], [4/4 / 3/4], [0.0 / 0.0], [1.0052 / 1.0105], [9.3 / 0.2],
+    [`ill_cond_gaussian_100d`], [Black-Box / White-Box], [0.069 / 0.065], [4/4 / 3/4], [0.0 / 0.0], [1.0021 / 1.0016], [15,613.4 / 14,825.1],
+    [_(100D control; RowMHMC)_], [CmdStan diag / `nutpie`], [25.877 / 9.082], [0/4 / 4/4], [0.0 / 0.0], [1.0024 / 1.0024], [34.8 / 120.8],
     table.hline(),
   )),
   caption: [Representative per-model results for the integrated Cascade sampler (4 seeds/model, 4 chains $times$ 1,000 draws), reporting *median* per-seed wall time, *median* per-seed divergences, and *median* per-seed max $hat(R)$. #super[\*]On `friends_gp_lengthscale_funnel`, Black-Box (`SubspaceFunnel`) achieves 4/4 Standard+ (0 flagged, 0 divergences) while White-Box achieves 4/4 Precision. #super[$dagger$]On `friends_breast_cancer_bnn`, Black-Box (`NeckPencil`, 4/4 seeds) had median 0 divergences with 1 divergence on seed 0. Worst per-seed max $hat(R)$ is `1.0017` on `exact_funnel_10d` and `1.0027` on `pdb_eight_schools_centered`. On `pdb_bym2_offset_only` ($d = 3,845$), CmdStan dense and BlackJAX SMC fail on 4/4 seeds.],
