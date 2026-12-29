@@ -32,6 +32,14 @@
 #let Cov = math.op("Cov")
 #let diag = math.op("diag")
 #let tr = math.op("tr")
+#show heading.where(level: 2): it => {
+  v(10pt, weak: true)
+  block(above: 0pt, below: 6pt, sticky: true, it)
+}
+#show heading.where(level: 3): it => {
+  v(8pt, weak: true)
+  block(above: 0pt, below: 5pt, sticky: true, it)
+}
 #let tab(body) = {
   set text(size: 8.0pt)
   set par(justify: false)
@@ -61,7 +69,7 @@ The rest of the paper is organized as follows. Section 2 establishes the problem
 
 == Target density, HMC, and notation
 
-Let $tilde(p)(z) = exp(ell(z))$ be an unnormalized posterior density on $RR^D$ with finite positive normalizing constant $Z = integral_(RR^D) tilde(p)(z) dif z$ and normalized target $p(z) = tilde(p)(z) / Z$. Standard gradient-based samplers interact with $p$ solely through a first-order oracle returning $(ell(z), nabla ell(z))$. Given a symmetric positive-definite inverse mass matrix $M^(-1) in RR^(d times d)$, Hamiltonian Monte Carlo introduces an auxiliary momentum $p ~ cal(N)(0, M)$ and evolves the Hamiltonian
+Let $tilde(p)(z) = exp(ell(z))$ be an unnormalized posterior density on $RR^D$ with finite positive normalizing constant $Z = integral_(RR^D) tilde(p)(z) dif z$ and normalized target $p(z) = tilde(p)(z) \/ Z$. Standard gradient-based samplers interact with $p$ solely through a first-order oracle returning $(ell(z), nabla ell(z))$. Given a symmetric positive-definite inverse mass matrix $M^(-1) in RR^(d times d)$, Hamiltonian Monte Carlo introduces an auxiliary momentum $p ~ cal(N)(0, M)$ and evolves the Hamiltonian
 $ H(z, p) = -ell(z) + 1/2 p^top M^(-1) p $ <eq:ham>
 with symplectic leapfrog steps of size $h$, using the No-U-Turn Sampler (NUTS) @hoffman2014nuts @betancourt2017conceptual to choose trajectory lengths automatically.
 
@@ -83,6 +91,7 @@ Every adaptive object in Layer 1 (coordinate transports, mass matrices, step siz
   caption: [Two-layer architecture and execution flow of Cascade. When a program graph is supplied, Layer 2 peels affine maps ($u = A z + b$), attempts exact conditional-Gaussian Schur or Woodbury collapse (2 inner gradients per request on the symbolic diagonal route), and falls back to Kahn-ordered hierarchical non-centering ($T_1$). Complete models can also run on a native compiled density audited against the original oracle after sampling. Layer 1 runs multi-start scouting and coordinate-symmetry folding, delegates verified Student-$t$, multimodal, or constant-Hessian targets to specialized kernels directly to the output gate, and otherwise runs adaptive warmup (basin-evidence screening, funnel conditioning, and Fisher or Reynolds-averaged preconditioning) followed by frozen parallel production chains and symmetry orbit spreading. A runtime output-contract gate separates posterior sample batches from opt-in integral estimates.],
 ) <fig:arch>
 
+#pagebreak(weak: true)
 #algorithm(title: "Top-Level Cascade Inference")[
   *Input:* First-order oracle $(ell, nabla ell)$ on $RR^D$, optional model program and data, chains $C$, draws per chain $N_"draw"$, output contract (`sample-batch` or `integral-estimate`).
   *Output:* Posterior sample batch $[C][N'][D]$ (or abstention if $N' < 2$), or frozen RQMC integral estimates.
@@ -170,7 +179,7 @@ Once setup screening passes, production sampling issues no secant probes. Each r
 
 *Sparse AMD simplicial Cholesky and Takahashi selected-inverse Schur collapse.* Many latent Gaussian models, including autoregressive state-space models, spatial intrinsic conditional autoregressive (ICAR) fields, and crossed random-effects hierarchies, have sparse non-diagonal conditional precisions $H(u)$ that do not reduce to diagonal or low-rank Woodbury form @rue2005gaussian. Forming dense $H(u)^(-1)$ in @eq:envelope costs $O(d_w^3)$ operations and $O(d_w^2)$ memory, erasing the benefit of marginalization at moderate $d_w$. Yet Jacobi's trace formula $tr(H(u)^(-1) partial_j H(u))$ reads only entries $(r, c)$ inside the sparsity pattern $cal(S)(H)$ of the precision matrix.
 
-For sparse blocks ($16 <= d_w <= 4096$) whose upper-triangle nonzeros satisfy $2 "nnz"_"upper" (H) <= d_w (d_w + 1)/2$, Cascade computes a fill-reducing Approximate Minimum Degree (AMD) permutation $P$ @amestoy1996approximate once at setup and caches the symbolic simplicial Cholesky pattern $cal(S)(L)$ of $H_"perm" (u) = P H(u) P^top = L(u) L(u)^top$ @davis2006direct. Admission requires both low fill ($2 "nnz"(L) <= d_w (d_w + 1)/2$) and sub-cubic selected-inverse work ($4 sum_(j=0)^(d_w - 1) |L_(dot, j)|^2 <= d_w^3$). At each reduced step, numeric simplicial factorization yields $log det H(u) = 2 sum_j log L_(j j)$ and solves $H(u) w^*(u) = g_W (u, 0)$ without heap allocation. The Takahashi recursion @takahashi1973formation then computes the *selected inverse* $Z_(i j) = (H_"perm"^(-1))_(i j)$ strictly on the upper-triangular chordal pattern $cal(S)(L)$, ordered by the smaller index $i = d_w - 1, dots, 0$. At each level $i$, the off-diagonal entries $Z_(i j)$ ($j > i$) are computed first from already-known entries at levels $k > i$, and the diagonal entry $Z_(i i)$ is computed last using those same-level off-diagonals $Z_(i k)$:
+For sparse blocks ($16 <= d_w <= 4096$) whose upper-triangle nonzeros satisfy $2 "nnz"_"upper" (H) <= (d_w (d_w + 1)) \/ 2$, Cascade computes a fill-reducing Approximate Minimum Degree (AMD) permutation $P$ @amestoy1996approximate once at setup and caches the symbolic simplicial Cholesky pattern $cal(S)(L)$ of $H_"perm" (u) = P H(u) P^top = L(u) L(u)^top$ @davis2006direct. Admission requires both low fill ($2 "nnz"(L) <= (d_w (d_w + 1)) \/ 2$) and sub-cubic selected-inverse work ($4 sum_(j=0)^(d_w - 1) |L_(dot, j)|^2 <= d_w^3$). At each reduced step, numeric simplicial factorization yields $log det H(u) = 2 sum_j log L_(j j)$ and solves $H(u) w^*(u) = g_W (u, 0)$ without heap allocation. The Takahashi recursion @takahashi1973formation then computes the *selected inverse* $Z_(i j) = (H_"perm"^(-1))_(i j)$ strictly on the upper-triangular chordal pattern $cal(S)(L)$, ordered by the smaller index $i = d_w - 1, dots, 0$. At each level $i$, the off-diagonal entries $Z_(i j)$ ($j > i$) are computed first from already-known entries at levels $k > i$, and the diagonal entry $Z_(i i)$ is computed last using those same-level off-diagonals $Z_(i k)$:
 $ Z_(i j) = -L_(i i)^(-1) sum_(k > i, L_(k i) != 0) L_(k i) tilde(Z)_(k j) quad (i < j), wide Z_(i i) = L_(i i)^(-2) - L_(i i)^(-1) sum_(k > i, L_(k i) != 0) L_(k i) Z_(i k), $ <eq:takahashi>
 where $tilde(Z)_(k j) = Z_(k j)$ for $k <= j$ and $tilde(Z)_(k j) = Z_(j k)$ for $k > j$. Because $cal(S)(L)$ is chordal, every entry needed on the right-hand side of @eq:takahashi lies in $cal(S)(L)$ and is already available either from earlier levels $k > i$ (for $Z_(i j)$, $j > i$) or from the same-level off-diagonals $Z_(i k)$ just computed (for $Z_(i i)$). For generic sparse precision blocks without closed-form symbolic derivative tapes, Cascade estimates the sparse precision derivative $Delta H$ by central differences before applying the exact trace contraction @eq:takahashi_trace.
 
@@ -239,11 +248,11 @@ corrects for local volume. It is exact for Gaussians, though not a universal low
 
 #proposition(title: "Exact Gaussian invariance and non-Gaussian overestimation of the Laplace score")[
   (i) For $tilde(p)(z) = Z (2 pi)^(-d/2) (det Sigma)^(-1/2) exp(-1/2 (z - mu)^top Sigma^(-1) (z - mu))$ with $Sigma succ 0$ and $Z > 0$, evaluating @eq:laplace at $hat(z) = mu$ and $H = Sigma^(-1)$ gives $cal(L) = log Z$, invariant to $Sigma$.
-  (ii) For general densities, @eq:laplace is not a lower bound on $log Z$: for $ell(x) = -x^2/2 - x^4$ on $RR$, $x = 0$ is the strict mode with $H = -ell''(0) = 1$ and $0 < Z < sqrt(2 pi)$, so $cal(L) = 1/2 log(2 pi) > log Z$.
+  (ii) For general densities, @eq:laplace is not a lower bound on $log Z$: for $ell(x) = -x^2 \/ 2 - x^4$ on $RR$, $x = 0$ is the strict mode with $H = -ell''(0) = 1$ and $0 < Z < sqrt(2 pi)$, so $cal(L) = 1/2 log(2 pi) > log Z$.
 ]
 
 #proof[
-  For (i), $ell(mu) = log Z - (d/2) log(2 pi) - (1/2) log det Sigma$ cancels $-1/2 log det H = 1/2 log det Sigma$. For (ii), $ell'(x) = -x - 4 x^3 = 0$ uniquely at $x = 0$ with $ell''(0) = -1$; since $ell(x) < -x^2/2$ for all $x != 0$, $0 < Z < sqrt(2 pi)$ and $log Z < 1/2 log(2 pi) = cal(L)$.
+  For (i), $ell(mu) = log Z - (d/2) log(2 pi) - (1/2) log det Sigma$ cancels $-1/2 log det H = 1/2 log det Sigma$. For (ii), $ell'(x) = -x - 4 x^3 = 0$ uniquely at $x = 0$ with $ell''(0) = -1$; since $ell(x) < -x^2 \/ 2$ for all $x != 0$, $0 < Z < sqrt(2 pi)$ and $log Z < 1/2 log(2 pi) = cal(L)$.
 ]
 
 Layer 1 launches parallel dispersed L-BFGS scouts with running diagonal scale estimates $s$ (default start counts, probe counts, and thresholds appear in @tab:defaults). Three geometric steps build the basin catalog.
@@ -284,7 +293,11 @@ On heavy-tailed elliptical posteriors (and clean light-tailed multimodal mixture
 $ s(r) = (p r^2) / (c + r^2), $ <eq:radial_score>
 so two radial scores recover both $p$ and $c$ algebraically regardless of scale. An IR-verified predicate enforces $s_2 >= s_1$ to reject decreasing radial scores caused by mode interference. Candidate peaks must also pass empirical far-field gradient residual checks across multiple shells and a 96-draw held-out pilot checking relative ESS, deterministic empirical stationary IMH acceptance, maximum-to-mean weight ratio, and Pareto $hat(k)$. Admitted targets build a frozen Student-$t$ mixture proposal with Laplace-matched scale $L_Sigma = sqrt((nu + d) / nu) L_"Laplace"$ (unfolding any discovered symmetry copies directly into the mixture) and conservative degrees of freedom $nu' <= nu$. Under an exact Student-$t_nu$ target, $nu' <= nu$ guarantees pointwise tail domination; on general posteriors, the radial, gradient, and pilot checks are empirical screens, not global tail proofs.
 
-Unthinned IMH produces sticky runs whenever a draw lands at a high importance-weight excess $Delta_"max"$ @mengersen1996rates. Cascade therefore selects a frozen thinning stride $k in {1, dots, 8}$ strictly from the held-out pilot before production begins, combining three rules capped by the per-chain evaluation budget. First, bulk persistence $rho_"avg" = 1 - hat(a)_"pilot"$ (where $hat(a)_"pilot"$ is the deterministic empirical stationary acceptance on the held-out pilot) sets $k_"acc" = ceil(log(1/32)/log rho_"avg")$ when $rho_"avg" > 1/9$, so $rho_"avg"^k <= 1/32$ and geometric integrated autocorrelation time satisfies $"IAT" <= 5/4$. Second, Mengersen--Tweedie tail persistence $rho_"tail" = 1 - exp(-Delta_"max")$ sets $k_"tail" = ceil(log(1/3)/log rho_"tail")$ when $rho_"tail" > 1/3$ (geometric $"IAT" <= 2$). Third, pilot relative ESS adds $k_"ess" = ceil(1 / hat("rESS"))$ only when $hat("rESS") < 0.85$. Because $k$ is fixed before production, the $k$-step kernel $P^k$ preserves exact target invariance (with the geometric-IAT bounds holding under geometric lag-$t$ decay). Production interleaves 1-evaluation cached IMH moves with fixed-stride, state-independent random-walk Metropolis rescue steps every 16 recorded draws at substep 0. As proved in our companion formalization, empirical ESS on proposal draws alone cannot detect a completely missed mode, so this route relies on the preceding multi-start scout and symmetry unfolding for mode coverage.
+Unthinned IMH produces sticky runs whenever a draw lands at a high importance-weight excess $Delta_"max"$ @mengersen1996rates. Cascade therefore selects a frozen thinning stride $k in {1, dots, 8}$ strictly from the held-out pilot before production begins, combining three rules capped by the per-chain evaluation budget. First, bulk persistence $rho_"avg" = 1 - hat(a)_"pilot"$ (where $hat(a)_"pilot"$ is the deterministic empirical stationary acceptance on the held-out pilot) sets
+$ k_"acc" = ceil((log(1\/32)) / (log rho_"avg")) $
+when $rho_"avg" > 1\/9$, so $rho_"avg"^k <= 1\/32$ and geometric integrated autocorrelation time satisfies $"IAT" <= 5\/4$. Second, Mengersen--Tweedie tail persistence $rho_"tail" = 1 - exp(-Delta_"max")$ sets
+$ k_"tail" = ceil((log(1\/3)) / (log rho_"tail")) $
+when $rho_"tail" > 1\/3$ (geometric $"IAT" <= 2$). Third, pilot relative ESS adds $k_"ess" = ceil(1 / hat("rESS"))$ only when $hat("rESS") < 0.85$. Because $k$ is fixed before production, the $k$-step kernel $P^k$ preserves exact target invariance (with the geometric-IAT bounds holding under geometric lag-$t$ decay). Production interleaves 1-evaluation cached IMH moves with fixed-stride, state-independent random-walk Metropolis rescue steps every 16 recorded draws at substep 0. As proved in our companion formalization, empirical ESS on proposal draws alone cannot detect a completely missed mode, so this route relies on the preceding multi-start scout and symmetry unfolding for mode coverage.
 
 === Tempered multi-chart bridge
 
@@ -306,8 +319,8 @@ Whenever adaptive warmup runs with an uncapped evaluation budget, $d <= 80$, at 
 $ 2 n_"eff" |hat(p)(x, y) - 1/2|^2 <= log(2 / delta_"split"), wide n_"eff" = (n_x n_y) / (n_x + n_y) <= min(n_x, n_y), $ <eq:mw_merge>
 holds at $delta_"split" = 0.05$, where $n_x, n_y$ are the effective draw counts of the two traces. Because the harmonic sample size $n_"eff"$ is symmetric and bounded by the slower-mixing trace, a short neck excursion does not trigger a false split, while converged stragglers on shifted shoulders or disjoint traps remain separated.
 
-For a basin $B$ with restricted normalized density $p_B (x) = bold(1)_B (x) tilde(p)(x) / Z_B$ and a local full-support reference density $q$, the exact scale-equivariant bridge identity relates $Z_B$ to expectations under $q$ and $p_B$:
-$ Z_B = c dot (EE_q [ bold(1)_B r / (r + c) ]) / (EE_(p_B) [ c / (r + c) ]), wide r(x) = tilde(p)(x) / q(x), quad c > 0. $ <eq:bridge>
+For a basin $B$ with restricted normalized density $p_B (x) = (bold(1)_B (x) tilde(p)(x)) / Z_B$ and a local full-support reference density $q$, the exact scale-equivariant bridge identity relates $Z_B$ to expectations under $q$ and $p_B$:
+$ Z_B = c dot (EE_q [ bold(1)_B r / (r + c) ]) / (EE_(p_B) [ c / (r + c) ]), wide r(x) = (tilde(p)(x)) / (q(x)), quad c > 0. $ <eq:bridge>
 Because we do not have an oracle for the basin indicator $bold(1)_B$ on reference draws, dropping $bold(1)_B$ from the numerator only increases the nonnegative integrand, yielding a conservative upper bound on the basin's log mass:
 $ log Z_B <= log c + log EE_q [ r / (r + c) ] - log EE_(p_B) [ c / (r + c) ]. $ <eq:bridge_upper>
 Cascade estimates relative basin masses from the empirical plug-in ratio and uses @eq:bridge_upper to drop only provably negligible basins. A basin is dropped only when an upper bound on $log Z_B$ lies more than $tau = 15$ nats below a lower bound on the total log mass $log Z$, guaranteeing $Z_B / Z <= e^(-15) approx 3.1 times 10^(-7)$ (checked by an IR-verified integer-millinat predicate). Extending the numeric bracketing horizon of the upper-bound solver to $10^(12)$ nats (40 doublings) resolves deep dead traps to finite upper bounds instead of $+infinity$, preserving antitonicity in the horizon ($B_1 <= B_2 => U(B_2) <= U(B_1)$) and exact Markov soundness. Both bounds come from nonnegative *e-values* (products of per-draw betting factors whose expectation is at most $1$ under any candidate mass), so Markov's inequality bounds false-rejection probability at every sample size without variance estimates or tuned margins:
@@ -334,12 +347,12 @@ Hessian curvature alone cannot distinguish a *true hierarchical scale prior* (wh
   (i) Integrating out the $n$-dimensional child fiber $s = C x - d$ yields marginal density $e^((1 - alpha) n t) e^(g(t)) Z_n$ ($Z_n = (2 pi)^(n/2)$); the *fiber scaling factor* $e^((1 - alpha) n t)$ converges to $1$ as $t -> -infinity$ if and only if $alpha = 1$, and vanishes exponentially whenever $alpha < 1$ (while the full marginal multiplies this factor by $e^(g(t)) Z_n$).
   (ii) At any point $x_0$ on the neck $C x_0 = d$ and any dual direction $v_"neck"$ satisfying $a^top v_"neck" = 1$, the quadratic energy has zero directional derivative ($dif / (dif tau) |_(tau = 0) 1/2 e^(-2 a^top (x_0 + tau v_"neck")) ||C(x_0 + tau v_"neck") - d||_2^2 = 0$), so the *normalized neck-mass rate*
   $ kappa / n := 1 + (v_"neck" dot nabla log p(x_0)) / n = (1 - alpha) + (g'(t)) / n $ <eq:neck_rate>
-  is invariant under arbitrary invertible affine reparameterizations $z = A u$ and equals $g'(t)/n$ for a scale prior ($alpha = 1$) versus $1 + g'(t)/n$ for a likelihood block ($alpha = 0$).
-  (iii) Whenever $|g'(t)| / n < 1/2$, the midpoint $1/2$ strictly separates priors ($kappa / n < 1/2$) from likelihood blocks ($kappa / n > 1/2$), while the one-sided gate $kappa / n < 1/2$ also admits strongly regularized priors with $g'(t) / n <= -1/2$.
+  is invariant under arbitrary invertible affine reparameterizations $z = A u$ and equals $g'(t) \/ n$ for a scale prior ($alpha = 1$) versus $1 + g'(t) \/ n$ for a likelihood block ($alpha = 0$).
+  (iii) Whenever $abs(g'(t)) \/ n < 1\/2$, the midpoint $1\/2$ strictly separates priors ($kappa \/ n < 1\/2$) from likelihood blocks ($kappa \/ n > 1\/2$), while the one-sided gate $kappa \/ n < 1\/2$ also admits strongly regularized priors with $g'(t) \/ n <= -1\/2$.
 ]
 
 #proof[
-  Substituting $y = e^(-t) (C x - d)$ on the fiber has Jacobian determinant $e^(n t)$, yielding $e^(-alpha n t) e^(n t) e^(g(t)) Z_n = e^((1 - alpha) n t) e^(g(t)) Z_n$; as $t -> -infinity$, the fiber scaling factor $e^((1 - alpha) n t)$ converges to $1$ iff $(1 - alpha) n = 0$ (i.e., $alpha = 1$) and tends to $0$ iff $alpha < 1$. For (ii), expanding $||C(x_0 + tau v_"neck") - d||_2^2 = tau^2 ||C v_"neck"||_2^2 = O(tau^2)$ shows its derivative at $tau = 0$ vanishes regardless of $C v_"neck"$, leaving $v_"neck" dot nabla log p(x_0) = -alpha n + g'(t)$; substituting into @eq:neck_rate gives $(1 - alpha) + g'(t)/n$. Under $z = A u$, pulling back $a' = A^top a$, $v' = A^(-1) v_"neck"$, $C' = C A$, and $x'_0 = A^(-1) x_0$ preserves $a^top v_"neck"$, $C x_0$, and the entire 1D profile $tau |-> log p(x_0 + tau v_"neck")$. Part (iii) is immediate from @eq:neck_rate.
+  Substituting $y = e^(-t) (C x - d)$ on the fiber has Jacobian determinant $e^(n t)$, yielding $e^(-alpha n t) e^(n t) e^(g(t)) Z_n = e^((1 - alpha) n t) e^(g(t)) Z_n$; as $t -> -infinity$, the fiber scaling factor $e^((1 - alpha) n t)$ converges to $1$ iff $(1 - alpha) n = 0$ (i.e., $alpha = 1$) and tends to $0$ iff $alpha < 1$. For (ii), expanding $||C(x_0 + tau v_"neck") - d||_2^2 = tau^2 ||C v_"neck"||_2^2 = O(tau^2)$ shows its derivative at $tau = 0$ vanishes regardless of $C v_"neck"$, leaving $v_"neck" dot nabla log p(x_0) = -alpha n + g'(t)$; substituting into @eq:neck_rate gives $(1 - alpha) + g'(t) \/ n$. Under $z = A u$, pulling back $a' = A^top a$, $v' = A^(-1) v_"neck"$, $C' = C A$, and $x'_0 = A^(-1) x_0$ preserves $a^top v_"neck"$, $C x_0$, and the entire 1D profile $tau |-> log p(x_0 + tau v_"neck")$. Part (iii) is immediate from @eq:neck_rate.
 ]
 
 To guard against non-separable blocks (such as non-centered intercept likelihoods whose projection onto $C_k x = d_k$ inflates unrelated data residuals), Cascade pairs @eq:neck_rate at projected neck anchors $x_"proj"$ with the unprojected *analytic separability check* (valid when $C_k v_"neck" = 0$):
@@ -350,7 +363,9 @@ This quantity agrees identically with @eq:neck_rate on any separable block satis
 
 *Score-subspace conditional-Gaussian transport ($4 <= d <= 256$, subject to evaluation budget).* Exponential-precision hierarchical targets $ell(x) = q_0 (x) + exp(-2 a^top x) q_1 (x) + f(a^top x)$ (including single-driver rotated funnels and unknown-scale linear models) satisfy a rank-3 score signature along any line $x(s) = x_0 + s v$. Second differences along 7 equally spaced points cancel the affine term identically, producing a rank-3 projector $P_i$ containing the hidden driver $a$. Intersecting $m >= 3$ accepted lines recovers $a$ algebraically even if warmup chains never entered the narrow neck; three conditional score slices then build an exact inverse transport with a smooth $tanh$ log-scale bound (ratio cap $2^(26)$).
 
-*Affine-equivariant subspace funnel flattening (`SubspaceFunnel`, $d <= 512$).* For scale--location children $U$ driven by an orthogonal direction $v$ under an unknown affine wrap, positions $x$ and scores $s$ satisfy $exp(-phi)(a^top x + c) + exp(phi)(s^top b) = 0$. Cascade recovers $(v, U)$ by canonical correlation. For $d >= 24$, it forms symmetric Gram matrices $A^top A$ via lower-triangular BLAS-3 SYRK (halving GEMM flops), and for $q >= 32$ it pre-screens Gauss--Newton line-search trials via an eigenvalues-only symmetric solve ($||l + m|| = sqrt(2(1 - sqrt(lambda_"max" (C^top C))))$) before running full eigendecomposition or back-solves. Cascade then orthogonalizes the frame by Householder QR and fits a bounded scale law $phi(t) = B tanh((a t + c)/B)$ ($B = 26 log 2$) via Huber iteratively reweighted least squares. Deployment is gated on a 3-fold chronological split of warmup chains: the first half fits, the third quarter selects children, and the final quarter accepts the *deployed bounded transform* only if it cuts central scale spread at least twofold.
+*Affine-equivariant subspace funnel flattening (`SubspaceFunnel`, $d <= 512$).* For scale--location children $U$ driven by an orthogonal direction $v$ under an unknown affine wrap, positions $x$ and scores $s$ satisfy $exp(-phi)(a^top x + c) + exp(phi)(s^top b) = 0$. Cascade recovers $(v, U)$ by canonical correlation. For $d >= 24$, it forms symmetric Gram matrices $A^top A$ via lower-triangular BLAS-3 SYRK (halving GEMM flops), and for $q >= 32$ it pre-screens Gauss--Newton line-search trials via an eigenvalues-only symmetric solve,
+$ ||l + m|| = sqrt(2(1 - sqrt(lambda_"max" (C^top C)))), $
+before running full eigendecomposition or back-solves. Cascade then orthogonalizes the frame by Householder QR and fits a bounded scale law $phi(t) = B tanh((a t + c)/B)$ ($B = 26 log 2$) via Huber iteratively reweighted least squares. Deployment is gated on a 3-fold chronological split of warmup chains: the first half fits, the third quarter selects children, and the final quarter accepts the *deployed bounded transform* only if it cuts central scale spread at least twofold.
 
 === Fisher and block-structured preconditioning
 
@@ -447,7 +462,7 @@ and reporting $"MCSE"(hat(log Z)) = sqrt(max(max(v_(1,"pool"), v_(1,"chains")) +
   For (i), $(X, 1 - X)$ puts mass $1/2$ on $(0, 1)$ and $(1, 0)$ and $0$ on $(0, 0), (1, 1)$, whereas $(X_1, X_2)$ puts $1/4$ on each outcome, giving $"TV" = 1/2 (1/4 + 1/4 + 1/4 + 1/4) = 1/2$. For (ii), $s |-> u_i xor s$ is a bijection on ${0, 1}^k$ for every $u_i$, so each $u_i xor s$ is uniform on ${0, 1}^k$; linearity of expectation gives unbiasedness.
 ]
 
-Four caveats apply to the integral-estimation contract. Mapping 32-bit unsigned words to unit-interval midpoints introduces deterministic quadrature discretization error. Neither self-normalized moment ratios, nor $log hat(Z)$, nor the nonlinear cross-fitted Meng--Wong bridge root inherit finite-sample unbiasedness from Proposition 6(ii). Finite second-moment conditions $integral (p^2 h^2 / q) dif z < infinity$ and $integral (p^2 / q) dif z < infinity$ are sufficient (not universally necessary) for finite i.i.d. ratio variance, and a $t_3$ defensive component does not dominate heavier tails such as Cauchy. Finally, replicate MCSE measures variability across shifts or folds conditional on fitted proposals and ignores missed modes.
+Four caveats apply to the integral-estimation contract. Mapping 32-bit unsigned words to unit-interval midpoints introduces deterministic quadrature discretization error. Neither self-normalized moment ratios, nor $log hat(Z)$, nor the nonlinear cross-fitted Meng--Wong bridge root inherit finite-sample unbiasedness from Proposition 6(ii). Finite second-moment conditions $integral ((p^2 h^2) \/ q) dif z < infinity$ and $integral (p^2 \/ q) dif z < infinity$ are sufficient (not universally necessary) for finite i.i.d. ratio variance, and a $t_3$ defensive component does not dominate heavier tails such as Cauchy. Finally, replicate MCSE measures variability across shifts or folds conditional on fitted proposals and ignores missed modes.
 
 == Mechanized verification and trust boundaries
 
@@ -458,9 +473,13 @@ Paper proofs and production code easily drift apart. Cascade pairs mechanized Le
 *Compiled compiler-IR verification, differential fuzzing, and undefined-behavior checks.* All discrete scheduling, indexing, bitmask, audit-gating, basin-exclusion, symmetry-selection, and heavy-tail admission predicates live in a shared zero-dependency discrete kernel module called directly by Layer 1 and Layer 2. Twenty-four compiler-IR verification units cover every function of that kernel, and twenty-nine seeded mutation controls (mutating both executable code and formal specifications @jain2020mcoq) are rejected as logical proof failures (29/29 killed) rather than resource timeouts. Nineteen kernel tests executed under an undefined-behavior interpreter @miri2025 @jung2020stacked detect no undefined behavior on those tested executions. A differential AST-to-IR fuzzer validates compiled primal log-densities against a reference interpreter while checking reverse-mode gradients and forward-over-reverse HVPs via finite differences with eligibility and smoothness filters. Finally, a 23-value IEEE-754 floating-point edge matrix checks subnormals, extremal finite scales, zeros, infinities, and `NaN`.
 
 #figure(
-  tab[
-    #table(
-      columns: (1.62fr, 1.04fr, 1.14fr, 2.00fr),
+  placement: top,
+  {
+    set text(size: 7.4pt)
+    set par(justify: false, leading: 0.50em)
+    set table(stroke: none, inset: (x: 3.0pt, y: 2.5pt))
+    table(
+      columns: (1.15fr, 0.85fr, 1.00fr, 3.00fr),
       align: (left, left, left, left),
       table.hline(stroke: 1pt),
       table.header([*Verification Domain*], [*Tool & Scope*], [*Verified Scope*], [*Checked Properties (and Exclusions)*]),
@@ -473,7 +492,7 @@ Paper proofs and production code easily drift apart. Cascade pairs mechanized Le
       [Output contracts, RQMC & discrete control predicates], [Lean 4 & compiler-IR proof checker + UB interpreter], [3 contract/risk specs; 24 MIR units; 29/29 mutants; 19 UB tests], [Antithetic $"TV" = 1/2$, XOR digital-shift unbiasedness, split-reference cross-risk unbiasedness; warmup stages, halving caps, low-rank budget, basin exclusion, divergence escalation, smooth fast-path gates, Schur/CPR admission, compiled-density release and budget gates, uniform symmetry index, heavy-tail admission, output-contract gate, 1-round Philox, SoA indexing (excludes caller rules and floating-point numerics)],
       table.hline(stroke: 1pt),
     )
-  ],
+  },
   caption: [Mechanized verification inventory and trust boundaries. All audited Lean declarations (4,375 core on Lean 4.37.0 + 115 overlap on Lean 4.24.0 = 4,490 total including 7 same-line `@[simp]` declarations; 4,368 / 4,483 line-leading) depend solely on standard axioms (`propext`, `Classical.choice`, `Quot.sound`) with zero `sorry`, and 24 compiler-IR proof units cover every discrete kernel predicate (29/29 killed mutation controls, 19 kernel Miri undefined-behavior tests). Counts summarize checked scope rather than end-to-end floating-point sampler certification.],
 ) <tab:verif>
 
@@ -590,18 +609,18 @@ To test general-purpose inference outside conjugate elimination patterns and syn
 #figure(
   tab[
     #table(
-      columns: (1.56fr, 0.34fr, 0.74fr, 0.74fr, 0.74fr, 0.46fr, 1.18fr),
+      columns: (1.44fr, 0.34fr, 0.72fr, 0.78fr, 0.72fr, 0.44fr, 1.32fr),
       align: (left, right, right, right, right, center, left),
       table.hline(stroke: 1pt),
       table.header([*Orthogonal Target*], [*$D$*], [*WB /s (s)*], [*Native /s (s)*], [*BB /s (s)*], [*Clean*], [*Fastest Ext. Peer (/s)*]),
       table.hline(stroke: 0.5pt),
-      [Varying-Intercepts GLM], [57], [759.7 (0.50)], [457.7 (0.66)], [510.4 (0.60)], [4/4], [stanli 1,050.1 (0.65 s)],
-      [Stochastic Volatility AR(1)], [203], [272.3 (0.33)], [669.5 (0.37)], [184.0 (0.58)], [3/4], [NumPyro 520.2#super[a] (0.26 s)],
-      [Roaches Zero-Inflated NegBin], [28], [1,237.4 (0.23)], [1,233.5 (0.43)], [302.1 (0.93)], [4/4], [stanli 776.8 (0.67 s)],
-      [R2D2M2 Multilevel], [51], [819.7 (0.42)], [464.3 (0.44)], [829.7 (0.41)], [4/4], [NumPyro 1,321.3 (0.43 s)],
-      [Heteroscedastic Latent SEM], [220], [154.0 (0.78)], [93.1 (0.98)], [193.2 (0.86)], [4/4], [NumPyro 287.2 (0.34 s)],
-      [Multivariate Reg. (Dual LKJ)], [99], [27.8 (5.69)], [163.2 (1.70)], [28.0 (5.65)], [4/4], [NumPyro 100.8 (1.64 s)],
-      [Hier. Multinomial Logit], [75], [78.9 (2.58)], [345.9 (0.78)], [77.4 (2.63)], [4/4], [NumPyro 228.5 (0.77 s)],
+      [Varying-Intercepts GLM], [57], [759.7 (0.50)], [457.7 (0.66)], [510.4 (0.60)], [4/4], [stanli 1,050.1 (0.65~s)],
+      [Stochastic Volatility AR(1)], [203], [272.3 (0.33)], [669.5 (0.37)], [184.0 (0.58)], [3/4], [NumPyro 520.2#super[a] (0.26~s)],
+      [Roaches Zero-Inflated NegBin], [28], [1,237.4 (0.23)], [1,233.5 (0.43)], [302.1 (0.93)], [4/4], [stanli 776.8 (0.67~s)],
+      [R2D2M2 Multilevel], [51], [819.7 (0.42)], [464.3 (0.44)], [829.7 (0.41)], [4/4], [NumPyro 1,321.3 (0.43~s)],
+      [Heteroscedastic Latent SEM], [220], [154.0 (0.78)], [93.1 (0.98)], [193.2 (0.86)], [4/4], [NumPyro 287.2 (0.34~s)],
+      [Multivariate Reg. (Dual LKJ)], [99], [27.8 (5.69)], [163.2 (1.70)], [28.0 (5.65)], [4/4], [NumPyro 100.8 (1.64~s)],
+      [Hier. Multinomial Logit], [75], [78.9 (2.58)], [345.9 (0.78)], [77.4 (2.63)], [4/4], [NumPyro 228.5 (0.77~s)],
       table.hline(stroke: 1pt),
     )
   ],
@@ -613,13 +632,13 @@ To test general-purpose inference outside conjugate elimination patterns and syn
 #figure(
   tab[
     #table(
-      columns: (1.46fr, 0.50fr, 0.72fr, 0.56fr, 0.56fr, 0.60fr, 1.08fr, 0.68fr),
+      columns: (1.40fr, 0.48fr, 0.72fr, 0.54fr, 0.54fr, 0.58fr, 1.22fr, 0.64fr),
       align: (left, right, right, right, right, right, right, right),
       table.hline(stroke: 1pt),
       table.header([*Engine (26 native-IR models)*], [*OK*], [*Std+ / Prec*], [*Rel. ok*], [*Clean*], [*Flag / Sil.*], [*Comp / Wall / Tot (s)*], [*Med /s*]),
       table.hline(stroke: 0.5pt),
-      [*Cascade (native direct)*], [104/104], [88.5 / 84.6%], [98.1%], [96.2%], [2 / 0], [*0.029* / 0.42 / *0.42*], [676.9],
-      [*Cascade (white-box)*], [104/104], [88.5 / 84.6%], [100.0%], [99.0%], [0 / 0], [17.528 / *0.37* / 18.54], [*848.7*],
+      [*Cascade (native direct)*], [104/104], [88.5 / 84.6%], [98.1%], [96.2%], [2 / 0], [#box[*0.029* / 0.42 / *0.42*]], [676.9],
+      [*Cascade (white-box)*], [104/104], [88.5 / 84.6%], [100.0%], [99.0%], [0 / 0], [#box[17.528 / *0.37* / 18.54]], [*848.7*],
       [Cascade (black-box)], [104/104], [87.5 / 83.7%], [97.1%], [95.2%], [3 / 0], [17.528 / 1.03 / 20.81], [337.4],
       [NumPyro], [104/104], [70.2 / 60.6%], [83.7%], [73.1%], [15 / 2], [3.186 / 0.70 / 4.00], [266.5],
       [stanli], [103/104], [71.2 / 54.8%], [81.7%], [71.2%], [17 / 2], [0.013 / 0.66 / 0.68], [238.2],
@@ -641,18 +660,18 @@ To test general-purpose inference outside conjugate elimination patterns and syn
 #figure(
   tab[
     #table(
-      columns: (1.42fr, 0.36fr, 0.56fr, 0.66fr, 0.56fr, 0.50fr, 0.56fr, 1.38fr),
+      columns: (1.36fr, 0.34fr, 0.54fr, 0.62fr, 0.54fr, 0.48fr, 0.54fr, 1.54fr),
       align: (left, right, right, right, right, center, right, left),
       table.hline(stroke: 1pt),
       table.header([*Textbook Target*], [*$D$*], [*WB B-ESS*], [*WB /s*], [*Wall (s)*], [*Clean*], [*$hat(R)$*], [*Fastest Ext. Peer (/s)*]),
       table.hline(stroke: 0.5pt),
-      [Sparse Horseshoe], [244], [156.3], [40.6], [3.85], [4/4], [1.007], [NumPyro 0.3 (24.7 s)],
-      [Hier. PK ODE], [49], [215.0], [33.1], [6.50], [4/4], [1.012], [NumPyro 0.2 (16.1 s)],
-      [Three-Regime HMM], [42], [494.9], [649.9], [0.76], [4/4], [1.004], [BlackJAX SMC 0.01#super[a] (423 s)],
-      [Crossed MRP], [95], [286.2], [240.1], [1.19], [4/4], [1.005], [NumPyro 53.6 (6.32 s)],
-      [Measurement Error], [199], [279.5], [877.7], [0.32], [4/4], [1.003], [NumPyro 94.9 (1.42 s)],
-      [Dyadic Network], [188], [167.7], [355.8], [0.47], [4/4], [1.005], [NumPyro 141.8 (1.53 s)],
-      [Weibull Survival], [57], [157.1], [501.5], [0.31], [4/4], [1.004], [NumPyro 144.7 (0.73 s)],
+      [Sparse Horseshoe], [244], [156.3], [40.6], [3.85], [4/4], [1.007], [NumPyro 0.3 (24.7~s)],
+      [Hier. PK ODE], [49], [215.0], [33.1], [6.50], [4/4], [1.012], [NumPyro 0.2 (16.1~s)],
+      [Three-Regime HMM], [42], [494.9], [649.9], [0.76], [4/4], [1.004], [BlackJAX SMC 0.01#super[a] (423~s)],
+      [Crossed MRP], [95], [286.2], [240.1], [1.19], [4/4], [1.005], [NumPyro 53.6 (6.32~s)],
+      [Measurement Error], [199], [279.5], [877.7], [0.32], [4/4], [1.003], [NumPyro 94.9 (1.42~s)],
+      [Dyadic Network], [188], [167.7], [355.8], [0.47], [4/4], [1.005], [NumPyro 141.8 (1.53~s)],
+      [Weibull Survival], [57], [157.1], [501.5], [0.31], [4/4], [1.004], [NumPyro 144.7 (0.73~s)],
       table.hline(stroke: 0.5pt),
       [*Suite median (7)*], [---], [215.0], [*355.8*], [*0.76*], [28/28], [1.005], [NumPyro 53.6],
       table.hline(stroke: 1pt),
@@ -666,10 +685,10 @@ On the classical applied and BNN benchmarks (@tab:classic), white-box Cascade ac
 #figure(
   tab[
     #table(
-      columns: (1.50fr, 0.34fr, 0.54fr, 0.66fr, 0.46fr, 0.62fr, 0.62fr, 0.62fr, 0.64fr),
+      columns: (1.44fr, 0.32fr, 0.54fr, 0.61fr, 0.44fr, 0.57fr, 0.62fr, 0.64fr, 0.76fr),
       align: (left, right, right, right, center, right, right, right, right),
       table.hline(stroke: 1pt),
-      table.header([*Applied / BNN Model*], [*$D$*], [*WB Wall*], [*WB /s*], [*Clean*], [*Stan /s*], [*stanli /s*], [*nutpie /s*], [*NumPyro /s*]),
+      table.header([*Applied / BNN Model*], [*$D$*], [*WB Wall*], [*WB /s*], [*Clean*], [*Stan /s*], [*stanli /s*], [*nutpie /s*], [#box[*NumPyro /s*]]),
       table.hline(stroke: 0.5pt),
       [Ordinal Regression], [17], [0.10 s], [*2,657.0*], [4/4], [622.1], [701.6], [375.7], [1,368.0],
       [Hier. Signal Detection], [22], [0.24 s], [*877.9*], [4/4], [259.2], [324.6], [220.5], [53.0],
@@ -693,7 +712,7 @@ On the classical applied and BNN benchmarks (@tab:classic), white-box Cascade ac
 
 = Discussion and Limitations
 
-Coupling front-end-agnostic white-box structural program analysis with black-box adaptive inference removes hierarchical funnels, conditionally Gaussian blocks, and exact coordinate symmetries before sampling starts, while adapting geometry, basin allocation, and local step sizes to whatever difficulty remains. Across 32 models (1,152 runs across nine four-threaded CPU engines), white-box Cascade reaches 100.0% per-run reliability with zero flags and zero silent failures at 848.7 median Bias-ESS/s (313.4 median Bias-ESS, 0.37 s median sampling wall time). Black-box Cascade reaches 96.1% reliability (zero silent failures) at 287.8 Bias-ESS/s. Across the 26 native-IR models, zero-C++ direct native compilation matches white-box accuracy in 0.42 s median total time (0.029 s compile, 676.9 Bias-ESS/s). Gains narrow on unsalted non-conjugate orthogonal models dominated by dense linear algebra: on `pdb_gdsem_heteroscedastic` and `pdb_r2d2m2_multilevel`, XLA-compiled NumPyro leads in Bias-ESS/s, and on `pdb_mv_regression_lkj` and `pdb_multinomial_hier`, NumPyro exceeds C++-backed white-box Cascade while zero-C++ direct native Cascade leads. Cascade's largest structural advantages therefore arise on funnels, multimodal and regime-switching posteriors, high-dimensional spatial or hierarchical blocks, and zero-C++ end-to-end latency.
+Coupling front-end-agnostic white-box structural program analysis with black-box adaptive inference removes hierarchical funnels, conditionally Gaussian blocks, and exact coordinate symmetries before sampling starts, while adapting geometry, basin allocation, and local step sizes to whatever difficulty remains. Across 32 models (1,152 runs across nine four-threaded CPU engines), white-box Cascade reaches 100.0% per-run reliability with zero flags and zero silent failures at 848.7 median Bias-ESS/s (313.4 median Bias-ESS, 0.37 s median sampling wall time). Black-box Cascade reaches 96.1% reliability (zero silent failures) at 287.8 Bias-ESS/s. Across the 26 native-IR models, zero-C++ direct native compilation matches white-box accuracy in 0.42 s median total time (0.029 s compile, 676.9 Bias-ESS/s). Gains narrow on unsalted non-conjugate orthogonal models dominated by dense linear algebra: on `pdb_gdsem_heteroscedastic` and `pdb_r2d2m2_multilevel`, XLA-compiled NumPyro leads in Bias-ESS/s. On `pdb_mv_regression_lkj` and `pdb_multinomial_hier`, NumPyro exceeds C++-backed white-box Cascade while zero-C++ direct native Cascade leads. Cascade's largest structural advantages therefore arise on funnels, multimodal and regime-switching posteriors, high-dimensional spatial or hierarchical blocks, and zero-C++ end-to-end latency.
 
 Five limitations bound these methods.
 
@@ -718,26 +737,29 @@ The reference implementation of Cascade is released under the Apache-2.0 license
 @tab:defaults collects the default tuning parameters, dimension caps, and admission gates used across Layer 2 and Layer 1.
 
 #figure(
-  tab[
-    #table(
-      columns: (1.55fr, 1.35fr, 2.70fr),
+  {
+    set text(size: 7.4pt)
+    set par(justify: false, leading: 0.50em)
+    set table(stroke: none, inset: (x: 3.0pt, y: 2.5pt))
+    table(
+      columns: (1.10fr, 1.05fr, 3.45fr),
       align: (left, left, left),
       table.hline(stroke: 1pt),
       table.header([*Component*], [*Scope / Trigger*], [*Default Parameters and Admission Gates*]),
       table.hline(stroke: 0.5pt),
-      [Schur diagonal & sparse AMD+Takahashi], [Zero opaque leaves], [Diagonal: $d_w >= 4$, $2 d_w >= D$, $d_u >= 1$, $d_w <= 4096$, $<= 4$ precision parents, bit-plane + Rademacher probes ($10^(-7)$ tol). Sparse AMD+Takahashi: $16 <= d_w <= 4096$, $2 "nnz"_"upper" (H) <= d_w(d_w+1)/2$, $2 "nnz"(L) <= d_w(d_w+1)/2$, $4 sum_j |L_(dot,j)|^2 <= d_w^3$, conditioning $tr(H^(-1)) ||Delta H||_infinity <= 10^(-7)$],
+      [Schur diagonal & sparse AMD+Takahashi], [Zero opaque leaves], [Diagonal: $d_w >= 4$, $2 d_w >= D$, $d_u >= 1$, $d_w <= 4096$, $<= 4$ precision parents, bit-plane + Rademacher probes ($10^(-7)$ tol). Sparse AMD+Takahashi: $16 <= d_w <= 4096$, $2 "nnz"_"upper" (H) <= (d_w (d_w + 1)) \/ 2$, $2 "nnz"(L) <= (d_w (d_w + 1)) \/ 2$, $4 sum_j |L_(dot,j)|^2 <= d_w^3$, conditioning $tr(H^(-1)) ||Delta H||_infinity <= 10^(-7)$],
       [Woodbury & Stage-0 fast paths], [Zero opaque leaves], [Woodbury: $N < P <= 256$; Spectral 2-group: $H = tau_y G + tau_w I$; Block-arrowhead: plate blocks $b_j <= 8$, hubs $H_"hub" <= 16$; Multi-group diag-inverse trace],
       [Compiled density audit], [Complete lowered model], [Pre-run: 8 random probes at scales $[0.1, 2.0]$, $>= 4$ pass; contradiction precedence across both Richardson stencil sides/radii (incl. one-sided rounding), with $m_i = max(|g_(O,i)|, |g_(C,i)|)$ and residual after subtracting $16 u (1 + log max(1, m_i)) m_i$ within the combined log-density-plus-scaled-norm budget, and stencil discrepancies $<= 64 u max(|ell_O|, |ell_C|)$ classified as unresolved; Post-run: 100% strict (no ULP/rounding excuses), up to 16 evenly spaced draws/chain (incl. last), $|Delta ell| <= 10^(-4)$; collapsed runs enforce @eq:collapsed_audit],
-      [Multi-start scout], [All Layer-1 runs], [$n_"starts" = 16$ ($d <= 64$), $12$ ($65 <= d <= 128$), $8$ ($d > 128$); $s_j in [10^(-2), 10^2]$ (secant variance clamped to $[10^(-18), 10^18]$, scales $[10^(-9), 10^9]$); $k_"probes" = min(max(d, 8), 24)$ at $m in {1.0, 0.35}$ (requiring $>= floor(k_"probes"/2)$ finite); dead-trap gap $> max(15, 0.35 d)$ nats; cached anchor Cholesky $d <= 32$],
+      [Multi-start scout], [All Layer-1 runs], [$n_"starts" = 16$ ($d <= 64$), $12$ ($65 <= d <= 128$), $8$ ($d > 128$); $s_j in [10^(-2), 10^2]$ (secant variance clamped to $[10^(-18), 10^18]$, scales $[10^(-9), 10^9]$); $k_"probes" = min(max(d, 8), 24)$ at $m in {1.0, 0.35}$ (requiring $>= floor(k_"probes" \/ 2)$ finite); dead-trap gap $> max(15, 0.35 d)$ nats; cached anchor Cholesky $d <= 32$],
       [Coordinate symmetry], [Uncapped budget, non-constant Hessian], [Signed permutations of unconstrained coordinates; up to 24 unfolded bridge charts; 64 warmup and up to 256 post-run audit draws; excluded from post-run spreading under frozen Student-$t$ IMH],
-      [Frozen Student-$t$ IMH & thinning], [$d <= 96$ (light-tailed mixtures $d <= 16$), no pruned-trap clutter], [Probes up to 8 surviving basins; two-radius radial score ($s_2 >= s_1$); far-field gradient residual $<= 0.25$; 96-draw pilot: rel. ESS $>= 0.35$, deterministic empirical stationary acceptance $>= 0.70$, $max_w / "mean"_w <= 5.0$, Pareto $hat(k) <= 0.50$; frozen thinning stride $k in [1, 8]$ from bulk/tail persistence and pilot ESS (ESS thinning only when $hat("rESS") < 0.85$); RWMH rescue every 16 recorded draws at substep 0],
+      [Frozen Student-$t$ IMH & thinning], [$d <= 96$ (light-tailed mixtures $d <= 16$), no pruned-trap clutter], [Probes up to 8 surviving basins; two-radius radial score ($s_2 >= s_1$); far-field gradient residual $<= 0.25$; 96-draw pilot: rel. ESS $>= 0.35$, deterministic empirical stationary acceptance $>= 0.70$, $max_w \/ "mean"_w <= 5.0$, Pareto $hat(k) <= 0.50$; frozen thinning stride $k in [1, 8]$ from bulk/tail persistence and pilot ESS (ESS thinning only when $hat("rESS") < 0.85$); RWMH rescue every 16 recorded draws at substep 0],
       [Multi-chart bridge / Split-harmonic], [Bridge: $d <= 96$, barrier $> 2.0$ nats; Split-harm.: $1 <= d <= 1024$ (subject to budget)], [Bridge: adaptive DEO ladder $M >= 2$, defensive weight $>= [2(B+1)]^(-1)$, Pareto-$hat(k)$ cap on $nu$ when $hat(k) > 0.35$; Split-harmonic: 37-eval directional central-difference screen ($1 + 4(2 + 2 + 1 + 4)$)],
-      [Warmup schedule & basin tournament], [4 synchronized stages; tournament: uncapped, $d <= 80$, $>= 2$ basins], [Default $n_"warm" = 640$; stage endpoints $floor(n_"warm"/8)$, $3 floor(n_"warm"/8)$, $n_"warm" - floor(n_"warm"/4)$, $n_"warm"$; two-sample Mann--Whitney grouping ($delta_"split" = 0.05$, strict overlap $hat(p) in (0, 1)$, 2-nat barrier); basin drop gap $tau = 15$ nats, $10^(12)$-nat upper-bound horizon, $10 times$ tightening per prefix cut],
-      [Black-box transports & metrics], [Dense transports: $d <= 512$, no WB funnel; Metrics: $N_"pool" >= 48$], [`NeckPencil` ($64 < d <= 512$): SPD Cholesky-congruence fast path ($min_i L_(i i) > 10^(-6) max_i L_(i i)$), growth ratio $>= 20$, pencil cluster size $>= 3$, one-sided $kappa/n < 1/2$, separability median gap $< 4.0$ with prior fraction $>= 0.01$ and $C_k v_"neck" = 0$, flat-top cap $B = 13 log 2$; `ChildFunnels` ($d <= 512$): parallel Brent--Luk BLAS-3 joint diag (block size 16, $p >= 32$), $>= 1$ nat KL, $>= 2 times$ spread cut; Score-subspace ($4 <= d <= 256$, subject to budget) / `SubspaceFunnel` ($d <= 512$, SYRK $d >= 24$, eigval pre-screen $q >= 32$): cap $B = 26 log 2$, 3-fold holdout $>= 2 times$ spread cut; Dense Fisher: $d <= min("cap", 200)$ (default 100), $N_"pool" >= max(64, 6 d)$; Plate-shared: $d > 100$; Block-low-rank: $r <= min(r_"max", floor(d/2), floor(N_"pool"/8))$],
+      [Warmup schedule & basin tournament], [4 synchronized stages; tournament: uncapped, $d <= 80$, $>= 2$ basins], [Default $n_"warm" = 640$; stage endpoints $floor(n_"warm" \/ 8)$, $3 floor(n_"warm" \/ 8)$, $n_"warm" - floor(n_"warm" \/ 4)$, $n_"warm"$; two-sample Mann--Whitney grouping ($delta_"split" = 0.05$, strict overlap $hat(p) in (0, 1)$, 2-nat barrier); basin drop gap $tau = 15$ nats, $10^(12)$-nat upper-bound horizon, $10 times$ tightening per prefix cut],
+      [Black-box transports & metrics], [Dense transports: $d <= 512$, no WB funnel; Metrics: $N_"pool" >= 48$], [`NeckPencil` ($64 < d <= 512$): SPD Cholesky-congruence fast path ($min_i L_(i i) > 10^(-6) max_i L_(i i)$), growth ratio $>= 20$, pencil cluster size $>= 3$, one-sided $kappa \/ n < 1\/2$, separability median gap $< 4.0$ with prior fraction $>= 0.01$ and $C_k v_"neck" = 0$, flat-top cap $B = 13 log 2$; `ChildFunnels` ($d <= 512$): parallel Brent--Luk BLAS-3 joint diag (block size 16, $p >= 32$), $>= 1$ nat KL, $>= 2 times$ spread cut; Score-subspace ($4 <= d <= 256$, subject to budget) / `SubspaceFunnel` ($d <= 512$, SYRK $d >= 24$, eigval pre-screen $q >= 32$): cap $B = 26 log 2$, 3-fold holdout $>= 2 times$ spread cut; Dense Fisher: $d <= min("cap", 200)$ (default 100), $N_"pool" >= max(64, 6 d)$; Plate-shared: $d > 100$; Block-low-rank: $r <= min(r_"max", floor(d \/ 2), floor(N_"pool" \/ 8))$],
       [Cross-fitted bridge & WALNUTS], [Bridge: opt-in evidence ($>= 16$ draws); WALNUTS: Stage 3 if divs $>= 3$ or $>= 1\%$, or high-dim. stiffness], [2-fold disjoint time halves, defensive weight $0.10$ ($t_5$ 2-component on funnels/bimodal), $R = 16$ RQMC replicates/fold, correlation-safe pooled SE @eq:crossfit_se; WALNUTS halving cap $K <= 5$ (late divs), $<= 4$ (uneven depth), $<= 3$ (calm); smooth fast-path gates],
       table.hline(stroke: 1pt),
     )
-  ],
+  },
   caption: [Default parameters, dimension caps, and admission gates across Cascade's white-box and black-box layers.],
 ) <tab:defaults>
 
