@@ -94,7 +94,7 @@
           align(left)[#title],
           align(right)[#venue],
         )
-        v(-6pt)
+        v(-2pt)
         line(length: 100%, stroke: 0.4pt + luma(200))
       }
     },
@@ -166,7 +166,7 @@
       #v(6pt)
       #line(length: 100%, stroke: 1.5pt + black)
       #v(8pt)
-      #text(size: 16pt, weight: "bold")[#title]
+      #text(size: 16pt, weight: "bold", hyphenate: false)[#par(justify: false)[#title]]
       #if subtitle != none {
         v(4pt)
         text(size: 11pt, style: "italic", fill: luma(60))[#subtitle]
