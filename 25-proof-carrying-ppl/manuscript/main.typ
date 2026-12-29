@@ -155,7 +155,8 @@ Intuitively, $nu$ is the target measure seen by the sampler after eliminating or
   $ nu(Y) = integral_Y 1 dif nu(y) = integral_Y K(y, X) dif nu(y) = (nu bind K)(X) = mu(X). $
   (2) By standard monotone convergence from indicator functions $g = ind_A$, integrating $g$ against $nu bind K$ yields $integral_X g dif (nu bind K) = integral_Y (integral_X g(x) K(y, dif x)) dif nu(y)$, which equals $integral_X g dif mu$ by @eq:sound_rewrite. Dividing by $nu(Y) = mu(X) in (0, infinity)$ yields exact equality of posterior expectations (proved analytically here; parts (1) and (3)--(5) are mechanized in Lean 4, Section 8.2).
   (3) The composition $K_1 compose_k K_2$ of two Markov kernels is Markov because $(K_1 compose_k K_2)(z, X) = integral_Y K_1 (y, X) K_2 (z, dif y) = integral_Y 1 K_2 (z, dif y) = 1$. For any measurable $A in Sigma_X$, Fubini--Tonelli for kernels gives
-  $ (nu_2 bind (K_1 compose_k K_2))(A) = integral_Z (integral_Y K_1 (y, A) K_2 (z, dif y)) dif nu_2 (z) = integral_Y K_1 (y, A) dif (nu_2 bind K_2)(y) = ((nu_2 bind K_2) bind K_1)(A). $
+  $ (nu_2 bind (K_1 compose_k K_2))(A) &= integral_Z (integral_Y K_1 (y, A) K_2 (z, dif y)) dif nu_2 (z) \
+    &= integral_Y K_1 (y, A) dif (nu_2 bind K_2)(y) = ((nu_2 bind K_2) bind K_1)(A). $
   Substituting $nu_2 bind K_2 = nu_1$ and $nu_1 bind K_1 = mu$ yields $nu_2 bind (K_1 compose_k K_2) = mu$.
   (4) For any measurable $A in Sigma_X$, $(nu bind detk(f))(A) = integral_Y delta_(f(y))(A) dif nu(y) = integral_Y ind_(f^(-1)(A))(y) dif nu(y) = nu(f^(-1)(A)) = (nu map f)(A) = mu(A)$.
   (5) Follows from (4) with $f = id$ and Proposition 1(3).
@@ -271,11 +272,13 @@ Gaussian factors in location-scale form satisfy $-((x - mu)^2)/(2 sigma^2) - log
 $ exp(q(x)) = exp(margLogZ(q)) dot cal(N)(x | b/P, P^(-1)). $ <eq:logquad_fact>
 
 To avoid catastrophic cancellation when aggregating $n$ heteroscedastic observations $y_i ~ cal(N)(alpha, s_i^2)$ ($s_i > 0$) with weights $w_i = s_i^(-2)$, total weight $W = sum_i w_i$, weighted mean $macron(y) = (sum_i w_i y_i) / W$, within-group scatter $S = sum_i w_i (y_i - macron(y))^2$, and $D = sum_i log s_i$, we pair the prior $alpha ~ cal(N)(mu, tau^2)$ ($tau > 0$) with West's single-pass online recurrence @west1979updating: starting from $(W_0, m_0, S_0) = (0, 0, 0)$, each observation $(w_k, y_k)$ updates
-$ W_(k+1) = W_k + w_k, wide r_k = w_k / W_(k+1), wide delta_k = y_k - m_k, wide m_(k+1) = m_k + r_k delta_k, wide S_(k+1) = S_k + W_k r_k delta_k^2. $ <eq:west>
+$ W_(k+1) = W_k + w_k, wide r_k = w_k / W_(k+1), wide delta_k = y_k - m_k, \
+  m_(k+1) = m_k + r_k delta_k, wide S_(k+1) = S_k + W_k r_k delta_k^2. $ <eq:west>
 
 #theorem(title: "Pass 4a: Centered 1D block-diagonal elimination and West's recurrence")[
   + *Block-diagonal plate soundness:* Let $mu_Theta$ be a measure on $Theta$, and let $P_g, b_g, c_g : Theta -> RR$ ($g in {0, dots, G - 1}$) be measurable with $P_g (theta) > 0$ for all $g, theta$. Writing $q_g (theta) = logQuad(P_g (theta), b_g (theta), c_g (theta))$, eliminating the plate $alpha in RR^G$ from $(mu_Theta times "Leb"_(RR^G)) withDensity((theta, alpha) |-> exp(sum_g q_g (theta)(alpha_g)))$ yields a sound rewrite $(nu, K, pi_"4a")$ where
-    $ nu = mu_Theta withDensity(theta |-> exp(sum_(g=0)^(G-1) margLogZ(q_g (theta)))), wide K(theta) = delta_theta times product_(g=0)^(G-1) cal(N)(b_g (theta) / P_g (theta), P_g (theta)^(-1)). $ <eq:p4a_sound>
+    $ nu &= mu_Theta withDensity(theta |-> exp(sum_(g=0)^(G-1) margLogZ(q_g (theta)))), \
+      K(theta) &= delta_theta times product_(g=0)^(G-1) cal(N)((b_g (theta)) / (P_g (theta)), P_g (theta)^(-1)). $ <eq:p4a_sound>
   + *Centered sufficient-statistics marginal and observation-anchored moments:* Combining $alpha ~ cal(N)(mu, tau^2)$ with $y_i ~ cal(N)(alpha, s_i^2)$ ($i = 1, dots, n$) yields
     $ margLogZ(q) = -n/2 log(2 pi) - D - 1/2 log(1 + tau^2 W) - 1/2 (S + (W (macron(y) - mu)^2) / (1 + tau^2 W)), $ <eq:p4a_centered>
     which equals $0$ identically when $n = 0$. Conditional moments satisfy $b/P = macron(y) + (mu - macron(y))/(1 + tau^2 W)$ and $P^(-1) = tau^2 / (1 + tau^2 W)$.
@@ -284,7 +287,8 @@ $ W_(k+1) = W_k + w_k, wide r_k = w_k / W_(k+1), wide delta_k = y_k - m_k, wide 
 
 #proof[
   (1) By @eq:logquad_fact and induction on $G$ using Fubini--Tonelli on product Lebesgue measure, for every $theta in Theta$ and measurable $h : RR^G -> ENN$,
-  $ exp(sum_g margLogZ(q_g (theta))) integral_(RR^G) h(alpha) dif (product_g cal(N)(b_g/P_g, P_g^(-1)))(alpha) = integral_(RR^G) h(alpha) exp(sum_g q_g (theta)(alpha_g)) dif alpha. $
+  $ exp(sum_g margLogZ(q_g (theta))) &integral_(RR^G) h(alpha) dif (product_g cal(N)(b_g/P_g, P_g^(-1)))(alpha) \
+    &= integral_(RR^G) h(alpha) exp(sum_g q_g (theta)(alpha_g)) dif alpha. $
   Applying this to $h(alpha) = ind_B (theta, alpha)$ and integrating over $theta$ with respect to $mu_Theta$ proves $nu bind K = mu$.
   (2)--(3) The scatter-shift identity $sum_i w_i (y_i - a)^2 = S + W (macron(y) - a)^2$ gives @eq:p4a_centered via $log(tau^(-2) + W) = log(1 + tau^2 W) - 2 log tau$ and proves West's recurrence inductively (Appendix A.2).
 ]
@@ -303,7 +307,7 @@ $ margLogZ(q; L, m) := 1/2 b^top m + K/2 log(2 pi) - log |det L| + c. $ <eq:lqmv
     $ nu = mu_Theta withDensity(theta |-> exp(sum_(g=0)^(G-1) margLogZ(q_g (theta); L_g (theta), m_g (theta)))) $ <eq:p4b_nu>
     and product multivariate Gaussian conditional kernel $K_"mv" (theta) = delta_theta times product_g "Law"(m_g (theta) + L_g^(-top)(theta) zeta_g)$ for $zeta_g ~ cal(N)(0, I_K)$.
   + *Shared-prior hoisting and centered residual marginal:* For group regressions $y_g ~ cal(N)(X_g alpha_g, sigma^2 I)$ with shared prior $alpha_g ~ cal(N)(mu, P_0^(-1))$ ($P_0 = P_0^top$, covariance factor $L_0$), setting $r_g = y_g - X_g mu$, $delta_g = m_g - mu$, and $e_g = r_g - X_g delta_g$ avoids expanding raw second moments:
-    $ margLogZ(q_g; L_g, m_g) = -1/2 (||e_g||_2^2 / sigma^2 + delta_g^top P_0 delta_g) + c_g + K/2 log(2 pi) - log |det L_g|, $ <eq:p4b_res>
+    $ margLogZ(q_g; L_g, m_g) = -1/2 ((norm(e_g)_2^2) / sigma^2 + delta_g^top P_0 delta_g) + c_g + K/2 log(2 pi) - log |det L_g|, $ <eq:p4b_res>
     and summing prior quadratic forms hoists to a single trace contraction $sum_g d_g^top P_0 d_g = tr(P_0 sum_g d_g d_g^top)$.
   + *Cancellation-free augmented-QR elimination:* Let $Q = mat(Q_(11), Q_(12); Q_(21), Q_(22)) in RR^((K+N) times (K+N))$ be orthogonal ($Q Q^top = Q^top Q = I_(K+N)$) satisfying $Q^top mat(I_K; B) = mat(U; 0)$ and $Q^top mat(0; r) = mat(c; rho)$ for $B in RR^(N times K)$ and $r in RR^N$. Then $U^top U = I_K + B^top B$, and the unique solution $z$ to $U z = c$ satisfies $(I_K + B^top B) z = B^top r$, $z = -Q_(12) rho$, $r - B z = Q_(22) rho$, and
     $ ||r - B z||_2^2 + ||z||_2^2 = ||rho||_2^2, $ <eq:qr_energy>
@@ -332,7 +336,8 @@ In 1D ($K = 1$, $X_i = 1$, $L_0 = tau$), this specializes to $P_(z, g) = 1 + tau
     $ v^top P_(z, g) v = ||v||_2^2 + sum_(i in I_g) w_i (X_i^top L_0 v)^2 >= ||v||_2^2. $ <eq:nc_posdef>
     In particular, $P_(z, g) succ.eq I_K$ (and $P_(z, g) >= 1 > 0$ in 1D) without any positivity side condition on $tau$ or $L_0$.
   + *Exact sound rewrite and cancellation-free QR marginal:* Pointwise in $z$, the standardized prior $sum_g log cal(N)(z_g | 0, I_K)$ plus likelihood $sum_i log cal(N)(y_i | X_i^top (mu + L_0 z_(g(i))), s_i^2)$ equals $sum_g q_(z, g)(z_g)$. Factoring $P_(z, g) = U_g^top U_g$ (with measurable inverse $U_g^(-1)$) yields a sound rewrite $(nu, K_"nc", pi_"4cd")$ for both 1D (Pass 4c) and multivariate $K$-D (Pass 4d) plates. Writing $B_(i, j) = (X_i^top L_(0, dot j)) / s_i$ and $r_i = (y_i - X_i^top mu) / s_i$ for $i in I_g$, the marginal log-normalizer takes the cancellation-free residual form
-    $ margLogZ(q_(z, g); U_g^top, m_(z, g)) = -(|I_g|)/2 log(2 pi) - sum_(i in I_g) log s_i - log |det U_g| - 1/2 (||r_g - B_g m_(z, g)||_2^2 + ||m_(z, g)||_2^2). $ <eq:nc_res_marg>
+    $ margLogZ(q_(z, g); U_g^top, m_(z, g)) &= -(|I_g|)/2 log(2 pi) - sum_(i in I_g) log s_i - log |det U_g| \
+      &quad - 1/2 (||r_g - B_g m_(z, g)||_2^2 + ||m_(z, g)||_2^2). $ <eq:nc_res_marg>
   + *Exact equivalence with centered conditionals when $L_0$ is invertible:* In 1D, for all $tau in RR$, pushing $z_g | y ~ cal(N)(tau W_g (macron(y)_g - mu)/(1 + tau^2 W_g), (1 + tau^2 W_g)^(-1))$ forward along $z |-> mu + tau z$ yields $cal(N)(mu + (tau^2 W_g)/(1 + tau^2 W_g)(macron(y)_g - mu), tau^2/(1 + tau^2 W_g))$, matching the centered conditional for $tau > 0$ and collapsing to $delta_mu$ at $tau = 0$; the marginal log-density matches @eq:p4a_centered identically with zero Jacobian shift. In $K$ dimensions, whenever $L_0$ has inverse $L_0^(-1)$ and $P_0 = L_0^(-top) L_0^(-1)$, the pushed-forward mean $m_beta = mu + L_0 m_z$ and covariance $L_0 P_z^(-1) L_0^top$ satisfy exact centered normal equations
     $ (P_0 + A_g)(mu + L_0 m_(z, g)) = P_0 mu + sum_(i in I_g) w_i y_i X_i, wide (P_0 + A_g)(L_0 P_(z, g)^(-1) L_0^top) = I_K. $ <eq:nc_mv_equiv>
 ]
@@ -346,7 +351,7 @@ In 1D ($K = 1$, $X_i = 1$, $L_0 = tau$), this specializes to $P_(z, g) = 1 + tau
 Applied longitudinal and measurement-error models routinely couple one latent plate $alpha_g ~ cal(N)(mu_g (theta), tau_g (theta)^2)$ ($tau_g > 0$) to $M >= 1$ distinct observation equations with arbitrary affine slopes $s_(m, i) in RR$ (including sign flips and zero slopes), offsets $c_(m, i) in RR$, and data-stage missingness masks $y_(m, i) ~ cal(N)(c_(m, i) + s_(m, i) alpha_(g_m (i)), sigma_(m, i)^2) | "mi"("missing"_(m, i))$.
 
 A classic numerical hazard arises when missing responses are encoded as `NaN` in the data array: multiplying by a $0$/$1$ indicator produces `0.0 * NaN = NaN` in IEEE-754 arithmetic, poisoning the entire log-density. We therefore define the masked log-density by *branching on the mask before reading $y$*:
-$ ell_"mask"("missing", y, c, s, alpha, sigma) := cases(0 & "if missing = true", log cal(N)(y | c + s alpha, sigma^2) & "if missing = false.") $ <eq:masked_lpdf>
+$ ell_"mask" ("missing", y, c, s, alpha, sigma) := cases(0 & "if missing = true", log cal(N)(y | c + s alpha, sigma^2) & "if missing = false.") $ <eq:masked_lpdf>
 Over $RR$, this equals $w("missing") dot log cal(N)(y | c + s alpha, sigma^2)$ where $w("true") = 0$ and $w("false") = 1$, while never touching $y$ on masked entries. For each group $g$, collecting all $M$ observation factors routed to $g$ produces natural parameters
 $ Lambda_g := 1 / tau_g^2 + sum_(m=0)^(M-1) sum_(i : g_m (i) = g) cases(0 & "if missing"_(m, i), s_(m, i)^2 / sigma_(m, i)^2 & "otherwise"), $ <eq:mo_prec>
 $ eta_g := mu_g / tau_g^2 + sum_(m=0)^(M-1) sum_(i : g_m (i) = g) cases(0 & "if missing"_(m, i), s_(m, i) (y_(m, i) - c_(m, i)) / sigma_(m, i)^2 & "otherwise"), $ <eq:mo_lin>
@@ -357,7 +362,7 @@ and corresponding constant offset $c_(0, g)$ summing the prior offset and unmask
   + *Strict precision floor:* For arbitrary slopes $s_(m, i) in RR$ (including $s_(m, i) = 0$) and arbitrary missingness patterns (including all observations missing), $Lambda_g (theta) >= tau_g (theta)^(-2) > 0$.
   + *Observational invariance of missing entries:* Replacing $y_(m, i)$ by any value $y'_(m, i)$ wherever $"missing"_(m, i) = "true"$ leaves $Lambda_g$, $eta_g$, $c_(0, g)$, $margLogZ(q_g)$, and conditional moments identically unchanged.
   + *All-missing prior reduction:* If $"missing"_(m, i) = "true"$ for every $(m, i)$ routed to group $g$, then $margLogZ(q_g) = 0$ (exact unit prior integral) and the conditional distribution equals the exact prior $cal(N)(mu_g, tau_g^2)$.
-  + *Exact sound rewrite:* Eliminating $alpha in RR^G$ across all $M$ observation factors yields a sound rewrite $(nu, K_"mo", pi_"4e")$ with $nu = mu_Theta withDensity(theta |-> exp(sum_g margLogZ(q_g (theta))))$ and conditional product Gaussian kernel $alpha_g | theta ~ cal(N)(eta_g (theta) / Lambda_g (theta), Lambda_g (theta)^(-1))$, satisfying the exact pointwise Lebesgue marginal integral over $RR^G$.
+  + *Exact sound rewrite:* Eliminating $alpha in RR^G$ across all $M$ observation factors yields a sound rewrite $(nu, K_"mo", pi_"4e")$ with $nu = mu_Theta withDensity(theta |-> exp(sum_g margLogZ(q_g (theta))))$ and conditional product Gaussian kernel $alpha_g | theta ~ cal(N)((eta_g (theta)) / (Lambda_g (theta)), Lambda_g (theta)^(-1))$, satisfying the exact pointwise Lebesgue marginal integral over $RR^G$.
 ]
 
 #proof[
@@ -374,7 +379,7 @@ and corresponding constant offset $c_(0, g)$ summing the prior offset and unmask
 When likelihoods are non-conjugate (such as Bernoulli-logit or Poisson-log generalized linear models), analytic elimination does not apply, yet centered hierarchical priors $theta_g ~ cal(N)(mu(theta_"pa"), sigma(theta_"pa")^2)$ still create narrow scale funnels as $sigma -> 0$ @papaspiliopoulos2007general. Pass 5 automatically replaces the centered block with standardized variables $z_g ~ cal(N)(0, 1)$ and deterministic affine reconstruction $theta_g = mu + sigma z_g$.
 
 #theorem(title: "Pass 5: Automatic hierarchical Gaussian non-centering under arbitrary likelihoods")[
-  Let $(Theta, Sigma_Theta)$ carry an $s$-finite measure $mu_Theta$, let $mu, sigma : Theta -> RR$ be measurable with $sigma(theta) > 0$ for all $theta in Theta$, and let $L : Theta times RR^G -> ENN$ be *any* measurable likelihood density (not restricted to Gaussian or conjugate families). Let $k_"cent"(theta) = product_(g=0)^(G-1) cal(N)(mu(theta), sigma(theta)^2)$ and $nu_0 = product_(g=0)^(G-1) cal(N)(0, 1)$, and define the deterministic reconstruction map
+  Let $(Theta, Sigma_Theta)$ carry an $s$-finite measure $mu_Theta$, let $mu, sigma : Theta -> RR$ be measurable with $sigma(theta) > 0$ for all $theta in Theta$, and let $L : Theta times RR^G -> ENN$ be *any* measurable likelihood density (not restricted to Gaussian or conjugate families). Let $k_"cent" (theta) = product_(g=0)^(G-1) cal(N)(mu(theta), sigma(theta)^2)$ and $nu_0 = product_(g=0)^(G-1) cal(N)(0, 1)$, and define the deterministic reconstruction map
   $ f(theta, z) := (theta, (mu(theta) + sigma(theta) z_g)_(g=0)^(G-1)). $ <eq:nc_map>
   Then:
   + *Exact Jacobian cancellation:* For every $mu, z in RR$ and $sigma > 0$,
@@ -383,7 +388,7 @@ When likelihoods are non-conjugate (such as Bernoulli-logit or Poisson-log gener
 ]
 
 #proof[
-  @eq:nc_jac is immediate by cancellation of $sigma^2$ and $log sigma$. For measure soundness, pushing $cal(N)(0, 1)$ forward along $z |-> mu + sigma z$ yields $cal(N)(mu, sigma^2)$, so pushing the product $nu_0$ forward coordinatewise yields $k_"cent"(theta)$ for each fixed $theta in Theta$. By Tonelli's theorem on $mu_Theta times nu_0$, $(mu_Theta times nu_0) map f = mu_Theta times.o k_"cent"$. For any measurable $A subset.eq Theta times RR^G$,
+  @eq:nc_jac is immediate by cancellation of $sigma^2$ and $log sigma$. For measure soundness, pushing $cal(N)(0, 1)$ forward along $z |-> mu + sigma z$ yields $cal(N)(mu, sigma^2)$, so pushing the product $nu_0$ forward coordinatewise yields $k_"cent" (theta)$ for each fixed $theta in Theta$. By Tonelli's theorem on $mu_Theta times nu_0$, $(mu_Theta times nu_0) map f = mu_Theta times.o k_"cent"$. For any measurable $A subset.eq Theta times RR^G$,
   $ (nu map f)(A) &= integral_(f^(-1)(A)) L(f(p)) dif (mu_Theta times nu_0)(p) \
     &= integral_A L(q) dif ((mu_Theta times nu_0) map f)(q) = ((mu_Theta times.o k_"cent") withDensity(L))(A), $
   and Theorem 1(4) lifts this pushforward equality to a sound rewrite via $K = detk(f)$.
@@ -511,7 +516,7 @@ The canonical Pass 4a precision obligation uses 5 atoms $[tau, sigma, n_g, tau^(
 == Short-circuiting, lane-sliced lowering, and branch-free domain guards
 
 Once the certified constrained-frame passes (Passes 1--5) complete, the compiler lowers the reduced density IR into an executable reverse-mode log-density and Hessian-vector-product (HVP) graph. Three lowering invariants preserve exact operational equivalence with the reference interpreter under dynamic control flow, plated broadcasting, and IEEE-754 boundary inputs:
-+ *Branch-isolated `select` and memoized capture discovery.* Dynamic scalar `select(c, e_"then", e_"else")` lowers each branch into an isolated conditional sub-program (`CondBranch`) so untaken branches never execute or fault. An out-of-bounds gather appearing inside an untaken branch stays isolated to that branch and does not abort compilation. Capture discovery walks each branch AST once with memoization in $O(|"branch AST"|)$ time, pre-capturing plate-indexed elementwise gathers in $O(1)$ per lane. Whenever a sequential `Scan` rebinds its sequence dimension or carry variable, outer gather overrides are cleared temporarily so shared expression IDs cannot leak outer plate slices into the scan body.
++ *Branch-isolated `select` and memoized capture discovery.* Dynamic scalar `select(c, e_then, e_else)` lowers each branch into an isolated conditional sub-program (`CondBranch`) so untaken branches never execute or fault. An out-of-bounds gather appearing inside an untaken branch stays isolated to that branch and does not abort compilation. Capture discovery walks each branch AST once with memoization in $O(|"branch AST"|)$ time, pre-capturing plate-indexed elementwise gathers in $O(1)$ per lane. Whenever a sequential `Scan` rebinds its sequence dimension or carry variable, outer gather overrides are cleared temporarily so shared expression IDs cannot leak outer plate slices into the scan body.
 + *Linear $O(D)$ Boolean short-circuiting, per-lane vector `select`, and causal `Scan` prefixes.* Short-circuiting logical conjunctions and disjunctions (`&&`, `||`) fuse direct dynamic comparisons on the left-hand side into a single conditional branch, emitting $O(D)$ branches for depth-$D$ chains while preserving full combined broadcast dimensions under static short-circuiting. Vectorized dynamic `select` lowers per lane by pre-slicing captured tensors along condition dimensions. This preserves $O(1)$ captures and batched conditional fusion across vectorized lanes while hoisting lane-invariant reductions safely. When a `Scan` outputting all steps is sliced at time step $t$, lowering evaluates only the causal prefix $0, dots, t$, matching the reference interpreter without faulting on unused later steps.
 + *Branch-free domain and overflow witness guards.* Bounded operators such as `tanh` and comparisons can silently mask $-infinity$ or $plus.minus infinity$ faults produced by upstream domain violations or arithmetic overflow (for example, `tanh(1e308 / x)` returning $-1.0$ when `1e308 / x` overflows to $-infinity$). Lowering therefore attaches branch-free domain and overflow witness guards built from a unary operator $"AssertPosFinite"$, which evaluates to $0.0$ with exact zero derivative on finite strictly positive inputs and propagates a non-finite fault otherwise, along with its finiteness specialization $"assertFinite"(e) := "AssertPosFinite"(|e| + 1)$. These guards wrap `Log`, `Log1p`, `Logit`, `Inv`, `Div`, `Lgamma`, `Tanh`, and comparisons so primal values, gradients, and exact HVPs remain untouched on the valid domain while domain violations and overflow faults surface identically to the reference interpreter.
 
@@ -750,7 +755,7 @@ Because $sum_i w_i y_i = W macron(y)$ (trivially for $n = 0$, and by $W > 0$ for
 
 *Centered marginal log-normalizer.* Combining $alpha ~ cal(N)(mu, tau^2)$ ($tau > 0$) with $y_i ~ cal(N)(alpha, s_i^2)$ yields $P = tau^(-2) + W$, $b = mu / tau^2 + W macron(y)$, and $c = -mu^2/(2 tau^2) - log tau - 1/2 log(2 pi) - 1/2 (S + W macron(y)^2) - D - n/2 log(2 pi)$. Substituting the algebraic identities
 $ log(1/tau^2 + W) = log(1 + tau^2 W) - 2 log tau, wide (mu/tau^2 + W macron(y))^2 / (2(1/tau^2 + W)) = mu^2 / (2 tau^2) + (W macron(y)^2)/2 - 1/2 (W (macron(y) - mu)^2) / (1 + tau^2 W) $
-into @eq:logquad_marg cancels $mu^2/(2 tau^2)$, $W macron(y)^2 / 2$, $log tau$, and $1/2 log(2 pi)$, yielding @eq:p4a_centered.
+into @eq:logquad_marg cancels $mu^2/(2 tau^2)$, $(W macron(y)^2) / 2$, $log tau$, and $1/2 log(2 pi)$, yielding @eq:p4a_centered.
 
 *West's online step.* Let $W_0 >= 0$, $w > 0$, $W' = W_0 + w$, $r = w / W'$, and $macron(y)' = macron(y)_0 + r (y - macron(y)_0)$. Then $macron(y)_0 - macron(y)' = -r (y - macron(y)_0)$ and $y - macron(y)' = (1 - r)(y - macron(y)_0) = (W_0 / W')(y - macron(y)_0)$, so
 $ W_0 (macron(y)_0 - macron(y)')^2 + w (y - macron(y)')^2 = (W_0 w^2 + w W_0^2) / (W')^2 (y - macron(y)_0)^2 = W_0 r (y - macron(y)_0)^2. $
@@ -759,7 +764,8 @@ Inducting on $n$ with @eq:app_scatter applied to the prefix $(w_1, dots, w_n)$ a
 #heading(level: 2, numbering: none)[A.3 Proof of augmented-QR residual and normal-equation identities (Theorem 5)]
 
 Let $Q = mat(Q_(11), Q_(12); Q_(21), Q_(22))$ satisfy $Q Q^top = I_(K+N)$ and $Q^top Q = I_(K+N)$, together with $Q_(11)^top + Q_(21)^top B = U$, $Q_(12)^top + Q_(22)^top B = 0$, $Q_(21)^top r = c$, and $Q_(22)^top r = rho$. Block multiplication of $Q Q^top = I$ gives four block identities:
-$ Q_(11) Q_(11)^top + Q_(12) Q_(12)^top = I_K, quad Q_(11) Q_(21)^top + Q_(12) Q_(22)^top = 0, quad Q_(21) Q_(11)^top + Q_(22) Q_(12)^top = 0, quad Q_(21) Q_(21)^top + Q_(22) Q_(22)^top = I_N. $
+$ Q_(11) Q_(11)^top + Q_(12) Q_(12)^top = I_K, quad Q_(11) Q_(21)^top + Q_(12) Q_(22)^top = 0, \
+  Q_(21) Q_(11)^top + Q_(22) Q_(12)^top = 0, quad Q_(21) Q_(21)^top + Q_(22) Q_(22)^top = I_N. $
 From the first two blocks,
 $ Q_(11) U = Q_(11)(Q_(11)^top + Q_(21)^top B) + Q_(12)(Q_(12)^top + Q_(22)^top B) = I_K + 0 dot B = I_K, $
 and $Q_(11) c + Q_(12) rho = (Q_(11) Q_(21)^top + Q_(12) Q_(22)^top) r = 0$. Therefore $U z = c$ implies $z = Q_(11) U z = Q_(11) c = -Q_(12) rho$. Similarly, the last two blocks give $Q_(21) U = B$ and $Q_(21) c + Q_(22) rho = r$, so $r - B z = (Q_(21) c + Q_(22) rho) - Q_(21) U z = Q_(22) rho$. From the $(2, 2)$ block of $Q^top Q = I$, $Q_(12)^top Q_(12) + Q_(22)^top Q_(22) = I_N$, hence
@@ -782,7 +788,8 @@ Let $K : Theta arrow.r.squiggly Theta times Z$ be a fiberwise Markov kernel ($K(
 - If $theta in.not S$, then $K(theta, S times Z) = 0$, so monotonicity gives $K(theta, B inter (S times Z)) = 0 = ind_S (theta) K(theta, B)$.
 
 Integrating this pointwise equality over $theta in Theta$ against $nu$ gives
-$ (nu|_S bind K)(B) = integral_Theta ind_S (theta) K(theta, B) dif nu(theta) = integral_Theta K(theta, B inter (S times Z)) dif nu(theta) = (nu bind K)(B inter (S times Z)) = mu(B inter (S times Z)). $
+$ (nu|_S bind K)(B) &= integral_Theta ind_S (theta) K(theta, B) dif nu(theta) = integral_Theta K(theta, B inter (S times Z)) dif nu(theta) \
+  &= (nu bind K)(B inter (S times Z)) = mu(B inter (S times Z)). $
 When $"passAdmissionFree"$ holds and $Z != emptyset$, Theorem 9(1) gives $J = S_"base" times Z$, yielding $(nu|_(S_"base") bind K) = mu|_J$.
 
 #heading(level: 2, numbering: none)[B.2 Inductive prefix normalization proof (Theorem 10)]
@@ -795,7 +802,8 @@ Under $"AdmittedExactNormalization"(M)$, define for each prefix $k <= n$:
 First, each $kappa_k$ is a Markov kernel by the support-matched normalization hypothesis $integral_("support"(s_k)) exp(ell_k (y, z)) dif z = 1$. Inductively, $pi_0$ is a probability measure, and if $pi_k$ is a probability measure then so is $pi_k times.o kappa_k$, and pushing forward along $"snoc"_k$ preserves total mass $1$.
 
 Second, we prove $lambda_k withDensity(rho_k) = pi_k$ by induction on $k <= n$. For $k = 0$, both measures equal $delta_()$. For the step $k -> k + 1$, pushing the product $lambda_k times "Leb"|_("support"(s_k))$ forward along $"snoc"_k$ recovers $lambda_(k+1)$, and $rho_(k+1)("snoc"_k (y, z)) = rho_k (y) dot "ofReal"(exp(ell_k (y, z)))$. By Tonelli's theorem on $lambda_k times "Leb"|_("support"(s_k))$ and the induction hypothesis $lambda_k withDensity(rho_k) = pi_k$, for every measurable $A subset.eq RR^(k+1)$,
-$ (lambda_(k+1) withDensity(rho_(k+1)))(A) = integral_(RR^k) rho_k (y) (integral_("support"(s_k)) ind_A ("snoc"_k (y, z)) "ofReal"(exp(ell_k (y, z))) dif z) dif lambda_k (y) = ((pi_k times.o kappa_k) map "snoc"_k)(A) = pi_(k+1)(A). $
+$ (lambda_(k+1) withDensity(rho_(k+1)))(A) &= integral_(RR^k) rho_k (y) (integral_("support"(s_k)) ind_A ("snoc"_k (y, z)) "ofReal"(exp(ell_k (y, z))) dif z) dif lambda_k (y) \
+  &= ((pi_k times.o kappa_k) map "snoc"_k)(A) = pi_(k+1)(A). $
 At $k = n$, reindexing the finite product over $j in {0, dots, n - 1}$ along the bijection $phi : {0, dots, n - 1} tilde.eq {0, dots, |fs| - 1}$ shows $rho_n$ equals the full factor-product density of $M$, hence $mu_M = pi_n$ and $mu_M (RR^n) = 1$.
 
 #heading(level: 1, numbering: none)[Appendix C: Certificate Wire Format and Audit Schema]
