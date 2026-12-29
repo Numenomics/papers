@@ -20,7 +20,8 @@
       "artifacts": {
         "pdf": "/versions/13-single-pass-genbayes/v1/13-single-pass-genbayes-v1.pdf",
         "html": "/versions/13-single-pass-genbayes/v1/13-single-pass-genbayes-v1.html",
-        "pdf_sha256": "82feac95561f7fe16241338910dfb00800ba780f344bc9d024cdf8073dd5e6de"
+        "pdf_sha256": "82feac95561f7fe16241338910dfb00800ba780f344bc9d024cdf8073dd5e6de",
+        "article_sha256": "f283e24eb1e2bef7b8cc6e5b33b3414e475f0defc64f1463f79252eccfab1ee8"
       }
     }
   ]

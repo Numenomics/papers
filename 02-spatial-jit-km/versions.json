@@ -20,7 +20,8 @@
       "artifacts": {
         "pdf": "/versions/02-spatial-jit-km/v1/02-spatial-jit-km-v1.pdf",
         "html": "/versions/02-spatial-jit-km/v1/02-spatial-jit-km-v1.html",
-        "pdf_sha256": "98a425efc9a3f2e8b2cc9b31c19457e54ec8c57cabdfbe32292a9c17a1eb1ae3"
+        "pdf_sha256": "98a425efc9a3f2e8b2cc9b31c19457e54ec8c57cabdfbe32292a9c17a1eb1ae3",
+        "article_sha256": "8977f5edac4d76a783a1d723e8a11e481b331c3a49843bf80d7529989e3966e9"
       }
     },
     {

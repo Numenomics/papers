@@ -20,7 +20,8 @@
       "artifacts": {
         "pdf": "/versions/08-polished-blackbox-inla/v1/08-polished-blackbox-inla-v1.pdf",
         "html": "/versions/08-polished-blackbox-inla/v1/08-polished-blackbox-inla-v1.html",
-        "pdf_sha256": "6bc74b433a48c6a13bb9ee7f45fc61b2d8937e3d4f14f24465d7a52b000ea421"
+        "pdf_sha256": "6bc74b433a48c6a13bb9ee7f45fc61b2d8937e3d4f14f24465d7a52b000ea421",
+        "article_sha256": "1fdbef0d24dc529f4d3f92261f072aae06f5049cbe246f819bff7cc102d3990d"
       }
     },
     {

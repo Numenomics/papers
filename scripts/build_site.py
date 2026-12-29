@@ -3,7 +3,7 @@
 
     build_site.py                 compile every paper, write site/, then run the checks
     build_site.py --check         check versions.json, HISTORY.md and the built site/
-    build_site.py --seal          record the PDF hash of each new, unpublished version
+    build_site.py --seal          record the hashes of each new, unpublished version
     build_site.py --archive SLUG  commit a copy of the published version before revising it
 """
 
@@ -342,8 +342,19 @@ class Snapshot:
     figures: dict[str, bytes]
 
     @property
-    def sha256(self) -> str:
-        return hashlib.sha256(self.pdf).hexdigest()
+    def hashes(self) -> dict[str, str]:
+        """Return the two hashes in versions.json.
+
+        article_sha256 is the hash of what `sha256sum article.html figures/*` prints for the
+        committed copy, so it covers every figure and its name.
+        """
+        files = {"article.html": self.article.encode()}
+        files |= {f"figures/{name}": self.figures[name] for name in sorted(self.figures)}
+        listing = "".join(f"{hashlib.sha256(data).hexdigest()}  {name}\n" for name, data in files.items())
+        return {
+            "pdf_sha256": hashlib.sha256(self.pdf).hexdigest(),
+            "article_sha256": hashlib.sha256(listing.encode()).hexdigest(),
+        }
 
     @classmethod
     def read(cls, folder: Path) -> Snapshot:
@@ -369,8 +380,8 @@ class Snapshot:
 def compile_paper(root: Path, slug: str, entry: Entry) -> Snapshot:
     """Compile a manuscript as the given version.
 
-    The fixed date and the embedded fonts make the PDF the same on every machine that runs
-    the same Typst release, so its hash can be checked.
+    The fixed date and the embedded fonts make the output the same on every machine that runs
+    the same Typst release, so its hashes can be checked.
     """
     base = ["typst", "compile", "--root", str(root), "--ignore-system-fonts",
             "--creation-timestamp", str(entry.timestamp)]
@@ -400,7 +411,7 @@ def compile_paper(root: Path, slug: str, entry: Entry) -> Snapshot:
 
 
 def load_snapshot(root: Path, paper: Paper, entry: Entry) -> Snapshot:
-    """Return the content of a version, from its committed copy or from source, and check its hash."""
+    """Return the content of a version, from its committed copy or from source, and check its hashes."""
     folder = versions.snapshot_dir(root, paper.slug, entry.version)
     if folder.is_dir():
         snapshot = Snapshot.read(folder)
@@ -413,16 +424,18 @@ def load_snapshot(root: Path, paper: Paper, entry: Entry) -> Snapshot:
         )
     else:
         raise VersionError([f"{paper.slug} {entry.version} has no committed copy in {folder}"])
-    if snapshot.sha256 != entry.pdf_sha256:
-        raise VersionError([
-            f"{paper.slug} {entry.version}: PDF hash is {snapshot.sha256}, "
-            f"but versions.json has {entry.pdf_sha256}. {hint}"
-        ])
+    problems = [
+        f"{paper.slug} {entry.version}: {name} is {found}, but versions.json has {entry.hashes[name]}. {hint}"
+        for name, found in snapshot.hashes.items()
+        if found != entry.hashes[name]
+    ]
+    if problems:
+        raise VersionError(problems)
     return snapshot
 
 
-def compile_all(root: Path, papers: list[Paper], task) -> list:
-    """Run a task for each paper. Each one starts two Typst processes, so use half the CPUs."""
+def for_each_paper(papers: list[Paper], task) -> list:
+    """Run a task for each paper in parallel. Each one can start two Typst processes, so use half the CPUs."""
     with ThreadPoolExecutor(max_workers=max(1, (os.cpu_count() or 2) // 2)) as pool:
         return list(pool.map(task, papers))
 
@@ -510,6 +523,7 @@ def paper_page(
     paper: Paper, entry: Entry, title: str, summary: str, snapshot: Snapshot, pinned: bool
 ) -> str:
     """Return the page of a paper: its latest address, or the permanent one of a version."""
+    address = entry.html.removesuffix(".html") if pinned else f"/html/{paper.slug}"
     pdf_url = entry.pdf if pinned else f"/pdfs/{paper.slug}.pdf"
     figures_url = f"{entry.html.rsplit('/', 1)[0]}/figures/" if pinned else "/figures/"
 
@@ -537,7 +551,7 @@ def paper_page(
         "</div></nav>"
     )
     head = (
-        social_meta(title, summary, f"/html/{paper.slug}", "article")
+        social_meta(title, summary, address, "article")
         + HEAD_HTML
         + '  <script defer src="/assets/reader.js"></script>\n'
     )
@@ -684,38 +698,53 @@ def listed_papers(papers: dict[str, Paper]) -> list[Paper]:
     return [papers[slug] for slug in slugs]
 
 
-def build(root: Path) -> None:
-    """Build site/ from scratch, so that nothing from an earlier build remains."""
+def paper_files(paper: Paper, title: str, summary: str, snapshots: dict[str, Snapshot]) -> dict[str, bytes]:
+    """Return every file that the site has for a paper, by URL path."""
+    files: dict[str, bytes] = {}
+
+    def add(entry: Entry, pdf_url: str, html_url: str, figures_url: str, pinned: bool) -> None:
+        snapshot = snapshots[entry.version]
+        files[pdf_url] = snapshot.pdf
+        files[html_url] = paper_page(paper, entry, title, summary, snapshot, pinned).encode()
+        files.update({figures_url + name: data for name, data in snapshot.figures.items()})
+
+    for entry in paper.snapshots:
+        add(entry, entry.pdf, entry.html, f"{entry.html.rsplit('/', 1)[0]}/figures/", pinned=True)
+    add(paper.current, f"/pdfs/{paper.slug}.pdf", f"/html/{paper.slug}.html", "/figures/", pinned=False)
+    return files
+
+
+def render_papers(root: Path) -> list[tuple[Paper, str, str, dict[str, bytes]]]:
+    """Check the version data and return each paper with its title, summary and files.
+
+    Every snapshot is compiled or read again here, and its hashes are checked.
+    """
     papers = listed_papers(versions.check(root))
     details = {slug: (title, summary) for slug, title, _venues, summary in PAPERS}
+
+    def render(paper: Paper) -> tuple[Paper, str, str, dict[str, bytes]]:
+        snapshots = {entry.version: load_snapshot(root, paper, entry) for entry in paper.snapshots}
+        return paper, *details[paper.slug], paper_files(paper, *details[paper.slug], snapshots)
+
+    return for_each_paper(papers, render)
+
+
+def build(root: Path, rendered: list[tuple[Paper, str, str, dict[str, bytes]]]) -> None:
+    """Build site/ from scratch, so that nothing from an earlier build remains."""
     site = root / "site"
     shutil.rmtree(site, ignore_errors=True)
-    for name in ("pdfs", "html", "figures", "versions"):
-        (site / name).mkdir(parents=True)
+    site.mkdir()
     copy_assets(root, site)
-
-    def build_paper(paper: Paper) -> tuple[str, str]:
-        print(f"Building {paper.slug} {paper.current.version}", flush=True)
-        title, summary = details[paper.slug]
-        for entry in paper.snapshots:
-            snapshot = load_snapshot(root, paper, entry)
-            pdf = site / entry.pdf.lstrip("/")
-            pdf.parent.mkdir(parents=True)
-            pdf.write_bytes(snapshot.pdf)
-            snapshot.write_figures(pdf.parent / "figures")
-            html = paper_page(paper, entry, title, summary, snapshot, pinned=True)
-            (site / entry.html.lstrip("/")).write_text(html, encoding="utf-8")
-            if entry is paper.current:
-                (site / "pdfs" / f"{paper.slug}.pdf").write_bytes(snapshot.pdf)
-                snapshot.write_figures(site / "figures")
-                html = paper_page(paper, entry, title, summary, snapshot, pinned=False)
-                (site / "html" / f"{paper.slug}.html").write_text(html, encoding="utf-8")
-                card = paper_card(paper, title, summary, len(snapshot.pdf))
+    cards = []
+    for paper, title, summary, files in rendered:
+        for url, data in files.items():
+            file = site / url.lstrip("/")
+            file.parent.mkdir(parents=True, exist_ok=True)
+            file.write_bytes(data)
         shutil.copy2(versions.manifest_path(root, paper.slug), site / "versions" / paper.slug / "versions.json")
-        return paper.tier, card
-
-    cards = compile_all(root, papers, build_paper)
-    titles = {slug: title for slug, (title, _) in details.items()}
+        cards.append((paper.tier, paper_card(paper, title, summary, len(files[paper.current.pdf]))))
+    papers = [paper for paper, *_ in rendered]
+    titles = {paper.slug: title for paper, title, *_ in rendered}
     (site / "index.html").write_text(index_page(cards), encoding="utf-8")
     (site / "changelog.html").write_text(changelog_page(papers, titles), encoding="utf-8")
     (site / "404.html").write_text(not_found_page(), encoding="utf-8")
@@ -723,37 +752,31 @@ def build(root: Path) -> None:
     print(f"Built {len(papers)} papers and {snapshots} archived versions across {len(TABS)} tabs.")
 
 
-def check(root: Path) -> None:
-    """Check the version data and the built site, or raise with every problem found."""
-    papers = listed_papers(versions.check(root))
+def check(root: Path, rendered: list[tuple[Paper, str, str, dict[str, bytes]]]) -> None:
+    """Check the built site, or raise with every problem found."""
     site = root / "site"
     problems = public_safety.audit(site)
-    for paper in papers:
-        expected = {entry.pdf: entry.pdf_sha256 for entry in paper.snapshots}
-        expected[f"/pdfs/{paper.slug}.pdf"] = paper.current.pdf_sha256
-        for url, sha256 in expected.items():
+    built = re.compile(rb"Built <time[^>]*>[^<]*</time>")  # The date of an earlier build may differ.
+    for _, _, _, files in rendered:
+        for url, data in files.items():
             file = site / url.lstrip("/")
             if not file.is_file():
                 problems.append(f"site{url} is missing")
-            elif hashlib.sha256(file.read_bytes()).hexdigest() != sha256:
-                problems.append(f"site{url} does not match the pdf_sha256 in {paper.slug}/versions.json")
-        for url in [f"/html/{paper.slug}.html", *(entry.html for entry in paper.snapshots)]:
-            file = site / url.lstrip("/")
-            if not file.is_file() or 'id="changelog"' not in file.read_text(encoding="utf-8"):
-                problems.append(f"site{url} is missing or has no version history")
+            elif file.read_bytes() != data and built.sub(b"", file.read_bytes()) != built.sub(b"", data):
+                problems.append(f"site{url} differs from the sealed version; build the site again")
     if problems:
         raise VersionError(problems)
-    print(f"Checked {len(papers)} papers: versions, PDF hashes, links and public text are in order.")
+    print(f"Checked {len(rendered)} papers: versions, hashes, pages, links and public text are in order.")
 
 
 def seal(root: Path) -> None:
-    """Record the PDF hash of every current version that is new or changed but not published."""
+    """Record the hashes of every current version that is new or changed but not published."""
     papers = listed_papers(versions.load(root, sealed=False))
     pending = [p for p in papers if not versions.snapshot_dir(root, p.slug, p.current.version).is_dir()]
-    hashes = compile_all(root, pending, lambda p: compile_paper(root, p.slug, p.current).sha256)
-    for paper, sha256 in zip(pending, hashes):
-        if versions.seal(root, paper, sha256):
-            print(f"Sealed {paper.slug} {paper.current.version} {sha256}")
+    sealed = for_each_paper(pending, lambda paper: compile_paper(root, paper.slug, paper.current).hashes)
+    for paper, hashes in zip(pending, sealed):
+        if versions.seal(root, paper, hashes):
+            print(f"Sealed {paper.slug} {paper.current.version}")
 
 
 def archive(root: Path, slug: str) -> None:
@@ -781,7 +804,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="Build and check papers.numenomics.com.")
     command = parser.add_mutually_exclusive_group()
     command.add_argument("--check", action="store_true", help="check the version data and the built site")
-    command.add_argument("--seal", action="store_true", help="record the PDF hashes of unpublished versions")
+    command.add_argument("--seal", action="store_true", help="record the hashes of unpublished versions")
     command.add_argument("--archive", metavar="SLUG", help="copy a paper's published version into the repository")
     args = parser.parse_args()
     root = Path(__file__).resolve().parent.parent
@@ -791,9 +814,10 @@ def main() -> int:
         elif args.archive:
             archive(root, args.archive)
         else:
+            rendered = render_papers(root)
             if not args.check:
-                build(root)
-            check(root)
+                build(root, rendered)
+            check(root, rendered)
     except (VersionError, RuntimeError) as error:
         print(f"Failed:\n{error}", file=sys.stderr)
         return 1

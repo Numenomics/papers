@@ -20,7 +20,8 @@
       "artifacts": {
         "pdf": "/versions/10-coalescence-unbiased-hmc/v1/10-coalescence-unbiased-hmc-v1.pdf",
         "html": "/versions/10-coalescence-unbiased-hmc/v1/10-coalescence-unbiased-hmc-v1.html",
-        "pdf_sha256": "250fe5efc59661754b8d07d83ce462b9c2a0c969b060974c467366852d0accb7"
+        "pdf_sha256": "250fe5efc59661754b8d07d83ce462b9c2a0c969b060974c467366852d0accb7",
+        "article_sha256": "775eb90b1c1874515e6b4c180a70bd62e14b49e5e2c299469d9ad4332fd053e5"
       }
     },
     {

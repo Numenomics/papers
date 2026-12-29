@@ -20,7 +20,8 @@
       "artifacts": {
         "pdf": "/versions/20-quantitative-sbc/v1/20-quantitative-sbc-v1.pdf",
         "html": "/versions/20-quantitative-sbc/v1/20-quantitative-sbc-v1.html",
-        "pdf_sha256": "8b96c60cf9b5e3ba2008d1a982f06d7e2eee375010f0924ecb8a1e7cef139edc"
+        "pdf_sha256": "8b96c60cf9b5e3ba2008d1a982f06d7e2eee375010f0924ecb8a1e7cef139edc",
+        "article_sha256": "fb1a78d1b3a5c047a4408eafc07daf616897161070917f1b8eb5f02b67d27207"
       }
     }
   ]

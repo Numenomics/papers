@@ -20,7 +20,8 @@
       "artifacts": {
         "pdf": "/versions/05-crown-os-star/v1/05-crown-os-star-v1.pdf",
         "html": "/versions/05-crown-os-star/v1/05-crown-os-star-v1.html",
-        "pdf_sha256": "0c5109cbad9052f19a828d15ddafbf28da4c430f77d94984a0f16a92bd09f222"
+        "pdf_sha256": "0c5109cbad9052f19a828d15ddafbf28da4c430f77d94984a0f16a92bd09f222",
+        "article_sha256": "a62c1e287fddef64c4f4b675fdd0e5e76fe53b629279fb0a2b366fcb938b6d8b"
       }
     }
   ]

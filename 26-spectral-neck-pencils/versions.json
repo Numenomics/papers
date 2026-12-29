@@ -15,7 +15,8 @@
       "artifacts": {
         "pdf": "/versions/26-spectral-neck-pencils/v1/26-spectral-neck-pencils-v1.pdf",
         "html": "/versions/26-spectral-neck-pencils/v1/26-spectral-neck-pencils-v1.html",
-        "pdf_sha256": "d4013f9a91f11ec73f3dd4ebea7a4b610e010a198c47eca9cc82c37cfe18dd58"
+        "pdf_sha256": "d4013f9a91f11ec73f3dd4ebea7a4b610e010a198c47eca9cc82c37cfe18dd58",
+        "article_sha256": "46a75eade04b8c340b381afabdc03164eed1c6ae7774db8b8d3d7d3f94f7c391"
       }
     }
   ]

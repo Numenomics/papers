@@ -19,7 +19,8 @@
       "artifacts": {
         "pdf": "/versions/06-fep-model-graph/v2/06-fep-model-graph-v2.pdf",
         "html": "/versions/06-fep-model-graph/v2/06-fep-model-graph-v2.html",
-        "pdf_sha256": "7fa03619494e4be73cd269a8b6eba778e534396a4d9e5b6111113ccc252409dd"
+        "pdf_sha256": "7fa03619494e4be73cd269a8b6eba778e534396a4d9e5b6111113ccc252409dd",
+        "article_sha256": "1b37aa6c6f15addcc72d661153907822d19db3c3ccf4b0e2ce04ec54b57aa0fa"
       }
     },
     {

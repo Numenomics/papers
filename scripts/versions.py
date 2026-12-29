@@ -4,9 +4,10 @@ versions.json is the only source of public version data. The site never renders 
 which holds internal provenance. `load` and `check` fail closed: they raise VersionError with
 every problem they find.
 
-A version is published once its versions.json reaches origin/main. From then on its PDF hash
-may not change. The current version is compiled from source and must reproduce its hash. An
-older version is served from the copy committed in `<slug>/versions/<version>/`.
+A version is published once its versions.json reaches origin/main. From then on its hashes may
+not change, and its paper may not disappear. The current version is compiled from source and
+must reproduce its hashes. An older version is served from the copy committed in
+`<slug>/versions/<version>/`.
 """
 
 from __future__ import annotations
@@ -21,6 +22,9 @@ from pathlib import Path
 import public_safety
 
 PUBLISHED_REF = "origin/main"
+
+# The hash of the PDF, and one hash for the HTML article and its figures.
+HASHES = ("pdf_sha256", "article_sha256")
 
 KINDS = {
     "release": "Initial release",
@@ -40,7 +44,7 @@ class VersionError(Exception):
 
 @dataclass(frozen=True)
 class Entry:
-    """One line of a paper's changelog. Only entries with a snapshot have a PDF hash."""
+    """One line of a paper's changelog. Only entries with a snapshot have artifacts."""
 
     version: str
     date: str
@@ -51,6 +55,7 @@ class Entry:
     pdf: str | None
     html: str | None
     pdf_sha256: str | None
+    article_sha256: str | None
 
     @property
     def label(self) -> str:
@@ -59,6 +64,10 @@ class Entry:
     @property
     def archived(self) -> bool:
         return self.pdf is not None
+
+    @property
+    def hashes(self) -> dict[str, str | None]:
+        return {name: getattr(self, name) for name in HASHES}
 
     @property
     def timestamp(self) -> int:
@@ -153,12 +162,13 @@ def _schema_problems(data: object, slug: str, sealed: bool) -> list[str]:
             continue
         if item["kind"] == "status":
             problems.append(f"{where}: a status entry has no artifacts of its own")
-        if not fields(artifacts, f"{where} artifacts", {"pdf": str, "html": str, "pdf_sha256": str}):
+        if not fields(artifacts, f"{where} artifacts", dict.fromkeys(("pdf", "html", *HASHES), str)):
             continue
         if {key: artifacts[key] for key in ("pdf", "html")} != artifact_urls(slug, item["version"]):
             problems.append(f"{where}: artifacts must use the paths {artifact_urls(slug, item['version'])}")
-        if sealed and not re.fullmatch(r"[0-9a-f]{64}", artifacts["pdf_sha256"]):
-            problems.append(f"{where}: pdf_sha256 is missing; run scripts/build_site.py --seal")
+        for name in HASHES:
+            if sealed and not re.fullmatch(r"[0-9a-f]{64}", artifacts[name]):
+                problems.append(f"{where}: {name} is missing; run scripts/build_site.py --seal")
 
     if dates != sorted(dates, reverse=True):
         problems.append("versions must be listed newest first")
@@ -183,7 +193,7 @@ def _parse(data: dict) -> Paper:
         Entry(
             **{key: item[key] for key in ("version", "date", "kind", "title", "summary")},
             notes=tuple(item["notes"]),
-            **(item["artifacts"] or {"pdf": None, "html": None, "pdf_sha256": None}),
+            **(item["artifacts"] or dict.fromkeys(("pdf", "html", *HASHES))),
         )
         for item in data["versions"]
     )
@@ -194,7 +204,7 @@ def _parse(data: dict) -> Paper:
 def load(root: Path, sealed: bool = True) -> dict[str, Paper]:
     """Read and validate the manifest of every paper directory.
 
-    With sealed=False, a version may still lack its PDF hash.
+    With sealed=False, a version may still lack its hashes.
     """
     papers: dict[str, Paper] = {}
     problems: list[str] = []
@@ -245,36 +255,54 @@ def _git(root: Path, *args: str) -> str:
     return run.stdout
 
 
-def published_hashes(root: Path, slug: str) -> dict[str, str]:
-    """Return the first PDF hash that origin/main recorded for each version of a paper.
+def published(root: Path) -> dict[str, dict[str, dict[str, str]]]:
+    """Return the first hashes that origin/main recorded, by paper and version.
 
-    The first record wins, so a later commit cannot make a changed hash legitimate.
+    The first record wins, so a later commit cannot make a changed hash legitimate. Every paper
+    that main has, or ever gave a versions.json, is a key, also when it has no version yet.
     """
-    hashes: dict[str, str] = {}
-    path = f"{slug}/versions.json"
-    commits = _git(root, "log", "--first-parent", "--reverse", "--diff-filter=AM",
-                   "--format=%H", PUBLISHED_REF, "--", path)
-    for commit in commits.split():
-        for item in json.loads(_git(root, "show", f"{commit}:{path}"))["versions"]:
-            if item["artifacts"]:
-                hashes.setdefault(item["version"], item["artifacts"]["pdf_sha256"])
-    return hashes
+    if _git(root, "rev-parse", "--is-shallow-repository").strip() != "false":
+        raise VersionError(["this clone is shallow, so published versions are unknown; fetch the full history"])
+    papers: dict[str, dict[str, dict[str, str]]] = {}
+    for path in _git(root, "ls-tree", "-r", "--name-only", PUBLISHED_REF).splitlines():
+        if re.fullmatch(r"\d\d-[^/]+/manuscript/main\.typ", path):
+            papers[path.split("/")[0]] = {}
+    commit = ""
+    log = _git(root, "log", "--first-parent", "--reverse", "--diff-filter=AM", "--no-renames", "--name-only",
+               "--format=commit %H", PUBLISHED_REF, "--", ":(glob)*/versions.json")
+    for line in log.splitlines():
+        if line.startswith("commit "):
+            commit = line.removeprefix("commit ")
+        elif line:
+            recorded = papers.setdefault(line.split("/")[0], {})
+            for item in json.loads(_git(root, "show", f"{commit}:{line}"))["versions"]:
+                if item["artifacts"]:
+                    hashes = recorded.setdefault(item["version"], {})
+                    for name in HASHES:
+                        if item["artifacts"].get(name):  # Early manifests have only pdf_sha256.
+                            hashes.setdefault(name, item["artifacts"][name])
+    return papers
 
 
 def published_problems(root: Path, papers: dict[str, Paper]) -> list[str]:
-    """Report published versions whose hash or committed snapshot was changed or removed."""
+    """Report published papers, versions, hashes and snapshots that were changed or removed."""
     problems = []
-    for slug, paper in papers.items():
-        declared = {entry.version: entry.pdf_sha256 for entry in paper.snapshots}
-        for version, sha256 in published_hashes(root, slug).items():
-            if declared.get(version) != sha256:
-                problems.append(
-                    f"{slug} {version} is published with pdf_sha256 {sha256}, "
-                    f"but versions.json now has {declared.get(version)}. Restore it and add a new version."
-                )
+    for slug, recorded in published(root).items():
+        if slug not in papers:
+            problems.append(f"{slug} is published and must stay. Restore it, and archive it with a status entry.")
+            continue
+        declared = {entry.version: entry.hashes for entry in papers[slug].snapshots}
+        for version, hashes in recorded.items():
+            for name, sha256 in hashes.items():
+                found = declared.get(version, {}).get(name)
+                if found != sha256:
+                    problems.append(
+                        f"{slug} {version} is published with {name} {sha256}, "
+                        f"but versions.json now has {found}. Restore it and add a new version."
+                    )
     changed = _git(root, "diff", "--name-only", "--no-renames", "--diff-filter=a",
                    "--merge-base", PUBLISHED_REF, "--", ":(glob)*/versions/v*/**")
-    problems += [f"{path} is a published snapshot and must not change" for path in changed.split("\n") if path]
+    problems += [f"{path} is a published snapshot and must not change" for path in changed.splitlines()]
     return problems
 
 
@@ -287,18 +315,18 @@ def check(root: Path) -> dict[str, Paper]:
     return papers
 
 
-def seal(root: Path, paper: Paper, sha256: str) -> bool:
-    """Record the PDF hash of a paper's current version, unless that version is published."""
-    if paper.current.pdf_sha256 == sha256:
+def seal(root: Path, paper: Paper, hashes: dict[str, str]) -> bool:
+    """Record the hashes of a paper's current version, unless that version is published."""
+    if paper.current.hashes == hashes:
         return False
-    if paper.current.version in published_hashes(root, paper.slug):
+    if paper.current.version in published(root).get(paper.slug, {}):
         raise VersionError([
-            f"{paper.slug} {paper.current.version} is published and its PDF would change. Add a new version."
+            f"{paper.slug} {paper.current.version} is published and its content would change. Add a new version."
         ])
     path = manifest_path(root, paper.slug)
     data = json.loads(path.read_text(encoding="utf-8"))
     for item in data["versions"]:
         if item["version"] == paper.current.version and item["artifacts"]:
-            item["artifacts"]["pdf_sha256"] = sha256
+            item["artifacts"].update(hashes)
     path.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     return True

@@ -19,7 +19,8 @@
       "artifacts": {
         "pdf": "/versions/16-sota-posterior-engine/v1/16-sota-posterior-engine-v1.pdf",
         "html": "/versions/16-sota-posterior-engine/v1/16-sota-posterior-engine-v1.html",
-        "pdf_sha256": "f34839ac8ea9220e08c61624de0f74201f071c27275e1d0937cf4068d3079f2a"
+        "pdf_sha256": "f34839ac8ea9220e08c61624de0f74201f071c27275e1d0937cf4068d3079f2a",
+        "article_sha256": "8c754e73edff610d753247573cb65337d8534622280ba576c0be726ca9cf75c2"
       }
     },
     {

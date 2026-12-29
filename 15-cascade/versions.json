@@ -20,7 +20,8 @@
       "artifacts": {
         "pdf": "/versions/15-cascade/v1/15-cascade-v1.pdf",
         "html": "/versions/15-cascade/v1/15-cascade-v1.html",
-        "pdf_sha256": "2d7ce916f86f54d028d7f64a501e827473830f8e53cf5812ad75cf9c00e62d94"
+        "pdf_sha256": "2d7ce916f86f54d028d7f64a501e827473830f8e53cf5812ad75cf9c00e62d94",
+        "article_sha256": "e335955b15f3fad748164cccbc27036a4c84a5048351d8d8219a6366f9c59c5e"
       }
     }
   ]

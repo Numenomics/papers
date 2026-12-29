@@ -18,7 +18,8 @@
       "artifacts": {
         "pdf": "/versions/14-psis-hurwitz-concentration/v2/14-psis-hurwitz-concentration-v2.pdf",
         "html": "/versions/14-psis-hurwitz-concentration/v2/14-psis-hurwitz-concentration-v2.html",
-        "pdf_sha256": "bccfedd80d52af80fa88cf225501065e98b74c3745f2e935b89186ba911b0baf"
+        "pdf_sha256": "bccfedd80d52af80fa88cf225501065e98b74c3745f2e935b89186ba911b0baf",
+        "article_sha256": "937694f5861c7ec4b69d1e4411d2f036c166ebb7325cd9391377ec3b1873cf5c"
       }
     },
     {

@@ -21,7 +21,8 @@ INTERNAL = re.compile(
     r"|\bt3-[0-9a-f]{8}"
     r"|\bPR\s*#\s*\d*"
     r"|\bpapers\s*#\s*\d+"
-    r"|\bround[-‐‑ ]\d+\b",
+    r"|\bround[-‐‑ ]\d+\b"
+    r"|adversarial\s+review\s+findings",
     re.IGNORECASE,
 )
 TEXT_SUFFIXES = {".html", ".json", ".svg", ".js", ".css", ".txt", ".xml", ""}

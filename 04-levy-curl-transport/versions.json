@@ -19,7 +19,8 @@
       "artifacts": {
         "pdf": "/versions/04-levy-curl-transport/v1/04-levy-curl-transport-v1.pdf",
         "html": "/versions/04-levy-curl-transport/v1/04-levy-curl-transport-v1.html",
-        "pdf_sha256": "397feb9e68ad4682fac311e27488ef7cec57b6901a23924d29497ab7463e988d"
+        "pdf_sha256": "397feb9e68ad4682fac311e27488ef7cec57b6901a23924d29497ab7463e988d",
+        "article_sha256": "47bbdbf476b8e368ef04c5dd2818b042e7ae71a1aef8151ad81ebfcea13f9484"
       }
     }
   ]

@@ -92,7 +92,7 @@ python3 scripts/test_versions.py
 
 The site shows each paper's version, date, and changelog from `<slug>/versions.json`. It never shows `HISTORY.md`, so write `versions.json` for readers: no commits, pull requests, or review notes.
 
-A version is published when it reaches `main`. After that, its PDF must not change. The build compiles each current version with a fixed date and compares it with `pdf_sha256`. It fails if a manuscript, the shared template, or the Typst release changed the PDF of a published version.
+A version is published when it reaches `main`. After that, its content must not change, and its paper must not disappear. The build compiles each current version with a fixed date and compares it with two hashes: `pdf_sha256` for the PDF, and `article_sha256` for the HTML article and its figures. It fails if a manuscript, the shared template, or the Typst release changed a published version. The header, footer, styles, and version history around an article may still change.
 
 | Address | Content |
 | :--- | :--- |
@@ -104,13 +104,15 @@ A version is published when it reaches `main`. After that, its PDF must not chan
 To revise a published paper:
 
 1. Run `python3 scripts/build_site.py --archive <slug>`. This compiles the published version from `origin/main` and copies it to `<slug>/versions/`. You can do this before or after you edit the manuscript.
-2. Add the new version at the top of `versions` in `<slug>/versions.json`, set `current`, and leave its `pdf_sha256` empty. Use `minor` when the claims stay the same and `major` when they change.
+2. Add the new version at the top of `versions` in `<slug>/versions.json`, set `current`, and leave its two hashes empty. Use `minor` when the claims stay the same and `major` when they change.
 3. Add the same version to the "Published Versions" table in `HISTORY.md`, and log the change.
-4. Run `python3 scripts/build_site.py --seal` to record the hash. Run it again after each edit until the version is published.
+4. Run `python3 scripts/build_site.py --seal` to record the hashes. Run it again after each edit until the version is published.
 5. Run `python3 scripts/build_site.py`.
 
 To withdraw or shelve a paper without a new PDF, add a `status` entry with `"artifacts": null` and update `tier` and `status_badge`.
 
-Before you upgrade Typst or change `shared/typst/paper.typ`, archive every paper whose PDF would change. The site then serves the copies.
+Before you upgrade Typst or change `shared/typst/paper.typ`, archive every paper whose PDF or HTML would change. The site then serves the copies.
 
-The build ends with the checks of `--check`. It fails on private links, local paths, internal review notes, broken internal links, invalid version data, and changed PDFs.
+The build ends with the checks of `--check`. It fails on private links, local paths, internal review notes, broken internal links, invalid version data, removed papers, and changed PDFs, articles, or figures.
+
+`article_sha256` is the output of `LC_ALL=C; sha256sum article.html figures/* | sha256sum` in a folder under `<slug>/versions/`. Without figures, leave out `figures/*`.

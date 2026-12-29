@@ -15,7 +15,8 @@
       "artifacts": {
         "pdf": "/versions/25-proof-carrying-ppl/v1/25-proof-carrying-ppl-v1.pdf",
         "html": "/versions/25-proof-carrying-ppl/v1/25-proof-carrying-ppl-v1.html",
-        "pdf_sha256": "a35d442188a0b21db65438a6ecec17b1a901daeee8e4e94fbf49d185b6355c58"
+        "pdf_sha256": "a35d442188a0b21db65438a6ecec17b1a901daeee8e4e94fbf49d185b6355c58",
+        "article_sha256": "09577ec44e1c6c294d8a064abe0cb3fadd1091440e7fba81a12b352ceceadf73"
       }
     }
   ]

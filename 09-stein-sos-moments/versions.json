@@ -18,7 +18,8 @@
       "artifacts": {
         "pdf": "/versions/09-stein-sos-moments/v2/09-stein-sos-moments-v2.pdf",
         "html": "/versions/09-stein-sos-moments/v2/09-stein-sos-moments-v2.html",
-        "pdf_sha256": "f2149c842e2e53298512395bb1ac27d70788ef2927d18a597f95e739eb0a63c7"
+        "pdf_sha256": "f2149c842e2e53298512395bb1ac27d70788ef2927d18a597f95e739eb0a63c7",
+        "article_sha256": "190a9ccc8777748c6d0f7906c473c141c96054dce67f04c3bca1552394b38ec4"
       }
     },
     {

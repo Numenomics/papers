@@ -19,7 +19,8 @@
       "artifacts": {
         "pdf": "/versions/11-speculative-parallel-hmc/v1/11-speculative-parallel-hmc-v1.pdf",
         "html": "/versions/11-speculative-parallel-hmc/v1/11-speculative-parallel-hmc-v1.html",
-        "pdf_sha256": "b2061baa707aa1cc0c651def12dd7845698a32df9e4e27dce8e8498b1a578072"
+        "pdf_sha256": "b2061baa707aa1cc0c651def12dd7845698a32df9e4e27dce8e8498b1a578072",
+        "article_sha256": "029bf81223478e46f111f8f60b2351a32067a9b74bb239a69dba5b6ebb3fad62"
       }
     }
   ]

@@ -15,7 +15,8 @@
       "artifacts": {
         "pdf": "/versions/24-numenomics-methodology-report/v1/24-numenomics-methodology-report-v1.pdf",
         "html": "/versions/24-numenomics-methodology-report/v1/24-numenomics-methodology-report-v1.html",
-        "pdf_sha256": "46e0e88b28190dd8bfe376a95cd92d43dbbe3ff6eaf86dabc30aef4c9352ac9f"
+        "pdf_sha256": "46e0e88b28190dd8bfe376a95cd92d43dbbe3ff6eaf86dabc30aef4c9352ac9f",
+        "article_sha256": "9506b709cefedecf77da5631511f633b114357dfd2ca9826a302bc0ce49ec54a"
       }
     }
   ]

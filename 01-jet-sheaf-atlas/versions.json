@@ -20,7 +20,8 @@
       "artifacts": {
         "pdf": "/versions/01-jet-sheaf-atlas/v1/01-jet-sheaf-atlas-v1.pdf",
         "html": "/versions/01-jet-sheaf-atlas/v1/01-jet-sheaf-atlas-v1.html",
-        "pdf_sha256": "632d588c5b40cb51a65159202b68d64a42024757b19f99320191eca8150d7a95"
+        "pdf_sha256": "632d588c5b40cb51a65159202b68d64a42024757b19f99320191eca8150d7a95",
+        "article_sha256": "9d83aa62fefd61d925230ec2492ba831ed49ad58327c065cc8de305c2816a812"
       }
     },
     {

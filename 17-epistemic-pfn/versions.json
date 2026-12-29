@@ -19,7 +19,8 @@
       "artifacts": {
         "pdf": "/versions/17-epistemic-pfn/v1/17-epistemic-pfn-v1.pdf",
         "html": "/versions/17-epistemic-pfn/v1/17-epistemic-pfn-v1.html",
-        "pdf_sha256": "d8e27e360a1bae67efc53774b71ba95553d7a1ec1619b310ba27342cc538fb2b"
+        "pdf_sha256": "d8e27e360a1bae67efc53774b71ba95553d7a1ec1619b310ba27342cc538fb2b",
+        "article_sha256": "bcb34090aee6a9e644aff46318e70c91d602095ba9e73bfabcb799b46ba87e30"
       }
     }
   ]

@@ -20,7 +20,8 @@
       "artifacts": {
         "pdf": "/versions/12-aegis-amortized-exact/v1/12-aegis-amortized-exact-v1.pdf",
         "html": "/versions/12-aegis-amortized-exact/v1/12-aegis-amortized-exact-v1.html",
-        "pdf_sha256": "2348dbe02251ccdf0d8ee567dbd83ea22fdce28e7c3c9f38f7dbe4c6f7e5dbff"
+        "pdf_sha256": "2348dbe02251ccdf0d8ee567dbd83ea22fdce28e7c3c9f38f7dbe4c6f7e5dbff",
+        "article_sha256": "e45214518ae55e4008cb7e417d1809819cc06dc455bbaeaf4f1a20e26cccaab4"
       }
     },
     {
