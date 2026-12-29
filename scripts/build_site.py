@@ -47,6 +47,33 @@ TABS = [
 PAPERS = [
     # Manuscripts: Peer-review candidates
     (
+        27,
+        "manuscripts",
+        "",
+        "27-verified-fp64-ppl-kernels",
+        "Machine-Checked Floating-Point Stabilization for Probabilistic Kernels, Smooth Bijectors, and Exact Second-Order Automatic Differentiation",
+        "Working Preprint",
+        "Lean 4–verified binary64 probabilistic kernels, curvature-bounded OrderedSoftplus and tail-stable bijectors, tail-stabilized forward-over-reverse HVPs, 23-value IEEE-754 matrix audits, and 32-model MCMC evaluation.",
+    ),
+    (
+        26,
+        "manuscripts",
+        "",
+        "26-spectral-neck-pencils",
+        "Spectral Neck Pencils and Neck-Mass Discrimination: Affine-Invariant Black-Box Discovery of Scale Funnels without Prior–Likelihood Confusion",
+        "Working Preprint",
+        "Two-point Hessian pencil discovery of rotated multi-driver scale funnels, affine-invariant neck-mass discrimination separating priors from likelihood blocks, unimodular complement shear, and 37 machine-checked Lean 4 lemmas.",
+    ),
+    (
+        25,
+        "manuscripts",
+        "",
+        "25-proof-carrying-ppl",
+        "Proof-Carrying Compilation for Probabilistic Programming: Exact Measure-Preserving Structural Passes with Minimal-TCB Certificate Replay",
+        "Working Preprint",
+        "Exact unnormalized-measure soundness for eight constrained-frame structural passes mechanized in Lean 4, SHA-256-sealed Farkas certificate replay with a minimal Rust TCB, and two-layer differential verification.",
+    ),
+    (
         23,
         "manuscripts",
         "",
