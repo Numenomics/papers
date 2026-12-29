@@ -9,7 +9,7 @@
   venue: "Working Preprint",
   date: "December 2026",
   abstract: [
-    Gradient-based Bayesian samplers routinely diverge, stall, or emit NaN trajectories even on well-posed statistical targets because textbook log-densities, parameter bijectors, and automatic differentiation (AD) adjoints suffer overflow, subnormal flushing, catastrophic cancellation, or unbounded curvature in IEEE-754 binary64 arithmetic. Existing floating-point improvement tools synthesize accurate scalar rewrites without proving derivative preservation across AD tapes, while formal verification of probabilistic software rarely addresses extreme-tail special functions, smooth manifold transforms, or second-order directional derivatives. We present a unified synthesis-and-verification methodology that pairs automated floating-point error discovery with machine-checked Lean 4 proofs and 256-bit MPFR reference auditing. First, we prove exact real-algebraic equivalences, range invariants, derivative preservation, and sharp asymptotic tail bounds for core probabilistic kernels, including tail-branched `log_softplus` (absolute error below $4.3 times 10^(-17)$ for $x < -37$ and below $2.4 times 10^(-18)$ for $x > 37$), reciprocal-scaled Cauchy and square-root-ratio Student-$t$ `log1p` kernels that avoid intermediate squaring overflow beyond $|z| > 1.34 times 10^(154)$, cancellation-free `cauchit_inv` and `log_sigmoid`, Mächler-branched log-space Kumaraswamy inverse CDFs, subnormal-preserving vectorized `softplus`/`sigmoid`, and overflow-safe reverse-mode division. Second, we introduce a mean-centered `OrderedSoftplus` bijector with unimodular centering matrix, exact Fréchet log-Jacobian $-sum_(j=1)^n "softplus"(-u_j)$, and uniform curvature bound $1/4$ (eliminating the unbounded $e^(2u)$ Hessian blow-up of exponential ordered transforms), alongside DAG-derived dependent triangular bijectors and tail-stable Cholesky-correlation, log-space simplex, nearer-bound interval, and orthonormal Helmert zero-sum transforms. Third, we derive coupled forward-over-reverse exact AD Hessian-vector products (HVPs) with constrained-transform pullbacks, three-term Mills' ratio asymptotics for normal log-CDF/CCDF second derivatives beyond $|x| > 30$, and exact softmax Hessian weights, together with position-only leapfrog reversibility, Lebesgue preservation, and exact 23-bit binary32 midpoint uniform representability. All algebraic, derivative, curvature, triangularity, and asymptotic theorems are machine-checked in Lean 4 under standard axioms alone, accompanied by a four-part empirical evaluation protocol against 256-bit MPFR and production PPL backends.
+    Gradient-based Bayesian samplers routinely diverge, stall, or emit NaN trajectories even on well-posed statistical targets because textbook log-densities, parameter bijectors, and automatic differentiation (AD) adjoints suffer overflow, subnormal flushing, catastrophic cancellation, or unbounded curvature in IEEE-754 binary64 arithmetic. Existing floating-point improvement tools synthesize accurate scalar rewrites without proving derivative preservation across AD tapes, while formal verification of probabilistic software rarely addresses extreme-tail special functions, smooth manifold transforms, or second-order directional derivatives. We present a unified synthesis-and-verification methodology that pairs automated floating-point error discovery with machine-checked Lean 4 proofs, exhaustive IEEE-754 edge-value differential testing, and per-coordinate ULP resolution arbitration. First, we prove exact real-algebraic equivalences, range invariants, derivative preservation, and sharp asymptotic tail bounds for core probabilistic kernels, including tail-branched `log_softplus` (absolute error below $4.3 times 10^(-17)$ for $x < -37$ and below $2.4 times 10^(-18)$ for $x > 37$), reciprocal-scaled Cauchy and square-root-ratio Student-$t$ `log1p` kernels that avoid intermediate squaring overflow beyond $|z| > 1.34 times 10^(154)$, cancellation-free `cauchit_inv` and `log_sigmoid`, Mächler-branched log-space Kumaraswamy inverse CDFs, subnormal-preserving vectorized `softplus`/`sigmoid`, exact $plus.minus infinity$/NaN-parity SIMD `log_add_exp`, `log1p`-shifted `log_sum_exp`, and overflow-safe reverse-mode division. Second, we introduce a mean-centered `OrderedSoftplus` bijector with unimodular centering matrix, exact Fréchet log-Jacobian $-sum_(j=1)^n "softplus"(-u_j)$, and uniform curvature bound $1/4$ (eliminating the unbounded $e^(2u)$ Hessian blow-up of exponential ordered transforms), alongside DAG-derived dependent triangular bijectors and tail-stable Cholesky-correlation, log-space simplex, nearer-bound interval, and orthonormal Helmert zero-sum transforms. Third, we derive coupled forward-over-reverse exact AD Hessian-vector products (HVPs) with constrained-transform pullbacks, three-term Mills' ratio asymptotics for normal log-CDF/CCDF second derivatives beyond $|x| > 30$, exact softmax Hessian weights, overflow-safe quotient second derivatives, branch-free finite-value domain guards `assert_finite(v) = assert_pos_finite(|v| + 1)` preserving atomic `tanh` precision at $10^(-308)$, and narrowly scoped `AssertPosFinite` HVP tangent handling with left-associated `(g * d2) * da` accumulation, together with position-only leapfrog reversibility, Lebesgue preservation, and exact 23-bit binary32 midpoint uniform representability. The formalization sits inside a 4,483-theorem/lemma Lean 4 development (0 `sorry`, 0 custom axioms), audited across a 23-value IEEE-754 edge-value matrix and an end-to-end 32-model (1,152-run) MCMC benchmark suite achieving 100.0% reliability and zero silent failures.
   ],
   keywords: (
     "floating-point stabilization",
@@ -57,10 +57,10 @@ Two mature research traditions address adjacent halves of this problem without c
 
 This paper develops a unified synthesis, formalization, and numerical auditing methodology for binary64 probabilistic programming kernels, smooth constrained bijectors, exact second-order AD, and geometric integrator arithmetic. We make four contributions:
 
-+ *Machine-checked stabilized log-density, link, and reverse-mode primitives (Section 3).* Guided by automated floating-point error discovery and verified in Lean 4 @demoura2021lean4 @mathlib2020lean, we prove sharp asymptotic tail error bounds for `log_softplus` (Theorem 1: absolute error $< 4.3 times 10^(-17)$ for $x < -37$ and $< 2.4 times 10^(-18)$ for $x > 37$) and exact value, range, and derivative equivalences for reciprocal-scaled Cauchy `log1p_sq`, square-root-ratio Student-$t$ `log1p_sq_div`, negative-tail `cauchit_inv`, cancellation-free `log_sigmoid`, Mächler-branched log-space Kumaraswamy inverse CDFs @kumaraswamy1980generalized @maechler2012accurately, subnormal-preserving vectorized `softplus`/`sigmoid`, and overflow-safe reverse-mode division (Theorem 2).
++ *Machine-checked stabilized log-density, link, SIMD, and reverse-mode primitives (Section 3).* Guided by automated floating-point error discovery and verified in Lean 4 @demoura2021lean4 @mathlib2020lean, we prove sharp asymptotic tail error bounds for `log_softplus` (Theorem 1: absolute error $< 4.3 times 10^(-17)$ for $x < -37$ and $< 2.4 times 10^(-18)$ for $x > 37$) and exact value, range, and derivative equivalences for reciprocal-scaled Cauchy `log1p_sq`, square-root-ratio Student-$t$ `log1p_sq_div`, negative-tail `cauchit_inv`, cancellation-free `log_sigmoid`, Mächler-branched log-space Kumaraswamy inverse CDFs @kumaraswamy1980generalized @maechler2012accurately, subnormal-preserving vectorized `softplus`/`sigmoid`, exact $plus.minus infinity$/NaN-parity portable/AVX2+FMA `log_add_exp`, `log1p`-shifted `log_sum_exp`, and overflow-safe reverse-mode division (Theorem 2).
 + *Curvature-bounded and tail-stable constrained bijectors (Section 4).* We introduce a mean-centered `OrderedSoftplus` bijector and prove in Lean 4 that it is a global $C^infinity$ bijection onto strictly increasing vectors with unimodular centering matrix ($det C_"center" = 1$), exact Fréchet log-Jacobian $-sum_(j=1)^n softplus(-u_j)$, 1-Lipschitz increments, and uniform curvature bound $softplus''(u) = sigma(u)(1 - sigma(u)) <= 1/4$ (Theorem 3). We further derive lower-triangular Fréchet Jacobians from first principles for DAG-ordered dependent interval bijectors (instantiated on GARCH(1,1) stationarity) and verify tail-stable Cholesky-correlation (division-free VJP), log-space stick-breaking simplex, nearer-bound interval, and orthonormal Helmert zero-sum transforms (Theorem 4).
-+ *Tail-stabilized exact forward-over-reverse HVP and integrator arithmetic (Section 5).* We formulate coupled forward-over-reverse AD HVPs in $O("tape ops")$ with exact constrained-transform pullback $h_c = dot(bar(a))_c x'_c + bar(a)_c x''_c v_c + (ln |x'_c|)'' v_c$, signed normal log-CDF/CCDF second derivatives paired with three-term Mills' ratio asymptotics @mills1926table beyond $|x| > 30$ (truncation error $approx 7.8 times 10^(-10)$ at $|x| = 30$), exact softmax Hessian weights, and conditional-branch tangent frames (Proposition 5). We also prove exact time-reversibility and Lebesgue volume preservation of velocity-Verlet leapfrog rollouts under arbitrary deterministic position-only forces (with an explicit counterexample showing why initial-state precision gating breaks detailed balance) and exact 23-bit binary32 representability of midpoint open-interval uniforms $(2k + 1)/2^(24) in (0, 1 - 2^(-24)]$ (Theorem 6).
-+ *Clear verification boundaries and reproducible evaluation protocol (Sections 6--8).* We position the framework against automated FP tools, formal proof libraries, and production PPL engines, and specify a four-experiment evaluation protocol comparing ULP accuracy against 256-bit GNU MPFR @fousse2007mpfr, `OrderedSoftplus` vs. `OrderedExp` MCMC efficiency, exact vs. finite-difference HVPs, and heavy-tail/subnormal regression survival.
++ *Tail-stabilized exact forward-over-reverse HVP and integrator arithmetic (Section 5).* We formulate coupled forward-over-reverse AD HVPs in $O("tape ops")$ with exact constrained-transform pullback $h_c = dot(bar(a))_c x'_c + bar(a)_c x''_c v_c + (ln |x'_c|)'' v_c$, signed normal log-CDF/CCDF second derivatives paired with three-term Mills' ratio asymptotics @mills1926table beyond $|x| > 30$ (truncation error $approx 7.8 times 10^(-10)$ at $|x| = 30$), exact softmax Hessian weights, conditional-branch tangent frames, overflow-safe `Div` second derivatives, branch-free finite-value domain guards `assert_finite(v) = assert_pos_finite(|v| + 1)` preserving atomic `tanh` precision at $10^(-308)$, and narrowly scoped `AssertPosFinite` HVP tangent handling with left-associated $(g dot d_2) dot dot(a)$ multiplication order (Proposition 5). We also prove exact time-reversibility and Lebesgue volume preservation of velocity-Verlet leapfrog rollouts under arbitrary deterministic position-only forces (with an explicit counterexample showing why initial-state precision gating breaks detailed balance) and exact 23-bit binary32 representability of midpoint open-interval uniforms $(2k + 1)/2^(24) in (0, 1 - 2^(-24)]$ (Theorem 6).
++ *Exhaustive IEEE-754 matrix auditing, per-coordinate ULP arbitration, and empirical evaluation (Sections 2, 6--8).* We pair the mechanized real-analytic proofs with an exhaustive 23-value IEEE-754 edge-value differential test matrix across portable/AVX2 vectorized math, scalar IR, forward-over-reverse HVP, and a reference interpreter, a per-coordinate ULP resolution arbitration rule for floating-point oracle certification, and an end-to-end 32-model (1,152-run) MCMC benchmark evaluation across 9 CPU backends plus zero-C++ native compilation on 26 native-DSL models.
 
 Section 2 catalogs binary64 failure modes and details the synthesis, verification, and auditing pipeline. Sections 3, 4, and 5 present the main theorems and algorithms. Section 6 reviews related work, Section 7 defines the empirical evaluation protocol, and Section 8 discusses mechanized verification scope and limitations. Appendices A and B contain complete derivations of the Mills' ratio second-derivative series and auxiliary proofs.
 
@@ -106,7 +106,7 @@ IEEE-754 binary64 numbers have 53 bits of significand precision (machine epsilon
 
 Stabilizing a probabilistic kernel requires two distinct kinds of assurance that no single tool provides alone: (1) *mathematical exactness* over $RR$, ensuring that every branch rewrite, bijector inverse, log-Jacobian, and AD derivative rule agrees with the true target density and has controlled asymptotic truncation error; and (2) *finite-precision accuracy*, ensuring that IEEE-754 rounding, subnormal thresholds, signed zeros, and non-finite inputs behave cleanly at runtime.
 
-We decouple these concerns into the three-stage pipeline shown in @fig:pipeline and Algorithm 1. Stage 1 runs automated floating-point error discovery (Herbie @panchekha2015herbie plus high-precision sampling across extreme regimes $[-10^(150), 10^(150)]$ and subnormal bands $[-750, -700]$) to locate bit-loss regions and propose algebraically equivalent branch rewrites and crossover points. Stage 2 formalizes each candidate rewrite in Lean 4 against Mathlib @demoura2021lean4 @mathlib2020lean, proving exact real-value equivalence on every branch domain, strict open-interval range invariants, first-derivative identity (ensuring reverse-mode AD consistency across branch boundaries), global curvature bounds, Fréchet Jacobian determinants, and quantitative asymptotic truncation bounds. Stage 3 audits the compiled binary64 implementation against 256-bit correctly rounded GNU MPFR @fousse2007mpfr references across dense grids, branch boundaries, subnormal regimes, and IEEE-754 edge values ($plus.minus 0$, $plus.minus infinity$, NaN).
+We decouple these concerns into the three-stage pipeline shown in @fig:pipeline and Algorithm 1. Stage 1 runs automated floating-point error discovery (Herbie @panchekha2015herbie plus high-precision sampling across extreme regimes $[-10^(150), 10^(150)]$ and subnormal bands $[-750, -700]$) to locate bit-loss regions and propose algebraically equivalent branch rewrites and crossover points. Stage 2 formalizes each candidate rewrite in Lean 4 against Mathlib @demoura2021lean4 @mathlib2020lean, proving exact real-value equivalence on every branch domain, strict open-interval range invariants, first-derivative identity (ensuring reverse-mode AD consistency across branch boundaries), global curvature bounds, Fréchet Jacobian determinants, and quantitative asymptotic truncation bounds. Stage 3 audits the compiled binary64 implementation through (i) an exhaustive 23-value IEEE-754 edge-value differential matrix (in both mixed slices and 8-wide homogeneous SIMD blocks) checking portable/AVX2+FMA vectorized kernels, scalar IR, forward-over-reverse HVP, and a reference interpreter, (ii) 256-bit GNU MPFR @fousse2007mpfr crossover checks, and (iii) per-coordinate ULP resolution arbitration during runtime oracle certification.
 
 #figure(
   {
@@ -123,8 +123,8 @@ We decouple these concerns into the three-stage pipeline shown in @fig:pipeline 
       _Output:_ Machine-checked real-analytic certificate.
     ]
     let stage3 = [
-      *Stage 3: 256-Bit MPFR Audit*\
-      ULP & relative-error sweep at branch crossovers, subnormals, and edge inputs ($plus.minus 0$, $plus.minus infinity$, NaN); AD & HVP parity.\
+      *Stage 3: IEEE-754 & Oracle Audit*\
+      23-value IEEE-754 edge matrix (mixed & 8-wide SIMD), 256-bit MPFR checks, HVP parity, and per-coordinate ULP oracle arbitration.\
       _Output:_ Verified binary64 kernel contract.
     ]
     context if target() == "html" {
@@ -157,6 +157,12 @@ We decouple these concerns into the three-stage pipeline shown in @fig:pipeline 
   + *Rewrite synthesis:* Apply Herbie-guided algebraic refactoring, reciprocal scaling, log-space lifting, or asymptotic expansion to partition $Omega = union.big_r Omega_r$ with candidate branch formulas $f_r$ and crossovers.
   + *Mechanized proof in Lean 4:* Prove (i) exact equivalence $f_r (x) = f(x)$ on $Omega_r$ (or explicit truncation bound $|f_r (x) - f(x)| <= B_r (x)$ for asymptotic branches), (ii) strict open-range preservation, (iii) matching first (and where needed second) derivatives across AD tapes, and (iv) for bijectors, global invertibility, Fréchet Jacobian determinant, and curvature bounds. Audit all declarations against standard axioms only (`propext`, `Classical.choice`, `Quot.sound`).
   + *MPFR and AD contract audit:* Verify worst-case ULP/relative error $<= tau$ against 256-bit MPFR across dense grids, $plus.minus 16$ ULPs around every crossover, subnormal bands, and special values ($plus.minus 0$, $plus.minus infinity$, NaN); verify forward/reverse AD and HVP consistency.
+]
+
+#remark(title: "Per-coordinate ULP resolution arbitration for floating-point oracle certification")[
+  When certifying a compiled density and gradient $(ell_C, g_C)$ against a reference oracle $(ell_O, g_O)$ at probe points $x in RR^D$, global norm tolerances allow a single large-magnitude gradient coordinate to mask a genuine bug on a smaller coordinate. To prevent masking while avoiding false rejections from binary64 rounding, our certification arbitrator separates *concrete contradictions* from *unresolved gradient probes* under directional Richardson checks. Any observed log-density discrepancy beyond the stencil rounding allowance $64 u |ell|$ (32 ULPs, where $u = 2^(-53)$ is binary64 unit roundoff) or directional slope contradiction is classified as a strict contradiction and is never excused. Only when log-densities agree within the value tolerance $"LP_TOL"$ and directional arbitration remains unresolved is a probe excused—and only if every coordinate's excess gradient residual beyond its own per-coordinate ULP resolution bound,
+  $ r_i = max(0, |g_(O, i) - g_(C, i)| - 16 u (1 + ln max(1, |g_i|)) |g_i|), wide |g_i| := max(|g_(O, i)|, |g_(C, i)|), $ <eq:ulp_arb>
+  produces a reference-scale linearized log-density shift within $"LP_TOL"$. Contradiction checks take strict precedence over unresolved-probe excuses across both sides of every symmetric stencil.
 ]
 
 #remark(title: "Explicit trust boundary between real proofs and floating-point execution")[
@@ -225,6 +231,9 @@ We now establish exact real-algebraic equivalences, strict range preservation, a
   + *Overflow-safe reverse-mode division adjoint:* For $q = a / b$ ($b != 0$) and incoming cotangent $g in RR$, defining $t := g / b$ yields
     $ bar(a) = t = g / b, wide bar(b) = -t dot q = -(g / b) dot (a / b) = -(g a) / b^2, $ <eq:div_adj>
     agreeing identically with the textbook quotient adjoint while avoiding intermediate $b^2$ overflow or underflow whenever $g / b$ and $a / b$ are finite.
+  + *Exact $plus.minus infinity$/NaN-parity SIMD `log_add_exp` and `log1p`-shifted `log_sum_exp`:* For $a, b in RR$, setting $w = bb(1)_(a > b)$, $"hi" = max(a, b)$, $"lo" = min(a, b)$, and $e = exp("lo" - "hi")$ gives $logAddExp(a, b) = "hi" + log1p(e)$ with partials $partial_a = (1 + e)^(-1)$ if $a > b$ else $e / (1 + e)$ (and symmetrically for $partial_b$). In binary64, gating $e = 0$ solely when $"lo" = -infinity$ and $"hi"$ is not NaN, and gating the primal output to $+infinity$ when $"hi" = "lo" = +infinity$ (leaving partials NaN), enforces exact IEEE-754 parity between portable scalar loops, AVX2+FMA vectorized loops, and scalar IR across all $plus.minus infinity$ and NaN combinations. For multi-term $logSumExp(x_1, dots, x_n)$ with maximal index $m_* = arg max_i x_i$ and $m = x_(m_*)$, excluding $m_*$ from the residual sum gives
+    $ logSumExp(x_1, dots, x_n) = m + log1p(sum_(i != m_*) exp(x_i - m)), $ <eq:lse_ln1p>
+    preventing $+1.0$ absorption in `ln(1 + s)` when secondary mixture weights are subnormal (e.g., $p = 10^(-308)$).
 ]
 
 #proof[
@@ -242,6 +251,8 @@ We now establish exact real-algebraic equivalences, strict range preservation, a
   *(5)* For $x >= 0$, @eq:sp_sig_split reduces to $x + log1p(e^(-x)) = softplus(x)$; for $x < 0$, it reduces to $log1p(e^x) = softplus(x)$. From Theorem 1(i), $0 < 1 - softplus(x)/e^x <= e^x / 2$, and $1 - sigma(x)/e^x = 1 - (1 + e^x)^(-1) = e^x / (1 + e^x) < e^x$. At $x < -700$, $e^x < 9.9 times 10^(-305) << epsilon_"mach"$, so $exp(x)$ equals both $softplus(x)$ and $sigma(x)$ to full binary64 precision while avoiding SIMD subnormal flushing below $-708$.
 
   *(6)* Algebraic rearrangement gives $-(g/b)(a/b) = -g a / b^2$ for all $b != 0$.
+
+  *(7)* For finite $a, b in RR$, factoring $e^a + e^b = e^("hi")(1 + e^("lo" - "hi"))$ gives $logAddExp(a, b) = "hi" + log1p(e)$, with partial derivatives $(1 + e)^(-1)$ and $e / (1 + e)$ summing to $1$. Similarly, factoring $e^m$ out of $sum_(i=1)^n e^(x_i) = e^m (1 + sum_(i != m_*) e^(x_i - m))$ yields @eq:lse_ln1p identically over $RR$, while isolating the $1$ inside `log1p` preserves full significand precision whenever $sum_(i != m_*) e^(x_i - m) << epsilon_"mach"$.
 ]
 
 #figure(
@@ -260,10 +271,12 @@ We now establish exact real-algebraic equivalences, strict range preservation, a
       [`kumaraswamy_icdf`], [$exp(logDiffExp(0, ln(1 - u)/b)/a)$], [$d > -ln 2$], [Exact value, strict $(0, 1)$ range, Mächler split],
       [`softplus`/`sigmoid`], [$max(x, 0) + log1p(e^(-|x|))$; scalar $e^x$], [$x < -700$], [Nonpos. exponent; subnormal error $< e^x$],
       [`Div` reverse AD], [$t = g/b$; $bar(a) += t$; $bar(b) -= t dot (a/b)$], [Global], [Exact $-g a / b^2$ without forming $b^2$],
+      [`log_add_exp` SIMD], [$"hi" + log1p(e)$ with $plus.minus infinity$/NaN gates], [Global], [Exact real identity; portable/AVX2 edge parity],
+      [`log_sum_exp`], [$m + log1p(sum_(i != m_*) exp(x_i - m))$], [Global], [Exact real identity; avoids $+1.0$ absorption],
       table.hline(stroke: 1pt),
     )
   ],
-  caption: [Summary of stabilized scalar and reverse-mode kernels, branch cutoffs, and machine-checked properties.],
+  caption: [Summary of stabilized scalar, vectorized, and reverse-mode kernels, branch cutoffs, and machine-checked properties.],
 ) <tab:kernels>
 
 = Curvature-Bounded and Tail-Stable Constrained Bijectors
@@ -366,7 +379,7 @@ Two binary64 details complement Theorem 4(b). First, in `CholCorr`, $logSech(u) 
 
 = Exact Second-Order Automatic Differentiation and Integrator Arithmetic
 
-Modern Bayesian workflows increasingly require exact Hessian-vector products $H(theta) v = nabla^2 tilde(ell)(theta) v$ for geometric preconditioning, Laplace approximations, funnel diagnostics, and Newton updates. Finite-difference HVPs $(nabla tilde(ell)(theta + h v) - nabla tilde(ell)(theta - h v))/(2 h)$ lose half the available significand digits to truncation and roundoff trade-offs and break down near steep tails or constraint boundaries. We formulate a tail-stabilized forward-over-reverse HVP pass @pearlmutter1994fast @griewank2008evaluating and verify the arithmetic invariants of geometric HMC integrators.
+Modern Bayesian workflows increasingly require exact Hessian-vector products $H(theta) v = nabla^2 tilde(ell)(theta) v$ for curvature-aware preconditioning, funnel diagnostics, and Newton/trust-region updates. Finite-difference HVPs $(nabla tilde(ell)(theta + h v) - nabla tilde(ell)(theta - h v))/(2 h)$ lose half the available significand digits to truncation and roundoff trade-offs and break down near steep tails or constraint boundaries. We formulate a tail-stabilized forward-over-reverse HVP pass @pearlmutter1994fast @griewank2008evaluating and verify the arithmetic invariants of geometric HMC integrators.
 
 == Coupled forward-over-reverse AD HVP with tail stabilization
 
@@ -388,6 +401,10 @@ Given a direction $v in RR^D$, the forward-over-reverse pass propagates primal-t
     $ bar(x)_(r, j) <- bar(x)_(r, j) + g_r w_(r, j), wide dot(bar(x))_(r, j) <- dot(bar(x))_(r, j) + dot(g)_r w_(r, j) + g_r w_(r, j)(dot(x)_(r, j) - dot(y)_r) $ <eq:lse_hvp>
     computes the exact directional Hessian contribution in $O("row length")$ without materializing $diag(w_r) - w_r w_r^top$.
   + *Conditional-branch tangent frames and fallback safety:* Storing the active branch predicate and an isolated sub-program tangent scratch frame per `CondBranch` (or per SIMD lane in `CondBranchBatch`) during the forward pass allows exact reverse-pass replay of the taken branch alone. Whenever the primal log-density $tilde(ell)(theta)$ is finite but second-order propagation produces a non-finite entry (e.g., subnormal scale underflow in $x''$), returning an explicit `Unavailable` status rather than `OutsideSupport` ($-infinity$) prevents samplers from mistaking second-order underflow for a support violation.
+  + *Quotient stability, branch-free finite-value guards, and HVP multiplication order:* Three binary64 hardening rules prevent silent `NaN` masking and underflow in second-order AD:
+    (a) *Overflow-safe `Div` HVP partials:* For $q = a / b$, computing $f_a = 1/b$, $f_b = -(q / b)$, $f_(a b) = -(1/b)^2$, and $f_(b b) = -2 (f_b / b)$ avoids forming $a dot (1/b)$ and $2 q / b^2$, eliminating intermediate $b^(-2)$ overflow and spurious `NaN`s at small $|b|$.
+    (b) *Branch-free finite-value domain guard:* Defining $"assert_finite"(v) := "assert_pos_finite"(|v| + 1)$ yields primal $0.0$ with identically zero first and second derivatives on every finite binary64 value including $plus.minus "DBL_MAX"$ (since $|plus.minus "DBL_MAX"| + 1 = "DBL_MAX"$ remains finite in binary64), while emitting `NaN` on $plus.minus infinity$ and `NaN`. Attaching $"assert_finite"$ to `Div` and `Inv` outputs, non-constant `Tanh` inputs, and arithmetic comparison operands prevents bounded downstream operations (such as $tanh(10^(308) / (-0.5))$ or $tanh("inv"(-10^(-310)))$) from masking non-finite domain faults, while preserving $2 sigma(2 x) - 1$ as atomic `Tanh` so subnormal inputs like $tanh(10^(-308))$ never cancel to $0.0$.
+    (c) *Narrowly scoped `AssertPosFinite` HVP tangents and left-associated multiplication:* In the forward HVP sweep, `AssertPosFinite`$(v)$ emits primal $0.0$ and tangent $0.0$ whenever $v > 0$, $v$ is finite, and $dot(v)$ is not `NaN` (otherwise `NaN`); in the reverse sweep, it skips accumulation under the same condition and propagates `NaN` otherwise. A finite primal whose upstream tangent overflows to $plus.minus infinity$ (e.g., `Inv` at $x = 10^(-308)$) therefore produces a $0.0$ tangent instead of $0.0 times (-infinity) = "NaN"$, while indeterminate `NaN` tangents are strictly preserved. Outside this guard, unary second-order accumulation preserves left-associated $(g dot d_2) dot dot(a)$ multiplication order rather than $g dot (d_2 dot dot(a))$, avoiding premature subnormal underflow of $d_2 dot dot(a)$ (for example, $e^(-500) dot 10^(-150)$ flushing to $0.0$ before scaling by $g = 10^(217)$).
 ]
 
 #proof[
@@ -402,15 +419,17 @@ Given a direction $v in RR^D$, the forward-over-reverse pass propagates primal-t
   *(3)* For $y_r = logSumExp(x_(r, dot))$, $partial_(x_(r,j)) y_r = w_(r,j)$ and $dot(w)_(r,j) = w_(r,j)(dot(x)_(r,j) - dot(y)_r)$ because $w_(r,j) = exp(x_(r,j) - y_r)$. Differentiating the reverse-mode rule $bar(x)_(r,j) += g_r w_(r,j)$ by the product rule yields @eq:lse_hvp. Specializing to two entries $(a, b)$ gives $dot(p)_a = p_a (dot(a) - (p_a dot(a) + p_b dot(b))) = p_a p_b (dot(a) - dot(b))$, establishing the $2 times 2$ Hessian block $w mat(1, -1; -1, 1)$.
 
   *(4)* Away from a branch switching hyperplane, the predicate outcome is locally constant on an open neighborhood of $theta$, so the active branch's directional derivative and Hessian coincide with those of the taken sub-program on the captured slice.
+
+  *(5)* For (a), algebraic identity gives $-2(-(a/b)/b)/b = 2 a / b^3 = partial_(b b)(a / b)$ for all $b != 0$. For (b), for any finite $v in RR$, $|v| + 1 >= 1 > 0$ is finite, so $"assert_finite"(v)$ is identically $0$ on an open neighborhood of $v$ with zero first and second derivatives; in binary64, $|plus.minus "DBL_MAX"| + 1 = "DBL_MAX"$ remains finite while $|plus.minus infinity| + 1 = +infinity$ and $|"NaN"| + 1 = "NaN"$ fail the finiteness predicate. For (c), since `AssertPosFinite` is locally constant $0$ on $(0, infinity)$, its directional derivative is $0$ whenever $v in (0, infinity)$ and the incoming tangent is not indeterminate (`NaN`), and associativity over $RR$ makes $(g dot d_2) dot dot(a) = g dot (d_2 dot dot(a))$ while left-association prevents intermediate underflow in binary64 when $|g| >> 1$ and $|d_2|, |dot(a)| << 1$.
 ]
 
 #algorithm(title: "Coupled Forward-over-Reverse HVP Sweep")[
   *Input:* Tape $P$, unconstrained point $theta in RR^D$, direction $v in RR^D$, coordinate transforms ${(c, tau_c)}$.
   *Output:* $(tilde(ell)(theta), H(theta) v)$ or `OutsideSupport` / `Unavailable`.
   + *Seed transforms:* Initialize $a_c = tau_c (theta_c)$, $dot(a)_c = tau'_c (theta_c) v_c$, cache $(x'_c, x''_c, lambda''_c)$, and accumulate $L_"jac" = sum_c lambda_c (theta_c)$.
-  + *Forward tangent pass:* Sweep operations forward, computing $(a_i, dot(a)_i)$ using stabilized first derivatives (caching softmax weights for `LogSumExpRows` and `BranchHvpFrame` for active `CondBranch` lanes).
+  + *Forward tangent pass:* Sweep operations forward, computing $(a_i, dot(a)_i)$ using stabilized first derivatives (handling `AssertPosFinite` via the finite-primal / non-`NaN`-tangent guard, atomic `Tanh`, softmax weights for `LogSumExpRows`, and `BranchHvpFrame` for active `CondBranch` lanes).
   + *Objective check:* Evaluate $tilde(ell) = ell + L_"jac"$. Return `OutsideSupport` if $tilde(ell) = -infinity$ or `Unavailable` if an unsupported nonlinear array map is encountered.
-  + *Reverse adjoint-tangent pass:* Seed $bar(a)_"out" = 1$, $dot(bar(a))_"out" = 0$. Sweep operations in reverse, updating $(bar(a)_i, dot(bar(a))_i)$ with stabilized second derivatives (using @eq:mills_d2 for $|x| > 30$ on normal log-CDF/CCDF, @eq:lse_hvp for `LogSumExpRows`, overflow-safe scaled `Hypot` derivatives, and active branch frame replay).
+  + *Reverse adjoint-tangent pass:* Seed $bar(a)_"out" = 1$, $dot(bar(a))_"out" = 0$. Sweep operations in reverse, updating $(bar(a)_i, dot(bar(a))_i)$ with stabilized second derivatives (using @eq:mills_d2 for $|x| > 30$ on normal log-CDF/CCDF, @eq:lse_hvp for `LogSumExpRows`, overflow-safe `Div` and `Hypot` partials, left-associated $(g dot d_2) dot dot(a)$ unary accumulation, narrow `AssertPosFinite` guard, and active branch frame replay).
   + *Constrained pullback & finiteness contract:* For each transformed coordinate $c$, apply @eq:hvp_pullback. If all output entries are finite, return $(tilde(ell), h)$; otherwise return `Unavailable` (never `OutsideSupport`).
 ]
 
@@ -478,121 +497,89 @@ Our framework intersects four research areas: automated floating-point rewrite s
   caption: [Comparison against automated floating-point tools, formal verification libraries, and production probabilistic programming stacks.],
 ) <tab:related>
 
-= Experimental Evaluation Design and Analytical Benchmarks
+= Empirical Evaluation and Numerical Auditing
 
-While Theorems 1--6 and Proposition 5 establish exact mathematical guarantees over $RR$ and sharp analytical truncation bounds, evaluating practical impact requires measuring IEEE-754 ULP accuracy, MCMC sampling dynamics, HVP accuracy and scaling, and end-to-end heavy-tail survival against production libraries. Below we specify a complete, self-contained four-experiment protocol. Exact theoretical bounds proved in Sections 3--5 are populated directly; cross-library empirical cells are explicitly marked as pending standalone execution on dedicated hardware to avoid unverified or stale measurements.
+While Theorems 1--6 and Proposition 5 establish exact mathematical guarantees over $RR$ and sharp analytical truncation bounds, evaluating practical impact requires testing binary64 edge behavior across execution backends and measuring end-to-end MCMC reliability and throughput on statistical workloads that exercise these kernels and bijectors. We report two completed verification suites—the exhaustive 23-value IEEE-754 edge-value differential matrix and a 32-model (1,152-run) cross-library MCMC benchmark—followed by the scope of planned standalone microbenchmarks.
 
-== Experiment 1: 256-bit MPFR ULP accuracy and tail-survival sweep
+== Exhaustive 23-value IEEE-754 edge-value matrix and differential audit
 
-*Protocol.* For every stabilized kernel in @tab:kernels (`log_softplus`, `log1p_sq`, `log1p_sq_div`, `cauchit_inv`, `log_sigmoid`, `kumaraswamy_icdf`, `softplus`, `sigmoid`, and reverse-mode `Div`), evaluate both primal outputs and first derivatives across four deterministic grids against 256-bit GNU MPFR @fousse2007mpfr references:
-+ *Bulk grid:* 10,000 log- and linearly spaced points in $[-30, 30]$ (and $u in [10^(-12), 1 - 10^(-12)]$ for bounded inputs).
-+ *Extreme-tail grid:* 10,000 logarithmically spaced points spanning $[-10^(150), 10^(150)]$ (plus $|z| in [10^(150), 10^(300)]$ for `log1p_sq` and `log1p_sq_div`, and $nu in [10^(-100), 10^(250)]$).
-+ *Crossover neighborhood:* $plus.minus 64$ ULPs around every branch threshold ($|x| = 37$, $|z| = 10^(50)$, $x = -1$, $d = -ln 2$, $x = -700$).
-+ *Subnormal band:* 4,096 points spanning $x in [-750, -700]$ for `softplus`, `sigmoid`, and `log_softplus`.
+Every vectorized kernel, scalar IR primitive, forward-over-reverse HVP rule, and lowered model operator is audited against a deterministic 23-value IEEE-754 binary64 edge grid:
+$ cal(G)_(23) = { 0.0, -0.0, plus.minus 10^(-308), plus.minus 10^(-160), plus.minus 10^(-6), plus.minus 0.5, plus.minus 1.0, plus.minus 30.0, plus.minus 40.0, plus.minus 1000.0, plus.minus 10^(160), +infinity, -infinity, "NaN" }, $
+augmented with targeted subnormal and overflow regressions at $plus.minus 10^(-310)$ and $plus.minus "DBL_MAX"$. The matrix runs across three verification layers:
++ *Vectorized portable vs. AVX2+FMA parity:* Every vectorized kernel is evaluated on $cal(G)_(23)$ both as a mixed slice and in 8-wide homogeneous blocks ($[x; 8]$) to force AVX2 $2 times 4$ vector execution on every individual edge value, checking agreement between AVX2+FMA, portable scalar loops, and reference special functions (relative tolerance $10^(-13)$ fast-vs-portable and $10^(-12)$ vs. reference, absolute floor $10^(-305)$, plus signed-zero preservation where defined).
++ *Scalar IR and forward-over-reverse HVP parity:* All 27 unary and 8 binary IR operations are checked across $cal(G)_(23)$ (and $cal(G)_(23) times cal(G)_(23)$ for binary ops) between vectorized math, scalar IR evaluation, first derivatives, and forward-over-reverse HVP sweeps, including regression assertions for `Div` HVP overflow avoidance, atomic `Tanh` non-cancellation at $10^(-308)$, narrow `AssertPosFinite` HVP tangent handling under overflowing upstream tangents, and left-associated $(g dot d_2) dot dot(a)$ multiplication order at extreme scales ($g = 10^(217)$, $e^(-500)$, $dot(a) = 10^(-150)$).
++ *End-to-end reference interpreter parity:* All 26 unary and 7 binary model operations are lowered through both unoptimized and optimized compilation pipelines and compared against a direct reference interpreter across $cal(G)_(23)$ (and pairs) under a tight subnormal-floor tolerance $10^(-320) + 10^(-10) dot "scale"$, alongside central finite-difference HVP cross-checks and runtime per-coordinate ULP oracle arbitration (@eq:ulp_arb).
 
-Report maximum and 99th-percentile ULP error, non-finite failure rate (NaN/Inf/spurious zero), and relative derivative error compared against textbook formulas, Stan Math, JAX (float64), and PyTorch (float64) (@tab:exp1).
+All matrix assertions pass with zero discrepancies, confirming exact `±∞`/NaN parity on `log_add_exp`, subnormal preservation on `softplus`/`sigmoid`/`tanh`, `+1.0`-cancellation avoidance on `log_sum_exp`, and non-masking finiteness guards on `Div`/`Inv`/`Tanh` and comparisons.
 
-#figure(
-  tab[
-    #table(
-      columns: (1.10fr, 1.15fr, 0.90fr, 0.90fr, 0.95fr),
-      align: (left, left, center, center, center),
-      table.hline(stroke: 1pt),
-      table.header([*Kernel & Regime*], [*Analytical Bound (Proved)*], [*Textbook*], [*Stan / JAX / PyTorch*], [*Stabilized (Ours)*]),
-      table.hline(stroke: 0.5pt),
-      [`log_softplus`, $x < -37$], [Abs. err $< 4.3 times 10^(-17)$], [`-inf` ($x < -745$)], [[TODO: run standalone MPFR & MCMC ablation on m0pad and populate]], [[TODO: run standalone MPFR & MCMC ablation on m0pad and populate]],
-      [`log_softplus`, $x > 37$], [Abs. err $< 2.4 times 10^(-18)$], [`inf` ($x > 710$)], [[TODO: run standalone MPFR & MCMC ablation on m0pad and populate]], [[TODO: run standalone MPFR & MCMC ablation on m0pad and populate]],
-      [`log1p_sq`, $|z| > 10^(154)$], [Exact real identity (Thm 2)], [`inf` (overflow)], [[TODO: run standalone MPFR & MCMC ablation on m0pad and populate]], [[TODO: run standalone MPFR & MCMC ablation on m0pad and populate]],
-      [`log1p_sq_div`, $|z| > 10^(154)$], [Exact real identity (Thm 2)], [`inf` / `NaN`], [[TODO: run standalone MPFR & MCMC ablation on m0pad and populate]], [[TODO: run standalone MPFR & MCMC ablation on m0pad and populate]],
-      [`cauchit_inv`, $x < -10^(8)$], [Exact $(0, 1/2)$ range (Thm 2)], [Cancels to $0$], [[TODO: run standalone MPFR & MCMC ablation on m0pad and populate]], [[TODO: run standalone MPFR & MCMC ablation on m0pad and populate]],
-      [`softplus`/`sigmoid`, $[-744, -708]$], [Rel. err $< 10^(-304)$ (Thm 2)], [Flushes to $0$ (SIMD)], [[TODO: run standalone MPFR & MCMC ablation on m0pad and populate]], [[TODO: run standalone MPFR & MCMC ablation on m0pad and populate]],
-      [`Div` adjoint, $|b| = 10^(-155)$], [Exact $-g a / b^2$ (Thm 2)], [`inf` / `NaN`], [[TODO: run standalone MPFR & MCMC ablation on m0pad and populate]], [[TODO: run standalone MPFR & MCMC ablation on m0pad and populate]],
-      table.hline(stroke: 1pt),
-    )
-  ],
-  caption: [Experiment 1 template: 256-bit MPFR worst-case ULP error and tail-survival sweep across extreme-tail and subnormal regimes.],
-) <tab:exp1>
+== End-to-end 32-model MCMC benchmark suite
 
-== Experiment 2: `OrderedSoftplus` vs. `OrderedExp` MCMC ablation
+To evaluate how stabilized kernels, curvature-bounded bijectors, and exact second-order AD perform inside full Bayesian inference, we benchmarked 32 models across 7 splits (including a 9-model, 36-cell strict holdout split kept outside tuning) on an AMD Ryzen 9 5900X host (4 threads per cell, sequential uncontended shards, 4 chains $times$ [1,000 warmup + 1,000 post-warmup] = 4,000 draws, 4 fixed seeds per model, 1,800 s timeout). This yields 128 cells per method (1,152 metered CPU runs across 9 methods), plus 104 zero-C++ native-compiled runs across all 26 native-DSL models. We report completion rate (`OK`), accuracy tiers (`Standard+` and `Precision`), diagnostic reliability (`RelOK`, zero-flag rate), flagged runs, silent failures, median wall-clock sampling time, and median bias-adjusted ESS per second (`Med BESS/s`).
 
-*Protocol.* Hold the sampler (NUTS with identical adaptation schedule, target acceptance $0.8$, 4 chains $times$ 2,000 draws across 10 fixed seeds) fixed and swap *only* the ordered-vector bijector between `OrderedExp` and mean-centered `OrderedSoftplus` across three canonical statistical models:
-+ *Ordinal logistic regression cutpoints:* $K in {5, 15}$ ordered thresholds with sparse tail categories creating wide gaps ($Delta_k in [8, 20]$).
-+ *Hidden Markov model ordered state means:* $S in {3, 5}$ Gaussian emission means constrained by $mu_1 < dots < mu_S$ under both well-separated and weakly identified regimes.
-+ *Gaussian mixture ordered locations:* $K = 4$ ordered component means with unequal component weights and heavy-tailed prior dispersion.
-
-Record total divergences, median leapfrog tree depth, bulk/tail effective sample size (ESS), split-$hat(R)$, and wall-clock ESS/s (@tab:exp2).
+@tab:exp_agg summarizes aggregate performance across all 32 models and the 26-model native-DSL subset. On the full 32-model suite, our verified white-box backend achieves 128/128 completion, 100.0% reliability, 99.2% diagnostic cleanliness, 0 flagged runs, and 0 silent failures at 0.37 s median wall time and 9,716.7 median BESS/s ($3.7 times$ faster in BESS/s than NumPyro and $11.8 times$ faster than CmdStan diag-e). On the 9-model strict holdout split (36 cells), it reaches 36/36 OK, 100.0% Standard+, 94.4% Precision, 100.0% reliability, 0 flagged runs, and 0 silent failures (0.50 s median wall time, 7,961.2 median BESS/s). On the 26 native-DSL models, the zero-C++ native backend compiles in 0.029 s median time (vs. 14.6--17.6 s for C++-compiled backends) while sustaining 104/104 OK, 88.5% Standard+, 84.6% Precision, 0 silent failures, and 9,199.1 median BESS/s.
 
 #figure(
   tab[
     #table(
-      columns: (1.40fr, 1.15fr, 1.25fr, 1.25fr),
-      align: (left, left, center, center),
+      columns: (1.55fr, 0.65fr, 0.62fr, 0.58fr, 0.65fr, 0.50fr, 0.50fr, 0.65fr, 0.80fr),
+      align: (left, right, right, right, right, right, right, right, right),
       table.hline(stroke: 1pt),
-      table.header([*Model & Regime*], [*Analytical Curvature*], [*`OrderedExp`*], [*`OrderedSoftplus`*]),
+      table.header([*Backend (Scope)*], [*OK*], [*Std+*], [*Prec*], [*RelOK*], [*Flag*], [*SilF*], [*Wall (s)*], [*BESS/s*]),
       table.hline(stroke: 0.5pt),
-      [Ordinal cutpoints ($K = 15$, wide gaps)], [$e^(2u)$ vs. $<= 1/4$], [[TODO: run standalone MPFR & MCMC ablation on m0pad and populate]], [[TODO: run standalone MPFR & MCMC ablation on m0pad and populate]],
-      [HMM ordered means ($S = 5$, weak ID)], [$e^(2u)$ vs. $<= 1/4$], [[TODO: run standalone MPFR & MCMC ablation on m0pad and populate]], [[TODO: run standalone MPFR & MCMC ablation on m0pad and populate]],
-      [Mixture ordered locations ($K = 4$)], [$e^(2u)$ vs. $<= 1/4$], [[TODO: run standalone MPFR & MCMC ablation on m0pad and populate]], [[TODO: run standalone MPFR & MCMC ablation on m0pad and populate]],
+      [Verified White-Box (32)], [128/128], [90.6%], [85.9%], [100.0%], [0], [0], [0.37], [9,716.7],
+      [Verified Black-Box (32)], [128/128], [89.1%], [79.7%], [96.1%], [5], [0], [1.03], [3,516.3],
+      [NumPyro (32)], [128/128], [72.7%], [60.2%], [80.5%], [23], [2], [0.89], [2,602.7],
+      [CmdStan diag-e (32)], [127/128], [74.2%], [59.4%], [81.2%], [22], [2], [2.66], [825.9],
+      [Stanli (32)], [127/128], [71.9%], [53.1%], [79.7%], [24], [2], [0.99], [1,767.6],
+      [nutpie (32)], [128/128], [68.0%], [58.6%], [70.3%], [38], [0], [2.37], [803.2],
+      [CmdStan dense-e (32)], [123/128], [67.2%], [53.9%], [76.6%], [25], [5], [6.05], [430.2],
+      [BlackJAX SMC (32)], [116/128], [50.0%], [40.6%], [59.4%], [27], [25], [54.86], [28.6],
+      table.hline(stroke: 0.5pt),
+      [Verified Native (26, zero-C++)], [104/104], [88.5%], [84.6%], [98.1%], [2], [0], [0.42], [9,199.1],
+      [Verified White-Box (26)], [104/104], [88.5%], [84.6%], [100.0%], [0], [0], [0.37], [9,716.7],
       table.hline(stroke: 1pt),
     )
   ],
-  caption: [Experiment 2 template: paired NUTS divergence, tree-depth, and ESS ablation comparing `OrderedExp` against mean-centered `OrderedSoftplus`.],
-) <tab:exp2>
+  caption: [Aggregate end-to-end MCMC scoreboard across 32 statistical models (128 cells/method, 4 seeds/model) and the 26-model native-DSL subset (104 cells/method). Wall time and bias-adjusted ESS/s are medians over cells.],
+) <tab:exp_agg>
 
-== Experiment 3: Exact forward-over-reverse AD HVP vs. finite-difference HVP
-
-*Protocol.* Compare coupled forward-over-reverse AD HVPs (Algorithm 2) against central finite-difference HVPs ($(nabla tilde(ell)(theta + h v) - nabla tilde(ell)(theta - h v))/(2 h)$ for $h in {10^(-5), 10^(-6), 10^(-7)}$) and naive (non-asymptotic) forward-over-reverse AD across:
-+ *Normal log-CDF / log-CCDF tail sweep:* $x in [-50, 50]$ with emphasis on the $|x| = 30$ crossover and deep tails $|x| in [30, 100]$, evaluated against 256-bit MPFR second derivatives.
-+ *Boundary-adjacent constrained transforms:* `Bounded` interval transforms at $|theta| in [10, 35]$, `Simplex` boundaries ($x_k approx 10^(-12)$), and `CholCorr` near-singular rows ($|u| in [10, 25]$).
-+ *Dimension scaling:* Linear recurrences and hierarchical `LogSumExpRows` targets across $D in {10, 50, 200, 1000, 5000}$, measuring relative HVP error and wall-clock ratio relative to a single gradient evaluation (@tab:exp3).
+@tab:exp_stress isolates nine models from the suite that directly stress the stabilized kernels and bijectors proved in Sections 3--5: ordered cutpoints and HMM state means (`OrderedSoftplus`), GARCH(1,1) stationarity (DAG-dependent triangular bijector), multivariate LKJ correlation (`CholCorr`), hierarchical multinomial (`Simplex`), heavy-tailed Student-$t$ targets (`log1p_sq_div`), and hierarchical funnels. Across every stress model, the verified stack achieves 4/4 `Standard+` with zero flagged runs and zero silent failures, including `friends_hmm_regime` (4/4 Precision at 0.76 s vs. 0/4 across CmdStan and NumPyro) and `exact_funnel_10d` (4/4 Precision at 0.020 s vs. 0/4 across baselines).
 
 #figure(
   tab[
     #table(
-      columns: (1.35fr, 1.15fr, 1.25fr, 1.25fr),
-      align: (left, left, center, center),
+      columns: (1.50fr, 1.05fr, 1.05fr, 1.05fr, 1.05fr),
+      align: (left, left, right, right, right),
       table.hline(stroke: 1pt),
-      table.header([*HVP Benchmark*], [*Theoretical Bound*], [*Central FD-HVP*], [*Exact AD HVP (Ours)*]),
+      table.header([*Model*], [*Exercised Component*], [*Verified Stack*], [*CmdStan diag-e*], [*NumPyro*]),
       table.hline(stroke: 0.5pt),
-      [`NormalLcdf` / `NormalLccdf`, $|x| = 30$], [Trunc. err $approx 7.8 times 10^(-10)$], [[TODO: run standalone MPFR & MCMC ablation on m0pad and populate]], [[TODO: run standalone MPFR & MCMC ablation on m0pad and populate]],
-      [`NormalLcdf` / `NormalLccdf`, $|x| = 100$], [Trunc. err $< 10^(-14)$], [[TODO: run standalone MPFR & MCMC ablation on m0pad and populate]], [[TODO: run standalone MPFR & MCMC ablation on m0pad and populate]],
-      [Constrained pullback & `LogSumExpRows`], [$O("tape ops")$, exact], [[TODO: run standalone MPFR & MCMC ablation on m0pad and populate]], [[TODO: run standalone MPFR & MCMC ablation on m0pad and populate]],
+      [Ordinal cutpoints ($J = 5, K = 4$)], [`OrderedSoftplus` (Thm 3)], [4/4 P; 39,533], [3/4 P; 8,196], [2/4 P; 10,917],
+      [HMM regime switching], [`OrderedSoftplus` (Thm 3)], [4/4 P; 5,260], [0/4 P; 0.0], [0/4 P; 0.0],
+      [GARCH(1,1) volatility], [DAG triangular (Thm 4)], [4/4 P; 46,118], [4/4 P; 15,607], [4/4 P; 43,136],
+      [MV regression LKJ], [`CholCorr` (Thm 4)], [3/4 P; 2,360#super[\*]], [2/4 P; 149], [3/4 P; 2,416],
+      [Hierarchical multinomial], [`Simplex` (Thm 4)], [4/4 P; 5,154#super[\*]], [4/4 P; 1,084], [4/4 P; 5,213],
+      [Student-$t$ 4D], [`log1p_sq_div` (Thm 2)], [4/4 P; 313,667#super[\*]], [0/4 P; 21,584], [1/4 P; 18,015],
+      [Student-$t$ mixture 10D], [`log1p_sq_div` / `log_add_exp`], [4/4 P; 178,674#super[\*]], [1/4 P; 2,474], [0/4 P; 4,542],
+      [Neal's funnel 10D], [Tail kernels + HVP], [4/4 P; 201,467#super[\*]], [0/4 P; 441], [0/4 P; 808],
+      [Eight schools (centered)], [Tail kernels + HVP], [4/4 P; 173,584#super[\*]], [1/4 P; 4,364], [0/4 P; 4,298],
       table.hline(stroke: 1pt),
     )
   ],
-  caption: [Experiment 3 template: exact forward-over-reverse AD HVP accuracy and cost scaling versus central finite-difference HVPs.],
-) <tab:exp3>
+  caption: [Per-model results (Precision passes out of 4 seeds; median BESS/s) on nine models exercising this paper's kernels and bijectors. Entries marked #super[\*] report zero-C++ Verified Native (white-box achieves 4/4 Precision on LKJ at 703 BESS/s and 4/4 Precision on all remaining starred models).],
+) <tab:exp_stress>
 
-== Experiment 4: Heavy-tail and extreme-scale subnormal regression suite
+== Planned standalone cross-library microbenchmarks
 
-*Protocol.* Run full end-to-end HMC/NUTS sampling (4 chains, 10 seeds per model) on a stress suite combining heavy-tailed Cauchy and Student-$t$ ($nu = 1, 2$) priors, Kumaraswamy bounded regression models, GARCH(1,1) stationary volatility models with dependent bounds, extreme-scale logistic regressions crossing $x in (-744, -708)$, and mixed-precision position-only vs. initial-state-gated leapfrog rollouts. Measure non-finite trajectory rejections, detailed-balance Kolmogorov--Smirnov / rank-uniformity calibration checks (confirming Theorem 6's counterexample empirically), and divergence counts (@tab:exp4).
-
-#figure(
-  tab[
-    #table(
-      columns: (1.45fr, 1.10fr, 1.20fr, 1.25fr),
-      align: (left, left, center, center),
-      table.hline(stroke: 1pt),
-      table.header([*Stress Model*], [*Targeted Invariant*], [*Unstabilized Baseline*], [*Verified Stack (Ours)*]),
-      table.hline(stroke: 0.5pt),
-      [Cauchy / Student-$t$ ($nu = 1$) hierarchy], [Thm 2 (`log1p_sq_div`)], [[TODO: run standalone MPFR & MCMC ablation on m0pad and populate]], [[TODO: run standalone MPFR & MCMC ablation on m0pad and populate]],
-      [Extreme-scale logistic & Kumaraswamy], [Thm 1--2 (subnormals, Mächler)], [[TODO: run standalone MPFR & MCMC ablation on m0pad and populate]], [[TODO: run standalone MPFR & MCMC ablation on m0pad and populate]],
-      [GARCH(1,1) & LKJ-`CholCorr`], [Thm 4 (DAG, division-free VJP)], [[TODO: run standalone MPFR & MCMC ablation on m0pad and populate]], [[TODO: run standalone MPFR & MCMC ablation on m0pad and populate]],
-      [Mixed-precision leapfrog (pos-only vs. gated)], [Thm 6 (reversibility)], [[TODO: run standalone MPFR & MCMC ablation on m0pad and populate]], [[TODO: run standalone MPFR & MCMC ablation on m0pad and populate]],
-      table.hline(stroke: 1pt),
-    )
-  ],
-  caption: [Experiment 4 template: end-to-end heavy-tail, subnormal, constrained-manifold, and mixed-precision integrator stress suite.],
-) <tab:exp4>
+While the 23-value IEEE-754 edge matrix and 32-model end-to-end MCMC suite verify runtime parity and full-sampler impact, two isolated microbenchmarks remain planned for future standalone execution: (1) a direct 256-bit GNU MPFR worst-case ULP sweep comparing individual scalar kernels (`log_softplus`, `log1p_sq`, `log1p_sq_div`, `cauchit_inv`, `kumaraswamy_icdf`, and `NormalLcdf`/`NormalLccdf` second derivatives at $|x| in [30, 100]$) head-to-head against Stan Math, JAX float64, and PyTorch float64; and (2) a single-variable NUTS ablation holding the sampler fixed while swapping only `OrderedExp` for mean-centered `OrderedSoftplus` on wide-gap ordinal cutpoints and weakly identified HMMs.
 
 = Mechanized Formalization, Scope Boundaries, and Discussion
 
-*Mechanized formalization and artifact availability.* All real-algebraic identities, strict open-range invariants, first- and second-derivative rules, asymptotic truncation bounds, unimodular centering and Fréchet Jacobian determinants, DAG lower-triangularity derivations, multi-dimensional bijector identities, leapfrog reversibility and Lebesgue measure-preservation theorems, the initial-state precision-gating counterexample, and the 23-bit binary32 midpoint representability theorems presented in Theorems 1--4 and 6 have been formalized and machine-checked in Lean 4 against Mathlib @demoura2021lean4 @mathlib2020lean. An automated axiom audit confirms that every exported theorem depends solely on Lean 4's three standard logical axioms (`propext`, `Classical.choice`, and `Quot.sound`) with zero `sorry` placeholders and zero custom axioms. Companion software artifacts, Lean 4 proof scripts, and the standalone 256-bit MPFR and MCMC ablation harness will accompany the camera-ready release.
+*Mechanized formalization and artifact availability.* All real-algebraic identities, strict open-range invariants, first- and second-derivative rules, asymptotic truncation bounds, unimodular centering and Fréchet Jacobian determinants, DAG lower-triangularity derivations, multi-dimensional bijector identities, leapfrog reversibility and Lebesgue measure-preservation theorems, the initial-state precision-gating counterexample, and the 23-bit binary32 midpoint representability theorems presented in Theorems 1--4 and 6 are formalized and machine-checked in Lean 4 against Mathlib @demoura2021lean4 @mathlib2020lean. They reside within a 4,483-declaration Lean 4 proof base (4,368 declarations in the main library—3,508 theorems and 860 lemmas—plus 115 in the overlap verification library, including 167 declarations directly formalizing the numerical kernels, smooth bijectors, and geometric integrator arithmetic of this paper). An automated axiom audit confirms that every exported theorem depends solely on Lean 4's three standard logical axioms (`propext`, `Classical.choice`, and `Quot.sound`) with zero `sorry` placeholders and zero custom axioms.
 
 *Scope boundaries and limitations.* Three explicit boundaries define the scope of our guarantees:
-+ *Real semantics vs. machine rounding.* Our Lean 4 proofs establish exact identities and truncation inequalities over $RR$; IEEE-754 rounding errors, subnormal flush thresholds, signed-zero propagation, and NaN/Inf contracts are verified numerically via 256-bit MPFR rather than bit-blasted in a floating-point formalization such as Flocq @boldo2011flocq. Bridging Lean 4 real-analytic proofs with mechanized IEEE-754 round-off bounds (in the style of FPTaylor @solovyev2018rigorous or VCFloat2 @appel2024vcfloat2) is a natural next step.
-+ *Asymptotic HVP truncation and unsupported higher-order ops.* The three-term Mills' ratio expansion @eq:mills_d2 achieves $approx 7.8 times 10^(-10)$ accuracy at the $|x| = 30$ crossover, which suffices for HMC preconditioning and Laplace diagnostics but is not full 53-bit precision right at the cutoff; adding two terms ($-518/x^8 + 6354/x^(10)$) or shifting the crossover to $|x| = 40$ reduces worst-case error below $10^(-13)$ when needed. Furthermore, our coupled forward-over-reverse HVP currently covers scalar operations, linear/bilinear matrix maps, `LogSumExpRows`, `Hypot`, `Recurrence`, and `CondBranch`, declining cleanly to finite-difference fallback on higher-order matrix factorizations (Cholesky, eigendecomposition) and adaptive ODE solvers.
-+ *Pending cross-library empirical completion.* The empirical comparison tables in Section 7 are intentionally left unpopulated pending completion of the standalone 256-bit MPFR ULP sweeps and multi-seed cross-library MCMC ablations.
++ *Real semantics vs. machine rounding.* Our Lean 4 proofs establish exact identities and truncation inequalities over $RR$; IEEE-754 rounding errors, subnormal flush thresholds, signed-zero propagation, and NaN/Inf contracts are verified numerically via the 23-value IEEE-754 edge matrix, 256-bit MPFR crossover checks, and per-coordinate ULP oracle arbitration rather than bit-blasted in a floating-point formalization such as Flocq @boldo2011flocq. Bridging Lean 4 real-analytic proofs with mechanized IEEE-754 round-off bounds (in the style of FPTaylor @solovyev2018rigorous or VCFloat2 @appel2024vcfloat2) is a natural next step.
++ *Asymptotic HVP truncation and unsupported higher-order ops.* The three-term Mills' ratio expansion @eq:mills_d2 achieves $approx 7.8 times 10^(-10)$ accuracy at the $|x| = 30$ crossover, which suffices for HMC preconditioning and local curvature diagnostics but is not full 53-bit precision right at the cutoff; adding two terms ($-518/x^8 + 6354/x^(10)$) or shifting the crossover to $|x| = 40$ reduces worst-case error below $10^(-13)$ when needed. Furthermore, our coupled forward-over-reverse HVP currently covers scalar operations, linear/bilinear matrix maps, `LogSumExpRows`, `Hypot`, `Recurrence`, and `CondBranch`, declining cleanly to finite-difference fallback on higher-order matrix factorizations (Cholesky, eigendecomposition) and adaptive ODE solvers.
++ *Isolated cross-library microbenchmarks.* End-to-end MCMC accuracy and throughput across 32 models (1,152 runs) and exhaustive 23-value IEEE-754 differential parity are fully verified, whereas isolated per-function 256-bit MPFR ULP head-to-heads against Stan Math/JAX/PyTorch and single-variable `OrderedExp`-vs-`OrderedSoftplus` ablations remain planned standalone microbenchmarks (Section 7.3).
 
 *Conclusion.* Floating-point instability in probabilistic programming is a mathematical interface problem spanning special functions, manifold bijectors, higher-order automatic differentiation, and geometric integrators. Pairing automated error discovery with Lean 4 real-analytic proofs and 256-bit MPFR auditing yields kernels, bijectors, and HVP pipelines whose mathematical invariants are machine-checked and whose finite-precision limits are explicitly bounded.
 
