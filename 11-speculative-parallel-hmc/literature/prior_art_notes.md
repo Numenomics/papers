@@ -1,7 +1,7 @@
 # Prior Art & Empirical Baselines Synthesis: Paper 11
 
 **Target paper:** *Speculative Parallel-in-Time HMC on a T4 GPU* (`11-speculative-parallel-hmc`)
-**Bibliography:** [prior_art_baselines.bib](file:///home/m0hawk/.t3/worktrees/numenomics/t3-28597157-3883d57f53c3f5f7/papers/11-speculative-parallel-hmc/literature/prior_art_baselines.bib) (23 verified entries)
+**Bibliography:** [prior_art_baselines.bib](prior_art_baselines.bib) (23 verified entries)
 
 ---
 

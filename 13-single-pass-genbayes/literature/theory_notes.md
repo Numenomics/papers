@@ -1,7 +1,7 @@
 # Theory, Foundations & Reviewer Preemption Notes
 
-Target manuscript: [main.typ](file:///home/m0hawk/.t3/worktrees/numenomics/t3-28597157-3883d57f53c3f5f7/papers/13-single-pass-genbayes/manuscript/main.typ)
-Verified bibliography: [theory_and_reviewer_preemption.bib](file:///home/m0hawk/.t3/worktrees/numenomics/t3-28597157-3883d57f53c3f5f7/papers/13-single-pass-genbayes/literature/theory_and_reviewer_preemption.bib)
+Target manuscript: [main.typ](../manuscript/main.typ)
+Verified bibliography: [theory_and_reviewer_preemption.bib](theory_and_reviewer_preemption.bib)
 
 ---
 

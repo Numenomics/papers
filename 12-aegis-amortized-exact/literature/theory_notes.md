@@ -1,6 +1,6 @@
 # Theory, Foundations & Reviewer Preemption Notes — Paper 12
 
-Companion notes for [theory_and_reviewer_preemption.bib](file:///home/m0hawk/.t3/worktrees/numenomics/t3-28597157-3883d57f53c3f5f7/papers/12-aegis-amortized-exact/literature/theory_and_reviewer_preemption.bib), grounded in [main.typ](file:///home/m0hawk/.t3/worktrees/numenomics/t3-28597157-3883d57f53c3f5f7/papers/12-aegis-amortized-exact/manuscript/main.typ) and [references.bib](file:///home/m0hawk/.t3/worktrees/numenomics/t3-28597157-3883d57f53c3f5f7/papers/12-aegis-amortized-exact/manuscript/references.bib).
+Companion notes for [theory_and_reviewer_preemption.bib](theory_and_reviewer_preemption.bib), grounded in [main.typ](../manuscript/main.typ) and [references.bib](../manuscript/references.bib).
 
 *(Note: `jiang2011statistical` is already present in `manuscript/references.bib`; all other 23 entries in `theory_and_reviewer_preemption.bib` are new verified additions.)*
 

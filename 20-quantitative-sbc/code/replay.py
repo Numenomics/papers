@@ -7,7 +7,7 @@ reports. No sampler is run and no target density is evaluated.
 Usage
     python3 -B -W error code/replay.py [ARCHIVE] > results/replay.txt
 
-ARCHIVE defaults to $CASCADE_ARCHIVE or to the path of the local archive copy.
+ARCHIVE is read from the first CLI argument or $CASCADE_ARCHIVE (defaulting to data/trials.csv.gz).
 Writes results/replay_summary.csv (one row per population and cap) next to the
 printed report. Standard library only.
 
@@ -27,10 +27,7 @@ import sys
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-DEFAULT = Path("/home/m0hawk/.t3/userdata/providers/antigravity/"
-               "ac0a3dfd6dddb20962cecff6ee5fe65e19d3923be20e52c5ab52ff877f7e4c32/"
-               "antigravity-acp/brain/7fa8249a-d850-433b-bf8e-61537f4f0c45/scratch/"
-               "tensor-cuts/explorations/methods/04/trials.csv.gz")
+DEFAULT = HERE.parent / "data" / "trials.csv.gz"
 SHA256 = "8a66e67389309c66df597c454cdf74f88e43d1ce8c5819cc30ee0e9ad9dc8c3c"
 
 FAMS = ("Gaussian", "Logit", "Funnel", "Remote")
@@ -211,4 +208,10 @@ if __name__ == "__main__":
     if not __debug__:
         raise SystemExit("run without -O so that assertions are active")
     arg = sys.argv[1] if len(sys.argv) > 1 else os.environ.get("CASCADE_ARCHIVE", str(DEFAULT))
-    main(Path(arg))
+    archive_path = Path(arg)
+    if not archive_path.is_file():
+        raise SystemExit(
+            f"Cascade archive not found at {archive_path}.\n"
+            "Pass the path to trials.csv.gz as the first CLI argument or set CASCADE_ARCHIVE."
+        )
+    main(archive_path)

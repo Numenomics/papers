@@ -1,6 +1,6 @@
 # Prior Art & Empirical Baselines Synthesis (Paper 08)
 
-Reference bibliography: [prior_art_baselines.bib](file:///home/m0hawk/.t3/worktrees/numenomics/t3-28597157-3883d57f53c3f5f7/papers/08-polished-blackbox-inla/literature/prior_art_baselines.bib) (24 verified entries).
+Reference bibliography: [prior_art_baselines.bib](prior_art_baselines.bib) (24 verified entries).
 
 ## 1. Classical & Modern INLA (Deterministic Marginalization)
 - **Rue, Martino & Chopin (2009)** (`rue2009inla`) and **Rue et al. (2017)** (`rue2017inla`) established INLA for latent Gaussian models (LGMs), integrating out $x \in \mathbb{R}^{d_x}$ via nested Laplace approximations over a low-dimensional hyperparameter grid/CCD in $\theta \in \mathbb{R}^{d_\theta}$.

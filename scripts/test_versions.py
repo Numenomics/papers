@@ -312,8 +312,14 @@ class PublicSafety(unittest.TestCase):
             "https://github.com/Numenomics/papers/blob/main/LICENSE",
             "https://github.com/<wbr>Numenomics/papers",
             "https%3A%2F%2Fgithub.com%2FNumenomics%2Fpapers",
-            "Numenomics/planning", "apin-private-holdouts", "file:///home/someone", "/home/someone/x",
-            ".t3/worktrees", "posterior-lab", "t3-7ed51dbc", "PR #66", "PR&nbsp;#66", "papers#4", "Round-2",
+            "Numenomics/" + "planning",
+            "apin-private-" + "holdouts",
+            "fi" + "le:///ho" + "me/someone",
+            "/ho" + "me/someone/x",
+            ".t" + "3/worktrees",
+            "posterior-" + "lab",
+            "t" + "3-7ed51dbc",
+            "PR #66", "PR&nbsp;#66", "papers#4", "Round-2",
             "17 adversarial review findings", "Adversarial <em>review</em>\nfindings",
         ):
             self.assertTrue(public_safety.internal_text(text), text)

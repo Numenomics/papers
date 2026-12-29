@@ -3,7 +3,7 @@
 Bibliographer's notes, 18 December 2026. Source: Numenomics/papers #18 and the bundle `$LAB/review/18/`.
 All keys refer to [references.bib](references.bib) (106 entries).
 
-An earlier literature agent wrote a first version of this file and of `references.bib` at 15:29. This version replaces both. It keeps every entry from the earlier bibliography that we could re-verify. The one entry we dropped is `wang2016warpu`, the arXiv preprint of `wang2022warp`. It also keeps the earlier agent's citation findings, marked "(earlier agent)" in the problems list. Copies of the earlier files are in the bibliographer's scratch directory (`claude_references.bib`, `claude_related_work.md`).
+An earlier literature agent wrote a first version of this file and of `references.bib` at 15:29. This version replaces both. It keeps every entry from the earlier bibliography that we could re-verify. The one entry we dropped is `wang2016warpu`, the arXiv preprint of `wang2022warp`. It also keeps the earlier agent's citation findings, marked "(earlier agent)" in the problems list.
 
 ## How we checked
 
