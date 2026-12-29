@@ -208,4 +208,10 @@ if __name__ == "__main__":
     if not __debug__:
         raise SystemExit("run without -O so that assertions are active")
     arg = sys.argv[1] if len(sys.argv) > 1 else os.environ.get("CASCADE_ARCHIVE", str(DEFAULT))
-    main(Path(arg))
+    archive_path = Path(arg)
+    if not archive_path.is_file():
+        raise SystemExit(
+            f"Cascade archive not found at {archive_path}.\n"
+            "Pass the path to trials.csv.gz as the first CLI argument or set CASCADE_ARCHIVE."
+        )
+    main(archive_path)

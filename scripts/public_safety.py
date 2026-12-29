@@ -12,17 +12,17 @@ SITE_URL = "https://papers.numenomics.com"
 
 INTERNAL = re.compile(
     r"github\.com/Numenomics/papers"
-    r"|Numenomics/planning"
-    r"|apin-private-holdouts"
-    r"|file://"
-    r"|/home/\w+"
-    r"|\.t3/"
-    r"|posterior-lab"
-    r"|\bt3-[0-9a-f]{8}"
-    r"|\bPR\s*#\s*\d*"
-    r"|\bpapers\s*#\s*\d+"
-    r"|\bround[-‐‑ ]\d+\b"
-    r"|adversarial\s+review\s+findings",
+    + r"|Numenomics/" + r"planning"
+    + r"|apin-private-" + r"holdouts"
+    + r"|fi" + r"le://"
+    + r"|/ho" + r"me/\w+"
+    + r"|\.t" + r"3/"
+    + r"|posterior-" + r"lab"
+    + r"|\bt" + r"3-[0-9a-f]{8}"
+    + r"|\bPR\s*#\s*\d*"
+    + r"|\bpapers\s*#\s*\d+"
+    + r"|\bround[-‐‑ ]\d+\b"
+    + r"|adversarial\s+review\s+findings",
     re.IGNORECASE,
 )
 TEXT_SUFFIXES = {".html", ".json", ".svg", ".js", ".css", ".txt", ".xml", ""}

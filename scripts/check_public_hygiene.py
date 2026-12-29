@@ -1,10 +1,15 @@
 #!/usr/bin/env python3
 """Fail-closed public-repository hygiene gate for Numenomics/papers.
 
-Scans every tracked text file (and symlink target) listed by ``git ls-files -z``
-for internal workstation paths, agent worktree/task identifiers, and private
-repository references. Exits non-zero with ``file:line:pattern`` diagnostics on
-any match.
+Scans every tracked file path, symlink target, and file byte stream listed by
+``git ls-files -z`` for internal workstation paths, agent worktree/task
+identifiers, and private repository references. Exits non-zero with
+``file:line:pattern`` diagnostics on any match.
+
+Files containing NUL bytes are NEVER skipped: every tracked file is scanned as
+raw decoded bytes, as NUL-stripped / UTF-16 text when NUL bytes are present,
+and (for PDFs) across zlib-decompressed streams. Each line is checked both raw
+and after percent-decoding and JSON slash unescaping.
 
 All forbidden regex patterns are assembled via split strings so this script
 never contains a literal forbidden token and can scan 100% of tracked files
@@ -18,10 +23,13 @@ import os
 import re
 import subprocess
 import sys
+import zlib
 from dataclasses import dataclass
 from pathlib import Path
+from urllib.parse import unquote
 
-BINARY_SNIFF_BYTES = 8192
+_PDF_STREAM_RE = re.compile(rb"stream\r?\n(.*?)\r?\nendstream", re.S)
+_MULTI_BACKSLASH_RE = re.compile(r"\\{2,}")
 
 
 @dataclass(frozen=True)
@@ -77,7 +85,7 @@ def _build_rules() -> tuple[Rule, ...]:
         ),
         Rule(
             name="t3-task-id",
-            regex=re.compile(r"\bt" + r"3-[0-9a-f]{8}\b", re.IGNORECASE),
+            regex=re.compile(r"\bt" + r"3-[0-9a-f]{8,}\b", re.IGNORECASE),
             description="Internal agent task/checkout identifier",
         ),
         Rule(
@@ -106,25 +114,99 @@ def _build_rules() -> tuple[Rule, ...]:
 RULES: tuple[Rule, ...] = _build_rules()
 
 
-def is_binary_bytes(data: bytes) -> bool:
-    """Return True if data looks like a binary blob (NUL byte in prefix)."""
-    return b"\x00" in data[:BINARY_SNIFF_BYTES]
+def _normalize_escapes(text: str) -> str:
+    """Decode percent-encoded and JSON-escaped path separators."""
+    decoded = unquote(text)
+    decoded = decoded.replace(r"\/", "/")
+    decoded = _MULTI_BACKSLASH_RE.sub(r"\\", decoded)
+    return decoded
 
 
-def scan_text(text: str, rel_path: str, rules: tuple[Rule, ...] = RULES) -> list[Finding]:
+def _scan_line(
+    line: str,
+    rel_path: str,
+    line_no: int,
+    rules: tuple[Rule, ...],
+    seen: set[tuple[str, int, str, str]],
+) -> list[Finding]:
+    """Scan a single line (raw and escape-normalized), deduplicating findings."""
+    findings: list[Finding] = []
+    views = (line,)
+    normalized = _normalize_escapes(line)
+    if normalized != line:
+        views = (line, normalized)
+
+    for view in views:
+        for rule in rules:
+            for match in rule.regex.finditer(view):
+                key = (rel_path, line_no, rule.name, match.group(0))
+                if key not in seen:
+                    seen.add(key)
+                    findings.append(
+                        Finding(
+                            path=rel_path,
+                            line=line_no,
+                            rule=rule.name,
+                            match=match.group(0),
+                        )
+                    )
+    return findings
+
+
+def scan_text(
+    text: str,
+    rel_path: str,
+    rules: tuple[Rule, ...] = RULES,
+    *,
+    start_line: int = 1,
+) -> list[Finding]:
     """Scan decoded text line by line and return all rule findings."""
     findings: list[Finding] = []
-    for line_no, line in enumerate(text.splitlines(), start=1):
-        for rule in rules:
-            for match in rule.regex.finditer(line):
-                findings.append(
-                    Finding(
-                        path=rel_path,
-                        line=line_no,
-                        rule=rule.name,
-                        match=match.group(0),
-                    )
-                )
+    seen: set[tuple[str, int, str, str]] = set()
+    for line_no, line in enumerate(text.splitlines(), start=start_line):
+        findings.extend(_scan_line(line, rel_path, line_no, rules, seen))
+    return findings
+
+
+def scan_bytes(
+    data: bytes,
+    rel_path: str,
+    rules: tuple[Rule, ...] = RULES,
+) -> list[Finding]:
+    """Scan raw bytes without skipping binaries or NUL-containing files.
+
+    Inspects:
+      1. Lossy UTF-8 decoding of the raw byte stream (catches UTF-8/ASCII text,
+         stray NULs, and plain-text leaks inside binary/PDF/NPZ files).
+      2. If NUL bytes are present: BOM-aware UTF-16 decoding (when applicable)
+         and a NUL-stripped copy (catches UTF-16 LE/BE with or without BOM and
+         mid-token NUL insertion).
+      3. For PDF files: zlib-decompressed stream payloads.
+    """
+    findings: list[Finding] = []
+    seen: set[tuple[str, int, str, str]] = set()
+
+    def _scan_view(text: str) -> None:
+        for line_no, line in enumerate(text.splitlines(), start=1):
+            findings.extend(_scan_line(line, rel_path, line_no, rules, seen))
+
+    _scan_view(data.decode("utf-8", errors="replace"))
+
+    if b"\x00" in data:
+        if data.startswith((b"\xff\xfe", b"\xfe\xff")):
+            _scan_view(data.decode("utf-16", errors="replace"))
+        _scan_view(data.replace(b"\x00", b"").decode("utf-8", errors="replace"))
+
+    if rel_path.lower().endswith(".pdf") or data.startswith(b"%PDF-"):
+        for stream in _PDF_STREAM_RE.finditer(data):
+            try:
+                inflated = zlib.decompress(stream.group(1))
+            except zlib.error:
+                continue
+            _scan_view(inflated.decode("utf-8", errors="replace"))
+            if b"\x00" in inflated:
+                _scan_view(inflated.replace(b"\x00", b"").decode("utf-8", errors="replace"))
+
     return findings
 
 
@@ -145,7 +227,7 @@ def git_tracked_files(repo_root: Path) -> list[str]:
 
 
 def scan_repo(repo_root: Path, rules: tuple[Rule, ...] = RULES) -> tuple[int, list[Finding]]:
-    """Scan every tracked text file and symlink in ``repo_root``.
+    """Scan every tracked path, symlink target, and file payload in ``repo_root``.
 
     Returns ``(scanned_count, findings)``. Raises ``RuntimeError`` on git or I/O
     errors so the gate always fails closed.
@@ -155,6 +237,9 @@ def scan_repo(repo_root: Path, rules: tuple[Rule, ...] = RULES) -> tuple[int, li
     scanned = 0
 
     for rel_path in tracked:
+        # Check tracked file/directory path itself (line 0).
+        findings.extend(_scan_line(rel_path, rel_path, 0, rules, set()))
+
         full_path = repo_root / rel_path
         if full_path.is_symlink():
             target = os.readlink(full_path)
@@ -164,10 +249,7 @@ def scan_repo(repo_root: Path, rules: tuple[Rule, ...] = RULES) -> tuple[int, li
         if not full_path.is_file():
             raise RuntimeError(f"Tracked path missing or unreadable: {rel_path}")
         raw = full_path.read_bytes()
-        if is_binary_bytes(raw):
-            continue
-        text = raw.decode("utf-8", errors="replace")
-        findings.extend(scan_text(text, rel_path, rules=rules))
+        findings.extend(scan_bytes(raw, rel_path, rules=rules))
         scanned += 1
 
     return scanned, findings
@@ -190,7 +272,7 @@ def resolve_repo_root(explicit_root: Path | None) -> Path:
 
 
 def run_self_test() -> None:
-    """Verify every rule detects synthetic leaks and ignores clean text."""
+    """Verify every rule detects synthetic leaks (including encoded/UTF-16) and ignores clean text."""
     samples: dict[str, str] = {
         "file-uri": "See [doc](fi" + "le:///ho" + "me/alice/repo/doc.md)",
         "local-home-path": "CMDSTAN = '/ho" + "me/m0" + "hawk/.cmdstan/cmdstan-2.40.0'",
@@ -198,7 +280,7 @@ def run_self_test() -> None:
         "tilde-documents-path": "~/Doc" + "uments/numenomics/notes.bib",
         "t3-worktrees": "/tmp/." + "t3/worktrees/numenomics/papers",
         "t3-dir": "/tmp/." + "t3/userdata/session",
-        "t3-task-id": "release checkout t" + "3-53812167-3e60146e7811e91d",
+        "t3-task-id": "release checkout t" + "3-53812167deadbeef",
         "private-holdouts-repo": "See apin-private-" + "holdouts for sealed targets",
         "numenomics-planning": "Tracked in Numenomics/" + "planning#42",
         "internal-scratch-repo": "Draft notes from posterior-" + "lab/review",
@@ -215,6 +297,20 @@ def run_self_test() -> None:
         matched_rules = {f.rule for f in hits}
         if rule_name not in matched_rules:
             raise AssertionError(f"Rule {rule_name!r} failed to trigger on synthetic sample")
+
+    # Encoded and binary/UTF-16 bypass resistance checks.
+    encoded_checks: list[tuple[str, bytes]] = [
+        ("local-home-path", (r"\/ho" + r"me\/m0" + r"hawk/data").encode("utf-8")),
+        ("local-home-path", ("%2Fho" + "me%2Fm0" + "hawk").encode("utf-8")),
+        ("windows-user-path", (r"C:\\Us" + r"ers\\alice\\notes.md").encode("utf-8")),
+        ("local-home-path", ("/ho" + "me/m0" + "hawk/utf16.txt").encode("utf-16-le")),
+        ("local-home-path", ("/ho" + "me/m0" + "hawk/utf16.txt").encode("utf-16-be")),
+        ("local-home-path", b"\x00\x00" + ("/ho" + "me/m0" + "hawk/nul.bin").encode("utf-8")),
+    ]
+    for expected_rule, payload in encoded_checks:
+        hits = scan_bytes(payload, "encoded.bin")
+        if expected_rule not in {f.rule for f in hits}:
+            raise AssertionError(f"Rule {expected_rule!r} failed on encoded payload")
 
     clean_text = (
         "Relative link [main.typ](../manuscript/main.typ), "

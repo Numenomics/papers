@@ -7,10 +7,12 @@ hygiene gate itself.
 
 from __future__ import annotations
 
+import os
 import subprocess
 import sys
 import tempfile
 import unittest
+import zlib
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -41,7 +43,7 @@ class TestCheckPublicHygiene(unittest.TestCase):
     def test_self_test_passes(self) -> None:
         hygiene.run_self_test()
 
-    def test_every_forbidden_pattern_fails_closed(self) -> None:
+    def test_every_forbidden_pattern_and_escaped_variant_fails_closed(self) -> None:
         cases: list[tuple[str, str]] = [
             ("file-uri", "Link [bib](fi" + "le:///ho" + "me/m0" + "hawk/papers/ref.bib)"),
             ("local-home-path", "CMDSTAN = '/ho" + "me/m0" + "hawk/.cmdstan/cmdstan-2.40.0'"),
@@ -51,11 +53,18 @@ class TestCheckPublicHygiene(unittest.TestCase):
             ("t3-worktrees", "checkout under ." + "t3/worktrees/numenomics/papers"),
             ("t3-dir", "stored in /." + "t3/userdata/providers"),
             ("t3-task-id", "release checkout t" + "3-53812167"),
+            ("t3-task-id", "longer id t" + "3-53812167deadbeef"),
             ("t3-task-id", "sibling t" + "3-53812167-3e60146e7811e91d/apin"),
             ("private-holdouts-repo", "repo apin-private-" + "holdouts"),
             ("numenomics-planning", "see Numenomics/" + "planning issue 12"),
             ("internal-scratch-repo", "notes in posterior-" + "lab"),
             ("antigravity-brain", "antigravity-" + "acp/brain/7fa8249a-d850/scratch"),
+            # JSON-escaped and percent-encoded variants
+            ("windows-user-path", '{"p": "' + r"C:\\Us" + r"ers\\bob\\paper.typ" + '"}'),
+            ("local-home-path", '{"p": "' + r"\/ho" + r"me\/m0" + r"hawk\/data.json" + '"}'),
+            ("file-uri", '{"u": "' + r"fi" + r"le:\/\/\/ho" + r"me\/m0" + r"hawk" + '"}'),
+            ("local-home-path", "url=https://example.com/?p=%2Fho" + "me%2Fm0" + "hawk"),
+            ("file-uri", "fi" + "le%3A%2F%2F%2Fho" + "me%2Fm0" + "hawk"),
         ]
         for expected_rule, sample in cases:
             with self.subTest(rule=expected_rule, sample=sample):
@@ -79,12 +88,84 @@ class TestCheckPublicHygiene(unittest.TestCase):
         )
         self.assertEqual(hygiene.scan_text(clean, "notes.md"), [])
 
-    def test_cli_fails_closed_on_temp_repo_with_violation(self) -> None:
+    def test_utf16_leading_nul_and_binary_leaks_fail_closed(self) -> None:
+        leak_str = "see /ho" + "me/m0" + "hawk/secret.txt\n"
+        pdf_stream = zlib.compress(("BT (/ho" + "me/m0" + "hawk/draft.typ) Tj ET").encode("utf-8"))
+        pdf_compressed_blob = b"%PDF-1.7\n1 0 obj\n<< /Filter /FlateDecode >>\nstream\n" + pdf_stream + b"\nendstream\n%%EOF\n"
+        payloads: list[tuple[str, str, bytes]] = [
+            ("utf16_le_bom.txt", "local-home-path", leak_str.encode("utf-16")),
+            ("utf16_le_nobom.txt", "local-home-path", leak_str.encode("utf-16-le")),
+            ("utf16_be_bom.txt", "local-home-path", b"\xfe\xff" + leak_str.encode("utf-16-be")),
+            ("utf16_be_nobom.txt", "local-home-path", leak_str.encode("utf-16-be")),
+            ("leading_nul.txt", "local-home-path", b"\x00" + leak_str.encode("utf-8")),
+            ("split_nul.bin", "local-home-path", b"/ho\x00me/m0\x00hawk/file"),
+            ("pdf_plaintext.pdf", "local-home-path", b"%PDF-1.7\n\x00\x01\x02/URI (/ho" + b"me/m0" + b"hawk/x.pdf)\n%%EOF\n"),
+            ("pdf_compressed.pdf", "local-home-path", pdf_compressed_blob),
+        ]
+        for filename, expected_rule, blob in payloads:
+            with self.subTest(filename=filename), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                _init_git_repo(root)
+                _commit_file(root, filename, blob)
+                proc = subprocess.run(
+                    [sys.executable, str(SCRIPTS_DIR / "check_public_hygiene.py"), "--root", str(root)],
+                    capture_output=True,
+                    text=True,
+                    check=False,
+                )
+                self.assertEqual(proc.returncode, 1, msg=f"{filename}: {proc.stdout}{proc.stderr}")
+                self.assertIn(f"{filename}:", proc.stderr)
+                self.assertIn(f":{expected_rule}:", proc.stderr)
+
+    def test_clean_binary_blob_passes(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             _init_git_repo(root)
-            leak = "ref: /ho" + "me/m0" + "hawk/secret.txt\n"
-            _commit_file(root, "paper/notes.md", "ok\n" + leak)
+            clean_png = b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01\x08\x02\x00\x00\x00"
+            clean_pdf_stream = zlib.compress(b"BT (Public manuscript text) Tj ET")
+            clean_pdf = b"%PDF-1.7\n1 0 obj\nstream\n" + clean_pdf_stream + b"\nendstream\n%%EOF\n"
+            _commit_file(root, "img/plot.png", clean_png)
+            _commit_file(root, "doc/paper.pdf", clean_pdf)
+            _commit_file(root, "README.md", "# Clean\n")
+
+            proc = subprocess.run(
+                [sys.executable, str(SCRIPTS_DIR / "check_public_hygiene.py"), "--root", str(root)],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(proc.returncode, 0, msg=proc.stdout + proc.stderr)
+
+    def test_forbidden_tracked_directory_or_filename_fails_closed(self) -> None:
+        bad_paths = [
+            ("." + "t3/session.json", "t3-dir"),
+            ("." + "t3/worktrees/papers/note.md", "t3-worktrees"),
+            ("notes/posterior-" + "lab/summary.md", "internal-scratch-repo"),
+        ]
+        for rel_path, expected_rule in bad_paths:
+            with self.subTest(path=rel_path), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                _init_git_repo(root)
+                _commit_file(root, rel_path, "completely clean file contents\n")
+
+                proc = subprocess.run(
+                    [sys.executable, str(SCRIPTS_DIR / "check_public_hygiene.py"), "--root", str(root)],
+                    capture_output=True,
+                    text=True,
+                    check=False,
+                )
+                self.assertEqual(proc.returncode, 1, msg=proc.stdout + proc.stderr)
+                self.assertIn(f"{rel_path}:0:{expected_rule}:", proc.stderr)
+
+    def test_leaking_symlink_fails_closed(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _init_git_repo(root)
+            _commit_file(root, "README.md", "# Clean\n")
+
+            bad_link = root / "bad_link.pdf"
+            bad_link.symlink_to("/ho" + "me/m0" + "hawk/scratch/Rplots.pdf")
+            subprocess.run(["git", "add", "bad_link.pdf"], cwd=root, check=True)
 
             proc = subprocess.run(
                 [sys.executable, str(SCRIPTS_DIR / "check_public_hygiene.py"), "--root", str(root)],
@@ -93,38 +174,7 @@ class TestCheckPublicHygiene(unittest.TestCase):
                 check=False,
             )
             self.assertEqual(proc.returncode, 1)
-            self.assertIn("paper/notes.md:2:local-home-path:", proc.stderr)
-
-    def test_cli_skips_binary_files_and_catches_leaking_symlinks(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            _init_git_repo(root)
-            # Binary file with NUL header and forbidden bytes should be skipped as binary.
-            blob = b"\x89PNG\r\n\x1a\n\x00\x00" + ("/ho" + "me/m0" + "hawk").encode()
-            _commit_file(root, "img/plot.png", blob)
-            _commit_file(root, "README.md", "# Clean\n")
-
-            proc_clean = subprocess.run(
-                [sys.executable, str(SCRIPTS_DIR / "check_public_hygiene.py"), "--root", str(root)],
-                capture_output=True,
-                text=True,
-                check=False,
-            )
-            self.assertEqual(proc_clean.returncode, 0, msg=proc_clean.stderr)
-
-            # Symlink pointing to a local home path must fail closed.
-            bad_link = root / "bad_link.pdf"
-            bad_link.symlink_to("/ho" + "me/m0" + "hawk/scratch/Rplots.pdf")
-            subprocess.run(["git", "add", "bad_link.pdf"], cwd=root, check=True)
-
-            proc_link = subprocess.run(
-                [sys.executable, str(SCRIPTS_DIR / "check_public_hygiene.py"), "--root", str(root)],
-                capture_output=True,
-                text=True,
-                check=False,
-            )
-            self.assertEqual(proc_link.returncode, 1)
-            self.assertIn("bad_link.pdf:1:local-home-path:", proc_link.stderr)
+            self.assertIn("bad_link.pdf:1:local-home-path:", proc.stderr)
 
     def test_cli_fails_closed_on_non_git_directory(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -135,6 +185,19 @@ class TestCheckPublicHygiene(unittest.TestCase):
                 check=False,
             )
             self.assertNotEqual(proc.returncode, 0)
+
+    def test_replay_missing_default_archive_gives_actionable_error(self) -> None:
+        env = {k: v for k, v in os.environ.items() if k != "CASCADE_ARCHIVE"}
+        proc = subprocess.run(
+            [sys.executable, str(REPO_ROOT / "20-quantitative-sbc" / "code" / "replay.py")],
+            capture_output=True,
+            text=True,
+            env=env,
+            check=False,
+        )
+        self.assertNotEqual(proc.returncode, 0)
+        self.assertIn("CASCADE_ARCHIVE", proc.stderr)
+        self.assertNotIn("Traceback", proc.stderr)
 
     def test_live_repository_passes_with_exit_zero(self) -> None:
         proc = subprocess.run(
