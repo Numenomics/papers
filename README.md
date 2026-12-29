@@ -1,6 +1,6 @@
 # Numenomics research papers
 
-[Read the published builds](https://papers.numenomics.com) or [explore the interactive samplers](https://atlas.numenomics.com). Not every directory in this repository is intended for journal submission; manuscripts are organized into four maturity tiers on both this page and the live site.
+[Read the published builds](https://papers.numenomics.com), [explore the interactive samplers](https://atlas.numenomics.com), or review the append-only [`HISTORY.md`](HISTORY.md) log (releases, statement-preserving fixes, archived/superseded drafts, Lean 4 formalization coverage, and open provenance items from [`#4`](https://github.com/Numenomics/papers/issues/4)). Not every directory in this repository is intended for journal submission; manuscripts are organized into four maturity tiers on both this page and the live site.
 
 ## Manuscripts (5)
 
