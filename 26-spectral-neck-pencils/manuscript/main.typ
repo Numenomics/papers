@@ -465,16 +465,16 @@ Algorithm 1 combines the spectral discovery of Section 4 with the neck-mass and 
     ),
     table.hline(stroke: 0.5pt),
     [Stage 0--1 (Pre-screen)],
-    [up to $96$ grad calls ($6 times 2 times 8$)],
-    [up to $96$ grad calls ($6 times 2 times 8$)],
+    [$96$ grad calls per non-funnel pre-screen ($6 times 2 times 8$)],
+    [$96$ grad calls per non-funnel pre-screen ($6 times 2 times 8$)],
     [$O(N d)$],
     [Stage 2 (Pencil per ray)],
     [$4 d + 1 + 4 c$ grad calls],
     [$2 d$ HVPs + $1 + 4 c$ grads],
     [$O(d^3)$],
     [Stage 3 (Ref. + $K$ blocks)],
-    [$(4 + 4 K) d + 6 K$ grad calls],
-    [$(2 + 2 K) d$ HVPs + $6 K$ grads],
+    [typical $(4 + 4 K) d + 6 K$ grad calls],
+    [typical $(2 + 2 K) d$ HVPs + $6 K$ grads],
     [$O(K d^3)$],
     [Stage 4 (Gates + $kappa/n$)],
     [$approx 16 K$ grad calls],
@@ -604,7 +604,7 @@ We evaluate the integrated *Cascade* sampler---whose black-box pipeline combines
 == Per-model mechanism attribution and high-dimensional scaling
 
 @tab:exp_models isolates eight representative targets from the 32-model suite, reporting *median* per-seed divergences and *median* per-seed max $hat(R)$ across 4 seeds and attributing each Black-Box run to the exact transport recorded in the benchmark shards:
-+ *Low-dimensional and GP scale funnels (`exact_funnel_10d`, `pdb_eight_schools_centered`, `friends_gp_lengthscale_funnel`).* Because `NeckPencil` is gated to $64 < d <= 512$ in the integrated engine, the $d <= 64$ targets `exact_funnel_10d` and `pdb_eight_schools_centered` bypass `NeckPencil` and are handled by Cascade's conditional Gaussian transport, achieving 4/4 Precision with 0 divergences across all seeds and median max $hat(R) <= 1.0014$ (worst per-seed max $hat(R)$ is `1.0017` on `exact_funnel_10d` and `1.0027` on `pdb_eight_schools_centered`; 11,067.3 and 29,285.0 Bias-ESS/s in 0.060 s and 0.053 s), whereas every external HMC/NUTS baseline suffers divergent transitions and 0/4 Precision on `exact_funnel_10d` (and at most 1/4 Precision on centered Eight Schools). On `friends_gp_lengthscale_funnel`, Cascade activates `SubspaceFunnel`, reaching 4/4 Standard+ with median 0.0 divergences in 0.859 s (600.2 Bias-ESS/s), $6.2$--$7.8 times$ faster than NumPyro, `nutpie`, and CmdStan diagonal.
++ *Low-dimensional and GP scale funnels (`exact_funnel_10d`, `pdb_eight_schools_centered`, `friends_gp_lengthscale_funnel`).* Because `NeckPencil` is gated to $64 < d <= 512$ in the integrated engine, the $d <= 64$ targets `exact_funnel_10d` and `pdb_eight_schools_centered` bypass `NeckPencil` and are handled by Cascade's conditional Gaussian transport, achieving 4/4 Precision with 0 divergences across all seeds and median max $hat(R) <= 1.0014$ (worst per-seed max $hat(R)$ is `1.0017` on `exact_funnel_10d` and `1.0027` on `pdb_eight_schools_centered`; 11,067.3 and 29,285.0 Bias-ESS/s in 0.060 s and 0.053 s), whereas every external HMC/NUTS baseline scores 0/4 Precision on `exact_funnel_10d` (with divergent transitions across all divergence-reporting baselines, while `walnutpie` does not report divergence counts) and at most 1/4 Precision on centered Eight Schools. On `friends_gp_lengthscale_funnel`, Cascade activates `SubspaceFunnel`, reaching 4/4 Standard+ with median 0.0 divergences in 0.859 s (600.2 Bias-ESS/s), $6.2$--$7.8 times$ faster than NumPyro, `nutpie`, and CmdStan diagonal.
 + *Multi-driver Bayesian neural networks (`friends_breast_cancer_bnn`).* On this multi-driver scale-coupled BNN posterior, Black-Box activates `NeckPencil` on all 4 seeds (4 of the 10 `NeckPencil` activations across 3 models in the 128-run sweep), achieving 4/4 Precision, median 0.0 divergences (with 1 divergence on seed 0), 0 flagged seeds, and median max $hat(R) = 1.0250$ (124.73 s), whereas CmdStan diagonal (`171.11 s`, 2/4 Precision, 4 flagged), `nutpie` (`157.21 s`, 2/4 Precision, 4 flagged), NumPyro (4 flagged), and CmdStan dense (`373.66 s`, 2 flagged) all trigger mixing flags.
 + *Non-centered holdout control (`pdb_radon_variable_intercept_slope_noncentered`).* On this holdout non-centered multilevel model, the Black-Box Cascade stack preserves the well-conditioned non-centered geometry without introducing artificial funnel distortion, yielding 4/4 Standard+, 3/4 Precision, median 0.0 divergences, and median max $hat(R) = 1.0082$ in 1.975 s (0 flagged).
 + *Blocked BLAS-3 joint diagonalization scaling (`pdb_gdsem_heteroscedastic`, $d = 220$).* On this 220-dimensional heteroscedastic holdout model, parallel Brent--Luk block-tournament BLAS-3 joint diagonalization (`BLOCK_SIZE = 16`, $p >= 32$) cuts workstation median wall time on the Ryzen 9 5900X from pre-optimization medians of 2.67 s (White-Box) and 2.63 s (Black-Box) down to 0.775 s (White-Box) and 0.857 s (Black-Box) with 4/4 Precision, median 0.0 divergences, and 154.0--193.2 Bias-ESS/s (vs. 11.84 s for CmdStan dense).
