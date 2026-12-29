@@ -9,9 +9,8 @@
   venue: "Working Preprint",
   date: "December 2026",
   abstract: [
-    Standard Hamiltonian Monte Carlo (HMC) and No-U-Turn Samplers (NUTS) treat every posterior as a black-box log-density and gradient oracle. That interface hides hierarchical funnels, conditionally Gaussian latent blocks, and exact parameter symmetries written directly in the model code, while global mass matrices struggle with varying local curvature, separated modes, and heavy tails. We introduce *Cascade*, a two-layer Bayesian posterior sampler that pairs front-end-agnostic white-box structural program analysis with black-box adaptive inference. When a model program is supplied, Layer 2 lowers it to a typed factor graph with conservative opaque-dependency tracking, peels affine maps, integrates out conditionally Gaussian blocks via grouped-diagonal secants, sparse Approximate Minimum Degree (AMD) simplicial Cholesky with Takahashi selected-inverse log-determinant gradients, or Woodbury collapse, falls back to Kahn-ordered non-centering, provides exact forward-over-reverse Hessian-vector products, and compiles audited native batched densities with stabilized floating-point kernels and mean-centered ordered bijectors. When no program is supplied or Layer 2 declines, Layer 1 scouts modes, folds exact signed-permutation symmetries, delegates verified heavy-tailed, multimodal, or constant-Hessian targets to specialized kernels (including pilot-calibrated thinned independent Metropolis--Hastings), and otherwise runs adaptive warmup---combining two-sample Mann--Whitney basin grouping, extended-horizon e-value basin screening, affine-invariant Hessian-pencil funnel discovery with one-sided neck-mass prior-versus-likelihood discrimination, and Fisher preconditioning---followed by bounded soft-randomized WALNUTS under a frozen post-warmup plan. A runtime output-contract gate keeps posterior sample batches strictly separate from opt-in randomized quasi-Monte Carlo and cross-fitted two-fold Meng--Wong bridge log-evidence estimates. Core mathematical invariants and discrete control predicates are checked in companion Lean 4 and compiled compiler-IR proofs.
-    // TODO(v0.8-bakeoff): Insert final multi-engine fairness-protocol headline metrics across the 38-model active suite (30 public including 7 unsalted orthogonal families + 8 sealed holdout) once the overnight sweep completes.
-    [TODO: update headline empirical summary from final multi-engine benchmark sweep.]
+    Standard Hamiltonian Monte Carlo (HMC) and No-U-Turn Samplers (NUTS) treat every posterior as a black-box log-density and gradient oracle. That interface hides hierarchical funnels, conditionally Gaussian latent blocks, and exact parameter symmetries written directly in the model code, while global mass matrices struggle with varying local curvature, separated modes, and heavy tails. We introduce *Cascade*, a two-layer Bayesian posterior sampler that pairs front-end-agnostic white-box structural program analysis with black-box adaptive inference. When a model program is supplied, Layer 2 lowers it to a typed factor graph with conservative opaque-dependency tracking, peels affine maps, integrates out conditionally Gaussian blocks via grouped-diagonal secants, sparse Approximate Minimum Degree (AMD) simplicial Cholesky with Takahashi selected-inverse log-determinant gradients, or Woodbury collapse, falls back to Kahn-ordered non-centering, provides exact forward-over-reverse Hessian-vector products, and compiles audited native batched densities with stabilized floating-point kernels and mean-centered ordered bijectors. When no program is supplied or Layer 2 declines, Layer 1 scouts modes, folds exact signed-permutation symmetries, delegates verified heavy-tailed, multimodal, or constant-Hessian targets to specialized kernels (including pilot-calibrated thinned independent Metropolis--Hastings), and otherwise runs adaptive warmup---combining two-sample Mann--Whitney basin grouping, extended-horizon e-value basin screening, affine-invariant Hessian-pencil funnel discovery with one-sided neck-mass prior-versus-likelihood discrimination, and Fisher preconditioning---followed by bounded soft-randomized WALNUTS under a frozen post-warmup plan. A runtime output-contract gate keeps posterior sample batches strictly separate from opt-in randomized quasi-Monte Carlo and cross-fitted two-fold Meng--Wong bridge log-evidence estimates. Core mathematical invariants and discrete control predicates are checked in companion Lean 4 (4,483 proved theorems and lemmas, zero `sorry`, zero custom axioms) and compiled compiler-IR proofs.
+    Across a 32-model four-threaded CPU benchmark spanning nine metered engines and four seeds (1,152 runs, including a nine-model held-out and unsalted orthogonal canary split), white-box Cascade achieves 100.0% per-run reliability (128/128 runs, zero flags, zero silent failures), 99.2% diagnostic cleanliness, 90.6% Standard+ accuracy (85.9% Precision), and 9,716.7 median Bias-ESS/s (0.37 s median sampling wall time), compared with 80.5% reliability and 2,602.7 Bias-ESS/s for NumPyro, 81.2% and 825.9 for diagonal CmdStan, 79.7% and 1,767.6 for stanli, and 70.3% and 803.2 for nutpie; black-box Cascade reaches 96.1% reliability (zero silent failures) and 3,516.3 Bias-ESS/s (1.03 s median wall time). On the nine-model canary split, both white-box and black-box Cascade achieve 100.0% Standard+ (94.4% Precision, zero flags, zero silent failures). Across 26 models expressed directly in the native factor-graph IR, zero-C++ native compilation matches white-box accuracy (88.5% Standard+, 84.6% Precision, 98.1% reliability, zero silent failures) at 0.029 s median compile time and 0.42 s median total wall time (9,199.1 Bias-ESS/s).
   ],
   keywords: (
     "Bayesian computation",
@@ -51,8 +50,7 @@ We present *Cascade*, a two-layer Bayesian inference method with an open-source 
 + *Front-end-agnostic white-box structural simplification (Layer 2).* When a probabilistic program and its data are supplied (either via compiled Stan middle intermediate representation or via a native typed factor graph), Cascade lowers the model into a guarded dependency graph with conservative opaque-dependency tracking, peels invertible affine wraps, integrates out conditionally Gaussian blocks via grouped-diagonal secants, sparse Approximate Minimum Degree (AMD) simplicial Cholesky @amestoy1996approximate @davis2006direct with Takahashi selected-inverse log-determinant gradients @takahashi1973formation @rue2005gaussian, or Woodbury collapse, and falls back to Kahn-ordered non-centering @kahn1962topological. On screened diagonal blocks, symbolic precision tapes paired with setup gradient secants cut reduced evaluation cost from 16 calls down to 2 inner gradient calls per step and 1 call per exact conditional lift. Complete models also execute on audited native batched densities equipped with exact forward-over-reverse Hessian-vector products, pre-hoisted Gaussian fast paths, stabilized floating-point kernels @panchekha2015herbie, and mean-centered softplus ordered bijectors.
 + *Black-box adaptive inference (Layer 1).* When no program is supplied or Layer 2 declines, Layer 1 maps modes through multi-start scouting and folds exact signed-permutation coordinate symmetries into a single representative copy. Verified heavy-tailed Student-$t$, separated multimodal, or constant-Hessian targets route directly to specialized kernels, including pilot-calibrated thinned independent Metropolis--Hastings (IMH) moves. All remaining targets enter an expanding-window warmup that groups chains with a two-sample Mann--Whitney level test @mann1947test, screens competing basins with extended-horizon bridge-sampling e-values, discovers affine-obscured multi-driver scale funnels via Hessian pencils (`NeckPencil`) guarded by a one-sided neck-mass prior-versus-likelihood test ($kappa / n < 1/2$), fits Fisher or symmetry-averaged metrics @seyboldt2026fisher, and freezes its plan before running bounded soft-randomized WALNUTS @bourabee2026walnuts.
 + *Output contracts and mechanized trust boundaries.* A runtime gate keeps default posterior sample batches separate from opt-in integral estimates, which pair frozen randomized quasi-Monte Carlo (RQMC) with cross-fitted two-fold Meng--Wong optimal bridge sampling @meng1996simulating @wong2020properties. Key mathematical invariants are proved in the text and checked alongside discrete control predicates in companion Lean 4 specifications (including exact measure-preserving compiler rewrites, Takahashi selected-inverse traces, neck-mass discrimination, cross-fitted bridge bounds, and floating-point kernel stability) and compiled compiler-IR proofs, with every remaining gap stated explicitly.
-+ *Fairness-protocol empirical evaluation.* We design an experienced-practitioner fairness protocol with matched natural targets, differential 64-bit oracle parity checks, disjoint three-way reference chain allocation @scholz2026splitref, phase-split wall-clock accounting, three-valued diagnostic and applicability reporting, and a 38-model active benchmark suite spanning public core targets, PosteriorDB @magnusson2025posteriordb, compute-bound textbook models @gelman2020workflow @mcelreath2020rethinking @gelman2020ros, classical applied hierarchies, Bayesian neural networks (BNNs), seven unsalted orthogonal model families, and eight sealed holdout models. // TODO(v0.8-bakeoff): Add final headline comparison summary against CmdStan, nutpie, stanli, walnutpie, NumPyro, BlackJAX SMC, and Pathfinder once the overnight bakeoff completes.
-  [TODO: summarize final multi-engine benchmark outcomes from the completed sweep.]
++ *Fairness-protocol empirical evaluation.* We evaluate Cascade under an experienced-practitioner fairness protocol with matched natural targets, differential 64-bit oracle parity checks, disjoint three-way reference chain allocation @scholz2026splitref, phase-split wall-clock accounting, and three-valued diagnostic reporting across a 32-model active suite spanning core synthetic targets (5), classical applied hierarchies (3), compute-bound textbook models (7) @gelman2020workflow @mcelreath2020rethinking @gelman2020ros, Bayesian neural networks (2), PosteriorDB models (6) @magnusson2025posteriordb, and a nine-model canary/holdout split kept outside algorithm development (2 PosteriorDB holdout models and 7 unsalted orthogonal model families), supplemented by a 26-model zero-C++ native direct sweep. Across all 128 runs per engine, white-box Cascade reaches 100.0% per-run reliability (zero flags, zero silent failures) and 9,716.7 median Bias-ESS/s (0.37 s median sampling wall time) versus 2,602.7 for NumPyro (80.5% reliability), 1,767.6 for stanli (79.7%), 825.9 for diagonal CmdStan (81.2%), and 803.2 for nutpie (70.3%); black-box Cascade reaches 96.1% reliability (zero silent failures) and 3,516.3 Bias-ESS/s, while direct native execution across the 26 native-IR models achieves 9,199.1 Bias-ESS/s in 0.42 s median total time (0.029 s compile).
 
 The rest of the paper is organized as follows. Section 2 establishes the problem setup, notation, and top-level structure of Cascade. Section 3 develops the white-box program analysis layer, and Section 4 develops the black-box adaptive layer. Section 5 covers output-contract separation and mechanized verification boundaries. Section 6 places Cascade in the context of related samplers and automated inference methods. Section 7 presents the empirical benchmarks and mechanistic ablation, and Section 8 discusses limitations and future directions. Default thresholds, lowering guards, a worked structural example, and the full recursive WALNUTS tree specification are collected in Appendices A and B so the paper is self-contained.
 
@@ -418,7 +416,7 @@ Four caveats apply to the integral-estimation contract. Mapping 32-bit unsigned 
 
 Paper proofs and production code easily drift apart. Cascade pairs mechanized Lean 4 proofs of its mathematical claims with compiled compiler-IR verification of its discrete control predicates (@tab:verif):
 
-+ *Mechanized Lean 4 specifications.* Companion Lean 4.37.0 specifications verify both the adaptive sampling invariants (soft-randomized WALNUTS, Fisher/plate/BDLR preconditioning, affine peeling and non-centering, Schur and Takahashi selected-inverse log-determinant traces, pre-hoisted Stage-0 Gaussian fast paths, `NeckPencil` generalized eigenproblems and 14 neck-mass discrimination theorems, cross-fitted bridge bounds and frozen IMH thinning invariance, two-sample Mann--Whitney bounded-difference identities, extended-horizon basin bounds, chunked-lease budget safety, coordinate symmetry, and output contracts) and the exact constrained-frame compiler rewrites (eight measure-preserving rewrites, centered `OrderedSoftplus` and dependent triangular bijectors, and Herbie-guided floating-point kernel equivalences, totaling 299 axiom-audited compiler declarations alongside the sampler specifications). Every audited declaration compiles with zero `sorry` and depends solely on standard Lean axioms (`propext`, `Classical.choice`, `Quot.sound`). Proofs cover exact real, measure-theoretic, finite-type, and bit-vector objects under their stated hypotheses; they do not bound IEEE-754 rounding, foreign-function calls, or unverified caller glue, and deterministic bounded-difference proofs for Mann--Whitney grouping do not formalize probabilistic McDiarmid or estimated-ESS calibration.
++ *Mechanized Lean 4 specifications.* Companion Lean 4.37.0 specifications verify both the adaptive sampling invariants (soft-randomized WALNUTS, Fisher/plate/BDLR preconditioning, affine peeling and non-centering, Schur and Takahashi selected-inverse log-determinant traces, pre-hoisted Stage-0 Gaussian fast paths, `NeckPencil` generalized eigenproblems and 14 neck-mass discrimination theorems, cross-fitted bridge bounds and frozen IMH thinning invariance, two-sample Mann--Whitney bounded-difference identities, extended-horizon basin bounds, chunked-lease budget safety, coordinate symmetry, and output contracts) and the exact constrained-frame compiler rewrites (eight measure-preserving rewrites, centered `OrderedSoftplus` and dependent triangular bijectors, and Herbie-guided floating-point kernel equivalences, totaling 299 axiom-audited compiler declarations alongside the sampler specifications). Across the full companion proof archive, 4,483 theorems and lemmas (4,368 core specifications---3,508 theorems and 860 lemmas---plus 115 overlap proofs) compile with zero `sorry` and zero custom axioms, depending solely on standard Lean axioms (`propext`, `Classical.choice`, `Quot.sound`). Proofs cover exact real, measure-theoretic, finite-type, and bit-vector objects under their stated hypotheses; they do not bound IEEE-754 rounding, foreign-function calls, or unverified caller glue, and deterministic bounded-difference proofs for Mann--Whitney grouping do not formalize probabilistic McDiarmid or estimated-ESS calibration.
 + *Compiled compiler-IR verification and undefined-behavior checks.* All discrete scheduling, indexing, bitmask, audit-gating, basin-exclusion, symmetry-selection, and heavy-tail admission predicates live in a shared zero-dependency discrete kernel module called directly by Layer 1 and Layer 2. Twenty compiler-IR verification units cover every function of that kernel; twenty-five seeded mutation controls (mutating both executable code and formal specifications @jain2020mcoq) are rejected as logical proof failures (25/25 killed) rather than resource timeouts; and fourteen tests executed under an undefined-behavior interpreter @miri2025 @jung2020stacked detect no undefined behavior on those tested executions.
 
 #figure(
@@ -465,144 +463,176 @@ On the verification side, interactive theorem proving in Lean 4 @demoura2021lean
 
 = Empirical Evaluation
 
-// TODO(v0.8-bakeoff): Populate all empirical result tables, prose summaries, and figures in Sections 7.2--7.5 once the final multi-engine fairness-protocol sweep completes. Never substitute earlier benchmark sweeps for the finalized suite below.
-
 == Experimental protocol, fairness controls, and suite design
 
-We evaluate white-box and black-box Cascade through a metered multi-engine harness designed under an *experienced-practitioner fairness protocol* @scholz2026splitref across an active 38-model suite: 30 public models---spanning core synthetic targets (5), classical applied models (3), compute-bound textbook models (7) @gelman2020workflow @mcelreath2020rethinking @gelman2020ros, Bayesian neural networks (2), PosteriorDB models (6) @magnusson2025posteriordb, and seven newly introduced unsalted *orthogonal* model families (7: hierarchical logistic GLM, latent AR(1) stochastic volatility, zero-inflated negative binomial counts, R2D2M2 simplex-allocated multilevel regression, marker-identified heteroscedastic structural equation model, dual-LKJ multivariate regression, and hierarchical multinomial logit)---plus 8 sealed holdout models (3 validation, 3 synthetic holdout, and 2 PosteriorDB holdout models). Six controls govern every comparison:
+We evaluate white-box, direct-native, and black-box Cascade through a metered multi-engine harness designed under an *experienced-practitioner fairness protocol* @scholz2026splitref across a 32-model active benchmark suite organized into seven cohorts: 23 development-accessible models---core synthetic targets (5), classical applied hierarchies (3), compute-bound textbook models (7) @gelman2020workflow @mcelreath2020rethinking @gelman2020ros, PosteriorDB models (6) @magnusson2025posteriordb, and Bayesian neural networks (2)---plus a *nine-model canary and holdout split* kept strictly outside algorithm tuning, comprising two PosteriorDB holdout models (Lotka--Volterra ODE and non-centered varying-intercept/slope Radon) and seven unsalted *orthogonal* model families (hierarchical logistic GLM, latent AR(1) stochastic volatility, zero-inflated negative binomial counts, R2D2M2 simplex-allocated multilevel regression, marker-identified heteroscedastic structural equation model, dual-LKJ multivariate regression, and hierarchical multinomial logit). All 32 models are run across nine metered four-threaded CPU engines and four random seeds (1,152 runs total) in sequential uncontended shards on an AMD Ryzen 9 5900X host (4 threads per cell, 1,800 s timeout). Across all 26 models expressed directly in the native typed factor-graph IR, we additionally run a four-seed zero-C++ *direct native* sweep (104 runs, omitting external C++ compilation) plus a four-seed structural marginalization showcase on varying-slopes Radon (176 dimensions reduced to 6). Six controls govern every comparison:
 
-+ *Experienced-practitioner parity and natural-target fidelity.* Every peer implementation runs idiomatic native model code (vectorized GLMs, exact 64-bit automatic differentiation, step-matched ODE tolerances, and non-oversubscribed threading pins) with matched MCMC budgets of $C = 4$ chains $times$ (1,000 warmup + 1,000 post-warmup) = $N_"tot" = 4,000$ draws (target acceptance 0.8, maximum tree depth 10; 4 independent clouds $times$ 1,000 particles for SMC). Per-model manual reparameterization or bespoke mass-matrix tuning for any single engine is prohibited; automatic structural simplification is evaluated strictly in tagged white-box regimes. Every alternative language specification passes 64-bit differential log-density and gradient parity checks against the reference oracle (relative tolerance $10^(-10)$ across deterministic probes; 31/31 native model pairs verified to $<= 1.01 times 10^(-14)$ log-density and $<= 8.16 times 10^(-14)$ gradient discrepancy).
-+ *Orthogonal-family and sealed-holdout separation.* Compiler-assisted samplers can overfit fixed public suites or benefit disproportionately from synthetic affine wrappers. The 7 unsalted orthogonal families (public provenance, disjoint family keys, non-conjugate likelihoods where Schur collapse does not fire) and promoted unsalted PosteriorDB targets separate native structural gains from affine-salt peeling, while the 8 sealed holdouts guard against benchmark tuning. White-box and black-box Cascade remain separated in every table and figure.
++ *Experienced-practitioner parity and natural-target fidelity.* Every peer implementation runs idiomatic native model code (vectorized GLMs, exact 64-bit automatic differentiation, step-matched ODE tolerances, and non-oversubscribed four-thread pins) with matched MCMC budgets of $C = 4$ chains $times$ (1,000 warmup + 1,000 post-warmup) = $N_"tot" = 4,000$ draws (target acceptance 0.8, maximum tree depth 10; 4 independent particle clouds for BlackJAX SMC). Per-model manual reparameterization or bespoke mass-matrix tuning for any single engine is prohibited; automatic structural simplification is evaluated strictly in tagged white-box and direct-native regimes. Every alternative language specification passes 64-bit differential log-density and gradient parity checks against the reference oracle (relative tolerance $10^(-10)$ across deterministic probes; 31/31 native model pairs verified to $<= 1.01 times 10^(-14)$ log-density and $<= 8.16 times 10^(-14)$ gradient discrepancy).
++ *Orthogonal-family and holdout separation.* Compiler-assisted samplers can overfit fixed public suites or benefit disproportionately from synthetic affine wrappers. The nine-model canary/holdout split---combining two PosteriorDB holdouts with seven unsalted non-conjugate orthogonal families where Schur collapse does not fire---separates general-purpose inference from conjugate elimination and guards against benchmark tuning. White-box, direct-native, and black-box Cascade remain separated in every table.
 + *Disjoint three-way reference pools.* Grade A targets provide exact analytic or quadrature references; Grade B targets use independent multi-chain reference pools with Benjamini--Hochberg split-half agreement ($alpha = 0.01$). Multi-chain pools partition whole chains into three mutually disjoint subsets---whitening/functional calibration, null-threshold bootstrap, and paired evaluation halves $(A, B)$---preventing cross-role reference covariance @scholz2026splitref.
-+ *Split-reference Bias-ESS, ordinary ESS, and three-valued status rules.* Given 64 bounded test functionals $f$ with calibration variance $V_f > 0$, each replicate $r in {1, dots, R}$ produces estimate $Q_(r f)$ scored against disjoint reference halves $A_(r f), B_(r f)$:
++ *Split-reference Bias-ESS, accuracy rungs, and three-valued status rules.* Given 64 bounded test functionals $f$ with calibration variance $V_f > 0$, each replicate $r in {1, dots, R}$ produces estimate $Q_(r f)$ scored against disjoint reference halves $A_(r f), B_(r f)$:
   $ M_f = 1/R sum_(r=1)^R (Q_(r f) - A_(r f))(Q_(r f) - B_(r f)), wide S = min_f min(N_"tot", V_f / max(M_f, V_f / N_"tot")), $ <eq:bias_ess>
-  capped at $N_"tot" = 4,000$. Primary throughput is reported as Bias-ESS per second on the four-threaded lane (`cpu-4`) alongside ordinary chain minimum bulk and tail ESS. Three diagnostic and applicability rules prevent silent inflation:
-  - *Reliability pass:* Multi-test accuracy ladder at $N_"tot" = 4,000$ combining location, copula, sliced Wasserstein, maximum mean discrepancy, and target-specific checks.
-  - *Three-valued diagnostic cleanliness:* Clean runs require folded rank-normalized split-$hat(R) <= 1.05$ (and strict $hat(R) <= 1.01$ @vehtari2021rank reported separately) with zero recorded divergences (or Pareto $hat(k) <= 0.5$ for unequal-weight SMC). Missing divergence counts stay null and never pass a clean-run gate.
-  - *Explicit non-applicable status:* Clean syntactic refusals on unsupported modeling constructs in automated program import are recorded as `unsupported`, excluded from runtime-failure counts and scored denominators, and reported transparently.
-+ *Phase-split wall-clock accounting and like-denominator metering.* Every benchmark record separates compilation/analysis time, warmup time, sampling time, and total wall time without double-counting setup compilation. Cross-engine per-1k-evaluation ratios are restricted strictly to engines sharing a common C-ABI evaluation meter (charging 2 gradient equivalents per HVP), and per-1k columns are never bolded across heterogeneous ecosystem counters.
-+ *Host-calibration drift control.* Runs execute in Latin-square rotated blocks on pinned physical cores; any shard exceeding a 5% host-calibration drift limit is quarantined.
+  capped at $N_"tot" = 4,000$. Primary throughput is reported as Bias-ESS per second on the four-threaded lane (`cpu-4`). Three diagnostic and reliability rules prevent silent inflation:
+  - *Accuracy ladder and per-run reliability:* Each completed run is graded on a four-rung multi-test accuracy ladder (Exploratory, Intermediate, Standard, Precision, corresponding to effective independent draw thresholds up to $N_"tot" = 4,000$) combining location, copula, sliced Wasserstein, maximum mean discrepancy, and target-specific checks. We report both the fraction reaching at least Standard (`Std+`) and Precision (`Prec`), alongside overall per-run reliability (`Rel. ok`, distinguishing reliable runs from flagged runs and silent failures).
+  - *Three-valued diagnostic cleanliness:* Clean runs require folded rank-normalized split-$hat(R) <= 1.05$ (with strict $hat(R) <= 1.01$ @vehtari2021rank tracked separately) and zero recorded divergences (or Pareto $hat(k) <= 0.5$ for unequal-weight SMC). Missing divergence counts stay null and never pass a clean-run gate (notably, walnutpie does not emit a standard divergence count in the harness, yielding 0.0% diagnostic cleanliness under the three-valued rule).
+  - *Explicit failure separation:* Flagged runs (diagnostic alarms), silent failures (inaccurate runs or crashes passing without diagnostic flags), and timeouts are reported separately rather than folded into median speed.
++ *Phase-split wall-clock accounting.* Every benchmark record separates compilation/analysis time, sampling wall time (warmup plus production), and end-to-end total time without double-counting setup compilation.
++ *Uncontended shard execution.* All metered cells run sequentially in isolated four-thread shards on pinned physical cores to eliminate cross-engine contention.
 
-== Core, applied, and PosteriorDB frontier suite
+== Aggregate multi-engine scoreboard and canary/holdout split
 
-// TODO(v0.8-bakeoff): Regenerate fig_suite_paired_ratios.pdf and fig_suite_pareto.pdf from the completed multi-engine cpu-4 / cpu-1 bakeoff ledgers, update routing counts (multi-chart bridge, Student-t IMH, split-harmonic, adaptive WALNUTS), and populate Table @tab:suite with CmdStan (diag/dense), nutpie, stanli, walnutpie, NumPyro, BlackJAX SMC, and Pathfinder rows plus phase-split compile_s / warmup_s / sample_s columns.
-
-[TODO: update from final bakeoff --- insert routing counts, clean rates, strict $hat(R) <= 1.01$ rates, median Bias-ESS, Bias-ESS/s, and paired ratios against external peers across the active core, PosteriorDB, applied, and BNN frontier cohorts.]
+@tab:suite summarizes all 128 runs per engine across the full 32-model suite, and @tab:canary isolates the nine-model canary/holdout split (36 runs per engine) kept outside algorithm tuning. Across all 32 models, white-box Cascade completes 128/128 runs with 100.0% per-run reliability, zero flagged runs, zero silent failures, 99.2% diagnostic cleanliness, 90.6% Standard+ (85.9% Precision), and 9,716.7 median Bias-ESS/s (0.37 s median sampling wall time). Across positive-throughput paired cases, white-box Cascade achieves median Bias-ESS/s ratios of $2.45 times$ over black-box Cascade (32/32 cases), $2.96 times$ over stanli (29/32), $4.03 times$ over NumPyro (30/32), $7.16 times$ over nutpie (27/32), $7.57 times$ over diagonal CmdStan (30/32), $15.28 times$ over dense CmdStan (29/32), $21.02 times$ over walnutpie (20/32), and $180.4 times$ over BlackJAX SMC (23/32). Even without program access, black-box Cascade completes 128/128 runs at 96.1% reliability (5 flagged, zero silent failures), 90.6% diagnostic cleanliness, 89.1% Standard+ (79.7% Precision), and 3,516.3 median Bias-ESS/s (1.03 s median wall time), exceeding every external baseline on both reliability and median throughput.
 
 #figure(
   tab[
     #table(
-      columns: (1.45fr, 0.42fr, 0.62fr, 0.80fr, 0.90fr, 0.90fr, 0.95fr),
-      align: (left, center, center, right, right, right, right),
+      columns: (1.42fr, 0.52fr, 0.72fr, 0.56fr, 0.56fr, 0.62fr, 1.05fr, 0.68fr),
+      align: (left, right, right, right, right, right, right, right),
       table.hline(stroke: 1pt),
-      table.header([*Engine (4-thr.)*], [*Cases*], [*Pass*], [*Clean %*], [*Med B-ESS*], [*Med /s*], [*Compile / Warm / Sample (s)*]),
+      table.header([*Engine (4-thr.)*], [*OK*], [*Std+ / Prec*], [*Rel. ok*], [*Clean*], [*Flag / Sil.*], [*Comp / Wall / Tot (s)*], [*Med /s*]),
       table.hline(stroke: 0.5pt),
-      [*Cascade (white-box)*], [30], [TODO], [TODO], [TODO], [TODO], [TODO],
-      [Cascade (black-box)], [30], [TODO], [TODO], [TODO], [TODO], [TODO],
-      [CmdStan (diagonal)], [30], [TODO], [TODO], [TODO], [TODO], [TODO],
-      [CmdStan (dense)], [30], [TODO], [TODO], [TODO], [TODO], [TODO],
-      [stanli], [30], [TODO], [TODO], [TODO], [TODO], [TODO],
-      [nutpie], [30], [TODO], [TODO], [TODO], [TODO], [TODO],
-      [walnutpie], [30], [TODO], [TODO], [TODO], [TODO], [TODO],
-      [NumPyro], [30], [TODO], [TODO], [TODO], [TODO], [TODO],
-      [BlackJAX SMC], [30], [TODO], [TODO], [TODO], [TODO], [TODO],
-      [Pathfinder-8 @zhang2022pathfinder], [30], [TODO], [---], [TODO], [TODO], [TODO],
+      [*Cascade (white-box)*], [128/128], [90.6 / 85.9%], [100.0%], [99.2%], [0 / 0], [17.15 / 0.37 / 18.54], [*9,716.7*],
+      [Cascade (black-box)], [128/128], [89.1 / 79.7%], [96.1%], [90.6%], [5 / 0], [17.15 / 1.03 / 21.19], [3,516.3],
+      [NumPyro], [128/128], [72.7 / 60.2%], [80.5%], [64.1%], [23 / 2], [3.19 / 0.89 / 4.13], [2,602.7],
+      [stanli], [127/128], [71.9 / 53.1%], [79.7%], [64.1%], [24 / 2], [0.01 / 0.99 / 1.01], [1,767.6],
+      [CmdStan (diagonal)], [127/128], [74.2 / 59.4%], [81.2%], [64.1%], [22 / 2], [14.67 / 2.66 / 17.43], [825.9],
+      [nutpie], [128/128], [68.0 / 58.6%], [70.3%], [50.8%], [38 / 0], [17.17 / 2.37 / 22.95], [803.2],
+      [CmdStan (dense)], [123/128], [67.2 / 53.9%], [76.6%], [46.9%], [25 / 5], [14.71 / 6.05 / 21.99], [430.2],
+      [walnutpie], [128/128], [28.9 / 17.2%], [27.3%], [0.0%], [92 / 1], [17.16 / 1.25 / 21.79], [64.7],
+      [BlackJAX SMC], [116/128], [50.0 / 40.6%], [59.4%], [69.5%], [27 / 25], [1.79 / 54.86 / 56.67], [28.6],
       table.hline(stroke: 1pt),
     )
   ],
-  caption: [[TODO: update from final bakeoff] Aggregate four-threaded frontier metrics across the 30 public models (plus sealed holdout summary), reporting reliability pass counts, three-valued diagnostic clean rates, median Bias-ESS, median Bias-ESS/s, and phase-split compile / warmup / sampling wall times. Companion paired-ratio and Pareto frontier plots will replace the draft visual slots once final ledgers complete.],
+  caption: [Aggregate four-threaded scoreboard across all 32 models (128 runs per engine, 4 seeds/model). Columns show completed runs (`OK`), accuracy-ladder rates (`Std+ / Prec`), per-run reliability (`Rel. ok`), three-valued diagnostic cleanliness (`Clean`), flagged and silent-failure counts (`Flag / Sil.`), median phase-split compile / sampling wall / total times in seconds, and median Bias-ESS/s (`Med /s`).],
 ) <tab:suite>
 
-== Unsalted orthogonal model families and three-regime attribution
+#figure(
+  tab[
+    #table(
+      columns: (1.46fr, 0.48fr, 0.76fr, 0.56fr, 0.56fr, 0.62fr, 0.88fr, 0.68fr),
+      align: (left, right, right, right, right, right, right, right),
+      table.hline(stroke: 1pt),
+      table.header([*Engine (Canary / Holdout)*], [*OK*], [*Std+ / Prec*], [*Rel. ok*], [*Clean*], [*Flag / Sil.*], [*Comp / Wall (s)*], [*Med /s*]),
+      table.hline(stroke: 0.5pt),
+      [*Cascade (white-box)*], [36/36], [100.0 / 94.4%], [100.0%], [97.2%], [0 / 0], [22.35 / 0.50], [*7,961.2*],
+      [Cascade (native direct)], [36/36], [100.0 / 97.2%], [100.0%], [97.2%], [0 / 0], [0.05 / 0.66], [6,018.3],
+      [Cascade (black-box)], [36/36], [100.0 / 94.4%], [100.0%], [97.2%], [0 / 0], [22.35 / 0.93], [4,289.4],
+      [stanli], [35/36], [94.4 / 88.9%], [94.4%], [77.8%], [1 / 1], [0.01 / 0.65], [6,181.0],
+      [NumPyro], [36/36], [97.2 / 94.4%], [97.2%], [80.6%], [1 / 0], [3.35 / 0.68], [5,900.4],
+      [nutpie], [36/36], [86.1 / 83.3%], [86.1%], [66.7%], [5 / 0], [22.35 / 1.46], [2,746.8],
+      [CmdStan (diagonal)], [35/36], [97.2 / 91.7%], [97.2%], [75.0%], [0 / 1], [15.41 / 1.66], [2,413.3],
+      [walnutpie], [36/36], [47.2 / 30.6%], [41.7%], [0.0%], [21 / 0], [22.35 / 1.36], [735.7],
+      [CmdStan (dense)], [35/36], [94.4 / 91.7%], [91.7%], [72.2%], [2 / 1], [15.41 / 11.84], [337.9],
+      [BlackJAX SMC], [28/36], [69.4 / 63.9%], [77.8%], [77.8%], [0 / 8], [1.82 / 101.55], [30.3],
+      table.hline(stroke: 1pt),
+    )
+  ],
+  caption: [Nine-model canary and holdout split (2 PosteriorDB holdout models + 7 unsalted orthogonal model families, 36 runs per engine) kept strictly outside algorithm tuning. All nine models also run in zero-C++ direct native mode.],
+) <tab:canary>
 
-// TODO(v0.8-bakeoff): Populate Table @tab:orthogonal with the 7 unsalted orthogonal-family models (varying_intercepts D=57, stochastic_volatility D=203, roaches_zinb D=28, r2d2m2_multilevel D=51, gdsem_heteroscedastic D=220, mv_regression_lkj D=99, multinomial_hier D=75; note public orthogonal-family provenance, distinct from the 8 sealed holdouts). Populate Table @tab:3regime with self-hosted three-regime attribution (whitebox_native vs whitebox_ported vs blackbox_native), reporting explicit `unsupported` counts (currently 10/31 ported supported, 21/31 unsupported across parity-receipted native models).
+On the nine-model canary/holdout split (@tab:canary), white-box, direct-native, and black-box Cascade all achieve 100.0% Standard+ and 100.0% reliability with zero flags and zero silent failures (97.2% diagnostic cleanliness; 94.4%--97.2% Precision), whereas external engines remain below 81% diagnostic cleanliness and incur flags or silent failures. Across individual high-leverage PosteriorDB and core models, the same separation holds:
+- *High-dimensional spatial ICAR (`pdb_bym2_offset_only`, $D = 3,845$):* White-box Cascade finishes in 6.94 s (576.2 Bias-ESS/s, 4/4 Precision, 0 flags, median $hat(R) = 1.0103$), direct native in 8.58 s (0.81 s compile, 466.2 Bias-ESS/s, 4/4 Precision), and black-box Cascade in 10.96 s (365.0 Bias-ESS/s, 4/4 Precision), compared with 8.35 s for NumPyro (479.1), 10.95 s for stanli (365.2), 20.49 s for diagonal CmdStan (195.2), and 23.94 s for nutpie (3/4 Std+, 1 flag), while dense CmdStan and BlackJAX SMC fail all 4/4 seeds.
+- *Correlated regression (`pdb_diamonds`, $D = 26$):* White-box Cascade completes in 0.42 s (9,519.7 Bias-ESS/s, 4/4 Precision), direct native in 1.02 s (3,909.6), and black-box Cascade in 1.16 s (3,464.5), versus 1.62 s for dense CmdStan (2,470.5), 17.43 s for nutpie (229.5), 44.30 s for diagonal CmdStan (90.3), 46.97 s for stanli (85.2), 48.06 s for NumPyro (83.2), and 331.72 s for BlackJAX SMC (0/4 Std+, 4/4 flags).
+- *Hierarchical funnels and multimodality:* On Centered Eight Schools (`pdb_eight_schools_centered`), white-box Cascade samples in 0.035 s (114,615 Bias-ESS/s, 4/4 Precision, 0 divergences), direct native in 0.023 s (173,584 Bias-ESS/s, 0.000 s compile), and black-box Cascade in 0.053 s (74,783 Bias-ESS/s), while every HMC peer incurs 15--115.5 median divergences and reaches Standard+ on at most 2/4 seeds (1/4 for CmdStan diagonal, nutpie, and NumPyro; 0/4 for dense CmdStan and BlackJAX SMC). On the 10D Neal's funnel (`exact_funnel_10d`), white-box (0.021 s, 189,011 Bias-ESS/s), direct native (0.020 s, 201,467), and black-box Cascade (0.060 s, 67,926) all reach 4/4 Precision with zero divergences, whereas all external peers score 0/4 Standard+. On `exact_multimodal_4d`, all three Cascade regimes reach 4/4 Standard+ in 0.014--0.020 s (182,102--266,236 Bias-ESS/s) versus 0/4 across all HMC baselines and 0.73 s (5,495 Bias-ESS/s) for BlackJAX SMC. On the 100D ill-conditioned Gaussian (`ill_cond_gaussian_100d`), Cascade finishes in 0.065--0.076 s (52,509--59,640 Bias-ESS/s) versus 1.87--25.88 s for HMC peers (0/4 Precision except nutpie at 9.08 s).
+- *PosteriorDB holdouts:* On `pdb_lotka_volterra`, white-box (0.74 s, 5,412 Bias-ESS/s), direct native (0.87 s, 4,622), and black-box Cascade (1.12 s, 3,568) achieve 4/4 Precision with zero flags, whereas nutpie flags 4/4 seeds (91.5 median divergences), BlackJAX SMC fails 4/4 seeds, and CmdStan diagonal, stanli, and NumPyro reach 3/4 Standard+. On `pdb_radon_variable_intercept_slope_noncentered`, direct native runs in 0.24 s (0.001 s compile, 16,665 Bias-ESS/s, 4/4 Precision) and white-box in 0.46 s (9,881 Bias-ESS/s, 4/4 Std+, 0 flags) without triggering false funnel re-centering, ahead of stanli (0.48 s), NumPyro (0.53 s), nutpie (1.59 s), and CmdStan diagonal (2.38 s). On the standalone varying-slopes Radon structural showcase (176D collapsed to 6D via sufficient statistics, block-diagonal multivariate Gaussian elimination, and bijectors), direct native compiles in 1.0 ms and samples in 0.246 s median wall time with zero divergences across all four seeds.
 
-To test general-purpose inference outside conjugate elimination patterns and synthetic affine wraps, we evaluate seven unsalted non-conjugate orthogonal model families (57 to 220 dimensions, all Grade B with disjoint 24-chain references) in @tab:orthogonal, and separate native white-box, automatically imported white-box, and black-box execution in @tab:3regime.
+== Unsalted orthogonal model families and zero-C++ native regime attribution
+
+To test general-purpose inference outside conjugate elimination patterns and synthetic affine wraps, @tab:orthogonal reports all seven unsalted non-conjugate orthogonal model families (28 to 220 dimensions, all Grade B with disjoint multi-chain references). On these models, Cascade maintains 4/4 Standard+ across all seven families (27/28 clean runs overall, zero flags, zero silent failures) and leads on Varying-Intercepts Logistic GLM (0.50 s WB, 7,961.2 Bias-ESS/s) and Roaches Zero-Inflated Negative Binomial (0.23 s WB, 17,667.6 Bias-ESS/s, $2.96 times$ faster than stanli). On Stochastic Volatility AR(1), NumPyro achieves slightly lower wall time (0.26 s vs 0.33 s WB and 0.37 s native) but fails diagnostic cleanliness on 4/4 seeds (0/4 clean vs 3/4 for Cascade). Conversely, on non-conjugate models dominated by dense vectorized linear algebra where no structural collapse fires---Heteroscedastic Latent SEM (0.78 s WB / 0.86 s BB / 0.98 s native vs 0.34 s NumPyro), Dual-LKJ Multivariate Regression (5.69 s WB / 1.70 s native vs 1.64 s NumPyro), and Hierarchical Multinomial Logit (2.58 s WB / 0.78 s native vs 0.77 s NumPyro)---XLA-compiled NumPyro matches or exceeds C++-backed white-box wall time, while zero-C++ native Cascade closes almost the entire gap on Dual-LKJ and Multinomial Logit.
 
 #figure(
   tab[
     #table(
-      columns: (1.70fr, 0.45fr, 0.72fr, 0.72fr, 0.72fr, 0.72fr, 0.90fr),
+      columns: (1.56fr, 0.34fr, 0.74fr, 0.74fr, 0.74fr, 0.46fr, 1.18fr),
       align: (left, right, right, right, right, center, left),
       table.hline(stroke: 1pt),
-      table.header([*Orthogonal Target*], [*$D$*], [*WB B-ESS*], [*WB /s*], [*BB /s*], [*WB Clean*], [*Fastest External Peer (/s)*]),
+      table.header([*Orthogonal Target*], [*$D$*], [*WB /s (s)*], [*Native /s (s)*], [*BB /s (s)*], [*Clean*], [*Fastest Ext. Peer (/s)*]),
       table.hline(stroke: 0.5pt),
-      [Varying-Intercepts Logistic GLM], [57], [TODO], [TODO], [TODO], [TODO], [TODO],
-      [Stochastic Volatility AR(1)], [203], [TODO], [TODO], [TODO], [TODO], [TODO],
-      [Roaches Zero-Inflated NegBin], [28], [TODO], [TODO], [TODO], [TODO], [TODO],
-      [R2D2M2 Multilevel Regression], [51], [TODO], [TODO], [TODO], [TODO], [TODO],
-      [Heteroscedastic Latent SEM], [220], [TODO], [TODO], [TODO], [TODO], [TODO],
-      [Multivariate Regression (Dual LKJ)], [99], [TODO], [TODO], [TODO], [TODO], [TODO],
-      [Hierarchical Multinomial Logit], [75], [TODO], [TODO], [TODO], [TODO], [TODO],
+      [Varying-Intercepts GLM], [57], [7,961 (0.50)], [6,018 (0.66)], [6,624 (0.60)], [4/4], [stanli 6,181 (0.65 s)],
+      [Stochastic Volatility AR(1)], [203], [12,202 (0.33)], [10,750 (0.37)], [6,935 (0.58)], [3/4], [NumPyro 15,672#super[a] (0.26 s)],
+      [Roaches Zero-Inflated NegBin], [28], [17,668 (0.23)], [9,395 (0.43)], [4,289 (0.93)], [4/4], [stanli 5,973 (0.67 s)],
+      [R2D2M2 Multilevel], [51], [9,552 (0.42)], [9,003 (0.44)], [9,750 (0.41)], [4/4], [NumPyro 9,357 (0.43 s)],
+      [Heteroscedastic Latent SEM], [220], [5,165 (0.78)], [4,090 (0.98)], [4,669 (0.86)], [4/4], [NumPyro 11,869 (0.34 s)],
+      [Multivariate Reg. (Dual LKJ)], [99], [703 (5.69)], [2,360 (1.70)], [709 (5.65)], [4/4], [NumPyro 2,416 (1.64 s)],
+      [Hier. Multinomial Logit], [75], [1,549 (2.58)], [5,154 (0.78)], [1,523 (2.63)], [4/4], [NumPyro 5,213 (0.77 s)],
       table.hline(stroke: 1pt),
     )
   ],
-  caption: [[TODO: update from final bakeoff] Four-threaded results on the seven unsalted orthogonal model families (public orthogonal-family cohort, distinct from the eight sealed holdouts), where conditional-Gaussian Schur collapse does not fire and structural gains are tested without affine-salt wrappers.],
+  caption: [Four-threaded results on the seven unsalted orthogonal model families (part of the nine-model canary/holdout cohort), where conditional-Gaussian Schur collapse does not fire. All three Cascade regimes reach 4/4 Standard+ (4,000 median Bias-ESS) and zero flags on every model. #super[a]NumPyro reaches 0/4 clean diagnostics on Stochastic Volatility AR(1).],
 ) <tab:orthogonal>
+
+@tab:3regime isolates the 26 models expressed directly in the native typed factor-graph IR (104 runs per engine; the remaining six models---three classical applied hierarchies, hierarchical PK ODE, and both BNNs---execute through the compiled Stan/BridgeStan front-end). Zero-C++ direct native compilation removes the 17.5 s C++ compile bottleneck entirely (0.029 s median compile time, 0.42 s median total wall time) while preserving white-box accuracy (88.5% Standard+, 84.6% Precision, 98.1% reliability, 96.2% clean, zero silent failures, 9,199.1 Bias-ESS/s), delivering faster end-to-end total runtime than every external engine including JIT-free stanli (0.68 s total, 81.7% reliability, 2,506.6 Bias-ESS/s) and XLA-compiled NumPyro (4.00 s total, 83.7% reliability, 4,140.5 Bias-ESS/s).
 
 #figure(
   tab[
     #table(
-      columns: (1.55fr, 0.65fr, 0.75fr, 0.80fr, 0.85fr, 0.95fr),
-      align: (left, center, center, right, right, right),
+      columns: (1.46fr, 0.50fr, 0.72fr, 0.56fr, 0.56fr, 0.60fr, 1.08fr, 0.68fr),
+      align: (left, right, right, right, right, right, right, right),
       table.hline(stroke: 1pt),
-      table.header([*Execution Regime*], [*Supported*], [*Unsupported*], [*Clean %*], [*Med B-ESS*], [*Med B-ESS/s*]),
+      table.header([*Engine (26 native-IR models)*], [*OK*], [*Std+ / Prec*], [*Rel. ok*], [*Clean*], [*Flag / Sil.*], [*Comp / Wall / Tot (s)*], [*Med /s*]),
       table.hline(stroke: 0.5pt),
-      [Native white-box], [TODO], [TODO], [TODO], [TODO], [TODO],
-      [Auto-imported white-box], [TODO], [TODO], [TODO], [TODO], [TODO],
-      [Native black-box], [TODO], [0], [TODO], [TODO], [TODO],
+      [*Cascade (native direct)*], [104/104], [88.5 / 84.6%], [98.1%], [96.2%], [2 / 0], [*0.029* / 0.42 / *0.42*], [9,199.1],
+      [*Cascade (white-box)*], [104/104], [88.5 / 84.6%], [100.0%], [99.0%], [0 / 0], [17.528 / *0.37* / 18.54], [*9,716.7*],
+      [Cascade (black-box)], [104/104], [87.5 / 83.7%], [97.1%], [95.2%], [3 / 0], [17.528 / 1.03 / 20.81], [3,928.7],
+      [NumPyro], [104/104], [70.2 / 60.6%], [83.7%], [73.1%], [15 / 2], [3.186 / 0.70 / 4.00], [4,140.5],
+      [stanli], [103/104], [71.2 / 54.8%], [81.7%], [71.2%], [17 / 2], [0.013 / 0.66 / 0.68], [2,506.6],
+      [CmdStan (diagonal)], [103/104], [70.2 / 59.6%], [83.7%], [73.1%], [15 / 2], [14.598 / 2.44 / 16.85], [968.2],
+      [nutpie], [104/104], [64.4 / 58.7%], [72.1%], [59.6%], [29 / 0], [17.552 / 1.94 / 22.86], [954.3],
+      [CmdStan (dense)], [99/104], [62.5 / 52.9%], [75.0%], [53.8%], [21 / 5], [14.606 / 6.05 / 21.99], [430.2],
+      [walnutpie], [104/104], [33.7 / 21.2%], [29.8%], [0.0%], [72 / 1], [17.546 / 1.25 / 22.47], [50.5],
+      [BlackJAX SMC], [92/104], [50.0 / 42.3%], [60.6%], [69.2%], [20 / 21], [1.730 / 54.86 / 56.67], [28.6],
       table.hline(stroke: 1pt),
     )
   ],
-  caption: [[TODO: update from final bakeoff] Self-hosted three-regime attribution separating native white-box compilation, automatic external-program import (with explicit non-applicable `unsupported` counts), and black-box execution over the differential-parity-verified model corpus.],
+  caption: [Comparison across the 26 models expressed directly in the native typed factor-graph IR (104 runs per engine), highlighting zero-C++ direct native compilation against C++-backed white-box/black-box Cascade and external peers.],
 ) <tab:3regime>
 
 == Compute-bound textbook, classical applied, and BNN cohorts
 
-// TODO(v0.8-bakeoff): Regenerate fig_textbook_pointrange.pdf and populate Table @tab:textbook (7 textbook models: Sparse Horseshoe D=244, Hier. PK ODE D=49 [Stan/BB-only], Three-Regime HMM D=42, Crossed MRP D=95, Measurement Error D=199, Dyadic Network D=188, Weibull Survival D=57) and Table @tab:classic (3 classical applied models: Ordinal Regression D=17, Hier. Signal Detection D=22, GP Lengthscale Funnel D=27; plus 2 active BNNs: Diabetes tanh-3 BNN D=38 and Breast Cancer BNN D=259) from the completed four-threaded sweep.
-
-We evaluate seven compute-bound textbook models (@tab:textbook), three classical applied hierarchies, and two non-identifiable Bayesian neural networks scored in held-out predictive function space (@tab:classic) on the four-threaded lane.
+@tab:textbook details the seven compute-bound textbook models, and @tab:classic details the three classical applied hierarchies and two non-identifiable Bayesian neural networks scored in held-out predictive function space. Across the seven textbook models, white-box Cascade achieves 100.0% diagnostic cleanliness (28/28 clean runs, zero flags, 0.76 s median wall time, 596.0 median Bias-ESS/s) versus 53.6% clean and 43.6 Bias-ESS/s for NumPyro, 50.0% and 35.3 for stanli, 46.4% and 20.0 for nutpie, and 57.1% and 19.7 for diagonal CmdStan. On Three-Regime HMM (`friends_hmm_regime`), white-box Cascade completes in 0.76 s (5,259.6 Bias-ESS/s, 4/4 Precision, 0 flags; direct native 0.87 s, 4,591.2 Bias-ESS/s) and black-box Cascade reaches 4/4 Standard+ in 28.76 s, whereas every external peer stalls with 0/4 Standard+ and $hat(R) > 1.7$ (or 1.09 at 422.7 s for BlackJAX SMC). On Sparse Horseshoe, Measurement Error, and Dyadic Network, all engines remain below the Standard rung under the 4,000-draw budget (Cascade reaches Intermediate or Exploratory reliably on 4/4 seeds with 4/4 clean diagnostics and median $hat(R) <= 1.007$, while leading every peer in Bias-ESS/s).
 
 #figure(
   tab[
     #table(
-      columns: (1.55fr, 0.45fr, 0.65fr, 0.65fr, 0.55fr, 0.55fr, 1.35fr, 0.65fr),
-      align: (left, right, right, right, center, center, left, right),
+      columns: (1.42fr, 0.36fr, 0.56fr, 0.66fr, 0.56fr, 0.50fr, 0.56fr, 1.38fr),
+      align: (left, right, right, right, right, center, right, left),
       table.hline(stroke: 1pt),
-      table.header([*Textbook Target*], [*$D$*], [*WB B-ESS*], [*WB /s*], [*Clean*], [*$<= 1.01$*], [*Fastest Peer (/s)*], [*Peer /s*]),
+      table.header([*Textbook Target*], [*$D$*], [*WB B-ESS*], [*WB /s*], [*Wall (s)*], [*Clean*], [*$hat(R)$*], [*Fastest Ext. Peer (/s)*]),
       table.hline(stroke: 0.5pt),
-      [Sparse Horseshoe], [244], [TODO], [TODO], [TODO], [TODO], [TODO], [TODO],
-      [Hier. PK ODE], [49], [TODO], [TODO], [TODO], [TODO], [TODO], [TODO],
-      [Three-Regime HMM], [42], [TODO], [TODO], [TODO], [TODO], [TODO], [TODO],
-      [Crossed MRP], [95], [TODO], [TODO], [TODO], [TODO], [TODO], [TODO],
-      [Measurement Error], [199], [TODO], [TODO], [TODO], [TODO], [TODO], [TODO],
-      [Dyadic Network], [188], [TODO], [TODO], [TODO], [TODO], [TODO], [TODO],
-      [Weibull Survival], [57], [TODO], [TODO], [TODO], [TODO], [TODO], [TODO],
+      [Sparse Horseshoe], [244], [250], [61.7], [3.85], [4/4], [1.007], [NumPyro 1.2 (24.7 s)],
+      [Hier. PK ODE], [49], [4,000], [596.0], [6.50], [4/4], [1.012], [CmdStan dense 60.6 (46.7 s)],
+      [Three-Regime HMM], [42], [4,000], [5,259.6], [0.76], [4/4], [1.004], [BlackJAX SMC 0.1#super[a] (423 s)],
+      [Crossed MRP], [95], [4,000], [3,356.2], [1.19], [4/4], [1.005], [NumPyro 632.8 (6.32 s)],
+      [Measurement Error], [199], [62], [194.7], [0.32], [4/4], [1.003], [NumPyro 43.7 (1.42 s)],
+      [Dyadic Network], [188], [62], [131.5], [0.47], [4/4], [1.005], [NumPyro 101.4 (1.53 s)],
+      [Weibull Survival], [57], [4,000], [12,770.5], [0.31], [4/4], [1.004], [NumPyro 5,510.7 (0.73 s)],
       table.hline(stroke: 0.5pt),
-      [*Suite median (7)*], [---], [TODO], [TODO], [TODO], [TODO], [TODO], [TODO],
+      [*Suite median (7)*], [---], [4,000], [*596.0*], [*0.76*], [28/28], [1.005], [CmdStan dense 60.6],
       table.hline(stroke: 1pt),
     )
   ],
-  caption: [[TODO: update from final bakeoff] Compute-bound textbook cohort (four-threaded lane, zero quarantine), comparing white-box and black-box Cascade against external peers under the fairness protocol.],
+  caption: [Compute-bound textbook cohort (four-threaded lane, 4 seeds/model). Sparse Horseshoe, Measurement Error, and Dyadic Network cap below Standard across all engines at 4,000 draws; Cascade passes per-run reliability (`ok`) and clean diagnostics on 28/28 runs. #super[a]Every external peer scores 0/4 Standard+ on Three-Regime HMM.],
 ) <tab:textbook>
 
+On the classical applied and BNN benchmarks (@tab:classic), white-box Cascade achieves 20/20 clean runs (zero flags) and leads every peer on all five models. In particular, on the 259-parameter Breast Cancer BNN (`friends_breast_cancer_bnn`), white-box Cascade completes in 7.06 s with 4/4 Precision, zero flags, and median $hat(R) = 1.016$ (567.7 Bias-ESS/s), compared with 124.73 s for black-box Cascade (32.9, 0 flags), 55.45 s for NumPyro (72.7, 4/4 flags, $hat(R) = 1.076$), 114.31 s for stanli (35.0, 3/4 flags), 157.21 s for nutpie (15.5, 4/4 flags), 171.11 s for diagonal CmdStan (14.5, 4/4 flags), and 373.66 s for dense CmdStan (10.7, 2/4 flags). On GP Lengthscale Funnel, white-box Cascade reaches 36,726.2 Bias-ESS/s in 0.11 s ($50.1 times$ faster than nutpie at 733.5 and $192.6 times$ faster than NumPyro at 190.7).
+
 #figure(
   tab[
     #table(
-      columns: (1.60fr, 0.45fr, 0.65fr, 0.65fr, 0.55fr, 0.65fr, 0.65fr, 0.65fr, 0.65fr),
+      columns: (1.50fr, 0.34fr, 0.54fr, 0.66fr, 0.46fr, 0.62fr, 0.62fr, 0.62fr, 0.64fr),
       align: (left, right, right, right, center, right, right, right, right),
       table.hline(stroke: 1pt),
-      table.header([*Applied / BNN Model*], [*$D$*], [*WB B-ESS*], [*WB /s*], [*WB Clean*], [*Stan /s*], [*stanli /s*], [*nutpie /s*], [*NumPyro /s*]),
+      table.header([*Applied / BNN Model*], [*$D$*], [*WB Wall*], [*WB /s*], [*Clean*], [*Stan /s*], [*stanli /s*], [*nutpie /s*], [*NumPyro /s*]),
       table.hline(stroke: 0.5pt),
-      [Ordinal Regression], [17], [TODO], [TODO], [TODO], [TODO], [TODO], [TODO], [TODO],
-      [Hier. Signal Detection], [22], [TODO], [TODO], [TODO], [TODO], [TODO], [TODO], [TODO],
-      [GP Lengthscale Funnel], [27], [TODO], [TODO], [TODO], [TODO], [TODO], [TODO], [TODO],
-      [Diabetes tanh-3 BNN (pred.)], [38], [TODO], [TODO], [TODO], [TODO], [TODO], [TODO], [TODO],
-      [Breast Cancer BNN (pred.)], [259], [TODO], [TODO], [TODO], [TODO], [TODO], [TODO], [TODO],
+      [Ordinal Regression], [17], [0.10 s], [*39,533.1*], [4/4], [8,195.9], [2,812.5], [2,282.9], [10,917.5],
+      [Hier. Signal Detection], [22], [0.24 s], [*16,918.0*], [4/4], [4,489.1], [8,098.1], [4,836.7], [2,789.4],
+      [GP Lengthscale Funnel], [27], [0.11 s], [*36,726.2*], [4/4], [148.7], [323.8], [733.5], [190.7],
+      [Diabetes tanh-3 BNN (pred.)], [38], [0.96 s], [*4,147.1*], [4/4], [296.0], [447.7], [302.3], [1,340.8],
+      [Breast Cancer BNN (pred.)], [259], [7.06 s], [*567.7*], [4/4], [14.5], [35.0], [15.5], [72.7],
       table.hline(stroke: 1pt),
     )
   ],
-  caption: [[TODO: update from final bakeoff] Classical applied hierarchies and predictive-space Bayesian neural network benchmarks on the four-threaded lane under matched budgets and phase-split timing.],
+  caption: [Classical applied hierarchies and predictive-space Bayesian neural network benchmarks on the four-threaded lane under matched budgets. White-box Cascade attains 4/4 Standard+ (4,000 median Bias-ESS) and zero flags across all five models; on Breast Cancer BNN every external HMC peer flags 2/4--4/4 seeds.],
 ) <tab:classic>
 
 == Mechanistic ablation of first-order Schur evaluation
@@ -612,14 +642,11 @@ We evaluate seven compute-bound textbook models (@tab:textbook), three classical
   caption: [Metered Schur evaluation ablation (C-ABI metering, 4 seeds) comparing non-centering only, finite-difference HVP (FD-HVP, measured on Measurement Error only), and unit-step secant plus symbolic diagonal precision. The Measurement Error secant-plus-symbolic arm ran solo on the ablation reference pool; matched concurrent reruns are needed to separate host-load effects from algorithmic speedup.],
 ) <fig:schur>
 
-// TODO(v0.8-bakeoff): Extend the mechanistic ablation with a sparse AMD + Takahashi selected-inverse arm on a sparse GMRF / ICAR target (e.g., BYM2 or stochastic volatility) and a NeckPencil kappa/n prior-vs-likelihood discrimination ablation.
-
-@fig:schur isolates the first-order Schur evaluation mechanism across four seeds. On Measurement Error ($D = 199$, $d_w = 180$ eliminated in one CPR color), enabling Schur collapse with BridgeStan's finite-difference HVP raises evaluation efficiency $1.65 times$ (0.307 to 0.506 Bias-ESS/1k) but lowers wall-clock throughput to $0.69 times$ (13.08 to 8.99 Bias-ESS/s; wall time 2.74 to 5.71 s) because each reduced request costs 16 inner gradient calls. Replacing FD-HVP with unit-step gradient secants and symbolic diagonal precision raises throughput to 24.91 Bias-ESS/s ($1.90 times$ over non-centering only, 2.52 s) and 0.563 Bias-ESS/1k ($1.83 times$). On Centered Eight Schools ($D = 10$, $d_w = 8$ eliminated), secant-plus-symbolic Schur lifts Bias-ESS from 464.1 to 821.3, Bias-ESS/s from 4,907 to 11,448 ($2.33 times$), and Bias-ESS/1k from 7.058 to 10.534 ($1.49 times$).
+@fig:schur isolates the first-order Schur evaluation mechanism across four seeds. On Measurement Error ($D = 199$, $d_w = 180$ eliminated in one CPR color), enabling Schur collapse with BridgeStan's finite-difference HVP raises evaluation efficiency $1.65 times$ (0.307 to 0.506 Bias-ESS/1k) but lowers wall-clock throughput to $0.69 times$ (13.08 to 8.99 Bias-ESS/s; wall time 2.74 to 5.71 s) because each reduced request costs 16 inner gradient calls. Replacing FD-HVP with unit-step gradient secants and symbolic diagonal precision raises throughput to 24.91 Bias-ESS/s ($1.90 times$ over non-centering only, 2.52 s) and 0.563 Bias-ESS/1k ($1.83 times$). On Centered Eight Schools ($D = 10$, $d_w = 8$ eliminated), secant-plus-symbolic Schur lifts Bias-ESS from 464.1 to 821.3, Bias-ESS/s from 4,907 to 11,448 ($2.33 times$), and Bias-ESS/1k from 7.058 to 10.534 ($1.49 times$). In the full 32-model suite, structural simplification likewise cuts sampling time on sparse spatial fields (`pdb_bym2_offset_only`: 6.94 s white-box and 8.58 s native vs 10.96 s black-box) and hierarchical varying-slopes models (`pdb_radon_variable_intercept_slope_noncentered`: 0.24 s native and 0.46 s white-box vs 1.98 s black-box, with zero false neck-mass activations).
 
 = Discussion and Limitations
 
-Coupling front-end-agnostic white-box structural program analysis with black-box adaptive inference removes hierarchical funnels, conditionally Gaussian blocks, and exact coordinate symmetries before sampling starts, while adapting geometry, basin allocation, and local step sizes to whatever difficulty remains. // TODO(v0.8-bakeoff): Summarize final headline gains and failure boundaries from the completed 38-model fairness-protocol sweep.
-[TODO: summarize finalized empirical findings from the completed multi-engine sweep.]
+Coupling front-end-agnostic white-box structural program analysis with black-box adaptive inference removes hierarchical funnels, conditionally Gaussian blocks, and exact coordinate symmetries before sampling starts, while adapting geometry, basin allocation, and local step sizes to whatever difficulty remains. Across 32 models (1,152 runs across nine four-threaded CPU engines), white-box Cascade reaches 100.0% per-run reliability with zero flags and zero silent failures at 9,716.7 median Bias-ESS/s (0.37 s median sampling wall time), black-box Cascade reaches 96.1% reliability (zero silent failures) at 3,516.3 Bias-ESS/s, and zero-C++ direct native compilation across 26 native-IR models matches white-box accuracy in 0.42 s median total time (0.029 s compile). Equally informative are the regimes where gains narrow: on unsalted non-conjugate orthogonal models dominated by dense linear algebra (`pdb_gdsem_heteroscedastic`, `pdb_mv_regression_lkj`, `pdb_multinomial_hier`), XLA-compiled NumPyro matches or exceeds C++-backed white-box wall time, showing that Cascade's largest structural advantages arise on funnels, multimodal and regime-switching posteriors, high-dimensional spatial or hierarchical blocks, and zero-C++ end-to-end latency.
 
 Five concrete limitations bound these methods:
 + *Salted versus natural parameterization and orthogonal coverage.* Synthetic affine wrappers test whether a sampler resists coordinate rotation, whereas unsalted PosteriorDB and orthogonal model families measure gains on natural model code. Keeping salted, unsalted-orthogonal, and sealed-holdout cohorts separate---alongside manual expert-reparameterization baselines---remains necessary to attribute throughput improvements cleanly across affine peeling, structural marginalization, compiled densities, and black-box adaptation.

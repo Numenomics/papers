@@ -313,8 +313,6 @@ Coupled HMC failed silently on 12 of 14 attempts. On the first blinded mixture, 
 
 == A separate comparison with finite references
 
-// TODO(v0.8-bakeoff): Optionally add a concise follow-up note referencing the multi-engine fairness-protocol sweep (disjoint calibration/null/evaluation chain roles, phase-split compile/warmup/sample timing, non-applicable unsupported accounting, and orthogonal-family targets) while keeping Table @colab unchanged as the archived single-core case study.
-
 The `apin` Colab benchmark evaluated Numenomics alongside external implementations. On the single-core CPU, the plan specified four chains, a cap of 1,000 draws, 200,000 evaluations, and 60 seconds. Each method had two replicates per target. `RefereeV2` fixed a transformation and functions on a separate calibration sample, split the evaluation sample in half, and estimated the variance of each function across individual reference draws. The 64 functions comprised 32 half-space indicators, 12 hyperbolic tangent projections, 12 products of two such projections, four radial basis functions, and four sign parities.
 
 The benchmark also checked each completed run against an empirical reference distribution for location, rank correlation, projected Wasserstein distance, kernel discrepancy, and target-specific summaries. Each statistic had to pass its upper 99% threshold at each successive reference sample size. At a draw cap of 1,000, the four levels correspond to 15, 62, 250, and 1,000 independent draws. The benchmark calls the third level _Standard_. This decision rule differs from both Bias-ESS and the silent-failure rules above.
@@ -346,6 +344,8 @@ The applied runs differed in budget enforcement. On the digits network, median w
 #block(breakable: false)[
 Reference construction varied across targets. For each synthetic CPU target in @colab, the reference builder used 4,000 direct draws for calibration and 8,000 for evaluation. Five applied models used stored MCMC pools. On the T4 GPU, the logistic and hierarchical regression references used systematic resampling of importance weights. The evaluator generated separate calibration and evaluation pools but split a single resampled evaluation pool for scoring. Both halves thus depended on the same proposed values and normalized weights. The covariance term in @contamination may therefore persist even if we draw many resamples. The raw batches in Theorem 3 offer an alternative for future runs.
 ]
+
+A subsequent four-threaded multi-engine sweep instantiated the fairness protocol of Section 3 across 32 models and nine engines (1,152 runs across four seeds, separating a nine-model held-out and unsalted orthogonal canary split from 23 development models, alongside a 26-model direct-native sweep). Applying phase-split timing and three-valued diagnostic accounting directly altered interpretation relative to the archived single-core study in @colab: zero-C++ native compilation separated one-time setup (0.029 s median compile, 0.42 s total) from C++-backed engines (14.6--17.5 s compile), and keeping unrecorded divergence diagnostics null rather than zero prevented an unflagged engine from passing the diagnostic cleanliness gate (0.0% clean despite 28.9% Standard+ accuracy).
 
 = Discussion and limitations
 
