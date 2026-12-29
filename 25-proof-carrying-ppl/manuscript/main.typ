@@ -581,7 +581,7 @@ The standalone replay-verifier crate comprises 5,847 non-comment lines of safe R
 
 == Adversarial certificate fault injection
 
-To verify that the replay checker rejects sound-looking but semantically invalid optimizer outputs, we exercise six adversarial fault classes targeting distinct failure modes of probabilistic compilers (@tab:faults). Across the verifier and pass test suites, we execute 58 typed diagnostic assertions, 59 `.is_err()` rejection checks, and 35 `.expect_err()` rejection checks (of which 11 reside in the replay-verifier crate). Each of the 58 typed assertions is rejected deterministically with its expected diagnostic variant, and all remaining `.is_err()` and `.expect_err()` negative checks reject deterministically. Two additional contract guards defined in Algorithm 1---`UnexpectedJacobians` and `ModelHashMismatch`---are enforced statically by the verifier but are not yet covered by dedicated automated negative tests.
+To verify that the replay checker rejects sound-looking but semantically invalid optimizer outputs, we exercise six adversarial fault classes targeting distinct failure modes of probabilistic compilers (@tab:faults). Across the verifier and pass test suites, we execute 58 typed diagnostic assertions (of which 11 reside in the replay-verifier crate), 60 `.is_err()` rejection checks, and 35 `.expect_err()`/`.unwrap_err()` rejection checks. Each of the 58 typed assertions is rejected deterministically with its expected diagnostic variant, and all remaining `.is_err()` and `.expect_err()`/`.unwrap_err()` negative checks reject deterministically. Two additional contract guards defined in Algorithm 1---`UnexpectedJacobians` and `ModelHashMismatch`---are enforced statically by the verifier but are not yet covered by dedicated automated negative tests.
 
 #figure(
   tab(
@@ -600,7 +600,7 @@ To verify that the replay checker rejects sound-looking but semantically invalid
       table.hline(stroke: 1pt),
     )
   ),
-  caption: [Adversarial compiler-bug fault-injection suite across 6 bug classes (58 typed diagnostic assertions verifying the expected error variant, plus 59 `.is_err()` and 35 `.expect_err()` negative checks---11 of the latter in the replay-verifier crate---with 100% deterministic rejection; `UnexpectedJacobians` and `ModelHashMismatch` are enforced in Algorithm 1 but not yet covered by automated negative tests).],
+  caption: [Adversarial compiler-bug fault-injection suite across 6 bug classes (58 typed diagnostic assertions verifying the expected error variant---11 of them in the replay-verifier crate---plus 60 `.is_err()` and 35 `.expect_err()`/`.unwrap_err()` negative checks, with 100% deterministic rejection; `UnexpectedJacobians` and `ModelHashMismatch` are enforced in Algorithm 1 but not yet covered by automated negative tests).],
 ) <tab:faults>
 
 == Two-layer differential verification of lowering and numerical kernels
