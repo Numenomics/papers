@@ -254,7 +254,9 @@ We now establish exact real-algebraic equivalences, strict range preservation, a
 
   *(6)* Algebraic rearrangement gives $-(g/b)(a/b) = -g a / b^2$ for all $b != 0$.
 
-  *(7)* For finite $a, b in RR$, factoring $e^a + e^b = e^("hi")(1 + e^("lo" - "hi"))$ gives $logAddExp(a, b) = "hi" + log1p(e)$, with partial derivatives $(1 + e)^(-1)$ and $e / (1 + e)$ summing to $1$. Similarly, factoring $e^m$ out of $sum_(i=1)^n e^(x_i) = e^m (1 + sum_(i != m_*) e^(x_i - m))$ yields @eq:lse_ln1p identically over $RR$, while isolating the $1$ inside `log1p` preserves full significand precision whenever $sum_(i != m_*) e^(x_i - m) << epsilon_"mach"$.
+  *(7)* For finite $a, b in RR$, factoring $e^a + e^b = e^("hi")(1 + e^("lo" - "hi"))$ gives $logAddExp(a, b) = "hi" + log1p(e)$, with partial derivatives $(1 + e)^(-1)$ and $e / (1 + e)$ summing to $1$. Similarly, factoring out $e^m$,
+  #math.equation(block: true, numbering: none)[$ sum_(i=1)^n e^(x_i) = e^m (1 + sum_(i != m_*) e^(x_i - m)), $]
+  yields @eq:lse_ln1p identically over $RR$, while isolating the $1$ inside `log1p` preserves full significand precision whenever $sum_(i != m_*) e^(x_i - m) << epsilon_"mach"$.
 ]
 
 #figure(
@@ -299,7 +301,7 @@ $ c_0 = 0, wide c_k = sum_(j=1)^k softplus(u_j) quad (1 <= k <= n), wide T(u)_k 
   + *Global $C^infinity$ bijection and mean preservation:* $T$ maps $RR^(n+1)$ bijectively onto the open cone $cal(O)_(n+1) = {x in RR^(n+1) : x_0 < x_1 < dots < x_n}$, satisfies $1/(n+1) sum_(k=0)^n T(u)_k = u_0$ and $T(u)_k - T(u)_(k-1) = softplus(u_k)$ for all $k >= 1$, and admits the explicit two-sided inverse $T^(-1) : cal(O)_(n+1) -> RR^(n+1)$ given by
     $ (T^(-1)(x))_0 &= 1 / (n + 1) sum_(m=0)^n x_m, \
       (T^(-1)(x))_j &= softplus^(-1)(x_j - x_(j-1)) = ln(e^(x_j - x_(j-1)) - 1) quad (j >= 1). $ <eq:ord_softplus_inv>
-  + *Unimodular linear factorization:* $T(u) = C_"center" g(u)$, where $g(u) = (u_0,$ $softplus(u_1),$ $dots,$ $softplus(u_n))^top$ and $C_"center" in RR^((n+1) times (n+1))$ has entries
+  + *Unimodular linear factorization:* $T(u) = C_"center" g(u)$, where $g(u)_0 = u_0$, $g(u)_j = softplus(u_j)$ for $j >= 1$, and $C_"center" in RR^((n+1) times (n+1))$ has entries
     $ (C_"center")_(i, j) = cases( 1 & "if " j = 0, bb(1)_(j <= i) - (n + 1 - j) / (n + 1) & "if " j >= 1, ) $ <eq:ord_center_mat>
     satisfying $det C_"center" = 1$.
   + *Exact Fréchet derivative and overflow-free log-Jacobian:* At every $u in RR^(n+1)$, $T$ is Fréchet differentiable with matrix representation $D T(u) = C_"center" diag(1, sigma(u_1), dots, sigma(u_n))$, determinant $det D T(u) = product_(j=1)^n sigma(u_j) > 0$, and exact log-absolute-determinant
@@ -427,7 +429,9 @@ Given a direction $v in RR^D$, the forward-over-reverse pass propagates primal-t
   #math.equation(block: true, numbering: none)[$ M(y) ~ y^(-1)(1 - y^(-2) + 3 y^(-4) - 15 y^(-6) + 105 y^(-8) - 945 y^(-10) + dots). $]
   Formal series inversion (carried out term-by-term in Appendix A) gives
   $ R(y) ~ y + y^(-1) - 2 y^(-3) + 10 y^(-5) - 74 y^(-7) + 706 y^(-9) - dots $
-  Differentiating $f''(x) = -R'(y)$ yields @eq:mills_d2. At $|x| = 30$, the leading omitted terms are $-518 \/ 30^8 + 6354 \/ 30^(10) approx -7.895 times 10^(-10) + 0.108 times 10^(-10) approx -7.79 times 10^(-10)$, giving magnitude $approx 7.8 times 10^(-10) < 7.9 times 10^(-10)$.
+  Differentiating $f''(x) = -R'(y)$ yields @eq:mills_d2. At $|x| = 30$, the leading omitted terms are
+  #math.equation(block: true, numbering: none)[$ -518 / 30^8 + 6354 / 30^(10) approx -7.895 times 10^(-10) + 0.108 times 10^(-10) approx -7.79 times 10^(-10), $]
+  whose magnitude is below $7.9 times 10^(-10)$.
 
   *(3)* For $y_r = logSumExp(x_(r, dot))$, $partial_(x_(r,j)) y_r = w_(r,j)$ and $dot(w)_(r,j) = w_(r,j)(dot(x)_(r,j) - dot(y)_r)$ because $w_(r,j) = exp(x_(r,j) - y_r)$. Differentiating the reverse-mode rule $macron(x)_(r,j) <- macron(x)_(r,j) + g_r w_(r,j)$ by the product rule yields @eq:lse_hvp. Specializing to two entries $(a, b)$ gives $dot(p)_a = p_a (dot(a) - (p_a dot(a) + p_b dot(b))) = p_a p_b (dot(a) - dot(b))$, establishing the $2 times 2$ Hessian block $w mat(1, -1; -1, 1)$.
 

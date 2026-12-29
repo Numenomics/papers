@@ -169,7 +169,7 @@
       #text(size: 16pt, weight: "bold", hyphenate: false)[#par(justify: false)[#title]]
       #if subtitle != none {
         v(4pt)
-        text(size: 11pt, style: "italic", fill: luma(60))[#subtitle]
+        text(size: 11pt, style: "italic", fill: luma(60), hyphenate: false)[#par(justify: false)[#subtitle]]
       }
       #v(8pt)
       #line(length: 100%, stroke: 0.6pt + black)
