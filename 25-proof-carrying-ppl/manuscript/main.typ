@@ -836,7 +836,7 @@ uses five ordered atoms $[x_0, x_1, x_2, x_3, x_4] = [tau, sigma, n_g, tau^(-2),
       [`10..13`], [`[OP_POS_INV_SQ, 0, 3]`], [Fact 3: $x_3 > 0$ ($1/tau^2 > 0$)],
       [`13..17`], [`[OP_NONNEG_DIV_SQ, 2, 1, 4]`], [Fact 4: $x_4 >= 0$ ($n_g / sigma^2 >= 0$)],
       [`17..23`], [`[OP_FARKAS_COMBINE, 2, 3, 1, 4, 1]`], [Fact 5: $1 dot "Fact"_3 + 1 dot "Fact"_4 => x_3 + x_4 > 0$],
-      [`23..25`], [`[OP_ASSERT_GOAL, 5]`], [Asserts Fact 5 entails $tau^(-2) + n_g sigma^(-2) > 0$],
+      [`23..25`], [`[OP_ASSERT_GOAL, 5]`], table.cell(inset: (x: 4pt, top: 3.5pt, bottom: 6pt))[Asserts Fact 5 entails $tau^(-2) + n_g sigma^(-2) > 0$],
       table.hline(stroke: 1pt),
     )
   ),
