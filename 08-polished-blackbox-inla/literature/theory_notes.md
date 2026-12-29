@@ -1,6 +1,6 @@
 # Theory, Foundations & Reviewer Preemption Notes (Paper 08)
 
-Reference notes for *Polished Black-Box Generalized INLA via Automatic Latent-Block Marginalization*. All citations below are verified in [theory_and_reviewer_preemption.bib](file:///home/m0hawk/.t3/worktrees/numenomics/t3-28597157-3883d57f53c3f5f7/papers/08-polished-blackbox-inla/literature/theory_and_reviewer_preemption.bib).
+Reference notes for *Polished Black-Box Generalized INLA via Automatic Latent-Block Marginalization*. All citations below are verified in [theory_and_reviewer_preemption.bib](theory_and_reviewer_preemption.bib).
 
 ---
 

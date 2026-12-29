@@ -1,6 +1,6 @@
 # Theory, Foundations, and Reviewer Preemption Notes — Paper 14
 
-Verified primary-source bibliography in [theory_and_reviewer_preemption.bib](file:///home/m0hawk/.t3/worktrees/numenomics/t3-28597157-3883d57f53c3f5f7/papers/14-psis-hurwitz-concentration/literature/theory_and_reviewer_preemption.bib) (25 entries, all verified with DOIs/ISBNs/arXiv IDs).
+Verified primary-source bibliography in [theory_and_reviewer_preemption.bib](theory_and_reviewer_preemption.bib) (25 entries, all verified with DOIs/ISBNs/arXiv IDs).
 
 ## 1. Theoretical Pillars
 

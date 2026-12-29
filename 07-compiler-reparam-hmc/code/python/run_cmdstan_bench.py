@@ -36,8 +36,9 @@ import numpy as np
 import scipy
 from scipy.stats import norm, rankdata
 
-CMDSTAN_PATH = "/home/m0hawk/.cmdstan/cmdstan-2.40.0"
-cmdstanpy.set_cmdstan_path(CMDSTAN_PATH)
+CMDSTAN_PATH = os.environ.get("CMDSTAN") or str(Path.home() / ".cmdstan" / "cmdstan-2.40.0")
+if Path(CMDSTAN_PATH).exists():
+    cmdstanpy.set_cmdstan_path(CMDSTAN_PATH)
 
 THIS_DIR = Path(__file__).resolve().parent
 PAPER_DIR = THIS_DIR.parents[1]
@@ -566,7 +567,7 @@ def run_cmdstan_benchmarks(
     payload = {
         "config": {
             "cmdstan_version": ".".join(str(x) for x in cmdstanpy.cmdstan_version()),
-            "cmdstan_path": CMDSTAN_PATH,
+            "cmdstan_path": Path(CMDSTAN_PATH).name,
             "cmdstanpy_version": cmdstanpy.__version__,
             "metric": "diag_e",
             "adapt_delta": adapt_delta,

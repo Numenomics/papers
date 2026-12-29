@@ -1,0 +1,31 @@
+name: Public Hygiene Gate
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: public-hygiene-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  hygiene:
+    name: Check public repository hygiene
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Run hygiene unit tests
+        run: python3 -m unittest discover -s tests -p "test_*.py" -v
+
+      - name: Run hygiene rule self-test
+        run: python3 scripts/check_public_hygiene.py --self-test
+
+      - name: Scan tracked files for internal paths and private references
+        run: python3 scripts/check_public_hygiene.py
