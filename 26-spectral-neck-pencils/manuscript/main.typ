@@ -401,8 +401,8 @@ Notice the exact scope of part (c). Invariance holds for *any* supplied directio
 ]
 
 #proof[
-  For (a), by Theorem 5(b), $kappa / n = g' / n$ when $alpha = 1$ and $kappa / n = 1 + g' / n$ when $alpha = 0$. The hypothesis $abs(g') / n < 1/2$ is equivalent to $-1/2 < g' / n < 1/2$, which gives $abs(kappa / n) < 1/2$ for $alpha = 1$ and $kappa / n = 1 + g' / n > 1 - 1/2 = 1/2$ for $alpha = 0$.
-  For (b), when $alpha = 1$ and $g' / n <= -1/2$, we have $kappa / n = g' / n <= -1/2 < 1/2$ (passing the one-sided gate), whereas $abs(kappa / n) = -g' / n >= 1/2$ (failing the two-sided gate).
+  For (a), by Theorem 5(b), $kappa \/ n = g' \/ n$ when $alpha = 1$ and $kappa \/ n = 1 + g' \/ n$ when $alpha = 0$. The hypothesis $abs(g') \/ n < 1/2$ is equivalent to $-1/2 < g' \/ n < 1/2$, which gives $abs(kappa \/ n) < 1/2$ for $alpha = 1$ and $kappa \/ n = 1 + g' \/ n > 1 - 1/2 = 1/2$ for $alpha = 0$.
+  For (b), when $alpha = 1$ and $g' \/ n <= -1/2$, we have $kappa \/ n = g' \/ n <= -1/2 < 1/2$ (passing the one-sided gate), whereas $abs(kappa \/ n) = -g' \/ n >= 1/2$ (failing the two-sided gate).
 ]
 
 Part (b) is not a corner case. Consider a genuine small-rank ($n = 6$) centered funnel with a standard half-normal prior $sigma ~ cal(N)^+(0, 1)$ on $sigma = e^t$, where wide data spread pushes typical posterior draws to $sigma approx 2.7$ ($t approx 1.0$). Including the log-Jacobian $+t$ of $sigma = e^t$, the driver prior term is $g(t) = t - 1/2 e^(2 t)$, so $g'(t) = 1 - e^(2 t) approx -6.4$ and $kappa / n = (g'(t)) / 6 approx -1.06 < -1/2$. A two-sided gate $abs(kappa / n) < 1/2$ rejects this valid funnel; the one-sided gate $kappa / n < 1/2$ admits it.
@@ -428,7 +428,7 @@ A non-separable likelihood coupling can still push $kappa / n$ below $1/2$ when 
   Subtracting $exp(-2 a^top z) norm(C z - d)_2^2$, dividing by $n$, and adding $1$ proves (a). Subtracting (a) from Theorem 5(b) at $x_"proj"$ gives (b), and (c) follows immediately when $v_"neck"^top nabla g(x_"proj") = v_"neck"^top nabla g(z)$.
 ]
 
-Proposition 7 provides a zero-cost *consistency check* when warmup anchor gradients $nabla ell(z)$ are already stored. It complements the remainder-slope condition $abs(g'(t)) / n < 1/2$ of Theorem 6 and does not give an unconditional guarantee for arbitrary smooth remainders $g$. First, it flags non-separable likelihood couplings whose projection onto $C x = d$ creates artificial negative gradients in $g$. Second, if numerical ill-conditioning degrades the projection $C x_"proj" = d$ so that the quadratic energy fails to vanish at $x_"proj"$, the two estimators diverge and the gate fails closed. A separable likelihood block whose remainder $g$ itself violates $abs(g'(t)) / n < 1/2$ with $(g'(t)) / n < -1/2$ has zero separability discrepancy (Section 7.5).
+Proposition 7 provides a zero-cost *consistency check* when warmup anchor gradients $nabla ell(z)$ are already stored. It complements the remainder-slope condition $abs(g'(t)) \/ n < 1/2$ of Theorem 6 and does not give an unconditional guarantee for arbitrary smooth remainders $g$. First, it flags non-separable likelihood couplings whose projection onto $C x = d$ creates artificial negative gradients in $g$. Second, if numerical ill-conditioning degrades the projection $C x_"proj" = d$ so that the quadratic energy fails to vanish at $x_"proj"$, the two estimators diverge and the gate fails closed. A separable likelihood block whose remainder $g$ itself violates $abs(g'(t)) \/ n < 1/2$ with $g'(t) \/ n < -1/2$ has zero separability discrepancy (Section 7.5).
 
 = The NeckPencil Algorithm and Complexity Analysis
 
@@ -513,7 +513,7 @@ Four practical consequences and scaling mechanisms follow from @tab:complexity:
     unimodular complement shear (Theorem 3(a));
     core-map Lebesgue integration for $Psi$, full-map bijectivity of $T$, strict saturation bound $|phi_B (t)| < B$, first derivatives of $phi_B$ on the open linear core $|t| < 3/4 B$ and positive wing $t > 3/4 B$, and block-orthogonal gauge invariance (Theorem 3(d));
     fiber-marginal integration and mass retention iff $alpha = 1$ (Theorem 4);
-    universal vanishing on the neck $C x_0 = d$, exact rate $kappa / n = (1 - alpha) + g' / n$, midpoint separation under $abs(g') / n < 1/2$ (Theorem 6(a)), and exact contravariant linear invariance under $z = A u$ for a supplied direction $v' = A^(-1) v$.
+    universal vanishing on the neck $C x_0 = d$, exact rate $kappa \/ n = (1 - alpha) + g' \/ n$, midpoint separation under $abs(g') \/ n < 1/2$ (Theorem 6(a)), and exact contravariant linear invariance under $z = A u$ for a supplied direction $v' = A^(-1) v$.
   - *Analytic manuscript proofs:*
     the full affine-composed Lebesgue pullback integral @eq:pullback_lintegral and reverse-mode pullback gradients (Appendix A.1--A.2);
     junction matching at $plus.minus 3/4 B$, negative-wing derivatives, and global $C^2$ regularity of $phi_B$ (Appendix A.1);
@@ -553,9 +553,9 @@ Theorem 3 assumes full row rank of the stacked constraint matrix $Q$ formed from
 == Sharp failure boundaries of the neck-mass gate
 
 Theorem 6 establishes $abs(g'(t)) \/ n < 1/2$ as a sharp sufficient condition for exact separation at $kappa \/ n = 1/2$. Its asymmetry favors safety on priors while exposing one falsifiable failure mode on likelihoods:
-- *Priors with strong shrinkage ($(g'(t)) \/ n <= -1/2$):* Always admitted by the one-sided gate $kappa \/ n < 1/2$.
-- *Priors with strong positive driver slope ($(g'(t)) \/ n >= +1/2$):* Can exceed $1/2$ and be conservatively abstained (safe failure: the target stays untransformed).
-- *Likelihood blocks ($alpha = 0$) with extreme negative remainder slope ($(g'(t)) \/ n < -1/2$):* A likelihood block can fool the one-sided gate *only* if the non-block gradient along $v_"neck"$ pushes toward the neck faster than $-1/2$ per child degree of freedom (for instance, a tightly concentrated hyperprior pulling observation noise $sigma_y -> 0$ at very small $n$).
+- *Priors with strong shrinkage ($g'(t) \/ n <= -1/2$):* Always admitted by the one-sided gate $kappa \/ n < 1/2$.
+- *Priors with strong positive driver slope ($g'(t) \/ n >= +1/2$):* Can exceed $1/2$ and be conservatively abstained (safe failure: the target stays untransformed).
+- *Likelihood blocks ($alpha = 0$) with extreme negative remainder slope ($g'(t) \/ n < -1/2$):* A likelihood block can fool the one-sided gate *only* if the non-block gradient along $v_"neck"$ pushes toward the neck faster than $-1/2$ per child degree of freedom (for instance, a tightly concentrated hyperprior pulling observation noise $sigma_y -> 0$ at very small $n$).
 - *Imperfect projections or ill-conditioned $[C_k; A_s]$:* Algorithm 1 checks scale-aware residuals on $C_k v_"neck" = 0$, $A_s v_"neck" = e_k$, and $C_k x_"proj" = d_k$, requires at least half of warmup anchors to evaluate finitely, and checks $Delta_"sep" = abs(kappa_"proj" - kappa_"analytic") \/ n < tau_"sep"$ via Proposition 7, failing closed on any breakdown.
 
 = Empirical Evaluation
