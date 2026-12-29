@@ -29,7 +29,7 @@ Recorded directly from manuscript texts and audit commits in this repository (`N
 | 17 | `17-epistemic-pfn/` | — | **26 PFN theorems** (`Sbi/Pfn/Core.lean`, `Sbi/Pfn/V2.lean`) audited alongside **17 SBI calibration theorems** (`Sbi/PfnAudit.lean`) | Synced 2026-12-14 ([`befb508`](https://github.com/Numenomics/papers/commit/befb508)) |
 | 14 | `14-psis-hurwitz-concentration/` | 4.37.0 | **4 formal statements** in `Cascade/Certificates/PsisFiniteSample.lean` (standard axioms only; asymptotics/concentration proved analytically) | Recorded in manuscript |
 | 09 | `09-stein-sos-moments/` | 4.37.0 | Named univariate 1D certificate in `Cascade/Certificates/SteinSosCert.lean` (does not cover multidimensional Python hierarchy or NumPy elementaries) | Recorded in manuscript; see [#4](https://github.com/Numenomics/papers/issues/4) |
-| 06 | `06-fep-model-graph/` | 4.37.0 | Named finite-dimensional algebra in `Cascade/Bridges/StateGraphGls.lean` (standard axioms only; asymptotics/HAC not formalized) | Recorded in manuscript; see [#4](https://github.com/Numenomics/papers/issues/4) |
+| 06 | `06-fep-model-graph/` | 4.37.0 | Named finite-dimensional algebra in `Cascade/Bridges/StateGraphGls.lean` and `Cascade/Bridges/CycleGraphHolonomy.lean` (standard axioms only; asymptotics/HAC not formalized) | Recorded in manuscript; see [#4](https://github.com/Numenomics/papers/issues/4) |
 
 > Papers without a row above either have no Lean 4 theorem count documented in their current README/manuscript or are archived/empirical notes. No counts are estimated or extrapolated.
 
@@ -74,7 +74,7 @@ Four provenance, deprecation, and floating-point kernel verification items remai
 ### 2026-12-24
 
 - **Release / Rename (`83e2b9c`, PR #58):** Dropped the `v06` slug from Paper 23 (`23-cascade-v06/` -> [`23-cascade/`](23-cascade/)) and restructured the manuscript in standard sampler-paper style.
-- **Statement-preserving fix (`14fa1b6`, PR #57):** Aligned manuscripts with Cascade 0.8 and Lean 4.37.0 and polished Paper 23 readability.
+- **Release / Claim-changing revision (`14fa1b6`, PR #57):** Aligned manuscripts with Cascade 0.8 and Lean 4.37.0 and polished Paper 23 readability. Updated Paper 23's headline results and formalization inventory: white-box median Bias-ESS gain vs `nutpie` `5.61× → 6.31×`, median Bias-ESS/s `20.66× → 31.17×`, comparator theorems `327 → 395` (`777 → 886` audited declarations across `16 → 19` Lean 4 specifications), and `cargo-anneal` units `16 → 20`.
 - **Housekeeping (`db47e0e`, PR #56):** Removed ~44k lines of unused result files.
 - **Statement-preserving fix (`187cbc7`, PR #55):** Clarified the black-box HMM failure mode in Paper 23 as single-basin concentration.
 
@@ -118,7 +118,12 @@ Four provenance, deprecation, and floating-point kernel verification items remai
 ### 2026-12-12
 
 - **Statement-preserving fix (`96a9e32`):** Aligned Paper 16 formulas, signs, and theorem citations with Lean 4, Rust `sota`, and `referee_v2`.
+- **Release / Draft (`c64c59d`):** Added Paper 16 ([`16-sota-posterior-engine/`](16-sota-posterior-engine/)) `<=10p` SOTA shell alongside `protocol.typ` and Phase-2 condensation of Papers 01–14.
 - **Statement-preserving fix (`f8f9431`):** Applied Phase-1 `pudding` truthfulness qualifiers, folded the coupled-moves note into [`15-cascade/`](15-cascade/), and removed duplicate v1 archives.
+
+### 2026-12-11
+
+- **Release / Draft (`c7ae923`):** Recovered Paper 15 ([`15-cascade/`](15-cascade/)) working paper and reproduced its completion table.
 
 ### 2026-12-07
 
