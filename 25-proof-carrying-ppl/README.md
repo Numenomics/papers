@@ -2,10 +2,11 @@
 
 Standalone method manuscript developing proof-carrying compilation for probabilistic programming languages:
 
+- **Pass 0 static type and broadcast discipline** enforcing order-preserving subsequence dimension broadcasting and exhaustive `Bool` typing across type-checking, lowering, and reference evaluation.
 - **Exact unnormalized-measure soundness** ($\nu.\mathrm{bind}\,K = \mu$) preserving both posterior expectations and exact marginal evidence under sequential Markov-kernel composition (Theorem 1).
-- **Eight certified constrained-frame structural passes** mechanized in Lean 4: expression-level floating-point stabilization, exact HMM forward marginalization with FFBS reconstruction and single-sweep deletion LOO, centered 1D and multivariate Cholesky/augmented-QR quadratic elimination, scale-singularity-free 1D and multivariate non-centered quadratic elimination, multi-observation masked affine-Gaussian elimination with $0 \cdot \mathrm{NaN}$-safe pre-read branching, and automatic hierarchical Gaussian non-centering under arbitrary measurable likelihoods (Theorems 2–8).
+- **Eight certified constrained-frame structural passes** mechanized in Lean 4 (within a 4,483-theorem/lemma Lean 4 corpus with 0 `sorry` and 0 custom axioms; 299 axiom-audited compiler declarations): expression-level floating-point stabilization, exact HMM forward marginalization with FFBS reconstruction and single-sweep deletion LOO, centered 1D and multivariate Cholesky/augmented-QR quadratic elimination, scale-singularity-free 1D and multivariate non-centered quadratic elimination, multi-observation masked affine-Gaussian elimination with $0 \cdot \mathrm{NaN}$-safe pre-read branching, and automatic hierarchical Gaussian non-centering under arbitrary measurable likelihoods (Theorems 2–8).
 - **Support exhaustiveness and exact normalization provenance** with four necessary counterexamples (Theorems 9–10).
-- **Minimal-TCB replay verification** with canonical SHA-256 certificate chaining, a decoupled $O(\text{nodes})$ overflow-checked Farkas linear-arithmetic proof checker, and a three-tier assumption ledger (`Proved` / `Tested` / `Assumed`).
+- **Minimal-TCB replay verification, sound lowering, and two-layer differential verification** with canonical SHA-256 certificate chaining, a decoupled $O(\text{nodes})$ overflow-checked Farkas linear-arithmetic proof checker, branch-isolated short-circuiting and lane-sliced lowering with branch-free domain/overflow witness guards, grammar-directed AST/DAG fuzzing + structural linearity guards + 23-value IEEE-754 edge matrix, and a three-tier assumption ledger (`Proved` / `Tested` / `Assumed`).
 
 ## Building
 

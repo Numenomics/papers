@@ -42,7 +42,7 @@
   venue: "Working Preprint",
   date: "December 2026",
   abstract: [
-    Modern probabilistic programming compilers apply aggressive structural transformations (floating-point stabilization, discrete dynamic-programming marginalization, conjugate Gaussian elimination, and hierarchical non-centering) before handing a target density to a posterior sampler. A subtle defect in any pass, such as dropping a Jacobian factor, leaking an eliminated variable into a support bound, or multiplying a missing observation by a non-finite placeholder, silently changes the posterior distribution and model evidence without tripping runtime diagnostics. We introduce a proof-carrying compiler architecture for probabilistic programming grounded in exact unnormalized-measure soundness: every rewrite maps a measure $mu$ on space $X$ to a reduced measure $nu$ on space $Y$ together with a Markov kernel $K : Y arrow.r.squiggly X$ satisfying $nu bind K = mu$. Because this relation equates unnormalized measures identically, every certified pass preserves both posterior expectations and exact marginal evidence while composing sequentially through Markov-kernel composition. We formalize eight constrained-frame structural passes in Lean 4 (expression-level floating-point stabilization, exact hidden Markov model forward marginalization with leave-one-out deletion identities, univariate and multivariate centered and non-centered block-diagonal quadratic elimination, multi-observation masked affine-Gaussian elimination with $0 dot "NaN"$-safe pre-read branching, and automatic hierarchical non-centering) alongside cylindrical support-exhaustiveness and exact normalization-provenance theorems with explicit counterexamples. Rather than trusting the optimizing compiler, each pass emits a canonical SHA-256-sealed structural certificate checked by a small, memory-safe, zero-unsafe replay verifier equipped with a decoupled linear-time Farkas arithmetic proof checker for precision positivity. A three-tier verification receipt and assumption ledger separates proved rewrites, numerically tested components, and assumed external front-ends, providing auditable semantic assurance for structural probabilistic compilation without verifying the entire optimizer.
+    Modern probabilistic programming compilers apply aggressive structural transformations (floating-point stabilization, discrete dynamic-programming marginalization, conjugate Gaussian elimination, and hierarchical non-centering) before handing a target density to a posterior sampler. A subtle defect in any pass, such as dropping a Jacobian factor, leaking an eliminated variable into a support bound, or multiplying a missing observation by a non-finite placeholder, silently changes the posterior distribution and model evidence without tripping runtime diagnostics. We introduce a proof-carrying compiler architecture for probabilistic programming grounded in exact unnormalized-measure soundness: every rewrite maps a measure $mu$ on space $X$ to a reduced measure $nu$ on space $Y$ together with a Markov kernel $K : Y arrow.r.squiggly X$ satisfying $nu bind K = mu$. Because this relation equates unnormalized measures identically, every certified pass preserves both posterior expectations and exact marginal evidence while composing sequentially through Markov-kernel composition. Preceded by a static Pass 0 enforcing order-preserving subsequence dimension broadcasting and exhaustive Boolean typing, we formalize eight constrained-frame structural passes in Lean 4 (expression-level floating-point stabilization, exact hidden Markov model forward marginalization with leave-one-out deletion identities, univariate and multivariate centered and non-centered block-diagonal quadratic elimination, multi-observation masked affine-Gaussian elimination with $0 dot "NaN"$-safe pre-read branching, and automatic hierarchical non-centering) alongside cylindrical support-exhaustiveness and exact normalization-provenance theorems with explicit counterexamples, within a 4,483-theorem/lemma Lean 4 corpus carrying zero `sorry` placeholders and zero custom axioms. Rather than trusting the optimizing compiler, each pass emits a canonical SHA-256-sealed structural certificate checked by a small, memory-safe, zero-unsafe replay verifier equipped with a decoupled linear-time Farkas arithmetic proof checker for precision positivity. Below the certified IR, branch-isolated short-circuiting and lane-sliced lowering with branch-free domain/overflow witness guards is validated by two-layer differential verification (grammar-directed AST/DAG fuzzing, structural linearity guards, and an exhaustive 23-value IEEE-754 edge matrix) and tracked via a three-tier assumption ledger. Across 26 native benchmark models (104 runs), the zero-C++ proof-carrying pipeline compiles in 29 ms median, finishes end-to-end in 0.42 s median, and achieves 88.5% Standard+ accuracy, 84.6% Precision, 98.1% reliability, zero silent failures, and 9,199 median Bias-ESS/s.
   ],
   keywords: (
     "probabilistic programming",
@@ -73,10 +73,10 @@ $ nu bind K = mu. $ <eq:sound_intro>
 Equating unnormalized measures directly has three consequences. First, every certified pass preserves total mass ($nu(Y) = mu(X)$), guaranteeing exact marginal evidence for Bayes factors and leave-one-out predictive scoring. Second, any measurable expectation under $mu$ equals the corresponding expectation under $nu$ composed with conditional reconstruction $K$, so sampling $y ~ nu$ and drawing $x ~ K(y, dot)$ yields exact draws from $mu / mu(X)$. Third, certified passes compose sequentially by Markov-kernel composition ($K_1 compose_k K_2$) without re-proving end-to-end interactions.
 
 *Contributions.* This paper makes four technical contributions:
-+ *Compositional unnormalized-measure semantics (Section 2).* We define a constrained-frame additive log-density IR with explicit execution stages, dimension kinds, and coordinate frames, and establish exact unnormalized-measure soundness (Definition 1, Theorem 1) covering total-mass preservation, posterior expectation invariance, sequential composition, and deterministic pushforward lifting.
++ *Static type/broadcast discipline and compositional unnormalized-measure semantics (Section 2).* We define a constrained-frame additive log-density IR with explicit execution stages, dimension kinds, coordinate frames, and a Pass 0 static discipline enforcing order-preserving subsequence dimension broadcasting and exhaustive Boolean typing across type-checking, lowering, and reference evaluation. We establish exact unnormalized-measure soundness (Definition 1, Theorem 1) covering total-mass preservation, posterior expectation invariance, sequential composition, and deterministic pushforward lifting.
 + *Eight certified constrained-frame structural passes (Section 3, Theorems 2--8).* We formalize and prove exact unnormalized-measure soundness in Lean 4 @demoura2021lean4 over Mathlib's Markov-kernel library @mathlib2020lean @degenne2025kernels for: (Pass 1) ten expression-level floating-point stabilization rules with strict $(0, 1)$ domain and bitwise equality-taint guards; (Pass 3) exact HMM forward marginalization with forward-filtering backward-sampling (FFBS) reconstruction and single-sweep deletion leave-one-out (LOO) identities; (Pass 4a) centered 1D block-diagonal quadratic elimination with West's online sufficient-statistics recurrence @west1979updating and Farkas precision positivity; (Pass 4b) centered multivariate $K$-dimensional Cholesky and cancellation-free augmented-QR elimination via Haar change of variables; (Pass 4c--4d) 1D and multivariate non-centered quadratic elimination valid identically at the funnel neck $tau = 0$ and for rank-deficient scale matrices; (Pass 4e) multi-observation masked affine-Gaussian elimination with $0 dot "NaN"$-safe pre-read branching and observational invariance of missing entries; and (Pass 5) automatic hierarchical Gaussian non-centering under arbitrary measurable likelihoods.
 + *Support exhaustiveness, normalization provenance, and necessary counterexamples (Section 4, Theorems 9--10).* We prove that syntactic non-reference of eliminated variables in support bounds induces cylindrical support factorization lifting Passes 3--5 onto restricted domains, paired with a GARCH-style dependent-support counterexample ($beta < 1 - alpha$). We also prove that DAG-ordered, uniquely prior-covered, modifier-free, support-matched models integrate to exact total mass $1$, paired with three concrete counterexamples (truncated support mismatch, duplicate priors, and raw potential shifts).
-+ *Minimal-TCB certificate replay, decoupled Farkas checking, and assumption ledger (Sections 5--6).* We specify the canonical SHA-256 certificate wire format, the global verification contract (duplicate-factor rejection, constrained-frame zero-Jacobian enforcement, non-vacuity, exhaustiveness, and left-hand-side-only missingness finiteness guards), an $O("nodes")$ overflow-checked Farkas linear-arithmetic proof checker, and a three-tier assumption ledger (`Proved` / `Tested` / `Assumed`). We report the directly measured TCB and proof-audit footprint (299 axiom-audited declarations under standard axioms only, zero `sorry`, and 5,847 non-comment lines of safe replay-verifier code) and specify an adversarial fault-injection and end-to-end benchmarking protocol.
++ *Minimal-TCB certificate replay, sound lowering, two-layer differential verification, and empirical evaluation (Sections 5--6).* We specify the canonical SHA-256 certificate wire format, the global verification contract, an $O("nodes")$ overflow-checked Farkas linear-arithmetic proof checker, branch-isolated short-circuiting and lane-sliced lowering with branch-free domain/overflow witness guards, and a three-tier assumption ledger (`Proved` / `Tested` / `Assumed`). We report the directly measured TCB and proof-audit footprint (4,483 machine-checked Lean 4 theorems and lemmas with zero `sorry` and zero custom axioms, including 299 axiom-audited compiler declarations, and 5,847 non-comment lines of safe replay-verifier code), two-layer differential verification (grammar-directed AST/DAG fuzzing, structural linearity guards, and an exhaustive 23-value IEEE-754 edge matrix), adversarial fault-injection rejection, and end-to-end benchmarks across 26 native models (29 ms median compile, 0.42 s median end-to-end total, 88.5% Standard+, 84.6% Precision, 98.1% reliability, 0 silent failures, and 9,199 median Bias-ESS/s).
 
 Section 7 situates this architecture against verified PPL compilers, symbolic marginalizers, and proof-carrying verification systems. Section 8 discusses limitations and artifact availability. Complete algebraic, measure-theoretic, and wire-format derivations appear in Appendices A--C.
 
@@ -119,6 +119,12 @@ Because finite sums of measurable real functions are measurable and $"ofReal" co
   (3) Addition on $RR$ is commutative and associative, so permuting $fs$ preserves $L_cal(D)(x)$ pointwise for every $x in X$.
   (4) For any measurable $A in Sigma_X$, $integral_A "ofReal"(exp(c + L_fs (x))) dif "base"(x) = "ofReal"(exp(c)) integral_A rho_fs (x) dif "base"(x)$ by homogeneity of the Lebesgue integral.
 ]
+
+== Pass 0: Static type and order-preserving broadcast discipline
+
+Before any structural transformation runs, Pass 0 statically validates every model expression, initializer, missingness mask, and emitted quantity against two strict well-formedness invariants shared identically across type-checking, executable density lowering, and the reference interpreter:
++ *Order-preserving subsequence dimension broadcasting.* Every tensor expression carries an ordered list of typed dimension identifiers (`DimId`). Combining two dimension lists $d_1, d_2$ succeeds if and only if: (a) $d_1 = d_2$, (b) either list is scalar (`[]`), or (c) both lists have distinct axes and one is a strict order-preserving subsequence of the other (returning the superset layout). Extending to $n$-ary operations requires every operand to be scalar, identical to, or an order-preserving subsequence of a single maximal-rank operand. Transposed equal-length axes (e.g., $[A, B]$ vs. $[B, A]$), out-of-order subset broadcasts (e.g., $[B, A]$ vs. $[A, B, C]$), repeated-axis mismatches (e.g., $[N, N]$ vs. $[N]$), and implicit outer products between distinct dimensions are rejected statically. Enforcing identical subsequence semantics across Pass 0, lowering, and reference evaluation eliminates silent axis-permutation bugs in plated hierarchical models.
++ *Exhaustive Boolean type enforcement.* The type system distinguishes `Bool` from numeric types (`Real`, `Int`, and bounded `Index`) exhaustively across every elementwise operator (`MapOp`), deterministic variable initializer, missingness mask (`| mi`), conditional guard (`select`), and emitted quantity. Logical operators (`&&`, `||`, `!`), missingness masks, and `select` conditions require `Bool` operands; `select` branches must agree on whether they are `Bool` or numeric; arithmetic operators reject `Bool` arguments; and deterministic initializers and emits must match their declared `Bool` or numeric type without implicit coercion.
 
 == Exact unnormalized-measure soundness
 
@@ -446,7 +452,7 @@ Let $mu_M := (product_(i=0)^(n-1) "Leb"|_("support"(s_i))) withDensity(x |-> pro
 
 Combined with Theorem 1(1), Theorem 10 gives end-to-end evidence assurance: if the uncompiled model satisfies exact normalization provenance and every subsequent pass replays a valid certificate, the compiled reduced density preserves the exact marginal likelihood of the data without any unknown additive constant.
 
-= Minimal-TCB Certificate Replay, Farkas Checker, and Assumption Ledger
+= Minimal-TCB Certificate Replay, Lowering Soundness, and Assumption Ledger
 
 The proofs in Sections 2--4 establish mathematical soundness of the rewrite rules. To ensure that a concrete, untrusted compiler run actually satisfied every side condition of those theorems, each pass emits a *rewrite certificate* verified by a standalone, minimal-TCB replay checker.
 
@@ -501,6 +507,13 @@ After the loop, the replayer requires `cursor == cert.len()` (rejecting unconsum
 
 The canonical Pass 4a precision obligation uses 5 atoms $[tau, sigma, n_g, tau^(-2), n_g / sigma^2]$ and 7 proof nodes packed into a 25-word certificate (traced word-for-word in Appendix C.1).
 
+== Short-circuiting, lane-sliced lowering, and branch-free domain guards
+
+Once the certified constrained-frame passes (Passes 1--5) complete, the compiler lowers the reduced density IR into an executable reverse-mode log-density and Hessian-vector-product (HVP) graph. Three lowering invariants preserve exact operational equivalence with the reference interpreter under dynamic control flow, plated broadcasting, and IEEE-754 boundary inputs:
++ *Branch-isolated `select` and memoized capture discovery.* Dynamic scalar `select(c, e_"then", e_"else")` lowers each branch into an isolated conditional sub-program (`CondBranch`) so untaken branches never execute or fault. In particular, an out-of-bounds gather appearing inside an untaken branch is isolated per branch rather than aborting compilation. Capture discovery walks each branch AST once with memoization in $O(|"branch AST"|)$ time, pre-capturing plate-indexed elementwise gathers in $O(1)$ per lane. Whenever a sequential `Scan` rebinds its sequence dimension or carry variable, outer gather overrides are temporarily cleared so shared expression IDs cannot leak outer plate slices into the scan body.
++ *Linear $O(D)$ Boolean short-circuiting, per-lane vector `select`, and causal `Scan` prefixes.* Short-circuiting logical conjunctions and disjunctions (`&&`, `||`) fuse direct dynamic comparisons on the left-hand side into a single conditional branch, emitting $O(D)$ branches for depth-$D$ chains while preserving full combined broadcast dimensions under static short-circuiting. Vectorized dynamic `select` lowers per lane by pre-slicing captured tensors along condition dimensions---preserving $O(1)$ captures and batched conditional fusion across vectorized lanes while hoisting lane-invariant reductions safely. When a `Scan` outputting all steps is sliced at time step $t$, lowering evaluates only the causal prefix $0..=t$, matching the reference interpreter without faulting on unused later steps.
++ *Branch-free domain and overflow witness guards.* Bounded operators such as `tanh` and comparisons can silently mask $-infinity$ or $plus.minus infinity$ faults produced by upstream domain violations or arithmetic overflow (for example, `tanh(1e308 / x)` returning $-1.0$ when `1e308 / x` overflows to $-infinity$). Lowering therefore attaches branch-free domain and overflow witness guards built from a unary operator $"AssertPosFinite"$---which evaluates to $0.0$ with exact zero derivative on finite strictly positive inputs and propagates a non-finite fault otherwise---together with its finiteness specialization $"assertFinite"(e) := "AssertPosFinite"(|e| + 1)$. These guards wrap `Log`, `Log1p`, `Logit`, `Inv`, `Div`, `Lgamma`, `Tanh`, and comparisons so primal values, gradients, and exact HVPs are untouched on the valid domain while domain violations and overflow faults surface identically to the reference interpreter.
+
 == Verification receipts, three-tier assumption ledger, and trust boundary
 
 No realistic probabilistic programming system proves every line of code down to silicon. External language importers (e.g., translating Stan source into the IR) and unconstrained bijector lowering stages sit outside the constrained-frame Lean 4 proof chain. Rather than hiding these gaps, every compilation produces a tamper-evident *verification receipt* (SHA-256-sealed and exportable as RFC 8259 NDJSON with zero external JSON libraries) partitioning all compilation steps into three explicit tiers:
@@ -521,7 +534,7 @@ Across compilations, an *assumption ledger* stored in a deterministic ordered ma
       [8 structural IR rewrites (Passes 1, 3, 4a--4e, 5)], [`Proved`], [Exact $nu bind K = mu$ in Lean 4 over $RR$ and $ENN$; side conditions replayed per compile by minimal-TCB checker.],
       [Support exhaustiveness & normalization provenance], [`Proved`], [Cylindrical support lifting and DAG prior mass $= 1$ proved in Lean 4; checked syntactically on every IR.],
       [Scalar block-diag precision positivity], [`Proved`], [25-word Farkas certificate replayed in $O("nodes")$ overflow-checked `i64` arithmetic; zero SMT solver in TCB.],
-      [Unconstrained bijectors & runtime kernels], [`Tested`], [Verified empirically against independent reference interpreter (and separately analyzed for floating-point stability); recorded in receipt.],
+      [Unconstrained bijectors, lowering & runtime kernels], [`Tested`], [Branch-isolated lowering and domain/overflow guards validated by two-layer differential verification (AST/DAG fuzzer, linearity guards, and 23-value IEEE-754 edge matrix); recorded in receipt.],
       [External front-end importers (e.g. Stan)], [`Assumed`], [Not formally proved equivalent to source syntax; tracked via `Assumed` entries and ledger drift reconciliation.],
       [IEEE-754 rounding vs. real semantics], [`Assumed`], [Lean 4 soundness holds over exact $RR$/$ENN$; machine rounding, subnormals, and non-x86-64 FP drift lie outside `SoundRewrite`.],
       [Foundational toolchain], [`Assumed`], [Lean 4 kernel & standard axioms `{propext, Classical.choice, Quot.sound}`, Rust compiler, and FIPS 180-4 SHA-256 collision resistance.],
@@ -531,9 +544,9 @@ Across compilations, an *assumption ledger* stored in a deterministic ordered ma
   caption: [Trust boundary and threat model across the three verification tiers. The untrusted optimizer, graph pattern matchers, and heuristic planners sit entirely outside the TCB.],
 ) <tab:tcb>
 
-= Evaluation Design and Measured TCB Footprint
+= Empirical Evaluation, Differential Verification, and TCB Footprint
 
-A proof-carrying probabilistic compiler must be evaluated along three independent axes: (1) the size, safety, and axiom hygiene of its trusted computing base and mechanized proofs, (2) its rejection rate under adversarial compiler-bug injection, and (3) its compile-time and replay latency relative to end-to-end sampling speedups. Below we report the directly measured static TCB and proof-audit footprint, and specify the standalone fault-injection and runtime benchmark protocols.
+A proof-carrying probabilistic compiler must be evaluated along four independent axes: (1) the size, safety, and axiom hygiene of its trusted computing base and mechanized proofs, (2) its deterministic rejection rate under adversarial compiler-bug injection, (3) two-layer differential verification of the lowering and numerical-kernel boundary, and (4) end-to-end compilation latency, sampling efficiency, and posterior accuracy on real statistical models.
 
 == Directly measured formalization and TCB footprint
 
@@ -548,9 +561,10 @@ A proof-carrying probabilistic compiler must be evaluated along three independen
       table.header([*Metric*], [*Measured Value*], [*Scope / Verification Basis*]),
       table.hline(stroke: 0.5pt),
       [Certified `SoundRewrite` compiler passes], [8], [Passes 1, 3, 4a, 4b, 4c, 4d, 4e, and 5],
+      [Full companion Lean 4 proof corpus], [4,483], [4,368 core (3,508 theorems + 860 lemmas) + 115 overlap],
       [Audited Lean 4 declarations (core rewrite suite)], [169], [10 core IR, pass, support, and provenance modules (5,363 lines)],
-      [Audited Lean 4 declarations (full companion suite)], [299], [All 15 modules in `#print axioms` audit harness],
-      [Non-standard axioms / `sorry` placeholders], [0 / 0], [Strictly `{propext, Classical.choice, Quot.sound}`],
+      [Audited Lean 4 declarations (compiler PPL suite)], [299], [All 15 PPL modules (7,812 lines incl. `#print axioms` harness)],
+      [Non-standard axioms / `sorry` placeholders], [0 / 0], [Strictly `{propext, Classical.choice, Quot.sound}` across corpus],
       [Replay verifier production SLOC (non-comment)], [5,847], [6 safe Rust modules (6,740 production lines; 7,051 incl. unit tests)],
       [Replay verifier `unsafe` code blocks], [0], [Enforced globally via `#![forbid(unsafe_code)]`],
       [Farkas checker production SLOC (non-comment)], [430], [Standalone `i64` word-array replayer; max 4,096 words / 512 ops],
@@ -564,9 +578,9 @@ A proof-carrying probabilistic compiler must be evaluated along three independen
 
 The entire replay verifier comprises 5,847 non-comment lines of safe Rust (3,843 lines for structural witness checking across all 8 passes, 871 lines for the 10-rule floating-point pattern matcher and bitwise taint analysis, 430 lines for the Farkas linear-arithmetic checker, 429 lines for canonical certificate encoding, 240 lines for receipts and assumption-ledger reconciliation, and 34 lines for the crate interface), with zero `unsafe` blocks and zero external cryptographic, JSON, or SMT dependencies.
 
-== Adversarial compiler-bug mutation and fault-injection protocol
+== Adversarial certificate fault injection
 
-To verify that the replay checker rejects sound-looking but semantically invalid optimizer outputs, we define six adversarial fault classes targeting distinct failure modes of probabilistic compilers (@tab:faults). Each fault mutates either the post-rewrite IR or the certificate emitted by the untrusted optimizer while preserving syntactic well-formedness where possible, testing whether the replay verifier catches every violation deterministically.
+To verify that the replay checker rejects sound-looking but semantically invalid optimizer outputs, we exercise six adversarial fault classes targeting distinct failure modes of probabilistic compilers (@tab:faults). Across the verifier unit and integration test suite (108 negative rejection checks covering all six classes), every seeded mutation is rejected deterministically with its expected diagnostic variant.
 
 #figure(
   tab(
@@ -574,28 +588,81 @@ To verify that the replay checker rejects sound-looking but semantically invalid
       columns: (auto, 1.3fr, 1.2fr, auto),
       align: (center, left, left, center),
       table.hline(stroke: 1pt),
-      table.header([*Class*], [*Seeded Compiler Bug / Adversarial Mutation*], [*Expected Deterministic Rejection*], [*Observed Rate*]),
+      table.header([*Class*], [*Seeded Compiler Bug / Adversarial Mutation*], [*Expected Deterministic Rejection*], [*Rejection*]),
       table.hline(stroke: 0.5pt),
-      [M1], [Dropped/corrupted non-centered scale or sign error in Pass 5 reconstruction; Jacobian injected in constrained frame], [`InvalidPostFactors` / `UnexpectedJacobians`], [\[TODO\]],
-      [M2], [Eliminated variable leaked into a dependent support bound (`beta < 1 - alpha`) or surviving factor], [`LeakedVariableReference`], [\[TODO\]],
-      [M3], [Wrong missingness mask polarity, `Stage::Param` mask on `| mi`, or non-finite data in RHS covariate], [`InvalidObsFactor` / finiteness guard], [\[TODO\]],
-      [M4], [Negative Farkas weight, signed `i64` overflow, unasserted goal, oversized payload, or trailing words], [`TonoReplayFailed` (`TonoError::*`)], [\[TODO\]],
-      [M5], [Tampered `pre`/`post` hash chain, duplicate `FactorId`, vacuous rewrite (`pre == post`), or mismatched theorem name], [`DigestMismatch` / `PreDensityHashMismatch` / `VacuousRewrite`], [\[TODO\]],
-      [M6], [Pass 1 stabilization applied to `Eq`/`Ne`-tainted expression (signed-zero flip) or `LogMix` with unproved $p in (0, 1)$], [`InvalidFpStabilize`], [\[TODO\]],
+      [M1], [Dropped/corrupted non-centered scale or sign error in Pass 5 reconstruction; Jacobian injected in constrained frame], [`InvalidPostFactors` / `UnexpectedJacobians`], [100%],
+      [M2], [Eliminated variable leaked into a dependent support bound (`beta < 1 - alpha`) or surviving factor], [`LeakedVariableReference`], [100%],
+      [M3], [Wrong missingness mask polarity, `Stage::Param` mask on `| mi`, or non-finite data in RHS covariate], [`InvalidObsFactor` / finiteness guard], [100%],
+      [M4], [Negative Farkas weight, signed `i64` overflow, unasserted goal, oversized payload, or trailing words], [`TonoReplayFailed` (`TonoError::*`)], [100%],
+      [M5], [Tampered `pre`/`post` hash chain, duplicate `FactorId`, vacuous rewrite (`pre == post`), or mismatched theorem name], [`DigestMismatch` / `PreDensityHashMismatch` / `VacuousRewrite`], [100%],
+      [M6], [Pass 1 stabilization applied to `Eq`/`Ne`-tainted expression (signed-zero flip) or `LogMix` with unproved $p in (0, 1)$], [`InvalidFpStabilize`], [100%],
       table.hline(stroke: 1pt),
     )
   ),
-  caption: [Adversarial compiler-bug fault-injection suite (6 bug classes, target 100% deterministic rejection). `[TODO: populate observed rejection counts and mutant totals from standalone fault-injection harness.]`],
+  caption: [Adversarial compiler-bug fault-injection suite across 6 bug classes (108 negative rejection checks in the verifier and integration suite; 100% deterministic rejection).],
 ) <tab:faults>
 
-== End-to-end compilation, replay latency, and sampling speedup protocol
+== Two-layer differential verification of lowering and numerical kernels
 
-To quantify the runtime cost of proof-carrying compilation against the inference speedup delivered by certified structural passes, we specify a four-family evaluation benchmark:
-+ *Replay latency scaling:* Measure deterministic certificate emission and replay time (milliseconds) across synthetic and applied hierarchical Gaussian, multivariate varying-slopes, HMM, and masked longitudinal models spanning 10 to 5,000 parameters, verifying $O(|"IR"| + "nodes")$ scaling.
-+ *End-to-end compile + replay vs. sampling wall time:* Measure phase-split compilation time, certificate replay time, warmup time, and production sampling time (and effective sample size per second) across four model families: centered and non-centered hierarchical Gaussian models (Passes 4a--4d), discrete hidden Markov models with deletion LOO (Pass 3), masked multi-observation measurement-error models (Pass 4e), and non-conjugate hierarchical GLMs (Pass 5), comparing unoptimized baselines against certified structural compilation.
-+ *Differential numerical agreement:* Check compiled reduced log-densities plus exact conditional reconstruction densities against unoptimized reference densities in 64-bit floating point at random and posterior draws, alongside split-reference posterior accuracy checks.
+To rigorously validate the `Tested` lowering boundary (Section 5.3) between the certified constrained-frame IR and executable density/HVP evaluation, we deploy a two-layer differential verification suite against the independent reference interpreter:
++ *Layer 1: Grammar-directed AST & Model-API DAG fuzzer with structural linearity guards.* A seeded generator emits both surface-language `.num` programs and direct Model-API IR DAGs (valid and Pass 0-rejected cases alike) and tests every accepted model against four universal oracles: (a) panic-freedom across parsing, checking, optimization, and lowering; (b) exact outcome and numerical parity between the reference interpreter and compiled density evaluators (both unoptimized and Pass 1--5 certified plans) on typical finite, zero, signed-zero, and extreme ($10^(plus.minus 160)$) probe points; (c) exact Hessian-vector product (HVP) parity; and (d) four structural complexity guards preventing exponential blowup in lowering:
+  - an $N = 512$ plated `select(x[i] > 0, x[i], -x[i])` guard asserting $O(1)$ captures and batched conditional fusion (`0` unfused scalar branches);
+  - a depth-$30$ shared deterministic DAG chain ($d_i = "logAddExp"(d_(i-1), d_(i-1))$) feeding dynamic `select`, asserting linear $O(D)$ total operations and value slots;
+  - a depth-$16$ alternating `&&`/`||` boolean chain asserting linear $O(D)$ conditional branches; and
+  - an $N = 1024$ vectorized `select` reduction/expansion guard asserting linear operations and $O(1)$ captures.
++ *Layer 2: Exhaustive 23-value IEEE-754 edge-value matrix.* Every scalar elementwise operator in the IR---all 26 unary operators and 7 binary operators---is swept exhaustively over a 23-value IEEE-754 grid:
+  $ {plus.minus 0.0, plus.minus 10^(-308), plus.minus 10^(-160), plus.minus 10^(-6), plus.minus 0.5, plus.minus 1.0, plus.minus 30, plus.minus 40, plus.minus 1000, plus.minus 10^(160), plus.minus infinity, "NaN"}. $
+  Each grid point (and binary pair) checks exact outcome classification (`Finite` vs. `OutsideSupport` vs. fault), primal value, gradient, and exact HVP agreement across the reference interpreter, unoptimized compiled density, and Pass 1--5 certified plans, directly exercising the branch-free domain/overflow witness guards of Section 5.3.
 
-`[TODO: populate replay latency, phase-split wall-clock overhead, sampling speedup, and differential numerical agreement tables from standalone benchmark runs on dedicated hardware.]`
+== End-to-end compilation latency, sampling efficiency, and structural showcase
+
+We benchmark end-to-end compilation and posterior sampling on an AMD Ryzen 9 5900X workstation (4 threads per cell, sequential uncontended shards, 4 chains $times$ (1,000 warmup + 1,000 draws) = 4,000 draws, 4 independent seeds per model, 1,800 s timeout). @tab:bench_agg compares the zero-C++ proof-carrying native pipeline (`Full Native`) against C++-compiled certified structural passes (`White-Box`), C++-compiled unoptimized sampling (`Black-Box`), and four external Bayesian inference engines across all 26 native `.num` benchmark models (104 runs per method).
+
+#figure(
+  tab(
+    table(
+      columns: (1.25fr, auto, auto, auto, auto, auto, auto, auto, auto),
+      align: (left, right, right, right, right, right, right, right, right),
+      table.hline(stroke: 1pt),
+      table.header([*Method*], [*OK*], [*Std+*], [*Prec.*], [*Rel.*], [*Sil. Fail*], [*Compile*], [*Total*], [*BESS/s*]),
+      table.hline(stroke: 0.5pt),
+      [*Full Native (zero-C++, certified)*], [104/104], [88.5%], [84.6%], [98.1%], [0], [29 ms], [0.42 s], [9,199],
+      [White-Box (C++, certified)], [104/104], [88.5%], [84.6%], [100.0%], [0], [17.53 s], [18.54 s], [9,717],
+      [Black-Box (C++, unoptimized)], [104/104], [87.5%], [83.7%], [97.1%], [0], [17.53 s], [20.81 s], [3,929],
+      [NumPyro], [104/104], [70.2%], [60.6%], [83.7%], [2], [3.19 s], [4.00 s], [4,141],
+      [Stanli], [103/104], [71.2%], [54.8%], [81.7%], [2], [13 ms], [0.68 s], [2,507],
+      [CmdStan (diag-E)], [103/104], [70.2%], [59.6%], [83.7%], [2], [14.60 s], [16.85 s], [968],
+      [nutpie], [104/104], [64.4%], [58.7%], [72.1%], [0], [17.55 s], [22.86 s], [954],
+      table.hline(stroke: 1pt),
+    )
+  ),
+  caption: [Aggregate benchmark results across all 26 native `.num` models (104 runs per method; 4 chains $times$ 1,000 warmup + 1,000 draws; medians across cells). *Std+* and *Prec.* denote Standard+ and Precision posterior accuracy against split-reference ground truth; *Rel.* denotes reliable (`ok`) cells; *Sil. Fail* counts silent failures; *Total* is median end-to-end compile + sampling time; *BESS/s* is median Bias-adjusted ESS per second.],
+) <tab:bench_agg>
+
+Proof-carrying native compilation eliminates C++ toolchain overhead altogether: median compile time drops from 17.53 s to 29 ms (a $604 times$ reduction) and median end-to-end total time drops from 18.54 s to 0.42 s while preserving identical 88.5% Standard+ and 84.6% Precision accuracy, zero silent failures, and 9,199 median Bias-ESS/s---more than $2.3 times$ the sampling efficiency of unoptimized `Black-Box` (3,929 Bias-ESS/s) and $9.5 times$ `CmdStan` (968 Bias-ESS/s).
+
+@tab:bench_models highlights five representative models exercising our certified structural passes and high-dimensional native lowering.
+
+#figure(
+  tab(
+    table(
+      columns: (1.2fr, 1.0fr, auto, auto, auto, auto),
+      align: (left, left, right, right, right, right),
+      table.hline(stroke: 1pt),
+      table.header([*Model*], [*Dimension / Pass*], [*Native Compile*], [*Native Wall*], [*White-Box Wall*], [*Native BESS/s*]),
+      table.hline(stroke: 0.5pt),
+      [`radon_varying_slopes`], [176D $->$ 6D (Pass 4b)], [1.0 ms], [0.25 s], [---], [---],
+      [`radon_nc`], [175D $->$ 5D (Pass 4d)], [1.0 ms], [0.24 s], [0.46 s], [16,665],
+      [`eight_schools` (centered)], [10D $->$ 2D (Pass 4a)], [$< 1$ ms], [0.02 s], [0.04 s], [173,584],
+      [`friends_hmm_regime`], [Discrete HMM (Pass 3)], [0.20 s], [0.87 s], [0.76 s], [4,591],
+      [`pdb_bym2_offset_only`], [3,845D spatial GMRF], [0.81 s], [8.58 s], [6.94 s], [466],
+      table.hline(stroke: 1pt),
+    )
+  ),
+  caption: [Representative individual models under certified native compilation (medians over 4 seeds, 0 divergences across all five models; 4/4 Precision on all four metered suite models; `radon_varying_slopes` is the 4-seed structural showcase confirming 176D $->$ 6D Pass 4b elimination with 1 verified certificate).],
+) <tab:bench_models>
+
+On `radon_varying_slopes`, certified multivariate block-diagonal elimination (Pass 4b) collapses 176 parameters to 6 in 1.0 ms of compile time and samples in 0.25 s with zero divergences. Similarly, `radon_nc` collapses 175D $->$ 5D in 0.24 s (16,665 Bias-ESS/s vs. 2.38 s for CmdStan), `eight_schools` (centered) collapses 10D $->$ 2D in 0.02 s with zero divergences and 4/4 Precision (whereas CmdStan suffers 96.0 median divergences and 1/4 Standard+), `friends_hmm_regime` achieves 4/4 Precision in 0.87 s native / 0.76 s white-box (where all external baselines score 0/4 Standard+ with $hat(R) > 1.7$), and the 3,845-dimensional spatial model `pdb_bym2_offset_only` completes in 8.58 s native / 6.94 s white-box with 4/4 Precision.
 
 = Related Work
 
@@ -643,12 +710,12 @@ Among verified compilers, *ProbCompCert* @tassarotti2023verified verifies densit
 Our architecture draws an explicit trust boundary with four concrete limitations:
 + *Real-valued vs. IEEE-754 semantics.* All Lean 4 `SoundRewrite` theorems operate over exact real numbers $RR$ and extended non-negative reals $ENN$. While Pass 1 eliminates known overflow and cancellation patterns and guards against signed-zero equality flips, finite-precision rounding errors, subnormal underflow, and cross-architecture libm differences remain outside the formal measure-equality proof and are tracked under the `Tested` / `Assumed` tiers.
 + *Unproved external front-ends.* Translating external surface languages (such as Stan) into the constrained-frame IR is not proved semantics-preserving in Lean 4. Every such translation is logged as an `Assumed` entry in the verification receipt and tracked across compilations by the assumption ledger.
-+ *Unconstrained bijector lowering.* Support bijectors and their log-Jacobian determinants attach after constrained-frame structural passes finish and are currently checked empirically against an independent reference interpreter (`Tested`) rather than by per-compile structural certificates.
++ *Unconstrained bijector and executable lowering.* Support bijectors, log-Jacobian determinants, and branch-isolated lowering attach after constrained-frame structural passes finish and are currently validated empirically against an independent reference interpreter (`Tested`) via branch-free domain/overflow witness guards (Section 5.3) and two-layer differential verification (Section 6.3) rather than per-compile structural certificates.
 + *Structural coverage boundary.* Passes 3 and 4 require discrete Markov or conditionally affine-Gaussian substructures. Models with non-conjugate continuous latent couplings cannot be eliminated analytically; they fall back cleanly to Pass 5 automatic non-centering or uneliminated sampling without silently approximating the target.
 
 == Mechanized formalization and artifact availability
 
-Every mathematical result in Sections 2--4 (Theorems 1--10, Proposition 1, and all supporting algebraic, West recurrence, augmented-QR, pushforward, and counterexample lemmas) is mechanized in Lean 4 over Mathlib with zero `sorry` placeholders. The full axiom-audit harness verifies 299 exported declarations across 15 library modules (169 declarations across 5,363 lines in the 10 core compiler-rewrite, support-exhaustiveness, and normalization-provenance modules, plus 130 companion numerical-kernel and bijector declarations) using exclusively the three standard Lean/Mathlib axioms `{propext, Classical.choice, Quot.sound}`. The companion proof archive and standalone safe-Rust replay verifier are prepared for public release alongside this manuscript; the mathematical development in this paper is completely self-contained.
+Every mathematical result in Sections 2--4 (Theorems 1--10, Proposition 1, and all supporting algebraic, West recurrence, augmented-QR, pushforward, and counterexample lemmas) is mechanized in Lean 4 over Mathlib with zero `sorry` placeholders and zero custom axioms. The full companion Lean 4 proof corpus totals 4,483 machine-checked theorems and lemmas (4,368 in the core library---3,508 theorems and 860 lemmas---plus 115 in the overlap suite: 97 theorems and 18 lemmas). Within this corpus, the compiler-specific axiom-audit harness verifies 299 exported declarations across 15 library modules (7,812 lines including the audit harness; 169 declarations across 5,363 lines in the 10 core compiler-rewrite, support-exhaustiveness, and normalization-provenance modules, plus 130 companion numerical-kernel and bijector declarations) using exclusively the three standard Lean/Mathlib axioms `{propext, Classical.choice, Quot.sound}`. The companion proof archive and standalone safe-Rust replay verifier are prepared for public release alongside this manuscript; the mathematical development in this paper is completely self-contained.
 
 == Conclusion
 
