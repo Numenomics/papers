@@ -370,7 +370,7 @@ and corresponding constant offset $c_(0, g)$ summing the prior offset and unmask
 #proof[
   (1) Every unmasked summand $s_(m, i)^2 / sigma_(m, i)^2 >= 0$, so $Lambda_g >= tau_g^(-2) > 0$.
   (2) By @eq:masked_lpdf, @eq:mo_prec, and @eq:mo_lin, masked indices execute the constant $0$ branch and never read $y_(m, i)$.
-  (3) When every term for group $g$ is masked, $q_g$ reduces identically to the prior $logQuad(tau_g^(-2), mu_g / tau_g^2, -mu_g^2/(2 tau_g^2) - log tau_g - 1/2 log(2 pi))$, whose $margLogZ$ simplifies to $0$ using $log(tau_g^(-2)) = -2 log tau_g$, and whose moments satisfy $eta_g / Lambda_g = mu_g$, $Lambda_g^(-1) = tau_g^2$.
+  (3) When every term for group $g$ is masked, $q_g$ reduces identically to the prior $logQuad(tau_g^(-2), mu_g \/ tau_g^2, -1/2 tau_g^(-2) mu_g^2 - log tau_g - 1/2 log(2 pi))$, whose $margLogZ$ simplifies to $0$ using $log(tau_g^(-2)) = -2 log tau_g$, and whose moments satisfy $eta_g \/ Lambda_g = mu_g$, $Lambda_g^(-1) = tau_g^2$.
   (4) Partitioning each factor $m$'s observation sum by $g_m (i) = g$ and swapping the finite sums over $m$ and $g$ yields $sum_g log cal(N)(alpha_g | mu_g, tau_g^2) + sum_(m, i) ell_"mask" = sum_g q_g (alpha_g)$ pointwise; applying Theorem 4 to $(Lambda_g, eta_g, c_(0, g))$ establishes $nu bind K_"mo" = mu$, and Theorem 1(1) applied to $mu_Theta = delta_(\(\))$ yields the pointwise Lebesgue integral identity.
 ]
 
@@ -765,7 +765,7 @@ Inducting on $n$ with @eq:app_scatter applied to the prefix $(w_1, dots, w_n)$ a
 
 #heading(level: 2, numbering: none)[A.3 Proof of augmented-QR residual and normal-equation identities (Theorem 5)]
 
-Let $Q in RR^((K+N) times (K+N))$ be partitioned as
+Let the orthogonal block matrix $Q$ of order $K + N$ be partitioned as
 #math.equation(block: true, numbering: none)[$ Q = mat(Q_(11), Q_(12); Q_(21), Q_(22)) $]
 and satisfy $Q Q^top = I_(K+N)$ and $Q^top Q = I_(K+N)$, together with $Q_(11)^top + Q_(21)^top B = U$, $Q_(12)^top + Q_(22)^top B = 0$, $Q_(21)^top r = c$, and $Q_(22)^top r = rho$. Block multiplication of $Q Q^top = I$ gives four block identities:
 $ Q_(11) Q_(11)^top + Q_(12) Q_(12)^top = I_K, quad Q_(11) Q_(21)^top + Q_(12) Q_(22)^top = 0, \
