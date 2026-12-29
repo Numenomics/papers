@@ -1,0 +1,26 @@
+{
+  "paper": 19,
+  "slug": "19-product-pinsker",
+  "current": "v1",
+  "tier": "in-progress",
+  "status_badge": "",
+  "versions": [
+    {
+      "version": "v1",
+      "date": "2026-12-24",
+      "kind": "release",
+      "title": "First archived version",
+      "summary": "Gives the exact largest total variation distance between product measures at a fixed divergence, and its Poisson limit.",
+      "notes": [
+        "Text aligned with Cascade 0.8 and Lean 4.37.0 on 2026-12-24.",
+        "First drafted on 2026-12-19."
+      ],
+      "artifacts": {
+        "pdf": "/versions/19-product-pinsker/v1/19-product-pinsker-v1.pdf",
+        "html": "/versions/19-product-pinsker/v1/19-product-pinsker-v1.html",
+        "pdf_sha256": "96a6baf6a432f9088b4d5303c53675d0e153e4fd7b75f04e70dd9bddcdd346bd",
+        "article_sha256": "76633a6a6e75d8b2aa13ae08fd805e4b2b19a16ca2ae208c0b53ef49c223942d"
+      }
+    }
+  ]
+}

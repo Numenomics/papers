@@ -1,0 +1,27 @@
+{
+  "paper": 22,
+  "slug": "22-posterior-batch-selection",
+  "current": "v1",
+  "tier": "in-progress",
+  "status_badge": "",
+  "versions": [
+    {
+      "version": "v1",
+      "date": "2026-12-24",
+      "kind": "release",
+      "title": "First archived version",
+      "summary": "Analyzes a parameter-free rule that selects a batch of proposals to act like independent posterior draws.",
+      "notes": [
+        "Text aligned with Cascade 0.8 and Lean 4.37.0 on 2026-12-24.",
+        "Lean 4 declaration counts recorded on 2026-12-19.",
+        "First drafted on 2026-12-19."
+      ],
+      "artifacts": {
+        "pdf": "/versions/22-posterior-batch-selection/v1/22-posterior-batch-selection-v1.pdf",
+        "html": "/versions/22-posterior-batch-selection/v1/22-posterior-batch-selection-v1.html",
+        "pdf_sha256": "bd807002de7d889838e22a05b6518564b82d017264dee3bad0b42877dab3dc48",
+        "article_sha256": "9541e54a6615687d58aab9123f57b4016247b6ecec399e5b91f9b52af9ca579d"
+      }
+    }
+  ]
+}

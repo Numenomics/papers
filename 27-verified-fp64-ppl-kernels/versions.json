@@ -1,0 +1,23 @@
+{
+  "paper": 27,
+  "slug": "27-verified-fp64-ppl-kernels",
+  "current": "v1",
+  "tier": "manuscripts",
+  "status_badge": "",
+  "versions": [
+    {
+      "version": "v1",
+      "date": "2026-12-29",
+      "kind": "release",
+      "title": "First archived version",
+      "summary": "Presents binary64 kernels, bijectors, and Hessian-vector products with machine-checked stability proofs.",
+      "notes": [],
+      "artifacts": {
+        "pdf": "/versions/27-verified-fp64-ppl-kernels/v1/27-verified-fp64-ppl-kernels-v1.pdf",
+        "html": "/versions/27-verified-fp64-ppl-kernels/v1/27-verified-fp64-ppl-kernels-v1.html",
+        "pdf_sha256": "e0cf90ca42289b0742c9e847e14e241f5d7afa4fd04d90a6da5a16008bf7c485",
+        "article_sha256": "1697b9fcb25e6c9ee0ad80d6b8bdd5bfba34934bfa82e45dbed9818818c83c93"
+      }
+    }
+  ]
+}

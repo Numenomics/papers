@@ -1,0 +1,37 @@
+{
+  "paper": 12,
+  "slug": "12-aegis-amortized-exact",
+  "current": "v1",
+  "tier": "archive",
+  "status_badge": "Absorbed",
+  "versions": [
+    {
+      "version": "v1",
+      "date": "2026-12-24",
+      "kind": "release",
+      "title": "First archived version",
+      "summary": "Trains classifiers to estimate pairwise Bayes factors and uses disagreement around cycles to flag unusual inputs.",
+      "notes": [
+        "Text aligned with Cascade 0.8 and Lean 4.37.0 on 2026-12-24.",
+        "Reconciled with Numenomics 0.5.1 on 2026-12-13; claims unchanged.",
+        "Abstract rewritten on 2026-12-07.",
+        "First drafted on 2026-12-06."
+      ],
+      "artifacts": {
+        "pdf": "/versions/12-aegis-amortized-exact/v1/12-aegis-amortized-exact-v1.pdf",
+        "html": "/versions/12-aegis-amortized-exact/v1/12-aegis-amortized-exact-v1.html",
+        "pdf_sha256": "2348dbe02251ccdf0d8ee567dbd83ea22fdce28e7c3c9f38f7dbe4c6f7e5dbff",
+        "article_sha256": "e45214518ae55e4008cb7e417d1809819cc06dc455bbaeaf4f1a20e26cccaab4"
+      }
+    },
+    {
+      "version": "v1",
+      "date": "2026-12-15",
+      "kind": "status",
+      "title": "Absorbed",
+      "summary": "Its results on coherent shifts and reference models moved to Paper 06.",
+      "notes": [],
+      "artifacts": null
+    }
+  ]
+}

@@ -70,6 +70,9 @@
   }
 }
 
+// The site build passes the version when it compiles the PDF, for example --input version=v2.
+#let _paper-version = sys.inputs.at("version", default: none)
+
 #let paper(
   title: "",
   subtitle: none,
@@ -81,7 +84,11 @@
   bib-path: "references.bib",
   body,
 ) = {
-  set document(title: title, author: authors.map(a => a.name))
+  set document(
+    title: title,
+    author: authors.map(a => a.name),
+    description: if _paper-version != none [Version #_paper-version, #datetime.today().display()],
+  )
   set page(
     paper: "us-letter",
     margin: (x: 1.0in, y: 0.95in),
@@ -162,7 +169,7 @@
   } else {
     // Title block
     align(center)[
-      #text(size: 9pt, fill: luma(100), tracking: 0.08em)[#upper(venue) #h(8pt) $dot$ #h(8pt) #date]
+      #text(size: 9pt, fill: luma(100), tracking: 0.08em)[#upper(venue) #h(8pt) $dot$ #h(8pt) #date#if _paper-version != none [ #h(8pt) $dot$ #h(8pt) #_paper-version]]
       #v(6pt)
       #line(length: 100%, stroke: 1.5pt + black)
       #v(8pt)

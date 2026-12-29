@@ -1,0 +1,28 @@
+{
+  "paper": 5,
+  "slug": "05-crown-os-star",
+  "current": "v1",
+  "tier": "in-progress",
+  "status_badge": "",
+  "versions": [
+    {
+      "version": "v1",
+      "date": "2026-12-24",
+      "kind": "release",
+      "title": "First archived version",
+      "summary": "Presents CROWN-OS*, a rejection sampler that builds its proposal from sloped bounds on the log likelihood.",
+      "notes": [
+        "Text aligned with Cascade 0.8 and Lean 4.37.0 on 2026-12-24.",
+        "Reconciled with Numenomics 0.5.1 on 2026-12-13; claims unchanged.",
+        "Condensed to preprint length, with a new abstract, on 2026-12-07.",
+        "First drafted on 2026-12-05."
+      ],
+      "artifacts": {
+        "pdf": "/versions/05-crown-os-star/v1/05-crown-os-star-v1.pdf",
+        "html": "/versions/05-crown-os-star/v1/05-crown-os-star-v1.html",
+        "pdf_sha256": "0c5109cbad9052f19a828d15ddafbf28da4c430f77d94984a0f16a92bd09f222",
+        "article_sha256": "a62c1e287fddef64c4f4b675fdd0e5e76fe53b629279fb0a2b366fcb938b6d8b"
+      }
+    }
+  ]
+}

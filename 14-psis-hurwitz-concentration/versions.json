@@ -1,0 +1,37 @@
+{
+  "paper": 14,
+  "slug": "14-psis-hurwitz-concentration",
+  "current": "v2",
+  "tier": "manuscripts",
+  "status_badge": "",
+  "versions": [
+    {
+      "version": "v2",
+      "date": "2026-12-24",
+      "kind": "major",
+      "title": "Refocused on midpoint bias and clipping",
+      "summary": "Rebuilds the analysis around an oracle version of the estimator, adds results for self-normalized estimates, and reports the fitted correction as exploratory.",
+      "notes": [
+        "Earlier title: “Finite-Sample Concentration, Hurwitz-Zeta Bias Laws, and Regime-Gated Debiasing of Pareto-Smoothed Importance Sampling”.",
+        "Rewritten on 2026-12-15. Lean 4 references updated on 2026-12-24."
+      ],
+      "artifacts": {
+        "pdf": "/versions/14-psis-hurwitz-concentration/v2/14-psis-hurwitz-concentration-v2.pdf",
+        "html": "/versions/14-psis-hurwitz-concentration/v2/14-psis-hurwitz-concentration-v2.html",
+        "pdf_sha256": "bccfedd80d52af80fa88cf225501065e98b74c3745f2e935b89186ba911b0baf",
+        "article_sha256": "937694f5861c7ec4b69d1e4411d2f036c166ebb7325cd9391377ec3b1873cf5c"
+      }
+    },
+    {
+      "version": "v1",
+      "date": "2026-12-06",
+      "kind": "release",
+      "title": "First draft",
+      "summary": "Derives bias and variance laws for Pareto-smoothed importance sampling and tests a gated bias correction.",
+      "notes": [
+        "This draft predates the version archive, so no archived copy exists."
+      ],
+      "artifacts": null
+    }
+  ]
+}

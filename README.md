@@ -61,6 +61,8 @@ Superseded, absorbed, or shelved working drafts preserved for provenance and rep
 
 Each manuscript directory (`01` to `27`) shares the following layout:
 
+- `versions.json`: The paper's version, tier, status badge, and public changelog.
+- `versions/`: Copies of published versions that a later version replaced.
 - `manuscript/`: Typst source (`main.typ`), BibTeX (`references.bib`), and preserved v1 archives where refocused or cut. Typeset via `shared/typst/paper.typ`.
 - `blog/`: Markdown drafts (`post.md`) for technical notes.
 - `code/R/`: R scripts for statistical diagnostics, summary tables (emitting Typst fragments), and publication-grade vector figures (`ggplot2`).
@@ -81,4 +83,36 @@ make pdf
 
 # Build a single paper
 make -C 18-split-reference-evaluation pdf
+
+# Test the version and public text rules
+python3 scripts/test_versions.py
 ```
+
+## Paper versions
+
+The site shows each paper's version, date, and changelog from `<slug>/versions.json`. It never shows `HISTORY.md`, so write `versions.json` for readers: no commits, pull requests, or review notes.
+
+A version is published when it reaches `main`. After that, its content must not change, and its paper must not disappear. The build compiles each current version with a fixed date and compares it with two hashes: `pdf_sha256` for the PDF, and `article_sha256` for the HTML article and its figures. It fails if a manuscript, the shared template, or the Typst release changed a published version. The header, footer, styles, and version history around an article may still change.
+
+| Address | Content |
+| :--- | :--- |
+| `/html/<slug>.html`, `/pdfs/<slug>.pdf` | Latest version |
+| `/versions/<slug>/v2/<slug>-v2.html`, `.pdf` | Version 2, permanently |
+| `/versions/<slug>/versions.json` | Changelog and checksums |
+| `/changelog.html` | Changes to all papers |
+
+To revise a published paper:
+
+1. Run `python3 scripts/build_site.py --archive <slug>`. This compiles the published version from `origin/main` and copies it to `<slug>/versions/`. You can do this before or after you edit the manuscript.
+2. Add the new version at the top of `versions` in `<slug>/versions.json`, set `current`, and leave its two hashes empty. Use `minor` when the claims stay the same and `major` when they change.
+3. Add the same version to the "Published Versions" table in `HISTORY.md`, and log the change.
+4. Run `python3 scripts/build_site.py --seal` to record the hashes. Run it again after each edit until the version is published.
+5. Run `python3 scripts/build_site.py`.
+
+To withdraw or shelve a paper without a new PDF, add a `status` entry with `"artifacts": null` and update `tier` and `status_badge`.
+
+Before you upgrade Typst or change `shared/typst/paper.typ`, archive every paper whose PDF or HTML would change. The site then serves the copies.
+
+The build ends with the checks of `--check`. It fails on private links, local paths, internal review notes, broken internal links, invalid version data, removed papers, and changed PDFs, articles, or figures.
+
+`article_sha256` is the output of `LC_ALL=C; sha256sum article.html figures/* | sha256sum` in a folder under `<slug>/versions/`. Without figures, leave out `figures/*`.

@@ -1,0 +1,23 @@
+{
+  "paper": 25,
+  "slug": "25-proof-carrying-ppl",
+  "current": "v1",
+  "tier": "manuscripts",
+  "status_badge": "",
+  "versions": [
+    {
+      "version": "v1",
+      "date": "2026-12-29",
+      "kind": "release",
+      "title": "First archived version",
+      "summary": "Presents a compiler for probabilistic programs whose passes carry proofs that they preserve the target measure.",
+      "notes": [],
+      "artifacts": {
+        "pdf": "/versions/25-proof-carrying-ppl/v1/25-proof-carrying-ppl-v1.pdf",
+        "html": "/versions/25-proof-carrying-ppl/v1/25-proof-carrying-ppl-v1.html",
+        "pdf_sha256": "a35d442188a0b21db65438a6ecec17b1a901daeee8e4e94fbf49d185b6355c58",
+        "article_sha256": "09577ec44e1c6c294d8a064abe0cb3fadd1091440e7fba81a12b352ceceadf73"
+      }
+    }
+  ]
+}

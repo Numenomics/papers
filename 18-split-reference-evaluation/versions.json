@@ -1,0 +1,38 @@
+{
+  "paper": 18,
+  "slug": "18-split-reference-evaluation",
+  "current": "v2",
+  "tier": "manuscripts",
+  "status_badge": "",
+  "versions": [
+    {
+      "version": "v2",
+      "date": "2026-12-29",
+      "kind": "major",
+      "title": "Comparison protocol and a follow-up evaluation",
+      "summary": "Adds rules for fair comparison between engines and a follow-up evaluation of nine engines on 32 models.",
+      "notes": [
+        "Documents where the follow-up runs depart from the recommended protocol.",
+        "Adds a section on related work.",
+        "Text aligned with Cascade 0.8 and Lean 4.37.0 on 2026-12-24."
+      ],
+      "artifacts": {
+        "pdf": "/versions/18-split-reference-evaluation/v2/18-split-reference-evaluation-v2.pdf",
+        "html": "/versions/18-split-reference-evaluation/v2/18-split-reference-evaluation-v2.html",
+        "pdf_sha256": "71477404a0971b59f9c98b0a21fef0a7ab2f9b48a23f84d0a9e7a97d60d7bfb9",
+        "article_sha256": "9b1dcaa538b2ebe621934f743f42274a8cef6d23ceb6dfe80404e8d798ef6848"
+      }
+    },
+    {
+      "version": "v1",
+      "date": "2026-12-15",
+      "kind": "release",
+      "title": "First draft",
+      "summary": "Derives split-reference estimators of mean squared error and squared bias, checks them in Lean 4, and reanalyzes two sampler evaluations.",
+      "notes": [
+        "This draft predates the version archive, so no archived copy exists."
+      ],
+      "artifacts": null
+    }
+  ]
+}

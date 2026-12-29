@@ -1,0 +1,36 @@
+{
+  "paper": 16,
+  "slug": "16-sota-posterior-engine",
+  "current": "v1",
+  "tier": "archive",
+  "status_badge": "Superseded",
+  "versions": [
+    {
+      "version": "v1",
+      "date": "2026-12-24",
+      "kind": "release",
+      "title": "First archived version",
+      "summary": "Describes a sampler that chooses among three kernels in a pilot phase and then freezes its tuning, with a split-reference evaluation.",
+      "notes": [
+        "Text aligned with Cascade 0.8 and Lean 4.37.0 on 2026-12-24.",
+        "External benchmark table completed on 2026-12-13.",
+        "First drafted on 2026-12-12."
+      ],
+      "artifacts": {
+        "pdf": "/versions/16-sota-posterior-engine/v1/16-sota-posterior-engine-v1.pdf",
+        "html": "/versions/16-sota-posterior-engine/v1/16-sota-posterior-engine-v1.html",
+        "pdf_sha256": "f34839ac8ea9220e08c61624de0f74201f071c27275e1d0937cf4068d3079f2a",
+        "article_sha256": "8c754e73edff610d753247573cb65337d8534622280ba576c0be726ca9cf75c2"
+      }
+    },
+    {
+      "version": "v1",
+      "date": "2026-12-15",
+      "kind": "status",
+      "title": "Superseded",
+      "summary": "Kept as a record of an early engine. Its split-reference evaluation moved to Paper 18.",
+      "notes": [],
+      "artifacts": null
+    }
+  ]
+}

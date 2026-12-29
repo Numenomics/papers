@@ -1,0 +1,27 @@
+{
+  "paper": 3,
+  "slug": "03-bayes-afl",
+  "current": "v1",
+  "tier": "notes",
+  "status_badge": "Tooling Note",
+  "versions": [
+    {
+      "version": "v1",
+      "date": "2026-12-13",
+      "kind": "release",
+      "title": "First archived version",
+      "summary": "Presents Bayes-AFL, a generator of targets with known mixture weights, and counts the silent failures it finds in existing samplers.",
+      "notes": [
+        "Reconciled with Numenomics 0.5.1 on 2026-12-13; claims unchanged.",
+        "Abstract rewritten on 2026-12-07.",
+        "First drafted on 2026-12-05."
+      ],
+      "artifacts": {
+        "pdf": "/versions/03-bayes-afl/v1/03-bayes-afl-v1.pdf",
+        "html": "/versions/03-bayes-afl/v1/03-bayes-afl-v1.html",
+        "pdf_sha256": "63ad714937bb37c17c034c9557af6e6eb3669df29355648083932b61c0b9d9c9",
+        "article_sha256": "c97970b0dc059dd2da5c4a26f1c6b29dfa59273665dd1c58266dbe971d7bd545"
+      }
+    }
+  ]
+}

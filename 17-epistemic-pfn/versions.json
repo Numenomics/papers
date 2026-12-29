@@ -1,0 +1,27 @@
+{
+  "paper": 17,
+  "slug": "17-epistemic-pfn",
+  "current": "v1",
+  "tier": "in-progress",
+  "status_badge": "",
+  "versions": [
+    {
+      "version": "v1",
+      "date": "2026-12-24",
+      "kind": "release",
+      "title": "First archived version",
+      "summary": "Presents a prior-fitted network that predicts several future responses jointly instead of one at a time.",
+      "notes": [
+        "Text aligned with Cascade 0.8 and Lean 4.37.0 on 2026-12-24.",
+        "Benchmark on 14 task families and Lean 4 theorems added on 2026-12-14.",
+        "First drafted on 2026-12-14."
+      ],
+      "artifacts": {
+        "pdf": "/versions/17-epistemic-pfn/v1/17-epistemic-pfn-v1.pdf",
+        "html": "/versions/17-epistemic-pfn/v1/17-epistemic-pfn-v1.html",
+        "pdf_sha256": "d8e27e360a1bae67efc53774b71ba95553d7a1ec1619b310ba27342cc538fb2b",
+        "article_sha256": "bcb34090aee6a9e644aff46318e70c91d602095ba9e73bfabcb799b46ba87e30"
+      }
+    }
+  ]
+}

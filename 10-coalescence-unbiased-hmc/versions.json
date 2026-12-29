@@ -1,0 +1,37 @@
+{
+  "paper": 10,
+  "slug": "10-coalescence-unbiased-hmc",
+  "current": "v1",
+  "tier": "archive",
+  "status_badge": "Superseded",
+  "versions": [
+    {
+      "version": "v1",
+      "date": "2026-12-24",
+      "kind": "release",
+      "title": "First archived version",
+      "summary": "Presents a coupled Hamiltonian Monte Carlo sampler that corrects initialization bias from short chains.",
+      "notes": [
+        "Text aligned with Cascade 0.8 and Lean 4.37.0 on 2026-12-24.",
+        "Reconciled with Numenomics 0.5.1 on 2026-12-13; claims unchanged.",
+        "Condensed to preprint length, with a new abstract, on 2026-12-07.",
+        "First drafted on 2026-12-06."
+      ],
+      "artifacts": {
+        "pdf": "/versions/10-coalescence-unbiased-hmc/v1/10-coalescence-unbiased-hmc-v1.pdf",
+        "html": "/versions/10-coalescence-unbiased-hmc/v1/10-coalescence-unbiased-hmc-v1.html",
+        "pdf_sha256": "250fe5efc59661754b8d07d83ce462b9c2a0c969b060974c467366852d0accb7",
+        "article_sha256": "775eb90b1c1874515e6b4c180a70bd62e14b49e5e2c299469d9ad4332fd053e5"
+      }
+    },
+    {
+      "version": "v1",
+      "date": "2026-12-15",
+      "kind": "status",
+      "title": "Superseded",
+      "summary": "Its analysis of censoring bias and of the sampler's failures moved to Paper 18.",
+      "notes": [],
+      "artifacts": null
+    }
+  ]
+}

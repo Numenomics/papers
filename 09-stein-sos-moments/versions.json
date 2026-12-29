@@ -1,0 +1,37 @@
+{
+  "paper": 9,
+  "slug": "09-stein-sos-moments",
+  "current": "v2",
+  "tier": "manuscripts",
+  "status_badge": "",
+  "versions": [
+    {
+      "version": "v2",
+      "date": "2026-12-24",
+      "kind": "major",
+      "title": "Restated guarantees",
+      "summary": "Rewrites the method and states what each certificate guarantees. The dense bounds converge; the sparse construction guarantees only containment at each order.",
+      "notes": [
+        "Counts 105 distinct nontrivial bounds among the 113 benchmark intervals.",
+        "Rewritten on 2026-12-15. Lean 4 references updated on 2026-12-24."
+      ],
+      "artifacts": {
+        "pdf": "/versions/09-stein-sos-moments/v2/09-stein-sos-moments-v2.pdf",
+        "html": "/versions/09-stein-sos-moments/v2/09-stein-sos-moments-v2.html",
+        "pdf_sha256": "f2149c842e2e53298512395bb1ac27d70788ef2927d18a597f95e739eb0a63c7",
+        "article_sha256": "190a9ccc8777748c6d0f7906c473c141c96054dce67f04c3bca1552394b38ec4"
+      }
+    },
+    {
+      "version": "v1",
+      "date": "2026-12-06",
+      "kind": "release",
+      "title": "First draft",
+      "summary": "Derives certified bounds on posterior expectations from Stein identities and sum-of-squares certificates.",
+      "notes": [
+        "This draft predates the version archive, so no archived copy exists."
+      ],
+      "artifacts": null
+    }
+  ]
+}

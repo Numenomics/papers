@@ -9,6 +9,7 @@ Modeled on the release/withdrawal discipline of `openai/math`'s `history.md`. En
 - **Release / Promotion** — New manuscript drafts, tier promotions, and version alignments, pinned to `Numenomics/numenomics` and `Numenomics/pudding` commits or tags when known.
 - **Statement-preserving fix** — Proof, exposition, citation, numerical, or metric-labeling corrections that leave headline claims unchanged (distinguished from claim-changing revisions).
 - **Withdrawn / Superseded / Shelved** — Drafts moved out of active submission tracks, with archived directory links and root-cause notes.
+- **Versions** — Every entry that changes a published manuscript also adds a version to that paper's `versions.json` and a row to [Published Versions](#published-versions). See "Paper versions" in the [README](README.md#paper-versions).
 
 ## Formalization Coverage Snapshot
 
@@ -33,6 +34,55 @@ Recorded directly from manuscript texts and audit commits in this repository (`N
 
 > Papers without a row above either have no Lean 4 theorem count documented in their current README/manuscript or are archived/empirical notes. No counts are estimated or extrapolated.
 
+## Published Versions
+
+One row for each entry in a paper's `versions.json`, which holds the public changelog shown on `papers.numenomics.com`. This table adds the internal source of each entry. `scripts/build_site.py --check` fails when the two differ.
+
+- **Kinds** — `release` (initial release), `minor` (statement-preserving fix), `major` (claim-changing revision), `status` (withdrawn, superseded, absorbed, or shelved; no new PDF).
+- **Dates** — A version with an archived PDF has the day its text last changed. A `v1` from before the archive has the day it was first drafted.
+- **Baseline** — Archived PDFs start with the versions current on 2026-12-29: `v2` for Papers 06, 09, 14, 18, and 23, and `v1` for the other 22 papers.
+
+| Paper | Version | Date | Kind | Source |
+| :-: | :-: | :-: | :-- | :-- |
+| 27 | v1 | 2026-12-29 | release | `d2c50fd` |
+| 26 | v1 | 2026-12-29 | release | `527c8b6` |
+| 25 | v1 | 2026-12-29 | release | `902a0eb` |
+| 24 | v1 | 2026-12-29 | release | `2664320` |
+| 23 | v2 | 2026-12-29 | major | `e5b4da8` |
+| 23 | v1 | 2026-12-21 | release | `3fd7511` |
+| 22 | v1 | 2026-12-24 | release | `14fa1b6` |
+| 21 | v1 | 2026-12-24 | release | `14fa1b6` |
+| 20 | v1 | 2026-12-27 | release | `72f25de` |
+| 19 | v1 | 2026-12-24 | release | `14fa1b6` |
+| 18 | v2 | 2026-12-29 | major | `e5b4da8` |
+| 18 | v1 | 2026-12-15 | release | `d5a8eed` |
+| 17 | v1 | 2026-12-24 | release | `14fa1b6` |
+| 16 | v1 | 2026-12-24 | release | `14fa1b6` |
+| 16 | v1 | 2026-12-15 | status | `d5a8eed` |
+| 15 | v1 | 2026-12-15 | release | `bff6689` |
+| 14 | v2 | 2026-12-24 | major | `14fa1b6` (rewrite `d5a8eed`) |
+| 14 | v1 | 2026-12-06 | release | `5d42f43` |
+| 13 | v1 | 2026-12-24 | release | `14fa1b6` |
+| 12 | v1 | 2026-12-24 | release | `14fa1b6` |
+| 12 | v1 | 2026-12-15 | status | `d5a8eed` |
+| 11 | v1 | 2026-12-13 | release | `e93ade4` |
+| 10 | v1 | 2026-12-24 | release | `14fa1b6` |
+| 10 | v1 | 2026-12-15 | status | `d5a8eed` |
+| 09 | v2 | 2026-12-24 | major | `14fa1b6` (rewrite `d5a8eed`) |
+| 09 | v1 | 2026-12-06 | release | `b5a5945` |
+| 08 | v1 | 2026-12-24 | release | `14fa1b6` |
+| 08 | v1 | 2026-12-15 | status | `d5a8eed` |
+| 07 | v1 | 2026-12-24 | release | `14fa1b6` |
+| 06 | v2 | 2026-12-24 | major | `14fa1b6` (rewrite `d5a8eed`) |
+| 06 | v1 | 2026-12-05 | release | `df80058` |
+| 05 | v1 | 2026-12-24 | release | `14fa1b6` |
+| 04 | v1 | 2026-12-13 | release | `e93ade4` |
+| 03 | v1 | 2026-12-13 | release | `e93ade4` |
+| 02 | v1 | 2026-12-24 | release | `14fa1b6` |
+| 02 | v1 | 2026-12-15 | status | `d5a8eed` |
+| 01 | v1 | 2026-12-24 | release | `14fa1b6` |
+| 01 | v1 | 2026-12-15 | status | `d5a8eed` |
+
 ## Open Archive & Provenance Audit ([#4](https://github.com/Numenomics/papers/issues/4))
 
 Four provenance, deprecation, and floating-point kernel verification items remain open and are tracked in [`#4`](https://github.com/Numenomics/papers/issues/4):
@@ -48,6 +98,7 @@ Four provenance, deprecation, and floating-point kernel verification items remai
 
 ### 2026-12-29
 
+- **Site / Versioning (PR #71):** Gave each of the 27 papers a public version, changelog, and permanent address on `papers.numenomics.com`, sourced from `<slug>/versions.json` and recorded in [Published Versions](#published-versions). Published PDFs, HTML articles, and figures are now reproducible and checked by hash, and a published paper cannot be removed. Undated manuscripts take the date of their version instead of the date of the build. Removed the repository link and commit hash from the site footer.
 - **Release / Draft (`d2c50fd`, PR #66):** Drafted Paper 27 ([`27-verified-fp64-ppl-kernels/`](27-verified-fp64-ppl-kernels/)) on machine-checked FP64 stabilization, bijectors, and exact HVP AD. Pinned against `numenomics` `v0.8.0` (`bcc17712b67ab388d3b0549c4423fd178e53cc90`) and `pudding` (`e79621dc30e04a24b1338d8988fc2d64d86740b0`).
 - **Statement-preserving fix (`d2c50fd`, PR #66):** Updated Paper 27 to report true split-reference Bias-ESS/s, clarified the Lean 4 census convention (4,490 attribute-aware / 4,483 line-leading; 167 directly backing), and resolved 17 adversarial review findings plus IEEE-754/HVP qualifications.
 - **Release / Revision (`e5b4da8`, PR #64):** Updated Papers 23 ([`23-cascade/`](23-cascade/)) and 18 ([`18-split-reference-evaluation/`](18-split-reference-evaluation/)) with new methods, `v0.8.0` follow-up benchmark numbers, and added [`PROPOSALS.md`](PROPOSALS.md).

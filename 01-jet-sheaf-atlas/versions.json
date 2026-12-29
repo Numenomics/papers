@@ -1,0 +1,37 @@
+{
+  "paper": 1,
+  "slug": "01-jet-sheaf-atlas",
+  "current": "v1",
+  "tier": "archive",
+  "status_badge": "Shelved",
+  "versions": [
+    {
+      "version": "v1",
+      "date": "2026-12-24",
+      "kind": "release",
+      "title": "First archived version",
+      "summary": "Presents Jet-IS, an importance sampler that fits a proposal along each ray of a local chart using fourth-order derivatives.",
+      "notes": [
+        "Text aligned with Cascade 0.8 and Lean 4.37.0 on 2026-12-24.",
+        "Reconciled with Numenomics 0.5.1 on 2026-12-13; claims unchanged.",
+        "Condensed to preprint length, with a new abstract, on 2026-12-07.",
+        "First drafted on 2026-12-05."
+      ],
+      "artifacts": {
+        "pdf": "/versions/01-jet-sheaf-atlas/v1/01-jet-sheaf-atlas-v1.pdf",
+        "html": "/versions/01-jet-sheaf-atlas/v1/01-jet-sheaf-atlas-v1.html",
+        "pdf_sha256": "632d588c5b40cb51a65159202b68d64a42024757b19f99320191eca8150d7a95",
+        "article_sha256": "9d83aa62fefd61d925230ec2492ba831ed49ad58327c065cc8de305c2816a812"
+      }
+    },
+    {
+      "version": "v1",
+      "date": "2026-12-15",
+      "kind": "status",
+      "title": "Shelved",
+      "summary": "Parts of the described pipeline were inactive, and a bias in the evidence estimates on curved charts is unresolved.",
+      "notes": [],
+      "artifacts": null
+    }
+  ]
+}

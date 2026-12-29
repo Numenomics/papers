@@ -1,0 +1,28 @@
+{
+  "paper": 20,
+  "slug": "20-quantitative-sbc",
+  "current": "v1",
+  "tier": "in-progress",
+  "status_badge": "",
+  "versions": [
+    {
+      "version": "v1",
+      "date": "2026-12-27",
+      "kind": "release",
+      "title": "First archived version",
+      "summary": "Determines which quantitative error statements one simulated truth per dataset can support.",
+      "notes": [
+        "Typesetting of corollaries changed on 2026-12-27.",
+        "Text aligned with Cascade 0.8 and Lean 4.37.0 on 2026-12-24.",
+        "Lean 4 proofs of 37 theorems recorded on 2026-12-19.",
+        "First drafted on 2026-12-19."
+      ],
+      "artifacts": {
+        "pdf": "/versions/20-quantitative-sbc/v1/20-quantitative-sbc-v1.pdf",
+        "html": "/versions/20-quantitative-sbc/v1/20-quantitative-sbc-v1.html",
+        "pdf_sha256": "8b96c60cf9b5e3ba2008d1a982f06d7e2eee375010f0924ecb8a1e7cef139edc",
+        "article_sha256": "fb1a78d1b3a5c047a4408eafc07daf616897161070917f1b8eb5f02b67d27207"
+      }
+    }
+  ]
+}
