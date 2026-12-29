@@ -309,7 +309,9 @@ $ margLogZ(q; L, m) := 1/2 b^top m + K/2 log(2 pi) - log |det L| + c. $ <eq:lqmv
   + *Shared-prior hoisting and centered residual marginal:* For group regressions $y_g ~ cal(N)(X_g alpha_g, sigma^2 I)$ with shared prior $alpha_g ~ cal(N)(mu, P_0^(-1))$ ($P_0 = P_0^top$, covariance factor $L_0$), setting $r_g = y_g - X_g mu$, $delta_g = m_g - mu$, and $e_g = r_g - X_g delta_g$ avoids expanding raw second moments:
     $ margLogZ(q_g; L_g, m_g) = -1/2 ((norm(e_g)_2^2) / sigma^2 + delta_g^top P_0 delta_g) + c_g + K/2 log(2 pi) - log |det L_g|, $ <eq:p4b_res>
     and summing prior quadratic forms hoists to a single trace contraction $sum_g d_g^top P_0 d_g = tr(P_0 sum_g d_g d_g^top)$.
-  + *Cancellation-free augmented-QR elimination:* Let $Q = mat(Q_(11), Q_(12); Q_(21), Q_(22)) in RR^((K+N) times (K+N))$ be orthogonal ($Q Q^top = Q^top Q = I_(K+N)$) satisfying $Q^top mat(I_K; B) = mat(U; 0)$ and $Q^top mat(0; r) = mat(c; rho)$ for $B in RR^(N times K)$ and $r in RR^N$. Then $U^top U = I_K + B^top B$, and the unique solution $z$ to $U z = c$ satisfies $(I_K + B^top B) z = B^top r$, $z = -Q_(12) rho$, $r - B z = Q_(22) rho$, and
+  + *Cancellation-free augmented-QR elimination:* Let $Q in RR^((K+N) times (K+N))$ be an orthogonal block matrix ($Q Q^top = Q^top Q = I_(K+N)$) partitioned as
+    #math.equation(block: true, numbering: none)[$ Q = mat(Q_(11), Q_(12); Q_(21), Q_(22)), wide Q^top mat(I_K; B) = mat(U; 0), wide Q^top mat(0; r) = mat(c; rho) $]
+    for $B in RR^(N times K)$ and $r in RR^N$. Then $U^top U = I_K + B^top B$, and the unique solution $z$ to $U z = c$ satisfies $(I_K + B^top B) z = B^top r$, $z = -Q_(12) rho$, $r - B z = Q_(22) rho$, and
     $ ||r - B z||_2^2 + ||z||_2^2 = ||rho||_2^2, $ <eq:qr_energy>
     computing both the residual energy and the Cholesky factor without forming $B^top B$ or subtracting large quadratic forms when $||B|| >> 1$.
 ]
@@ -369,7 +371,7 @@ and corresponding constant offset $c_(0, g)$ summing the prior offset and unmask
   (1) Every unmasked summand $s_(m, i)^2 / sigma_(m, i)^2 >= 0$, so $Lambda_g >= tau_g^(-2) > 0$.
   (2) By @eq:masked_lpdf, @eq:mo_prec, and @eq:mo_lin, masked indices execute the constant $0$ branch and never read $y_(m, i)$.
   (3) When every term for group $g$ is masked, $q_g$ reduces identically to the prior $logQuad(tau_g^(-2), mu_g / tau_g^2, -mu_g^2/(2 tau_g^2) - log tau_g - 1/2 log(2 pi))$, whose $margLogZ$ simplifies to $0$ using $log(tau_g^(-2)) = -2 log tau_g$, and whose moments satisfy $eta_g / Lambda_g = mu_g$, $Lambda_g^(-1) = tau_g^2$.
-  (4) Partitioning each factor $m$'s observation sum by $g_m (i) = g$ and swapping the finite sums over $m$ and $g$ yields $sum_g log cal(N)(alpha_g | mu_g, tau_g^2) + sum_(m, i) ell_"mask" = sum_g q_g (alpha_g)$ pointwise; applying Theorem 4 to $(Lambda_g, eta_g, c_(0, g))$ establishes $nu bind K_"mo" = mu$, and Theorem 1(1) applied to $mu_Theta = delta_()$ yields the pointwise Lebesgue integral identity.
+  (4) Partitioning each factor $m$'s observation sum by $g_m (i) = g$ and swapping the finite sums over $m$ and $g$ yields $sum_g log cal(N)(alpha_g | mu_g, tau_g^2) + sum_(m, i) ell_"mask" = sum_g q_g (alpha_g)$ pointwise; applying Theorem 4 to $(Lambda_g, eta_g, c_(0, g))$ establishes $nu bind K_"mo" = mu$, and Theorem 1(1) applied to $mu_Theta = delta_(\(\))$ yields the pointwise Lebesgue integral identity.
 ]
 
 *LHS-only `| mi` finiteness guard.* At lowering time, a data variable is exempted from upfront finiteness validation (allowing `NaN` placeholders at masked indices) *if and only if* every occurrence of that variable across the entire model is as the left-hand observed value (or gather source thereof) of a `| mi`-masked distribution factor. Any data variable appearing in offsets, slopes, scales, index maps, deterministic initializers, or support bounds must remain finite everywhere.
@@ -747,7 +749,7 @@ We record the remaining scalar identities from @tab:fp_rules over $RR$:
 
 #heading(level: 2, numbering: none)[A.2 Proof of West's online recurrence and centered marginal (Theorem 4)]
 
-Let $w_1, dots, w_n > 0$ and $y_1, dots, y_n in RR$, with $W = sum_(i=1)^n w_i$ and $macron(y) = (sum_i w_i y_i) / W$ (using total division $0 / 0 = 0$ when $n = 0$).
+Let $w_1, dots, w_n > 0$ and $y_1, dots, y_n in RR$, with $W = sum_(i=1)^n w_i$ and $macron(y) = W^(-1) sum_i w_i y_i$ (using total division $0 / 0 = 0$ when $n = 0$).
 
 *Weighted scatter-shift identity.* For any $a in RR$, expanding $(y_i - a)^2 = ((y_i - macron(y)) + (macron(y) - a))^2$ gives
 $ sum_(i=1)^n w_i (y_i - a)^2 = sum_(i=1)^n w_i (y_i - macron(y))^2 + W (macron(y) - a)^2 + 2 (macron(y) - a) (sum_(i=1)^n w_i y_i - W macron(y)). $ <eq:app_scatter>
@@ -763,7 +765,9 @@ Inducting on $n$ with @eq:app_scatter applied to the prefix $(w_1, dots, w_n)$ a
 
 #heading(level: 2, numbering: none)[A.3 Proof of augmented-QR residual and normal-equation identities (Theorem 5)]
 
-Let $Q = mat(Q_(11), Q_(12); Q_(21), Q_(22))$ satisfy $Q Q^top = I_(K+N)$ and $Q^top Q = I_(K+N)$, together with $Q_(11)^top + Q_(21)^top B = U$, $Q_(12)^top + Q_(22)^top B = 0$, $Q_(21)^top r = c$, and $Q_(22)^top r = rho$. Block multiplication of $Q Q^top = I$ gives four block identities:
+Let $Q in RR^((K+N) times (K+N))$ be partitioned as
+#math.equation(block: true, numbering: none)[$ Q = mat(Q_(11), Q_(12); Q_(21), Q_(22)) $]
+and satisfy $Q Q^top = I_(K+N)$ and $Q^top Q = I_(K+N)$, together with $Q_(11)^top + Q_(21)^top B = U$, $Q_(12)^top + Q_(22)^top B = 0$, $Q_(21)^top r = c$, and $Q_(22)^top r = rho$. Block multiplication of $Q Q^top = I$ gives four block identities:
 $ Q_(11) Q_(11)^top + Q_(12) Q_(12)^top = I_K, quad Q_(11) Q_(21)^top + Q_(12) Q_(22)^top = 0, \
   Q_(21) Q_(11)^top + Q_(22) Q_(12)^top = 0, quad Q_(21) Q_(21)^top + Q_(22) Q_(22)^top = I_N. $
 From the first two blocks,
@@ -797,13 +801,14 @@ When $"passAdmissionFree"$ holds and $Z != emptyset$, Theorem 9(1) gives $J = S_
 Under $"AdmittedExactNormalization"(M)$, define for each prefix $k <= n$:
 - base measure $lambda_k := product_(j=0)^(k-1) "Leb"|_("support"(s_j))$ on $RR^k$;
 - prefix factor-product density $rho_k (x_0, dots, x_(k-1)) := product_(j=0)^(k-1) "ofReal"(exp(ell_j (x_(0..j-1), x_j)))$, where $ell_j$ is the unique admitted conditional log-density extracted from factor slot $phi(j)$;
-- iterated conditional measure $pi_0 := delta_()$ on $RR^0$ and $pi_(k+1) := (pi_k times.o kappa_k) map "snoc"_k$, where $kappa_k (y)(B) := integral_(B inter "support"(s_k)) "ofReal"(exp(ell_k (y, z))) dif z$ and $"snoc"_k (y, z)$ appends $z$ to $y in RR^k$.
+- iterated conditional measure $pi_0 := delta_(\(\))$ on $RR^0$ and $pi_(k+1) := (pi_k times.o kappa_k) map "snoc"_k$, where $kappa_k (y)(B) := integral_(B inter "support"(s_k)) "ofReal"(exp(ell_k (y, z))) dif z$ and $"snoc"_k (y, z)$ appends $z$ to $y in RR^k$.
 
 First, each $kappa_k$ is a Markov kernel by the support-matched normalization hypothesis $integral_("support"(s_k)) exp(ell_k (y, z)) dif z = 1$. Inductively, $pi_0$ is a probability measure, and if $pi_k$ is a probability measure then so is $pi_k times.o kappa_k$, and pushing forward along $"snoc"_k$ preserves total mass $1$.
 
-Second, we prove $lambda_k withDensity(rho_k) = pi_k$ by induction on $k <= n$. For $k = 0$, both measures equal $delta_()$. For the step $k -> k + 1$, pushing the product $lambda_k times "Leb"|_("support"(s_k))$ forward along $"snoc"_k$ recovers $lambda_(k+1)$, and $rho_(k+1)("snoc"_k (y, z)) = rho_k (y) dot "ofReal"(exp(ell_k (y, z)))$. By Tonelli's theorem on $lambda_k times "Leb"|_("support"(s_k))$ and the induction hypothesis $lambda_k withDensity(rho_k) = pi_k$, for every measurable $A subset.eq RR^(k+1)$,
-$ (lambda_(k+1) withDensity(rho_(k+1)))(A) &= integral_(RR^k) rho_k (y) (integral_("support"(s_k)) ind_A ("snoc"_k (y, z)) "ofReal"(exp(ell_k (y, z))) dif z) dif lambda_k (y) \
-  &= ((pi_k times.o kappa_k) map "snoc"_k)(A) = pi_(k+1)(A). $
+Second, we prove $lambda_k withDensity(rho_k) = pi_k$ by induction on $k <= n$. For $k = 0$, both measures equal $delta_(\(\))$. For the step $k -> k + 1$, pushing the product $lambda_k times "Leb"|_("support"(s_k))$ forward along $"snoc"_k$ recovers $lambda_(k+1)$, and $rho_(k+1)("snoc"_k (y, z)) = rho_k (y) dot "ofReal"(exp(ell_k (y, z)))$. By Tonelli's theorem on $lambda_k times "Leb"|_("support"(s_k))$ and the induction hypothesis $lambda_k withDensity(rho_k) = pi_k$, for every measurable $A subset.eq RR^(k+1)$,
+$ &(lambda_(k+1) withDensity(rho_(k+1)))(A) \
+  &quad = integral_(RR^k) rho_k (y) (integral_("support"(s_k)) ind_A ("snoc"_k (y, z)) "ofReal"(exp(ell_k (y, z))) dif z) dif lambda_k (y) \
+  &quad = ((pi_k times.o kappa_k) map "snoc"_k)(A) = pi_(k+1)(A). $
 At $k = n$, reindexing the finite product over $j in {0, dots, n - 1}$ along the bijection $phi : {0, dots, n - 1} tilde.eq {0, dots, |fs| - 1}$ shows $rho_n$ equals the full factor-product density of $M$, hence $mu_M = pi_n$ and $mu_M (RR^n) = 1$.
 
 #heading(level: 1, numbering: none)[Appendix C: Certificate Wire Format and Audit Schema]
