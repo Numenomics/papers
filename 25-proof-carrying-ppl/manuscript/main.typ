@@ -246,7 +246,9 @@ For deletion leave-one-out predictive scoring at time $k in {0, dots, n}$, defin
   + *Exact forward DP equivalence:* For every $t <= n$ and $s in cal(S)$, $alpha_t (theta, s) = sum_(z : z_t = s) w_(0..t)(theta, z)$, hence $Z(theta) = sum_(s in cal(S)) alpha_n (theta, s) = sum_(z in cal(Z)) w(theta, z)$.
   + *Unnormalized-measure soundness:* Eliminating $z$ from $(mu_Theta times "count") withDensity(w)$ yields a sound rewrite $(nu, K, pi_"hmm")$ with reduced measure $nu = mu_Theta withDensity(Z)$ and discrete posterior Markov kernel
     $ K(theta) = sum_(z in cal(Z)) P(z | theta) delta_((theta, z)). $ <eq:hmm_kernel>
-    At runtime, one-step snoc factorization $w(theta, (z_"prev", s_"last")) = w_(0..n-1)(theta, z_"prev") A(theta, z_(n-1), s_"last") e(theta, n, s_"last")$ implements exact sampling from $K(theta)$ via forward-filtering backward-sampling (FFBS) @scott2002bayesian, requiring an $O(T S^2)$ forward pass followed by $O(T S)$ backward sampling.
+    At runtime, the one-step snoc factorization
+    #math.equation(block: true, numbering: none)[$ w(theta, (z_"prev", s_"last")) = w_(0..n-1)(theta, z_"prev") A(theta, z_(n-1), s_"last") e(theta, n, s_"last") $]
+    implements exact sampling from $K(theta)$ via forward-filtering backward-sampling (FFBS) @scott2002bayesian, requiring an $O(T S^2)$ forward pass followed by $O(T S)$ backward sampling.
   + *Single-sweep deletion LOO identity:* For any $k in {0, dots, n}$ with $0 < Z(y_(-k); theta) < infinity$,
     $ w(theta, z) = w_(-k)(theta, z) dot e(theta, k, z_k), wide (Z(y; theta)) / (Z(y_(-k); theta)) = sum_(z in cal(Z)) P(z | y_(-k), theta) e(theta, k, z_k). $ <eq:hmm_loo>
     Grouping paths by state $z_k = s$ shows that a single forward-backward sweep computes $Z(y_(-k); theta) = sum_s alpha_k^"pred" (s) beta_k (s)$ and $Z(y; theta) = sum_s alpha_k^"pred" (s) e_k (s) beta_k (s)$ simultaneously for all $k$, where $alpha_k^"pred" (s) beta_k (s) = sum_(z : z_k = s) w_(-k)(theta, z)$ (Lean 4 mechanizes the grouped path-sum identity `hmm_deletion_state_marginal`, while the explicit backward $beta$-recursion factorization is an analytic manuscript step; Section 8.2).
@@ -730,7 +732,7 @@ Our architecture draws an explicit trust boundary with four concrete limitations
 
 The core mathematical results in Sections 2--4 are mechanized in Lean 4 over Mathlib with zero `sorry` placeholders across the core and overlap libraries (excluding statement-only challenge stubs) and zero custom axioms. Specifically, the Lean 4 mechanization covers Proposition 1, Theorem 1(1, 3--5), Theorem 2, Theorem 3(1--2), the grouped path-sum deletion identity (`hmm_deletion_state_marginal`), Theorems 4--8, Theorem 9(1--4) parameterized by the fiberwise-kernel predicate `IsFiberwiseKernel`, Theorem 10, and all supporting algebraic, West recurrence, augmented-QR, pushforward, and counterexample lemmas.
 
-Three steps in this manuscript are proved analytically rather than mechanized separately in Lean 4: (i) Theorem 1(2) (posterior expectation invariance via monotone convergence), (ii) the explicit backward $beta$-recursion factorization in Theorem 3(3) (Lean mechanizes the underlying grouped path-sum identity `hmm_deletion_state_marginal`), and (iii) the concrete instantiation of the `IsFiberwiseKernel` hypothesis for Passes 3 and 4 (assumed as a hypothesis in the mechanized support-restriction theorem).
+Three steps in this manuscript are proved analytically rather than mechanized separately in Lean 4: (i) Theorem 1(2) (posterior expectation invariance via monotone convergence), (ii) the explicit factorization of the backward $beta$ recursion in Theorem 3(3) (Lean mechanizes the underlying grouped path-sum identity `hmm_deletion_state_marginal`), and (iii) the concrete instantiation of the `IsFiberwiseKernel` hypothesis for Passes 3 and 4 (assumed as a hypothesis in the mechanized support-restriction theorem).
 
 The full companion Lean 4 proof corpus totals 4,490 machine-checked theorems and lemmas: 4,375 in the core library on Lean 4.37.0 (3,510 theorems and 865 lemmas) plus 115 in the overlap suite on Lean 4.24.0 (97 theorems and 18 lemmas), including 7 same-line `@[simp]` declarations (4,368 core and 4,483 total line-leading). Within this corpus, the compiler-specific axiom-audit harness verifies 299 exported declarations across 15 library modules (7,812 lines including the audit harness) using exclusively the three standard Lean/Mathlib axioms `{propext, Classical.choice, Quot.sound}`. These 299 declarations comprise 169 declarations across 5,363 lines in the 10 core compiler-rewrite, support-exhaustiveness, and normalization-provenance modules, plus 130 companion numerical-kernel and bijector declarations. The companion proof archive and standalone safe-Rust replay verifier are prepared for public release alongside this manuscript; the mathematical development in this paper is self-contained.
 
@@ -803,7 +805,7 @@ Under $"AdmittedExactNormalization"(M)$, define for each prefix $k <= n$:
 - prefix factor-product density $rho_k (x_0, dots, x_(k-1)) := product_(j=0)^(k-1) "ofReal"(exp(ell_j (x_(0..j-1), x_j)))$, where $ell_j$ is the unique admitted conditional log-density extracted from factor slot $phi(j)$;
 - iterated conditional measure $pi_0 := delta_(\(\))$ on $RR^0$ and $pi_(k+1) := (pi_k times.o kappa_k) map "snoc"_k$, where $kappa_k (y)(B) := integral_(B inter "support"(s_k)) "ofReal"(exp(ell_k (y, z))) dif z$ and $"snoc"_k (y, z)$ appends $z$ to $y in RR^k$.
 
-First, each $kappa_k$ is a Markov kernel by the support-matched normalization hypothesis $integral_("support"(s_k)) exp(ell_k (y, z)) dif z = 1$. Inductively, $pi_0$ is a probability measure, and if $pi_k$ is a probability measure then so is $pi_k times.o kappa_k$, and pushing forward along $"snoc"_k$ preserves total mass $1$.
+First, each $kappa_k$ is a Markov kernel because $integral_("support"(s_k)) exp(ell_k (y, z)) dif z = 1$ by the support-matched normalization hypothesis. Inductively, $pi_0$ is a probability measure, and if $pi_k$ is a probability measure then so is $pi_k times.o kappa_k$, and pushing forward along $"snoc"_k$ preserves total mass $1$.
 
 Second, we prove $lambda_k withDensity(rho_k) = pi_k$ by induction on $k <= n$. For $k = 0$, both measures equal $delta_(\(\))$. For the step $k -> k + 1$, pushing the product $lambda_k times "Leb"|_("support"(s_k))$ forward along $"snoc"_k$ recovers $lambda_(k+1)$, and $rho_(k+1)("snoc"_k (y, z)) = rho_k (y) dot "ofReal"(exp(ell_k (y, z)))$. By Tonelli's theorem on $lambda_k times "Leb"|_("support"(s_k))$ and the induction hypothesis $lambda_k withDensity(rho_k) = pi_k$, for every measurable $A subset.eq RR^(k+1)$,
 $ &(lambda_(k+1) withDensity(rho_(k+1)))(A) \
@@ -834,7 +836,7 @@ uses five ordered atoms $[x_0, x_1, x_2, x_3, x_4] = [tau, sigma, n_g, tau^(-2),
       [`10..13`], [`[OP_POS_INV_SQ, 0, 3]`], [Fact 3: $x_3 > 0$ ($1/tau^2 > 0$)],
       [`13..17`], [`[OP_NONNEG_DIV_SQ, 2, 1, 4]`], [Fact 4: $x_4 >= 0$ ($n_g / sigma^2 >= 0$)],
       [`17..23`], [`[OP_FARKAS_COMBINE, 2, 3, 1, 4, 1]`], [Fact 5: $1 dot "Fact"_3 + 1 dot "Fact"_4 => x_3 + x_4 > 0$],
-      [`23..25`], [`[OP_ASSERT_GOAL, 5]`], [Asserts Fact 5 entails $1/tau^2 + n_g / sigma^2 > 0$],
+      [`23..25`], [`[OP_ASSERT_GOAL, 5]`], [Asserts Fact 5 entails $tau^(-2) + n_g sigma^(-2) > 0$],
       table.hline(stroke: 1pt),
     )
   ),
