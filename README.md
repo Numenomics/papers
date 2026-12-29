@@ -2,12 +2,15 @@
 
 [Read the published builds](https://papers.numenomics.com), [explore the interactive samplers](https://atlas.numenomics.com), or review the append-only [`HISTORY.md`](HISTORY.md) log (releases, statement-preserving fixes, archived/superseded drafts, Lean 4 formalization coverage, and open provenance items from [`#4`](https://github.com/Numenomics/papers/issues/4)). Not every directory in this repository is intended for journal submission; manuscripts are organized into four maturity tiers on both this page and the live site.
 
-## Manuscripts (5)
+## Manuscripts (8)
 
 Peer-review candidates with audited mathematics, verified code, and explicit failure boundaries.
 
 | # | Directory | Working Title | Target Venues | Read |
 | :-: | :--- | :--- | :--- | :--- |
+| 27 | `27-verified-fp64-ppl-kernels/` | Machine-Checked Floating-Point Stabilization for Probabilistic Kernels, Smooth Bijectors, and Exact Second-Order Automatic Differentiation | Working Preprint | [HTML](https://papers.numenomics.com/html/27-verified-fp64-ppl-kernels.html) · [PDF](https://papers.numenomics.com/pdfs/27-verified-fp64-ppl-kernels.pdf) |
+| 26 | `26-spectral-neck-pencils/` | Spectral Neck Pencils and Neck-Mass Discrimination: Affine-Invariant Black-Box Discovery of Scale Funnels without Prior–Likelihood Confusion | Working Preprint | [HTML](https://papers.numenomics.com/html/26-spectral-neck-pencils.html) · [PDF](https://papers.numenomics.com/pdfs/26-spectral-neck-pencils.pdf) |
+| 25 | `25-proof-carrying-ppl/` | Proof-Carrying Compilation for Probabilistic Programming: Exact Measure-Preserving Structural Passes with Minimal-TCB Certificate Replay | Working Preprint | [HTML](https://papers.numenomics.com/html/25-proof-carrying-ppl.html) · [PDF](https://papers.numenomics.com/pdfs/25-proof-carrying-ppl.pdf) |
 | 23 | `23-cascade/` | Cascade: Structural Program Analysis and Conditional-Gaussian Marginalization for Adaptive Hamiltonian Monte Carlo | JCGS / JMLR / Bayesian Analysis | [HTML](https://papers.numenomics.com/html/23-cascade.html) · [PDF](https://papers.numenomics.com/pdfs/23-cascade.pdf) |
 | 18 | `18-split-reference-evaluation/` | Split-Reference Risk Estimation, Formal Auditing, and Adversarial Evaluation of Posterior Samplers | JCGS / Statistics & Computing | [HTML](https://papers.numenomics.com/html/18-split-reference-evaluation.html) · [PDF](https://papers.numenomics.com/pdfs/18-split-reference-evaluation.pdf) |
 | 14 | `14-psis-hurwitz-concentration/` | Midpoint Bias and Clipping in Pareto-Smoothed Importance Sampling | JMLR / Bayesian Analysis | [HTML](https://papers.numenomics.com/html/14-psis-hurwitz-concentration.html) · [PDF](https://papers.numenomics.com/pdfs/14-psis-hurwitz-concentration.pdf) |
@@ -56,7 +59,7 @@ Superseded, absorbed, or shelved working drafts preserved for provenance and rep
 
 ## Architecture
 
-Each manuscript directory (`01` to `24`) shares the following layout:
+Each manuscript directory (`01` to `27`) shares the following layout:
 
 - `manuscript/`: Typst source (`main.typ`), BibTeX (`references.bib`), and preserved v1 archives where refocused or cut. Typeset via `shared/typst/paper.typ`.
 - `blog/`: Markdown drafts (`post.md`) for technical notes.
@@ -68,7 +71,7 @@ Each manuscript directory (`01` to `24`) shares the following layout:
 ## Quickstart
 
 ```bash
-# Compile all 24 manuscripts to PDF + HTML5 tabbed site
+# Compile all 27 manuscripts to PDF + HTML5 tabbed site
 python3 scripts/build_site.py
 
 # (assets/ holds the shared Numenomics styles, theme control and brand images)
