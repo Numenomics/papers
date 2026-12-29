@@ -1,0 +1,36 @@
+{
+  "paper": 2,
+  "slug": "02-spatial-jit-km",
+  "current": "v1",
+  "tier": "archive",
+  "status_badge": "Shelved",
+  "versions": [
+    {
+      "version": "v1",
+      "date": "2026-12-24",
+      "kind": "release",
+      "title": "First archived version",
+      "summary": "Presents Hamiltonian Monte Carlo with quantized forces and an analytic integrator for stiff directions.",
+      "notes": [
+        "Text aligned with Cascade 0.8 and Lean 4.37.0 on 2026-12-24.",
+        "Reconciled with Numenomics 0.5.1 on 2026-12-13; claims unchanged.",
+        "Condensed to preprint length, with a new abstract, on 2026-12-07.",
+        "First drafted on 2026-12-05."
+      ],
+      "artifacts": {
+        "pdf": "/versions/02-spatial-jit-km/v1/02-spatial-jit-km-v1.pdf",
+        "html": "/versions/02-spatial-jit-km/v1/02-spatial-jit-km-v1.html",
+        "pdf_sha256": "98a425efc9a3f2e8b2cc9b31c19457e54ec8c57cabdfbe32292a9c17a1eb1ae3"
+      }
+    },
+    {
+      "version": "v1",
+      "date": "2026-12-15",
+      "kind": "status",
+      "title": "Shelved",
+      "summary": "Ablations showed that single components outperform the full three-tier method.",
+      "notes": [],
+      "artifacts": null
+    }
+  ]
+}

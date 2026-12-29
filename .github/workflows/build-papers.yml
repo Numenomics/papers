@@ -3,13 +3,14 @@ name: Build Papers & Deploy to Cloudflare Workers
 on:
   push:
     branches: [main]
+  pull_request:
   workflow_dispatch:
 
 permissions:
   contents: write
 
 concurrency:
-  group: build-papers
+  group: build-papers-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
@@ -21,13 +22,19 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
+        with:
+          # The version checks read every PDF hash that main has published.
+          fetch-depth: 0
 
       - name: Install Typst
         uses: typst-community/setup-typst@v5
         with:
           typst-version: "0.15.1"
 
-      - name: Compile all manuscripts (PDF + HTML5) and build index page
+      - name: Test paper versions and public text rules
+        run: python3 scripts/test_versions.py
+
+      - name: Compile all manuscripts, build the site, and check it
         run: python3 scripts/build_site.py
 
       - name: Upload PDFs as workflow artifact

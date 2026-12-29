@@ -1,0 +1,27 @@
+{
+  "paper": 7,
+  "slug": "07-compiler-reparam-hmc",
+  "current": "v1",
+  "tier": "notes",
+  "status_badge": "Prototype Note",
+  "versions": [
+    {
+      "version": "v1",
+      "date": "2026-12-24",
+      "kind": "release",
+      "title": "First archived version",
+      "summary": "Presents a compiler pass that finds scales and ridges in a traced log density and reparameterizes them before warmup.",
+      "notes": [
+        "Text aligned with Cascade 0.8 and Lean 4.37.0 on 2026-12-24.",
+        "Reconciled with Numenomics 0.5.1 on 2026-12-13; claims unchanged.",
+        "Condensed to preprint length, with a new abstract, on 2026-12-07.",
+        "First drafted on 2026-12-06."
+      ],
+      "artifacts": {
+        "pdf": "/versions/07-compiler-reparam-hmc/v1/07-compiler-reparam-hmc-v1.pdf",
+        "html": "/versions/07-compiler-reparam-hmc/v1/07-compiler-reparam-hmc-v1.html",
+        "pdf_sha256": "45fe1887b7713b888e95a22a737a0861ed082da49ecdce19c765b577e5d85fe3"
+      }
+    }
+  ]
+}

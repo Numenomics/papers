@@ -1,21 +1,35 @@
 #!/usr/bin/env python3
-"""Compile all Typst manuscripts to PDF + HTML5 and generate site/index.html."""
+"""Build papers.numenomics.com from the Typst manuscripts and their versions.json files.
+
+    build_site.py                 compile every paper, write site/, then run the checks
+    build_site.py --check         check versions.json, HISTORY.md and the built site/
+    build_site.py --seal          record the PDF hash of each new, unpublished version
+    build_site.py --archive SLUG  commit a copy of the published version before revising it
+"""
 
 from __future__ import annotations
 
+import argparse
 import base64
-from concurrent.futures import ThreadPoolExecutor, as_completed
+import hashlib
+import io
 import os
 import re
 import shutil
 import subprocess
 import sys
-import threading
+import tarfile
+import tempfile
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass
 from datetime import datetime, timezone
 from html import escape
 from pathlib import Path
 
-_PRINT_LOCK = threading.Lock()
+import public_safety
+import versions
+from public_safety import SITE_URL
+from versions import Entry, Paper, VersionError
 
 # Tab id, label, and a description where the label and badges leave something unsaid.
 TABS = [
@@ -41,260 +55,176 @@ TABS = [
     ),
 ]
 
-# Number, tab id, badge, directory, title, target venues, and summary.
-# Leave badge empty when the tab already names the category. Target venues stay
-# internal to this script and do not appear on the site.
+# Directory, title, target venues, and summary, in display order. The tab, the badge and the
+# changelog come from <slug>/versions.json. Target venues stay internal to this script.
 PAPERS = [
-    # Manuscripts: Peer-review candidates
+    # Manuscripts: peer-review candidates
     (
-        27,
-        "manuscripts",
-        "",
         "27-verified-fp64-ppl-kernels",
         "Machine-Checked Floating-Point Stabilization for Probabilistic Kernels, Smooth Bijectors, and Exact Second-Order Automatic Differentiation",
         "Working Preprint",
         "Lean 4–verified binary64 probabilistic kernels, curvature-bounded OrderedSoftplus and tail-stable bijectors, tail-stabilized forward-over-reverse HVPs, 23-value IEEE-754 matrix audits, and 32-model MCMC evaluation.",
     ),
     (
-        26,
-        "manuscripts",
-        "",
         "26-spectral-neck-pencils",
         "Spectral Neck Pencils and Neck-Mass Discrimination: Affine-Invariant Black-Box Discovery of Scale Funnels without Prior–Likelihood Confusion",
         "Working Preprint",
         "Two-point Hessian pencil discovery of rotated multi-driver scale funnels, affine-invariant neck-mass discrimination separating priors from likelihood blocks, unimodular complement shear, and 37 machine-checked Lean 4 lemmas.",
     ),
     (
-        25,
-        "manuscripts",
-        "",
         "25-proof-carrying-ppl",
         "Proof-Carrying Compilation for Probabilistic Programming: Exact Measure-Preserving Structural Passes with Minimal-TCB Certificate Replay",
         "Working Preprint",
         "Exact unnormalized-measure soundness for eight constrained-frame structural passes mechanized in Lean 4, SHA-256-sealed Farkas certificate replay with a minimal Rust TCB, and two-layer differential verification.",
     ),
     (
-        23,
-        "manuscripts",
-        "",
         "23-cascade",
         "Cascade: Structural Program Analysis and Conditional-Gaussian Marginalization for Adaptive Hamiltonian Monte Carlo",
         "JCGS / JMLR / Bayesian Analysis",
         "White-box affine peeling, first-order Schur and Woodbury marginalization, audited compiled densities, basin-evidence screening, coordinate symmetry, heavy-tail IMH, bounded WALNUTS, and Lean 4 / compiler-IR verification boundaries.",
     ),
     (
-        18,
-        "manuscripts",
-        "",
         "18-split-reference-evaluation",
         "Split-Reference Risk Estimation, Formal Auditing, and Adversarial Evaluation of Posterior Samplers",
         "JCGS / Statistics & Computing",
         "Split-reference risk and variance identities, Lean 4 bug-finding audit, and red-team evaluation.",
     ),
     (
-        14,
-        "manuscripts",
-        "",
         "14-psis-hurwitz-concentration",
         "Midpoint Bias and Clipping in Pareto-Smoothed Importance Sampling",
         "JMLR / Bayesian Analysis",
         "Finite-sample Pareto order-statistic bias, max-clipping Fréchet variance, and self-normalized ratio limits.",
     ),
     (
-        6,
-        "manuscripts",
-        "",
         "06-fep-model-graph",
         "Estimating and Checking Bayes Factors on a Graph",
         "Bayesian Analysis / JCGS",
         "Cycle-closure GLS reconciliation, coherent-shift invisibility, and imperfect-anchor detectability bounds.",
     ),
     (
-        9,
-        "manuscripts",
-        "",
         "09-stein-sos-moments",
         "Sampling-Free Certified Global Posterior Expectations via Stein-Constrained Moment-SOS Hierarchies",
         "SIAM/ASA JUQ / Statistics & Computing",
         "Compact polynomial posterior enclosures with exact dyadic rational dual Gram certificates.",
     ),
-    # In Progress: Working preprints and specialist methods with open gates
+    # In progress: working preprints and specialist methods with open gates
     (
-        22,
-        "in-progress",
-        "",
         "22-posterior-batch-selection",
         "Minimax Posterior Batch Selection under Reverse KL via Projected Log-Weight Deletion",
         "Annals of Statistics / JRSS-B",
         "Parameter-free projected log-weight deletion under reverse KL, 12mD oracle regret, VAROPT separation, and a Bayesian logistic-Laplace study.",
     ),
     (
-        21,
-        "in-progress",
-        "",
         "21-bridge-minimax",
         "Minimax Optimality of Bridge Sampling under Adaptive Allocation",
         "Annals of Statistics / Biometrika / Bayesian Analysis",
         "All-estimator adaptive lower bound matching Bennett's constant, unequal-cost allocation dichotomy, and reversible-chain spectral-gap extension.",
     ),
     (
-        20,
-        "in-progress",
-        "",
         "20-quantitative-sbc",
         "What One Simulated Truth per Dataset Can Certify: Sharp Limits of Quantitative Simulation-Based Calibration",
         "JRSS-B / JASA / JMLR",
         "Normalizer-free TV brackets, adaptive oracle 2a - a^2 testing boundary, mixing-free paired-branch audit, and 30,720-run Cascade replay.",
     ),
     (
-        19,
-        "in-progress",
-        "",
         "19-product-pinsker",
         "Sharp Pinsker Bounds for IID Products and Minimax Selection at Fixed Divergence",
         "IEEE TIT / Bernoulli",
         "Exact finite-m product Pinsker curve, Poisson limit with O(1/m) correction, quantitative stability, and fixed-divergence batch selection.",
     ),
     (
-        17,
-        "in-progress",
-        "",
         "17-epistemic-pfn",
         "Joint Posterior Predictive Approximation with Epistemic Prior-Fitted Networks",
         "NeurIPS / ICML / JMLR",
         "Working preprint on projective predictive laws and integer certificates; pending full editorial audit.",
     ),
     (
-        5,
-        "in-progress",
-        "",
         "05-crown-os-star",
         "CROWN-Accelerated Piecewise-Tilted OS* Exact Sampling",
         "SISC / Statistics & Computing",
         "Needs end-to-end outward-rounded constants (no ULP slack) and a direct A* sampling baseline.",
     ),
     (
-        13,
-        "in-progress",
-        "",
         "13-single-pass-genbayes",
         "Single-Pass Calibrated Generalized Bayes via MBAR Path-Sandwich Bridges",
         "Bayesian Analysis / Statistics & Computing",
         "Needs asymptotic inverse-covariance repair and comparison against modern SMC/bootstrap calibration.",
     ),
-    # Technical Notes: Engineering reports, negative results, prototypes
+    # Technical notes: engineering reports, negative results, prototypes
     (
-        24,
-        "notes",
-        "Technical Report",
         "24-numenomics-methodology-report",
         "Proof-First, Zero-Trust, Human-Steered: Transferable Practices from Agent-Assisted Scientific Software Research",
         "Technical Report / Blog Draft",
         "Five transferable engineering, verification, evaluation, and multi-model orchestration principles distilled from building Numenomics, Cascade, Pudding, APIN, and bayesgrove.",
     ),
     (
-        15,
-        "notes",
-        "Engineering Report",
         "15-cascade",
         "Cascade for Budgeted Posterior Inference (+ Coupled Final Moves)",
         "",
         "Historical Cascade evaluation and companion variance-reduction / post-acceptance counterexample note.",
     ),
     (
-        7,
-        "notes",
-        "Prototype Note",
         "07-compiler-reparam-hmc",
         "White-Box Compiler-Pass Reparameterization and Local Flattening for Hamiltonian Monte Carlo",
         "",
         "Traced-graph reparameterization study; needs fresh held-out families and manual noncentering controls.",
     ),
     (
-        3,
-        "notes",
-        "Tooling Note",
         "03-bayes-afl",
         "Fuzzing Bayesian Samplers with Invertible Pushforward ASTs",
         "Technical Note / Blog Draft",
         "Adversarial target generator and red-team tooling; evaluation findings consolidated into Paper 18.",
     ),
     (
-        4,
-        "notes",
-        "Negative Result",
         "04-levy-curl-transport",
         "Why Subordinated Lévy Steps and Curl Drifts Didn't Help SMC Bridges",
         "Negative-Result Note / Blog Draft",
         "Documents null empirical gains and particle-genealogy collapse behind clean terminal weight diagnostics.",
     ),
     (
-        11,
-        "notes",
-        "Systems Note",
         "11-speculative-parallel-hmc",
         "Speculative Parallel-in-Time HMC on a T4 GPU",
         "Systems Engineering Note / Blog Draft",
         "Isolates surrogate-kernel speedups from speculative tree scheduling on a single GPU.",
     ),
-    # Archive: Superseded, absorbed, or shelved working drafts
+    # Archive: superseded, absorbed, or shelved working drafts
     (
-        16,
-        "archive",
-        "Superseded",
         "16-sota-posterior-engine",
         "A Two-Phase Posterior Engine with Split-Reference Evaluation",
         "",
         "Held as an internal engineering snapshot; split-reference evaluation extracted to Paper 18.",
     ),
     (
-        12,
-        "archive",
-        "Absorbed",
         "12-aegis-amortized-exact",
         "Cycle-Regularized Pairwise Log-Bayes-Factor Graphs and Hodge Holonomy Auditing for Amortized Bayesian Model Comparison",
         "",
         "Coherent-shift kernel and broad-reference anchor results absorbed into Paper 06.",
     ),
     (
-        1,
-        "archive",
-        "Shelved",
         "01-jet-sheaf-atlas",
         "Jet-IS: Log-Radius Fourth-Order Taylor-Mode Importance Sampling",
         "",
         "Shelved due to inactive pipeline machinery and unresolved curved-chart evidence bias.",
     ),
     (
-        2,
-        "archive",
-        "Shelved",
         "02-spatial-jit-km",
         "Mixed-Precision Canonical Shears and Anchored Matrix-Free Krylov-Magnus HMC",
         "",
         "Shelved; ablations show single-tier primitives outperform the three-tier cascade.",
     ),
     (
-        8,
-        "archive",
-        "Shelved",
         "08-polished-blackbox-inla",
         "Polished Black-Box Generalized INLA via Automatic Latent-Block Marginalization",
         "",
         "Shelved pending comparisons against R-INLA, TMB, and corrected integrated Laplace.",
     ),
     (
-        10,
-        "archive",
-        "Superseded",
         "10-coalescence-unbiased-hmc",
         "Coalescence Engineering for Unbiased Parallel Hamiltonian Monte Carlo",
         "",
         "Censoring bias limits and self-red-team failure analysis moved to Paper 18.",
     ),
 ]
-
-SITE_URL = "https://papers.numenomics.com"
 
 HEAD_HTML = """  <meta name="color-scheme" content="light dark">
   <script>
@@ -359,288 +289,516 @@ def social_meta(title: str, description: str, path: str, og_type: str) -> str:
 """
 
 
-def footer_html(stamp: bool = True) -> str:
-    """Return the shared footer, by default stamped with the commit and time of this build."""
-    stamp_html = ""
-    if stamp:
-        build_time = datetime.now(timezone.utc).strftime("%Y-%m-%d at %H:%M UTC")
-        sha = os.environ.get("GITHUB_SHA", "")[:7]
-        commit = f" from commit <code>{sha}</code>" if sha else ""
-        stamp_html = f"\n    <p>Compiled with Typst{commit} on {build_time}.</p>"
+def footer_html() -> str:
+    """Return the shared footer with the date of this build."""
+    built = datetime.now(timezone.utc).strftime("%Y-%m-%d")
     return f"""<footer class="num-footer">
-    <p>Logo painted by my <a href="https://www.artandfun.net/">lovely mom</a>.</p>{stamp_html}
+    <p>Logo painted by my <a href="https://www.artandfun.net/">lovely mom</a>.</p>
+    <p>Built <time datetime="{built}">{built}</time></p>
     <nav aria-label="Project">
-      <a href="https://github.com/Numenomics/papers/blob/main/LICENSE">Apache-2.0</a>
+      <a href="/changelog.html">Changelog</a>
+      <a href="/LICENSE">Apache-2.0</a>
       <a href="https://github.com/Numenomics">GitHub</a>
     </nav>
   </footer>"""
 
 
 def copy_assets(root: Path, site: Path) -> None:
-    """Copy the tracked styles, scripts, math font and brand images into the built site."""
-    shutil.rmtree(site / "assets", ignore_errors=True)
+    """Copy the tracked styles, scripts, math font, brand images and license into the site."""
     shutil.copytree(
         root / "assets", site / "assets", ignore=shutil.ignore_patterns("favicon.ico")
     )
     shutil.copy2(root / "assets" / "favicon.ico", site / "favicon.ico")
+    # The license has no file extension, so tell browsers to show it instead of saving it.
+    shutil.copy2(root / "LICENSE", site / "LICENSE")
+    (site / "_headers").write_text("/LICENSE\n  Content-Type: text/plain; charset=utf-8\n")
 
 
-def human_size(path: Path) -> str:
-    size = path.stat().st_size
+def human_size(size: int) -> str:
     return f"{size / 1e6:.1f} MB" if size >= 999_500 else f"{size / 1e3:.0f} KB"
 
 
-def link_papers(summary: str) -> str:
-    """Escape a summary and link each "Paper NN" in it to that paper."""
-    slugs = {f"{num:02d}": slug for num, _, _, slug, *_ in PAPERS}
+def link_papers(text: str) -> str:
+    """Escape a text, link each "Paper NN" in it to that paper, and mark its dates."""
+    slugs = {slug[:2]: slug for slug, *_ in PAPERS}
 
     def link(match: re.Match[str]) -> str:
         slug = slugs.get(match[1])
         return f'<a href="/html/{slug}.html">{match[0]}</a>' if slug else match[0]
 
-    return re.sub(r"Paper (\d\d)", link, escape(summary, quote=False))
+    linked = re.sub(r"Paper (\d\d)", link, escape(text, quote=False))
+    return re.sub(r"\b\d{4}-\d\d-\d\d\b", r"<time>\g<0></time>", linked)
 
 
-def extract_figures(html: str, slug: str, figures_dir: Path) -> str:
-    """Move the SVGs that Typst inlines into files and link each one for full-size viewing."""
-    count = 0
+# Snapshots
 
-    def replace(match: re.Match[str]) -> str:
-        nonlocal count
-        count += 1
-        name = f"{slug}-{count}.svg"
-        (figures_dir / name).write_bytes(base64.b64decode(match["data"]))
-        url = f"/figures/{name}"
+
+@dataclass(frozen=True)
+class Snapshot:
+    """The fixed content of one version. The page around it may change."""
+
+    pdf: bytes
+    article: str  # Typst's HTML, which refers to each figure as figures/<name>
+    figures: dict[str, bytes]
+
+    @property
+    def sha256(self) -> str:
+        return hashlib.sha256(self.pdf).hexdigest()
+
+    @classmethod
+    def read(cls, folder: Path) -> Snapshot:
+        return cls(
+            (folder / "paper.pdf").read_bytes(),
+            (folder / "article.html").read_text(encoding="utf-8"),
+            {file.name: file.read_bytes() for file in sorted((folder / "figures").glob("*"))},
+        )
+
+    def write(self, folder: Path) -> None:
+        folder.mkdir(parents=True)
+        (folder / "paper.pdf").write_bytes(self.pdf)
+        (folder / "article.html").write_text(self.article, encoding="utf-8")
+        self.write_figures(folder / "figures")
+
+    def write_figures(self, folder: Path) -> None:
+        if self.figures:
+            folder.mkdir(parents=True, exist_ok=True)
+        for name, data in self.figures.items():
+            (folder / name).write_bytes(data)
+
+
+def compile_paper(root: Path, slug: str, entry: Entry) -> Snapshot:
+    """Compile a manuscript as the given version.
+
+    The fixed date and the embedded fonts make the PDF the same on every machine that runs
+    the same Typst release, so its hash can be checked.
+    """
+    base = ["typst", "compile", "--root", str(root), "--ignore-system-fonts",
+            "--creation-timestamp", str(entry.timestamp)]
+    source = str(root / slug / "manuscript" / "main.typ")
+    with tempfile.TemporaryDirectory() as tmp:
+        pdf, html = Path(tmp, "paper.pdf"), Path(tmp, "paper.html")
+        jobs = [
+            [*base, "--input", f"version={entry.version}", source, str(pdf)],
+            [*base, "--features", "html", "--format", "html", source, str(html)],
+        ]
+        running = [subprocess.Popen(job, stderr=subprocess.PIPE, text=True) for job in jobs]
+        errors = [process.communicate()[1] for process in running]
+        for process, error in zip(running, errors):
+            if process.returncode:
+                raise RuntimeError(f"{slug} does not compile:\n{error}")
+        figures: dict[str, bytes] = {}
+
+        def extract(match: re.Match[str]) -> str:
+            name = f"{slug}-{len(figures) + 1}.svg"
+            figures[name] = base64.b64decode(match[2])
+            return f"{match[1]}figures/{name}"
+
+        article = re.sub(
+            r'(<img src=")data:image/svg\+xml;base64,([^"]+)', extract, html.read_text(encoding="utf-8")
+        )
+        return Snapshot(pdf.read_bytes(), article, figures)
+
+
+def load_snapshot(root: Path, paper: Paper, entry: Entry) -> Snapshot:
+    """Return the content of a version, from its committed copy or from source, and check its hash."""
+    folder = versions.snapshot_dir(root, paper.slug, entry.version)
+    if folder.is_dir():
+        snapshot = Snapshot.read(folder)
+        hint = "The committed copy was changed. Restore it."
+    elif entry is paper.current:
+        snapshot = compile_paper(root, paper.slug, entry)
+        hint = (
+            "The manuscript, the shared template or the Typst release changed. If this version is "
+            "published, archive it and add a new version. If not, run scripts/build_site.py --seal."
+        )
+    else:
+        raise VersionError([f"{paper.slug} {entry.version} has no committed copy in {folder}"])
+    if snapshot.sha256 != entry.pdf_sha256:
+        raise VersionError([
+            f"{paper.slug} {entry.version}: PDF hash is {snapshot.sha256}, "
+            f"but versions.json has {entry.pdf_sha256}. {hint}"
+        ])
+    return snapshot
+
+
+def compile_all(root: Path, papers: list[Paper], task) -> list:
+    """Run a task for each paper. Each one starts two Typst processes, so use half the CPUs."""
+    with ThreadPoolExecutor(max_workers=max(1, (os.cpu_count() or 2) // 2)) as pool:
+        return list(pool.map(task, papers))
+
+
+# Pages
+
+
+def version_badge(entry: Entry, href: str) -> str:
+    return (
+        f'<a class="version" href="{href}"><span class="sr-only">Version history, </span>'
+        f'{entry.version} · <time datetime="{entry.date}">{entry.date}</time></a>'
+    )
+
+
+def entry_html(paper: Paper, entry: Entry, heading: str, mark: str) -> str:
+    """Return one changelog entry. The mark is the label in its margin."""
+    notes = "".join(f"<li>{link_papers(note)}</li>" for note in entry.notes)
+    notes = f"<ul>{notes}</ul>" if notes else ""
+    links = ""
+    if entry.archived:
+        links = (
+            f'<p class="entry-links"><a href="{entry.html}">Read {entry.version}</a> '
+            f'<a href="{entry.pdf}">PDF of {entry.version}</a></p>'
+        )
+    return f"""
+      <li class="entry">
+        <div class="entry-mark">{mark}</div>
+        <div class="entry-body">
+          <{heading}>{link_papers(entry.title)}</{heading}>
+          <p class="kind" data-kind="{entry.kind}">{entry.label}</p>
+          <p>{link_papers(entry.summary)}</p>
+          {notes}{links}
+        </div>
+      </li>"""
+
+
+def paper_changelog(paper: Paper) -> str:
+    """Return the version history that closes each paper page."""
+    items = []
+    for entry in paper.entries:
+        name = "" if entry.kind == "status" else f'<span class="entry-version">{entry.version}</span>'
+        mark = f'{name}<time datetime="{entry.date}">{entry.date}</time>'
+        items.append(entry_html(paper, entry, "h3", mark))
+    return f"""
+    <section class="changelog" id="changelog" aria-labelledby="changelog-title">
+      <h2 id="changelog-title">Version history</h2>
+      <p>Archived versions keep their address, and their PDFs do not change.
+        Checksums are in the <a href="/versions/{paper.slug}/versions.json">version record</a>.</p>
+      <ol class="entries">{"".join(items)}
+      </ol>
+    </section>"""
+
+
+def version_line(paper: Paper, entry: Entry, pdf_url: str, pdf_size: int, pinned: bool) -> str:
+    """Return the line under the authors: this version, its files and the other versions."""
+    notice = ""
+    if entry is not paper.current:
+        notice = (
+            f'<p class="paper-notice">This is {entry.version}, an earlier version. '
+            f'<a href="/html/{paper.slug}.html">Read the current version, {paper.current.version}</a>.</p>'
+        )
+    elif paper.tier == "archive":
+        status = next((item for item in paper.entries if item.kind == "status"), None)
+        reason = f" {link_papers(status.summary)}" if status else ""
+        notice = f'<p class="paper-notice"><strong>{escape(paper.status_badge)}.</strong>{reason}</p>'
+    permanent = (
+        f'<a href="/html/{paper.slug}.html">Latest version</a>'
+        if pinned
+        else f'<a href="{entry.html}">Permanent link to {entry.version}</a>'
+    )
+    others = [item for item in paper.snapshots if item is not entry]
+    switcher = ""
+    if others:
+        links = " ".join(f'<a href="{item.html}">{item.version}</a>' for item in others)
+        switcher = f'<nav aria-label="Other versions">Other versions: {links}</nav>'
+    return f"""<div class="paper-version">
+      <p>{version_badge(entry, "#changelog")}
+        <a href="{pdf_url}">PDF ({human_size(pdf_size)})</a>
+        {permanent}
+        <a href="#changelog">Version history</a></p>{switcher}{notice}
+    </div>"""
+
+
+def paper_page(
+    paper: Paper, entry: Entry, title: str, summary: str, snapshot: Snapshot, pinned: bool
+) -> str:
+    """Return the page of a paper: its latest address, or the permanent one of a version."""
+    pdf_url = entry.pdf if pinned else f"/pdfs/{paper.slug}.pdf"
+    figures_url = f"{entry.html.rsplit('/', 1)[0]}/figures/" if pinned else "/figures/"
+
+    def link_figure(match: re.Match[str]) -> str:
+        url = figures_url + match["name"]
         caption = re.match(r"\s*<figcaption[^>]*>(Figure\W\d+)", html[match.end() :])
         label = caption[1] if caption else "figure"
         return (
-            f'{match["before"]}{url}{match["after"]}'
+            f'<img src="{url}{match["after"]}'
             f'<a class="figure-link" href="{url}" aria-label="Open {label} full size">Open full size</a>'
         )
 
-    return re.sub(
-        r'(?P<before><img src=")data:image/svg\+xml;base64,(?P<data>[^"]+)(?P<after>"[^>]*>)',
-        replace,
-        html,
-    )
-
-
-def _compile_paper(
-    root: Path,
-    pdfs_dir: Path,
-    html_dir: Path,
-    figures_dir: Path,
-    entry: tuple[int, str, str, str, str, str, str],
-    footer: str,
-) -> tuple[int, str, str]:
-    """Compile a single manuscript to PDF + HTML5 and return (index_num, tab_id, card_html)."""
-    num, tab_id, badge, slug, title, _venues, summary = entry
-    src = root / slug / "manuscript" / "main.typ"
-    pdf_out = pdfs_dir / f"{slug}.pdf"
-    html_raw = html_dir / f"{slug}.raw.html"
-    html_out = html_dir / f"{slug}.html"
-
-    pdf_out.unlink(missing_ok=True)
-    html_raw.unlink(missing_ok=True)
-    html_out.unlink(missing_ok=True)
-
-    with _PRINT_LOCK:
-        print(f"Compiling {slug} (PDF + HTML5)...", flush=True)
-    try:
-        pdf_proc = subprocess.Popen(
-            ["typst", "compile", "--root", str(root), str(src), str(pdf_out)],
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            text=True,
-        )
-        html_proc = subprocess.Popen(
-            [
-                "typst",
-                "compile",
-                "--features",
-                "html",
-                "--format",
-                "html",
-                "--root",
-                str(root),
-                str(src),
-                str(html_raw),
-            ],
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            text=True,
-        )
-        pdf_stdout, pdf_stderr = pdf_proc.communicate()
-        html_stdout, html_stderr = html_proc.communicate()
-        if pdf_proc.returncode != 0 or not pdf_out.exists():
-            if pdf_stderr:
-                print(pdf_stderr, file=sys.stderr)
-            raise subprocess.CalledProcessError(
-                pdf_proc.returncode or 1, pdf_proc.args, pdf_stdout, pdf_stderr
-            )
-        if html_proc.returncode != 0 or not html_raw.exists():
-            if html_stderr:
-                print(html_stderr, file=sys.stderr)
-            raise subprocess.CalledProcessError(
-                html_proc.returncode or 1, html_proc.args, html_stdout, html_stderr
-            )
-    except Exception:
-        pdf_out.unlink(missing_ok=True)
-        html_raw.unlink(missing_ok=True)
-        html_out.unlink(missing_ok=True)
-        raise
-
-    html = extract_figures(html_raw.read_text(encoding="utf-8"), slug, figures_dir)
+    html = snapshot.article
+    html = re.sub(r'<img src="figures/(?P<name>[^"]+)(?P<after>"[^>]*>)', link_figure, html)
     html = html.replace("<table", '<div class="scroll"><table').replace("</table>", "</table></div>")
+
     title_html = escape(title, quote=False)
     reader_nav = (
         '<nav class="reader-nav" aria-label="Paper navigation"><div>'
-        f'<a href="/#{tab_id}">&larr; All papers</a>'
+        f'<a href="/#{paper.tier}">&larr; All papers</a>'
         f'<p><span class="running-title">{title_html}</span>'
-        f'<span class="running-number">Paper {num:02d}</span></p>'
-        f'<a href="/pdfs/{slug}.pdf">PDF</a>'
+        f'<span class="running-number">Paper {paper.number:02d}</span></p>'
+        f'<a href="#changelog" aria-label="{entry.version}, version history">{entry.version}</a>'
+        f'<a href="{pdf_url}">PDF</a>'
         "</div></nav>"
     )
     head = (
-        social_meta(title, summary, f"/html/{slug}", "article")
+        social_meta(title, summary, f"/html/{paper.slug}", "article")
         + HEAD_HTML
         + '  <script defer src="/assets/reader.js"></script>\n'
     )
-    html = html.replace("</head>", f"\n{head}</head>", 1)
-    html = html.replace(
-        "<body>", f'<body>\n  {HEADER_HTML}\n  {reader_nav}\n  <main class="reader">', 1
-    )
-    html = html.replace("</body>", f"</main>\n  {footer}\n</body>", 1)
-    html_out.write_text(html, encoding="utf-8")
-    html_raw.unlink(missing_ok=True)
+    version_html = version_line(paper, entry, pdf_url, len(snapshot.pdf), pinned)
+    parts = [
+        ("</head>", f"\n{head}</head>"),
+        ("<body>", f'<body>\n  {HEADER_HTML}\n  {reader_nav}\n  <main class="reader">'),
+        ("</body>", f"{paper_changelog(paper)}\n  </main>\n  {footer_html()}\n</body>"),
+    ]
+    if pinned:
+        parts.append(("</title>", f" ({entry.version})</title>"))
+    # The first header in Typst's output is the title block of shared/typst/paper.typ.
+    html = html.replace("</header>", f"{version_html}</header>", 1)
+    for marker, replacement in parts:
+        if html.count(marker) != 1:
+            raise RuntimeError(f"{paper.slug}: expected one {marker} in Typst's HTML")
+        html = html.replace(marker, replacement)
+    return html
 
-    status = f'\n          <p class="paper-status">{badge}</p>' if badge else ""
-    card_html = f"""
+
+def page(title: str, meta: str, main: str, header: str = HEADER_HTML) -> str:
+    """Return a page of the site around its main element."""
+    return f"""<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{title}</title>
+{meta}{HEAD_HTML}</head>
+<body>
+  {header}
+
+  {main}
+
+  {footer_html()}
+</body>
+</html>
+"""
+
+
+def paper_card(paper: Paper, title: str, summary: str, pdf_size: int) -> str:
+    url = f"/html/{paper.slug}.html"
+    status = f'\n          <p class="paper-status">{escape(paper.status_badge)}</p>' if paper.status_badge else ""
+    return f"""
       <article class="paper">
         <div class="paper-label">
-          <p class="paper-number">Paper {num:02d}</p>{status}
+          <p class="paper-number">Paper {paper.number:02d}</p>
+          <p>{version_badge(paper.current, f"{url}#changelog")}</p>{status}
         </div>
         <div>
-          <h2><a href="/html/{slug}.html">{title_html}</a></h2>
+          <h2><a href="{url}">{escape(title, quote=False)}</a></h2>
           <p class="summary">{link_papers(summary)}</p>
         </div>
-        <p class="paper-links"><a href="/html/{slug}.html">Read HTML</a> <a href="/pdfs/{slug}.pdf">PDF ({human_size(pdf_out)})</a></p>
+        <p class="paper-links"><a href="{url}">Read HTML</a> <a href="/pdfs/{paper.slug}.pdf">PDF ({human_size(pdf_size)})</a></p>
       </article>"""
-    return num, tab_id, card_html
 
 
-def main() -> None:
-    root = Path(__file__).resolve().parent.parent
-    site = root / "site"
-    pdfs_dir = site / "pdfs"
-    html_dir = site / "html"
-    figures_dir = site / "figures"
-    pdfs_dir.mkdir(parents=True, exist_ok=True)
-    html_dir.mkdir(parents=True, exist_ok=True)
-    shutil.rmtree(figures_dir, ignore_errors=True)
-    figures_dir.mkdir()
-    copy_assets(root, site)
-    footer = footer_html()
-
-    active_papers = [
-        entry for entry in PAPERS if (root / entry[3] / "manuscript" / "main.typ").exists()
-    ]
-    # Each paper spawns PDF + HTML5 typst compiles concurrently, so cap paper-level
-    # workers at half the CPU count (min 1) to saturate all cores without thrashing.
-    max_workers = max(1, (os.cpu_count() or 2) // 2)
-    compiled: dict[int, tuple[str, str]] = {}
-    with ThreadPoolExecutor(max_workers=max_workers) as pool:
-        futures = {
-            pool.submit(_compile_paper, root, pdfs_dir, html_dir, figures_dir, entry, footer): idx
-            for idx, entry in enumerate(active_papers)
-        }
-        for fut in as_completed(futures):
-            idx = futures[fut]
-            _, tab_id, card_html = fut.result()
-            compiled[idx] = (tab_id, card_html)
-
-    cards_by_tab: dict[str, list[str]] = {tab_id: [] for tab_id, _, _ in TABS}
-    for idx in range(len(active_papers)):
-        tab_id, card_html = compiled[idx]
-        cards_by_tab[tab_id].append(card_html)
-    total_papers = len(active_papers)
-
+def index_page(cards: list[tuple[str, str]]) -> str:
+    """Return the index with one tab for each tier. Each card comes with its tier."""
     tab_buttons: list[str] = []
     tab_panels: list[str] = []
     for idx, (tab_id, label, desc) in enumerate(TABS):
-        count = len(cards_by_tab[tab_id])
+        tab_cards = [card for tier, card in cards if tier == tab_id]
         selected = "true" if idx == 0 else "false"
         hidden = "" if idx == 0 else " hidden"
         tab_buttons.append(
             f'<button type="button" role="tab" id="tab-{tab_id}" '
             f'aria-controls="panel-{tab_id}" aria-selected="{selected}" data-tab="{tab_id}">'
-            f"{label} <span>{count}</span></button>"
+            f"{label} <span>{len(tab_cards)}</span></button>"
         )
         desc_html = f'<p class="tier-desc">{desc}</p>' if desc else ""
         tab_panels.append(
             f'<section role="tabpanel" id="panel-{tab_id}" '
             f'aria-labelledby="tab-{tab_id}"{hidden}>'
             f"{desc_html}"
-            f'{"".join(cards_by_tab[tab_id])}'
+            f'{"".join(tab_cards)}'
             f"</section>"
         )
-
-    index_meta = social_meta(
-        "Numenomics Research Papers",
-        "Working papers and technical notes on sampling, estimation, and verification, in HTML and PDF.",
-        "/",
-        "website",
+    title = "Numenomics Research Papers"
+    description = "Working papers and technical notes on sampling, estimation, and verification, in HTML and PDF."
+    meta = social_meta(title, description, "/", "website") + (
+        '  <script defer src="/assets/tabs.js"></script>\n'
+        '  <noscript><style>.tabs { display: none; } [role="tabpanel"][hidden] { display: block; }</style></noscript>\n'
     )
-    index_html = f"""<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Numenomics Research Papers</title>
-{index_meta}{HEAD_HTML}  <script defer src="/assets/tabs.js"></script>
-  <noscript><style>.tabs {{ display: none; }} [role="tabpanel"][hidden] {{ display: block; }}</style></noscript>
-</head>
-<body>
-  {HEADER_HTML}
-
-  <main class="index">
+    main = f"""<main class="index">
     <h1>Research Papers</h1>
     <div class="tabs" role="tablist" aria-label="Papers by status">
       {"".join(tab_buttons)}
     </div>
     {"".join(tab_panels)}
-  </main>
+  </main>"""
+    return page(title, meta, main)
 
-  {footer}
-</body>
-</html>
-"""
-    (site / "index.html").write_text(index_html, encoding="utf-8")
 
-    not_found_html = f"""<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Page not found — Numenomics</title>
-  <meta name="robots" content="noindex">
-{HEAD_HTML}</head>
-<body>
-  {HEADER_HTML.replace(' aria-current="page"', "")}
+def changelog_page(papers: list[Paper], titles: dict[str, str]) -> str:
+    """Return the changelog of all papers, newest first and grouped by day."""
+    days: dict[str, list[tuple[Paper, Entry]]] = {}
+    for paper in papers:
+        for entry in paper.entries:
+            days.setdefault(entry.date, []).append((paper, entry))
+    sections = []
+    for day in sorted(days, reverse=True):
+        items = []
+        for paper, entry in sorted(days[day], key=lambda item: -item[0].number):
+            name = "" if entry.kind == "status" else f" {entry.version}"
+            mark = (
+                f'<a class="entry-paper" href="/html/{paper.slug}.html#changelog">Paper {paper.number:02d}{name}</a>'
+                f'<span class="entry-title">{escape(titles[paper.slug], quote=False)}</span>'
+            )
+            items.append(entry_html(paper, entry, "h3", mark))
+        sections.append(
+            f'<section><h2><time datetime="{day}">{day}</time></h2>'
+            f'<ol class="entries">{"".join(items)}</ol></section>'
+        )
+    title = "Changelog of the Numenomics papers"
+    description = "Every version of every Numenomics paper: what changed, when, and whether its claims changed."
+    main = f"""<main class="index changelog-all">
+    <h1>Changelog</h1>
+    <p class="tier-desc">{description}</p>
+    {"".join(sections)}
+  </main>"""
+    return page(title, social_meta(title, description, "/changelog", "website"), main)
 
-  <main class="missing">
+
+def not_found_page() -> str:
+    main = """<main class="missing">
     <img src="/assets/brand/logo-480.webp" width="480" height="480" alt="">
     <h1>Page not found</h1>
     <p>Go to the <a href="/">research papers</a> or the <a href="https://numenomics.com/">Numenomics home page</a>.</p>
-  </main>
+  </main>"""
+    meta = '  <meta name="robots" content="noindex">\n'
+    return page("Page not found — Numenomics", meta, main, HEADER_HTML.replace(' aria-current="page"', ""))
 
-  {footer_html(stamp=False)}
-</body>
-</html>
-"""
-    (site / "404.html").write_text(not_found_html, encoding="utf-8")
-    print(f"Built site with {total_papers} papers across {len(TABS)} tabs.")
+
+# Commands
+
+
+def listed_papers(papers: dict[str, Paper]) -> list[Paper]:
+    """Return the papers in display order, or raise if PAPERS and the directories differ."""
+    slugs = [slug for slug, *_ in PAPERS]
+    if sorted(slugs) != sorted(papers):
+        differing = ", ".join(sorted(set(slugs) ^ set(papers))) or "a repeated entry"
+        raise VersionError([f"PAPERS in scripts/build_site.py and the paper directories differ: {differing}"])
+    return [papers[slug] for slug in slugs]
+
+
+def build(root: Path) -> None:
+    """Build site/ from scratch, so that nothing from an earlier build remains."""
+    papers = listed_papers(versions.check(root))
+    details = {slug: (title, summary) for slug, title, _venues, summary in PAPERS}
+    site = root / "site"
+    shutil.rmtree(site, ignore_errors=True)
+    for name in ("pdfs", "html", "figures", "versions"):
+        (site / name).mkdir(parents=True)
+    copy_assets(root, site)
+
+    def build_paper(paper: Paper) -> tuple[str, str]:
+        print(f"Building {paper.slug} {paper.current.version}", flush=True)
+        title, summary = details[paper.slug]
+        for entry in paper.snapshots:
+            snapshot = load_snapshot(root, paper, entry)
+            pdf = site / entry.pdf.lstrip("/")
+            pdf.parent.mkdir(parents=True)
+            pdf.write_bytes(snapshot.pdf)
+            snapshot.write_figures(pdf.parent / "figures")
+            html = paper_page(paper, entry, title, summary, snapshot, pinned=True)
+            (site / entry.html.lstrip("/")).write_text(html, encoding="utf-8")
+            if entry is paper.current:
+                (site / "pdfs" / f"{paper.slug}.pdf").write_bytes(snapshot.pdf)
+                snapshot.write_figures(site / "figures")
+                html = paper_page(paper, entry, title, summary, snapshot, pinned=False)
+                (site / "html" / f"{paper.slug}.html").write_text(html, encoding="utf-8")
+                card = paper_card(paper, title, summary, len(snapshot.pdf))
+        shutil.copy2(versions.manifest_path(root, paper.slug), site / "versions" / paper.slug / "versions.json")
+        return paper.tier, card
+
+    cards = compile_all(root, papers, build_paper)
+    titles = {slug: title for slug, (title, _) in details.items()}
+    (site / "index.html").write_text(index_page(cards), encoding="utf-8")
+    (site / "changelog.html").write_text(changelog_page(papers, titles), encoding="utf-8")
+    (site / "404.html").write_text(not_found_page(), encoding="utf-8")
+    snapshots = sum(len(paper.snapshots) for paper in papers)
+    print(f"Built {len(papers)} papers and {snapshots} archived versions across {len(TABS)} tabs.")
+
+
+def check(root: Path) -> None:
+    """Check the version data and the built site, or raise with every problem found."""
+    papers = listed_papers(versions.check(root))
+    site = root / "site"
+    problems = public_safety.audit(site)
+    for paper in papers:
+        expected = {entry.pdf: entry.pdf_sha256 for entry in paper.snapshots}
+        expected[f"/pdfs/{paper.slug}.pdf"] = paper.current.pdf_sha256
+        for url, sha256 in expected.items():
+            file = site / url.lstrip("/")
+            if not file.is_file():
+                problems.append(f"site{url} is missing")
+            elif hashlib.sha256(file.read_bytes()).hexdigest() != sha256:
+                problems.append(f"site{url} does not match the pdf_sha256 in {paper.slug}/versions.json")
+        for url in [f"/html/{paper.slug}.html", *(entry.html for entry in paper.snapshots)]:
+            file = site / url.lstrip("/")
+            if not file.is_file() or 'id="changelog"' not in file.read_text(encoding="utf-8"):
+                problems.append(f"site{url} is missing or has no version history")
+    if problems:
+        raise VersionError(problems)
+    print(f"Checked {len(papers)} papers: versions, PDF hashes, links and public text are in order.")
+
+
+def seal(root: Path) -> None:
+    """Record the PDF hash of every current version that is new or changed but not published."""
+    papers = listed_papers(versions.load(root, sealed=False))
+    pending = [p for p in papers if not versions.snapshot_dir(root, p.slug, p.current.version).is_dir()]
+    hashes = compile_all(root, pending, lambda p: compile_paper(root, p.slug, p.current).sha256)
+    for paper, sha256 in zip(pending, hashes):
+        if versions.seal(root, paper, sha256):
+            print(f"Sealed {paper.slug} {paper.current.version} {sha256}")
+
+
+def archive(root: Path, slug: str) -> None:
+    """Commit-ready copy of a paper's published version, compiled from origin/main.
+
+    The working copy of the manuscript may already hold the next version.
+    """
+    source = subprocess.run(
+        ["git", "archive", versions.PUBLISHED_REF, slug, "shared"], cwd=root, capture_output=True
+    )
+    if source.returncode:
+        raise VersionError([source.stderr.decode().strip()])
+    with tempfile.TemporaryDirectory() as tmp:
+        with tarfile.open(fileobj=io.BytesIO(source.stdout)) as tar:
+            tar.extractall(tmp, filter="data")
+        published = versions.load(Path(tmp))[slug]
+        folder = versions.snapshot_dir(root, slug, published.current.version)
+        if folder.exists():
+            raise VersionError([f"{folder} already exists"])
+        load_snapshot(Path(tmp), published, published.current).write(folder)
+    print(f"Archived {slug} {published.current.version} in {folder.relative_to(root)}")
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="Build and check papers.numenomics.com.")
+    command = parser.add_mutually_exclusive_group()
+    command.add_argument("--check", action="store_true", help="check the version data and the built site")
+    command.add_argument("--seal", action="store_true", help="record the PDF hashes of unpublished versions")
+    command.add_argument("--archive", metavar="SLUG", help="copy a paper's published version into the repository")
+    args = parser.parse_args()
+    root = Path(__file__).resolve().parent.parent
+    try:
+        if args.seal:
+            seal(root)
+        elif args.archive:
+            archive(root, args.archive)
+        else:
+            if not args.check:
+                build(root)
+            check(root)
+    except (VersionError, RuntimeError) as error:
+        print(f"Failed:\n{error}", file=sys.stderr)
+        return 1
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

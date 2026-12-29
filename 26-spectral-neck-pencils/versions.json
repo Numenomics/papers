@@ -1,0 +1,22 @@
+{
+  "paper": 26,
+  "slug": "26-spectral-neck-pencils",
+  "current": "v1",
+  "tier": "manuscripts",
+  "status_badge": "",
+  "versions": [
+    {
+      "version": "v1",
+      "date": "2026-12-29",
+      "kind": "release",
+      "title": "First archived version",
+      "summary": "Presents a method that finds rotated scale funnels from two Hessians and tells prior funnels from likelihood blocks.",
+      "notes": [],
+      "artifacts": {
+        "pdf": "/versions/26-spectral-neck-pencils/v1/26-spectral-neck-pencils-v1.pdf",
+        "html": "/versions/26-spectral-neck-pencils/v1/26-spectral-neck-pencils-v1.html",
+        "pdf_sha256": "d4013f9a91f11ec73f3dd4ebea7a4b610e010a198c47eca9cc82c37cfe18dd58"
+      }
+    }
+  ]
+}

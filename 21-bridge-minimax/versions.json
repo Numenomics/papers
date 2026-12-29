@@ -1,0 +1,25 @@
+{
+  "paper": 21,
+  "slug": "21-bridge-minimax",
+  "current": "v1",
+  "tier": "in-progress",
+  "status_badge": "",
+  "versions": [
+    {
+      "version": "v1",
+      "date": "2026-12-24",
+      "kind": "release",
+      "title": "First archived version",
+      "summary": "Proves a lower bound for all adaptive estimators of a marginal likelihood and shows that balanced bridge sampling attains it.",
+      "notes": [
+        "Text aligned with Cascade 0.8 and Lean 4.37.0 on 2026-12-24.",
+        "First drafted on 2026-12-19."
+      ],
+      "artifacts": {
+        "pdf": "/versions/21-bridge-minimax/v1/21-bridge-minimax-v1.pdf",
+        "html": "/versions/21-bridge-minimax/v1/21-bridge-minimax-v1.html",
+        "pdf_sha256": "f58a18969aaefa80428f3331661debc25b83b42c4c8dd663ccbafc0ac2ee398f"
+      }
+    }
+  ]
+}

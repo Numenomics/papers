@@ -1,0 +1,37 @@
+{
+  "paper": 6,
+  "slug": "06-fep-model-graph",
+  "current": "v2",
+  "tier": "manuscripts",
+  "status_badge": "",
+  "versions": [
+    {
+      "version": "v2",
+      "date": "2026-12-24",
+      "kind": "major",
+      "title": "What cycle checks can miss",
+      "summary": "Gives a condition under which a reference model reveals an error shared by all comparisons. Cycle checks alone cannot detect such an error.",
+      "notes": [
+        "Takes over the coherent-shift and reference-model results of Paper 12.",
+        "Earlier title: “FEP-Style Cycle-Closure Perturbation Graphs for Multi-Model Bayesian Inference”.",
+        "Rewritten on 2026-12-15. Lean 4 references updated on 2026-12-24."
+      ],
+      "artifacts": {
+        "pdf": "/versions/06-fep-model-graph/v2/06-fep-model-graph-v2.pdf",
+        "html": "/versions/06-fep-model-graph/v2/06-fep-model-graph-v2.html",
+        "pdf_sha256": "7fa03619494e4be73cd269a8b6eba778e534396a4d9e5b6111113ccc252409dd"
+      }
+    },
+    {
+      "version": "v1",
+      "date": "2026-12-05",
+      "kind": "release",
+      "title": "First draft",
+      "summary": "Estimates Bayes factors on a graph of models and uses discrepancies around cycles to find faulty comparisons.",
+      "notes": [
+        "This draft predates the version archive, so no archived copy exists."
+      ],
+      "artifacts": null
+    }
+  ]
+}

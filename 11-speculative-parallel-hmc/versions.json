@@ -1,0 +1,26 @@
+{
+  "paper": 11,
+  "slug": "11-speculative-parallel-hmc",
+  "current": "v1",
+  "tier": "notes",
+  "status_badge": "Systems Note",
+  "versions": [
+    {
+      "version": "v1",
+      "date": "2026-12-13",
+      "kind": "release",
+      "title": "First archived version",
+      "summary": "Measures how much time a single GPU saves by evaluating several possible futures of one Hamiltonian Monte Carlo chain.",
+      "notes": [
+        "Reconciled with Numenomics 0.5.1 on 2026-12-13; claims unchanged.",
+        "Abstract rewritten on 2026-12-07.",
+        "First drafted on 2026-12-06."
+      ],
+      "artifacts": {
+        "pdf": "/versions/11-speculative-parallel-hmc/v1/11-speculative-parallel-hmc-v1.pdf",
+        "html": "/versions/11-speculative-parallel-hmc/v1/11-speculative-parallel-hmc-v1.html",
+        "pdf_sha256": "b2061baa707aa1cc0c651def12dd7845698a32df9e4e27dce8e8498b1a578072"
+      }
+    }
+  ]
+}

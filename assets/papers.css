@@ -145,6 +145,7 @@ main a:hover { text-decoration-thickness: 2px; }
   font-variant-numeric: lining-nums;
 }
 .paper-status { color: var(--num-muted); font-weight: 500; }
+.paper-label .version { margin-block: 0.15rem; }
 .paper h2 { font-size: 1.625rem; }
 .paper h2 a { color: inherit; text-decoration: none; }
 .paper h2 a:hover {
@@ -155,6 +156,54 @@ main a:hover { text-decoration-thickness: 2px; }
 }
 .paper .summary { margin-top: 0.4rem; text-wrap: pretty; }
 .paper-links { display: flex; gap: 1.25rem; font-weight: 500; }
+
+/* The version of a paper: a link to its history */
+.version {
+  display: inline-block;
+  padding: 0.05rem 0.5rem;
+  border-radius: 3px;
+  background: var(--num-plum-wash);
+  color: var(--num-plum);
+  font: 500 1rem/1.5 var(--num-sans);
+  font-variant-numeric: lining-nums tabular-nums;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.version:hover { text-decoration: underline; text-decoration-thickness: 1px; }
+
+/* Version history: on each paper page, and for all papers in the changelog */
+.entries, .reader .entries { margin: 0; padding: 0; list-style: none; }
+.entry time { white-space: nowrap; }
+.entry {
+  display: grid;
+  grid-template-columns: 6.5rem minmax(0, 1fr);
+  column-gap: 1.5rem;
+  align-items: baseline;
+  margin: 0;
+  padding-block: 1.25rem;
+  border-top: 1px solid var(--num-line);
+  font: 1.0625rem/1.5 var(--num-sans);
+}
+.entry-mark { color: var(--num-muted); font-variant-numeric: lining-nums tabular-nums; }
+.entry-mark > * { display: block; }
+.entry-version, .entry-paper { font: 550 1.375rem/1.3 var(--num-serif); font-variant-numeric: lining-nums; }
+.entry-version { color: var(--num-ink); }
+.entry-body > :is(h3, p, ul) { margin: 0; }
+.entry-body > h3 { display: inline; margin-inline-end: 0.6rem; font-size: 1.25rem; line-height: 1.3; }
+.entry-body > .kind { display: inline; white-space: nowrap; font-weight: 500; }
+.entry-body > .kind + p { margin-top: 0.35rem; }
+.entry-body > ul { margin-top: 0.5rem; padding-inline-start: 1.1rem; color: var(--num-body); font-size: 1rem; }
+.entry-body li { margin: 0; }
+.entry-body .entry-links { display: flex; gap: 1.25rem; margin-top: 0.6rem; font-weight: 500; }
+.kind { color: var(--num-muted); }
+.kind[data-kind="release"] { color: var(--num-plum); }
+.kind[data-kind="minor"] { color: var(--num-moss); }
+.kind[data-kind="major"] { color: var(--num-copper); }
+
+.changelog-all section { margin-top: 3rem; }
+.changelog-all section > h2 { margin-bottom: 0.75rem; font-size: 1.625rem; font-variant-numeric: lining-nums; }
+.changelog-all .entry { grid-template-columns: 19rem minmax(0, 1fr); column-gap: 2.5rem; }
+.changelog-all .entry-title { font-size: 1rem; text-wrap: pretty; }
 
 /* Manuscript reader */
 html { scroll-padding-top: 4rem; }
@@ -182,7 +231,7 @@ html { scroll-padding-top: 4rem; }
   white-space: nowrap;
 }
 .reader-nav a:hover { text-decoration: underline; text-underline-offset: 0.2em; }
-.reader-nav p { min-width: 0; margin: 0; }
+.reader-nav p { flex: 1; min-width: 0; margin: 0; }
 .reader-nav p > span {
   display: block;
   overflow: hidden;
@@ -256,6 +305,21 @@ html { scroll-padding-top: 4rem; }
 .reader .paper-subtitle { margin: 0.75rem 0 0; font-size: 1.3125rem; font-style: italic; line-height: 1.35; text-wrap: pretty; }
 .reader .paper-authors { margin: 1.25rem 0 0; color: var(--num-ink); font: 500 1.125rem/1.5 var(--num-sans); }
 
+/* The version of the page on show, its files and any notice about it */
+.paper-version { margin-top: 1.25rem; font: 1.0625rem/1.5 var(--num-sans); }
+.reader .paper-version p, .paper-version nav { margin: 0; }
+.paper-version > p:first-child { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.4rem 1.25rem; }
+.paper-version nav { margin-top: 0.4rem; }
+.paper-version nav a { margin-inline-start: 0.5rem; }
+.reader .paper-version .paper-notice { margin-top: 1rem; padding: 0.6rem 0.9rem; background: var(--num-copper-wash); }
+.paper-notice strong { font-weight: 500; }
+
+.reader .changelog { margin-top: 4rem; padding-top: 0.25rem; border-top: 1px solid var(--num-ink); }
+.reader .changelog > h2 { margin-top: 1.25rem; }
+.reader .changelog > p { font: 1.0625rem/1.5 var(--num-sans); }
+.reader .entry-body > h3 { margin: 0 0.6rem 0 0; font-size: 1.25rem; }
+.reader .entry-body > p { margin-bottom: 0; }
+
 .paper-abstract {
   padding-block: 1.4rem 1.5rem;
   border-block: 1px solid var(--num-ink);
@@ -323,7 +387,9 @@ html { scroll-padding-top: 4rem; }
 
 @media (width < 60rem) {
   .paper { grid-template-columns: 1fr; row-gap: 0.4rem; }
-  .paper-label { display: flex; align-items: baseline; gap: 0.9rem; }
+  .paper-label { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 0.9rem; }
+  .paper-label .version { margin-block: 0; }
+  .changelog-all .entry { grid-template-columns: 1fr; row-gap: 0.4rem; }
 }
 
 @media (width < 46rem) {
@@ -344,14 +410,16 @@ html { scroll-padding-top: 4rem; }
   .reader { padding-top: 2rem; font-size: 1.125rem; }
   .reader ol, .reader ul { padding-inline-start: 1.5rem; }
   .reader-nav .running-title { display: none; }
-  .reader-nav .running-number { display: block; }
+  .reader-nav .running-number { display: block; text-align: center; }
 }
 
 @media (width < 30rem) {
+  .changelog .entry { grid-template-columns: 1fr; row-gap: 0.25rem; }
+  .changelog .entry-mark { display: flex; align-items: baseline; gap: 0.75rem; }
   .num-tabs { font-size: 1rem; }
 }
 
 @media print {
   body { display: block; min-height: 0; }
-  .num-header, .reader-nav, .num-footer, .figure-link { display: none; }
+  .num-header, .reader-nav, .num-footer, .figure-link, .entry-links { display: none; }
 }

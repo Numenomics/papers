@@ -1,0 +1,36 @@
+{
+  "paper": 8,
+  "slug": "08-polished-blackbox-inla",
+  "current": "v1",
+  "tier": "archive",
+  "status_badge": "Shelved",
+  "versions": [
+    {
+      "version": "v1",
+      "date": "2026-12-24",
+      "kind": "release",
+      "title": "First archived version",
+      "summary": "Presents a black-box form of integrated nested Laplace approximation that uses third derivatives to choose which coordinates to integrate out.",
+      "notes": [
+        "Text aligned with Cascade 0.8 and Lean 4.37.0 on 2026-12-24.",
+        "Reconciled with Numenomics 0.5.1 on 2026-12-13; claims unchanged.",
+        "Condensed to preprint length, with a new abstract, on 2026-12-07.",
+        "First drafted on 2026-12-06."
+      ],
+      "artifacts": {
+        "pdf": "/versions/08-polished-blackbox-inla/v1/08-polished-blackbox-inla-v1.pdf",
+        "html": "/versions/08-polished-blackbox-inla/v1/08-polished-blackbox-inla-v1.html",
+        "pdf_sha256": "6bc74b433a48c6a13bb9ee7f45fc61b2d8937e3d4f14f24465d7a52b000ea421"
+      }
+    },
+    {
+      "version": "v1",
+      "date": "2026-12-15",
+      "kind": "status",
+      "title": "Shelved",
+      "summary": "Comparisons with R-INLA, TMB, and corrected integrated Laplace are missing.",
+      "notes": [],
+      "artifacts": null
+    }
+  ]
+}

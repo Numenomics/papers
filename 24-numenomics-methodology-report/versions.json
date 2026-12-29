@@ -1,0 +1,22 @@
+{
+  "paper": 24,
+  "slug": "24-numenomics-methodology-report",
+  "current": "v1",
+  "tier": "notes",
+  "status_badge": "Technical Report",
+  "versions": [
+    {
+      "version": "v1",
+      "date": "2026-12-29",
+      "kind": "release",
+      "title": "First archived version",
+      "summary": "Distills five practices for research software written with AI agents.",
+      "notes": [],
+      "artifacts": {
+        "pdf": "/versions/24-numenomics-methodology-report/v1/24-numenomics-methodology-report-v1.pdf",
+        "html": "/versions/24-numenomics-methodology-report/v1/24-numenomics-methodology-report-v1.html",
+        "pdf_sha256": "46e0e88b28190dd8bfe376a95cd92d43dbbe3ff6eaf86dabc30aef4c9352ac9f"
+      }
+    }
+  ]
+}

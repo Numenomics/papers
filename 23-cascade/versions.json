@@ -1,0 +1,37 @@
+{
+  "paper": 23,
+  "slug": "23-cascade",
+  "current": "v2",
+  "tier": "manuscripts",
+  "status_badge": "",
+  "versions": [
+    {
+      "version": "v2",
+      "date": "2026-12-29",
+      "kind": "major",
+      "title": "New methods and a 32-model benchmark",
+      "summary": "Extends the method and replaces the evaluation. The headline results now come from 1,152 runs of nine engines on 32 models.",
+      "notes": [
+        "Adds typed factor graphs, sparse Cholesky marginalization, black-box funnel discovery, and cross-fitted evidence estimates.",
+        "States throughput as split-reference Bias-ESS per second.",
+        "Includes the restructuring and the Cascade 0.8 results of 2026-12-24."
+      ],
+      "artifacts": {
+        "pdf": "/versions/23-cascade/v2/23-cascade-v2.pdf",
+        "html": "/versions/23-cascade/v2/23-cascade-v2.html",
+        "pdf_sha256": "187a4d4e46e39c98d0920ca62ea0477d81c0fb6430694c834b44f9c34a2149a1"
+      }
+    },
+    {
+      "version": "v1",
+      "date": "2026-12-21",
+      "kind": "release",
+      "title": "First draft",
+      "summary": "Describes Cascade 0.6.2 and evaluates it on 34 benchmark targets.",
+      "notes": [
+        "This draft predates the version archive, so no archived copy exists."
+      ],
+      "artifacts": null
+    }
+  ]
+}

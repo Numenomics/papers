@@ -1,0 +1,26 @@
+{
+  "paper": 4,
+  "slug": "04-levy-curl-transport",
+  "current": "v1",
+  "tier": "notes",
+  "status_badge": "Negative Result",
+  "versions": [
+    {
+      "version": "v1",
+      "date": "2026-12-13",
+      "kind": "release",
+      "title": "First archived version",
+      "summary": "Reports two changes to a sequential Monte Carlo bridge, capped stable noise and curl drift, neither of which gave a consistent gain.",
+      "notes": [
+        "Reconciled with Numenomics 0.5.1 on 2026-12-13; claims unchanged.",
+        "Abstract rewritten on 2026-12-07.",
+        "First drafted on 2026-12-05."
+      ],
+      "artifacts": {
+        "pdf": "/versions/04-levy-curl-transport/v1/04-levy-curl-transport-v1.pdf",
+        "html": "/versions/04-levy-curl-transport/v1/04-levy-curl-transport-v1.html",
+        "pdf_sha256": "397feb9e68ad4682fac311e27488ef7cec57b6901a23924d29497ab7463e988d"
+      }
+    }
+  ]
+}

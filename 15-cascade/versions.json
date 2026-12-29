@@ -1,0 +1,27 @@
+{
+  "paper": 15,
+  "slug": "15-cascade",
+  "current": "v1",
+  "tier": "notes",
+  "status_badge": "Engineering Report",
+  "versions": [
+    {
+      "version": "v1",
+      "date": "2026-12-15",
+      "kind": "release",
+      "title": "First archived version",
+      "summary": "Describes an early Cascade sampler, reports how often it completed in an archived experiment, and includes a companion note on coupled final moves.",
+      "notes": [
+        "References added on 2026-12-15.",
+        "Reconciled with Numenomics 0.5.1 on 2026-12-13; claims unchanged.",
+        "Companion note on coupled final moves added on 2026-12-12.",
+        "First drafted on 2026-12-11."
+      ],
+      "artifacts": {
+        "pdf": "/versions/15-cascade/v1/15-cascade-v1.pdf",
+        "html": "/versions/15-cascade/v1/15-cascade-v1.html",
+        "pdf_sha256": "2d7ce916f86f54d028d7f64a501e827473830f8e53cf5812ad75cf9c00e62d94"
+      }
+    }
+  ]
+}
