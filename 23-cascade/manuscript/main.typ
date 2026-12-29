@@ -32,6 +32,7 @@
 #let Cov = math.op("Cov")
 #let diag = math.op("diag")
 #let tr = math.op("tr")
+#show "Bias-ESS/s": [Bias-#box[ESS/s]]
 #show heading.where(level: 1): it => {
   v(12pt, weak: true)
   block(above: 0pt, below: 7pt, sticky: true, it)
@@ -161,7 +162,7 @@ $ ell_"marg" (u) = ell_"peel" (u, w^*(u)) + d_w/2 log(2 pi) - 1/2 log det H(u), 
 
 #proposition(title: "Envelope differentiation and grouped-diagonal gradient for the Schur marginal")[
   Fix $u_0 in RR^(d_u)$ and a coordinate direction $e_j$, and let $u(t) = u_0 + t e_j$. Assume $H(u(t))$ is symmetric positive definite and differentiable at $t = 0$, $ell_"peel" (u(t), 0)$ and $g_W (u(t), 0)$ are differentiable at $t = 0$, and $w^*(u(t))$ is differentiable at $t = 0$ with $H(u_0) w^*(u_0) = g_W (u_0, 0)$. Writing $partial_j ell_"peel" (u, w)$ for the partial derivative with respect to $u_j$ holding $w$ fixed:
-  (i) the implicit derivative $(dif w^*) / (dif t)$ cancels, and Jacobi's identity gives
+  (i) the implicit derivative $dif w^* \/ dif t$ cancels, and Jacobi's identity gives
   $ partial_j ell_"marg" (u_0) = partial_j ell_"peel" (u_0, w^*(u_0)) - 1/2 tr(H(u_0)^(-1) partial_j H(u_0)); $ <eq:envelope>
   (ii) if $H(u) = diag(H_1 (u), dots, H_(d_w)(u))$ has positive differentiable group expressions $h_g (u)$ of multiplicities $m_g$ ($sum_g m_g = d_w$), then
   $ -1/2 partial_j log det H(u_0) = -1/2 sum_g m_g (partial_j h_g (u_0)) / (h_g (u_0)). $ <eq:grouped_diag>
@@ -713,7 +714,7 @@ On the classical applied and BNN benchmarks (@tab:classic), white-box Cascade ac
 
 #figure(
   placement: auto,
-  image("../results/fig_schur_ablation.pdf", width: 96%),
+  image("../results/fig_schur_ablation.pdf", width: 84%),
   caption: [Metered Schur evaluation ablation (C-ABI metering, 4 seeds) comparing non-centering only, finite-difference HVP (FD-HVP, measured on Measurement Error only), and unit-step secant plus symbolic diagonal precision. The Measurement Error secant-plus-symbolic arm ran solo on the ablation reference pool; matched concurrent reruns are needed to separate host-load effects from algorithmic speedup.],
 ) <fig:schur>
 
@@ -762,7 +763,7 @@ The reference implementation of Cascade is released under the Apache-2.0 license
       [Compiled density audit], [Complete lowered model], [Pre-run: 8 random probes at scales $[0.1, 2.0]$, $>= 4$ pass; contradiction precedence across both Richardson stencil sides/radii (incl. one-sided rounding), with $m_i = max(|g_(O,i)|, |g_(C,i)|)$ and residual after subtracting $16 u (1 + log max(1, m_i)) m_i$ within the combined log-density-plus-scaled-norm budget, and stencil discrepancies $<= 64 u max(|ell_O|, |ell_C|)$ classified as unresolved; Post-run: 100% strict (no ULP/rounding excuses), up to 16 evenly spaced draws/chain (incl. last), $|Delta ell| <= 10^(-4)$; collapsed runs enforce @eq:collapsed_audit],
       [Multi-start scout], [All Layer-1 runs], [$n_"starts" = 16$ ($d <= 64$), $12$ ($65 <= d <= 128$), $8$ ($d > 128$); $s_j in [10^(-2), 10^2]$ (secant variance clamped to $[10^(-18), 10^18]$, scales $[10^(-9), 10^9]$); $k_"probes" = min(max(d, 8), 24)$ at $m in {1.0, 0.35}$ (requiring $>= floor(k_"probes" \/ 2)$ finite); dead-trap gap $> max(15, 0.35 d)$ nats; cached anchor Cholesky $d <= 32$],
       [Coordinate symmetry], [Uncapped budget, non-constant Hessian], [Signed permutations of unconstrained coordinates; up to 24 unfolded bridge charts; 64 warmup and up to 256 post-run audit draws; excluded from post-run spreading under frozen Student-$t$ IMH],
-      [Frozen Student-$t$ IMH & thinning], [$d <= 96$ (light-tailed mixtures $d <= 16$), no pruned-trap clutter], [Probes up to 8 surviving basins; two-radius radial score ($s_2 >= s_1$); far-field gradient residual $<= 0.25$; 96-draw pilot: rel. ESS $>= 0.35$, deterministic empirical stationary acceptance $>= 0.70$, max/mean weight $<= 5.0$, Pareto $hat(k) <= 0.50$; frozen thinning stride $k in [1, 8]$ from bulk/tail persistence and pilot ESS (ESS thinning only when $hat("rESS") < 0.85$); RWMH rescue every 16 recorded draws at substep 0],
+      [Frozen Student-$t$ IMH & thinning], [$d <= 96$ (light-tailed mixtures $d <= 16$), no pruned-trap clutter], [Probes up to 8 surviving basins; two-radius radial score ($s_2 >= s_1$); far-field gradient residual $<= 0.25$; 96-draw pilot: rel. ESS $>= 0.35$, deterministic empirical stationary acceptance $>= 0.70$, max/mean weight $<= 5.0$, Pareto $hat(k) <= 0.50$; frozen thinning stride $k in [1, 8]$ from bulk/tail persistence and pilot ESS (ESS thinning only when pilot rel. ESS $< 0.85$); RWMH rescue every 16 recorded draws at substep 0],
       [Multi-chart bridge / Split-harmonic], [Bridge: $d <= 96$, barrier $> 2.0$ nats; Split-harm.: $1 <= d <= 1024$ (subject to budget)], [Bridge: adaptive DEO ladder $M >= 2$, defensive weight $>= [2(B+1)]^(-1)$, Pareto-$hat(k)$ cap on $nu$ when $hat(k) > 0.35$; Split-harmonic: 37-eval directional central-difference screen ($1 + 4(2 + 2 + 1 + 4)$)],
       [Warmup schedule & basin tournament], [4 synchronized stages; tournament: uncapped, $d <= 80$, $>= 2$ basins], [Default $n_"warm" = 640$; stage endpoints $floor(n_"warm" \/ 8)$, $3 floor(n_"warm" \/ 8)$, $n_"warm" - floor(n_"warm" \/ 4)$, $n_"warm"$; two-sample Mann--Whitney grouping ($delta_"split" = 0.05$, strict overlap $hat(p) in (0, 1)$, 2-nat barrier); basin drop gap $tau = 15$ nats, upper-bound horizon $10^(12)$ nats, $10 times$ tightening per prefix cut],
       [Black-box transports & metrics], [Dense transports: $d <= 512$, no WB funnel; Metrics: $N_"pool" >= 48$], [`NeckPencil` ($64 < d <= 512$): SPD Cholesky-congruence fast path ($min_i L_(i i) > 10^(-6) max_i L_(i i)$), growth ratio $>= 20$, pencil cluster size $>= 3$, one-sided $kappa \/ n < 1\/2$, separability median gap $< 4.0$ with prior fraction $>= 0.01$ and $C_k v_"neck" = 0$, flat-top cap $B = 13 log 2$; `ChildFunnels` ($d <= 512$): parallel Brent--Luk BLAS-3 joint diag (block size 16, $p >= 32$), $>= 1$ nat KL, $>= 2 times$ spread cut; Score-subspace ($4 <= d <= 256$, subject to budget) / `SubspaceFunnel` ($d <= 512$, SYRK $d >= 24$, eigval pre-screen $q >= 32$): cap $B = 26 log 2$, 3-fold holdout $>= 2 times$ spread cut; Dense Fisher: $d <= min("cap", 200)$ (default 100), $N_"pool" >= max(64, 6 d)$; Plate-shared: $d > 100$; Block-low-rank: $r <= min(r_"max", floor(d \/ 2), floor(N_"pool" \/ 8))$],
