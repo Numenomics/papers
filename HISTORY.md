@@ -15,14 +15,14 @@ Modeled on the release/withdrawal discipline of `openai/math`'s `history.md`. En
 
 Recorded directly from manuscript texts and audit commits in this repository (`Numenomics/pudding`). Entries list verified Lean 4 declarations/theorems as stated in each paper rather than unverified ratios.
 
-> **Shared `pudding` corpus (`e79621dc`, 2026-12-28):** Papers 23, 25, and 27 cite a 4,490-declaration attribute-aware Lean 4 corpus (`4,375` core on Lean 4.37.0 + `115` overlap on Lean 4.24.0; `4,483` line-leading), with `0` `sorry` across `lean/src` and `overlap` (excluding statement-only challenge stubs in `lean/challenges`) and `0` custom axioms.
+> **Shared `pudding` corpus (`e79621dc`, 2026-12-28):** Papers 25 and 27 cite a 4,490-declaration attribute-aware Lean 4 corpus (`4,375` core on Lean 4.37.0 + `115` overlap on Lean 4.24.0; `4,483` line-leading), with `0` `sorry` across `lean/src` and `overlap` (excluding statement-only challenge stubs in `lean/challenges`) and `0` custom axioms. Paper 23 (`v3`) cites the updated lockstep `pudding v0.9.0` (`5e8217f7`) corpus of **4,647 combined declarations** (`4,532` Lean 4.37.0 + `115` overlap).
 
 | Paper | Directory | Lean 4 Version | Documented Coverage / Scope | Pinned Audit Note |
 | :-: | :--- | :--- | :--- | :--- |
 | 27 | `27-verified-fp64-ppl-kernels/` | 4.37.0 (+ 4.24.0 overlap) | **167 declarations** directly backing core kernel, bijector, and integrator theorems (within 4,490-declaration corpus; analytic gaps itemized in README/manuscript) | Drafted 2026-12-29 ([`d2c50fd`](https://github.com/Numenomics/papers/commit/d2c50fd)) |
 | 26 | `26-spectral-neck-pencils/` | 4.37.0 | **37 core lemmas** (algebraic, measure-theoretic, and linear-invariance) under standard axioms; no unproved admissions | Drafted 2026-12-29 ([`527c8b6`](https://github.com/Numenomics/papers/commit/527c8b6)) |
 | 25 | `25-proof-carrying-ppl/` | 4.37.0 (+ 4.24.0 overlap) | **299 axiom-audited compiler declarations** (within 4,490-declaration corpus; 8 certified constrained-frame passes) | Drafted 2026-12-29 ([`902a0eb`](https://github.com/Numenomics/papers/commit/902a0eb)) |
-| 23 | `23-cascade/` | 4.37.0 (+ 4.24.0 overlap) | Companion corpus: **4,490 proved theorems/lemmas** (`4,375` core + `115` overlap); `0` `sorry`, `0` custom axioms; includes 14 neck-mass discrimination theorems | Updated 2026-12-29 ([`e5b4da8`](https://github.com/Numenomics/papers/commit/e5b4da8)) |
+| 23 | `23-cascade/` | 4.37.0 (+ 4.24.0 overlap) | Lockstep `pudding v0.9.0` (`5e8217f7`): **4,647 combined audited declarations** (`4,532` Lean 4.37.0 across five `*Audit.lean` manifests—`Cascade` `3,058`, `Foundations` `690`, `Sbi` `131 + 61`, `NumenomicsPPL` `592`—plus `115` Lean 4.24.0 `overlap/`); `0` `sorry`, strictly standard axioms; `31` comparator specs / `755` pinned theorems replayed across 6 kernels (`18/18` green) | Updated 2026-12-31 (`v3`, Cascade `v0.9.0`) |
 | 22 | `22-posterior-batch-selection/` | 4.37.0 + 4.24.0 | **65 core declarations** (`42` in `Posterior.LogDelete` + `23` in `Posterior.LogProject`) + **115 overlap declarations** (`pudding/overlap`, 12 modules) | Audited 2026-12-19 on `pudding` `b3ae422` ([`f8922d4`](https://github.com/Numenomics/papers/commit/f8922d4)) |
 | 20 | `20-quantitative-sbc/` | 4.37.0 | **37 audited theorems** in `Foundations/QuantitativeSbc.lean` (`0` warnings, `0` `sorry`/`native_decide`, standard axioms only) | Audited 2026-12-19 on `pudding` `b3ae422` ([`f8922d4`](https://github.com/Numenomics/papers/commit/f8922d4)) |
 | 19 | `19-product-pinsker/` | 4.24.0 + 4.37.0 | **115 overlap declarations** (`pudding/overlap`, 12 modules on `Overlap.exact_all` from `arXiv:2612.24469v1`) + **8 declarations** in `Foundations/Posterior/Poisson.lean` | Audited 2026-12-19 on `pudding` `b3ae422` ([`f8922d4`](https://github.com/Numenomics/papers/commit/f8922d4)) |
@@ -48,6 +48,7 @@ One row for each entry in a paper's `versions.json`, which holds the public chan
 | 26 | v1 | 2026-12-29 | release | `527c8b6` |
 | 25 | v1 | 2026-12-29 | release | `902a0eb` |
 | 24 | v1 | 2026-12-29 | release | `2664320` |
+| 23 | v3 | 2026-12-31 | major | Cascade `v0.9.0` (`ca804b87`) / `pudding v0.9.0` (`5e8217f7`) |
 | 23 | v2 | 2026-12-29 | major | `e5b4da8` |
 | 23 | v1 | 2026-12-21 | release | `3fd7511` |
 | 22 | v1 | 2026-12-24 | release | `14fa1b6` |
@@ -95,6 +96,10 @@ Four provenance, deprecation, and floating-point kernel verification items remai
 ---
 
 ## Log
+
+### 2026-12-31
+
+- **Release / Claim-changing revision (Paper 23 `v3`, Cascade `v0.9.0`):** Updated Paper 23 ([`23-cascade/`](23-cascade/)) to `v3` (archiving published `v2` verbatim in `23-cascade/versions/v2/`). Replaced the empirical evaluation with the flat-2,270 MHz thermal-audited Cascade `v0.9.0` (`ca804b87`) benchmark across 52 models / 1,860 cells (`1,720/1,720` public cells across 8 public splits: 32 Stan/BNN models on 10 active engines + 13 Cross-PPL community models in `v09_pymc_jax` + aggregate 7-model off-repo holdout cohort of 140 cells), added `cross_ppl_summary.csv` and `fig_cross_ppl_paired.pdf`, disclosed the Three-Regime HMM seed-0 silent failure and 4/8 package-temperature spread heuristic deltas at zero clock throttling, and aligned verification counts with lockstep `pudding v0.9.0` (`5e8217f7`: `4,647` combined audited Lean 4 declarations, `31` comparator specs / `755` pinned theorems, 6-kernel `bwrap` replay `18/18` green).
 
 ### 2026-12-29
 
