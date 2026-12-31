@@ -15,7 +15,7 @@ Modeled on the release/withdrawal discipline of `openai/math`'s `history.md`. En
 
 Recorded directly from manuscript texts and audit commits in this repository (`Numenomics/pudding`). Entries list verified Lean 4 declarations/theorems as stated in each paper rather than unverified ratios.
 
-> **Shared `pudding` corpus (`e79621dc`, 2026-12-28):** Papers 23, 25, and 27 cite a 4,490-declaration attribute-aware Lean 4 corpus (`4,375` core on Lean 4.37.0 + `115` overlap on Lean 4.24.0; `4,483` line-leading), with `0` `sorry` across `lean/src` and `overlap` (excluding statement-only challenge stubs in `lean/challenges`) and `0` custom axioms.
+> **Shared `pudding` corpus (`e79621dc`, 2026-12-28):** Papers 25 and 27 cite a 4,490-declaration attribute-aware Lean 4 corpus (`4,375` core on Lean 4.37.0 + `115` overlap on Lean 4.24.0; `4,483` line-leading), with `0` `sorry` across `lean/src` and `overlap` (excluding statement-only challenge stubs in `lean/challenges`) and `0` custom axioms. Paper 23 (`v3`) cites the updated lockstep `pudding v0.9.0` (`5e8217f7`) corpus of **4,647 combined declarations** (`4,532` Lean 4.37.0 + `115` overlap).
 
 | Paper | Directory | Lean 4 Version | Documented Coverage / Scope | Pinned Audit Note |
 | :-: | :--- | :--- | :--- | :--- |

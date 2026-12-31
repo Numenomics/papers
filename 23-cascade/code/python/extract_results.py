@@ -96,7 +96,13 @@ def extract_suite_rows(
                 n_ok = int(status.get("ok", 0) or 0)
                 n_unavail = int(status.get("unavailable", 0) or 0)
                 n_timeout = int(status.get("timeout", 0) or 0)
-                n_error = int(status.get("error", 0) or 0)
+                n_error = int(status.get("error", 0) or 0) + int(status.get("crash", 0) or 0)
+                accounted = n_ok + n_unavail + n_timeout + n_error
+                if accounted != n_seeds:
+                    raise ValueError(
+                        f"Status count mismatch for {split}/{case_id}/{method}: "
+                        f"ok={n_ok}+unavail={n_unavail}+timeout={n_timeout}+error_or_crash={n_error} != n={n_seeds} (raw={status})"
+                    )
 
                 # Skip engines unavailable on the host across all seeds (e.g., stanli).
                 if n_seeds > 0 and n_unavail == n_seeds:
