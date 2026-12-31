@@ -1,10 +1,28 @@
 {
   "paper": 23,
   "slug": "23-cascade",
-  "current": "v2",
+  "current": "v3",
   "tier": "manuscripts",
   "status_badge": "",
   "versions": [
+    {
+      "version": "v3",
+      "date": "2026-12-31",
+      "kind": "major",
+      "title": "Cascade 0.9.0 benchmark, Cross-PPL split, and 6-kernel verification",
+      "summary": "Updates the evaluation to Cascade 0.9.0 across 52 models and 1,860 flat-2,270 MHz runs, adding a 13-model Cross-PPL split, an aggregate 7-model holdout cohort, and lockstep pudding 0.9.0 verification counts.",
+      "notes": [
+        "Replaces the empirical evaluation with flat-2,270 MHz thermal-audited Cascade 0.9.0 results across 32 Stan/BNN models (ten active engines), 13 Cross-PPL community models, and an aggregate 7-model private holdout cohort.",
+        "Adds paired Bias-ESS/s and warm/cold min_ess_bulk/s comparisons, disclosing the Three-Regime HMM seed-0 silent failure and thermal package-temperature deltas.",
+        "Updates mechanized verification to 4,647 combined Lean 4 declarations (31 comparator specs / 755 pinned theorems) replayed independently across six kernels."
+      ],
+      "artifacts": {
+        "pdf": "/versions/23-cascade/v3/23-cascade-v3.pdf",
+        "html": "/versions/23-cascade/v3/23-cascade-v3.html",
+        "pdf_sha256": "ed0b0f923d459c9124b5d5e9edae5ae934c908bfccfa3645e02e14cd4dcbc23d",
+        "article_sha256": "8a9c939099d7d048225a008d05856b792d201c129825e0cb206a30e9b07f7319"
+      }
+    },
     {
       "version": "v2",
       "date": "2026-12-29",
